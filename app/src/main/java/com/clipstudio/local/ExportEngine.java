@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.ContentValues;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -55,51 +54,30 @@ final class ExportEngine {
         this.context = context.getApplicationContext();
     }
 
-    static int[] outputSize(int width, int height) {
-        int k = Math.min(120, Math.min(width / 9, height / 16));
-        k -= k % 2;
-        if (k < 2) throw new IllegalArgumentException("Resolución de video demasiado pequeña.");
-        return new int[]{9 * k, 16 * k};
-    }
-
-    private int[] readSize(Uri source) throws Exception {
-        try (MediaMetadataRetriever meta = new MediaMetadataRetriever()) {
-            meta.setDataSource(context, source);
-            int w = Integer.parseInt(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
-            int h = Integer.parseInt(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
-            String rot = meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
-            int rotation = rot == null ? 0 : Integer.parseInt(rot);
-            if (rotation % 180 != 0) {
-                int tmp = w;
-                w = h;
-                h = tmp;
-            }
-            return outputSize(w, h);
-        }
-    }
+    private static final int OUTPUT_WIDTH = 1080;
+    private static final int OUTPUT_HEIGHT = 1920;
+    private static final int CAPTION_FONT_SIZE = 64;
 
     void start(Uri source, double start, double end, List<Captions.Cue> cues,
                int tint, int mode, Listener callback) throws Exception {
         listener = callback;
         canceled = false;
-        int[] size = readSize(source);
         output = new File(context.getCacheDir(), "clip-" + System.nanoTime() + ".mp4");
         MediaItem item = new MediaItem.Builder().setUri(source)
                 .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
                         .setStartPositionMs(Math.round(start * 1000))
                         .setEndPositionMs(Math.round(end * 1000)).build()).build();
         List<Effect> effects = new ArrayList<>();
-        effects.add(Presentation.createForWidthAndHeight(size[0], size[1],
+        effects.add(Presentation.createForWidthAndHeight(OUTPUT_WIDTH, OUTPUT_HEIGHT,
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
         if (!cues.isEmpty()) {
-            final int fontSize = Math.max(16, Math.round(64f * size[0] / 1080f));
             TextOverlay dynamic = new TextOverlay() {
                 @Override public SpannableString getText(long us) {
                     String value = Captions.wrap(Captions.at(cues, us / 1000000.0));
                     boolean hidden = value.isEmpty();
                     SpannableString t = new SpannableString(hidden ? " " : value);
                     t.setSpan(new ForegroundColorSpan(hidden ? Color.TRANSPARENT : tint), 0, t.length(), 0);
-                    t.setSpan(new AbsoluteSizeSpan(fontSize), 0, t.length(), 0);
+                    t.setSpan(new AbsoluteSizeSpan(CAPTION_FONT_SIZE), 0, t.length(), 0);
                     if (mode == 1) t.setSpan(new StyleSpan(Typeface.BOLD), 0, t.length(), 0);
                     if (mode == 2 && !hidden) {
                         t.setSpan(new BackgroundColorSpan(0xbb000000), 0, t.length(), 0);
@@ -129,7 +107,7 @@ final class ExportEngine {
                 finish("Error de exportación: " + error.getMessage());
             }
         }).build();
-        callback.progress("Exportando " + size[0] + " × " + size[1], -1);
+        callback.progress("Exportando " + OUTPUT_WIDTH + " × " + OUTPUT_HEIGHT, -1);
         try {
             transformer.start(edited, output.getAbsolutePath());
             handler.post(poll);
