@@ -6,10 +6,11 @@ Editor de clips locales para Android ARM64 (Android 10+). No requiere Termux. Us
 1. Abre un video local o busca un enlace de YouTube. Las sugerencias usan reglas de texto y capítulos; no son un modelo semántico.
 2. Selecciona un fragmento. Whisper solo procesa el intervalo elegido, hasta tres minutos.
 3. Corrige cada frase, marca tiempos en la reproducción, divide o une frases. El estilo Karaoke usa tiempos de tokens de Whisper cuando se pudieron asociar; en frases editadas o manuales, usa tiempos aproximados.
-4. Guarda un proyecto o exporta MP4 vertical 1080 × 1920. Los archivos se guardan en Movies/ClipStudio.
+4. El diccionario personal permite corregir términos recurrentes. La muestra vertical se renderiza con el motor real; el seguimiento frontal del rostro es experimental y puede volver al centro si no detecta una cara.
+5. Guarda un proyecto o exporta MP4 vertical 1080 × 1920. Los archivos se guardan en Movies/ClipStudio.
 
 ## Compilación
 JDK 17, Android SDK 35, NDK 28.2.13676358, CMake 3.22.1 y Gradle 8.9. Ejecutar `gradle assembleDebug` o consultar GitHub Actions. La compilación debug no usa una clave de publicación permanente; las instalaciones de compilaciones distintas pueden requerir una firma compatible. No guardar claves de firma ni contraseñas en el repositorio.
 
 ## Pruebas pendientes
-Validar el funcionamiento en Samsung S26 Ultra y Tab S10+, importación YouTube real, sincronía, rotación durante tareas y exportación. Pendientes selección semántica real, seguimiento facial, diccionario y firma de release. Una compilación exitosa no sustituye las pruebas funcionales.
+Validar el funcionamiento en Samsung S26 Ultra y Tab S10+, importación YouTube real, sincronía, rotación durante tareas y exportación. Pendientes selección semántica real, validación del seguimiento facial, sincronía real del karaoke y firma de release. Una compilación exitosa no sustituye las pruebas funcionales.

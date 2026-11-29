@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private boolean restoring;
     private boolean advanced;
     private boolean boundedPlayback;
+    private Switch faceTracking;
     private final Runnable previewLoop = new Runnable() {
         @Override public void run() {
             if (player != null && ready) {
@@ -213,8 +214,13 @@ public class MainActivity extends Activity {
         end.addTextChangedListener(intervalWatcher);
         color = spinner(layout, new String[]{"Blanco", "Amarillo", "Verde"});
         style = spinner(layout, new String[]{"Clásico", "Negrita", "Bloque oscuro", "Karaoke · palabra destacada", "Pop · palabra en bloque"});
+        button(layout, "Diccionario de correcciones", this::editDictionary);
+        faceTracking = new Switch(this);
+        faceTracking.setText("Seguimiento automático del rostro (experimental)");
+        addControl(layout, faceTracking);
         button(layout, "Previsualizar fragmento", this::preview);
-        button(layout, "Exportar MP4 vertical", this::render);
+        button(layout, "Ver muestra vertical real", () -> render(true));
+        button(layout, "Exportar MP4 vertical", () -> render(false));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setVisibility(android.view.View.GONE);
@@ -457,11 +463,13 @@ public class MainActivity extends Activity {
         final double a = seconds(start);
         final double b = seconds(end);
         final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
+        final String rules = getPreferences(MODE_PRIVATE).getString("dictionary", "");
         getPreferences(MODE_PRIVATE).edit().putInt("model", model.getSelectedItemPosition()).apply();
         player.pause();
         task(() -> {
             try {
-                String text = WhisperEngine.transcribe(this, uri, a, b, selected, this::note);
+                String raw = WhisperEngine.transcribe(this, uri, a, b, selected, this::note);
+                String text = CaptionDictionary.apply(raw, rules, b - a);
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     caption.setText(text);
@@ -553,7 +561,23 @@ public class MainActivity extends Activity {
         super.onStop();
     }
 
-    private void render() {
+    private void editDictionary() {
+        EditText text = new EditText(this);
+        text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        text.setMinLines(5);
+        text.setHint("palabra incorrecta = palabra correcta");
+        text.setText(getPreferences(MODE_PRIVATE).getString("dictionary", ""));
+        new AlertDialog.Builder(this).setTitle("Diccionario personal")
+                .setMessage("Una corrección por línea: original = corrección. Se aplica después de Whisper.")
+                .setView(text).setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", (dialog, which) -> {
+                    getPreferences(MODE_PRIVATE).edit().putString("dictionary",
+                            text.getText().toString()).apply();
+                    note("Diccionario guardado para futuras transcripciones.");
+                }).show();
+    }
+
+    private void render(boolean sample) {
         if (working || !valid()) return;
         final List<Captions.Cue> parsed;
         try {
@@ -567,9 +591,39 @@ public class MainActivity extends Activity {
         progress.setVisibility(android.view.View.VISIBLE);
         progress.setIndeterminate(true);
         status.setText("Preparando exportación…");
+        final Uri uri = source;
+        final double a = seconds(start);
+        final double b = sample ? Math.min(seconds(end), a + 12) : seconds(end);
+        final int tint = chosenColor();
+        final int mode = style.getSelectedItemPosition();
+        final boolean follow = faceTracking.isChecked();
+        if (!follow) {
+            startExport(uri, a, b, parsed, tint, mode, null, sample);
+            return;
+        }
+        worker.execute(() -> {
+            FaceCrop crop = null;
+            try {
+                crop = FaceCrop.scan(this, uri, a, b, this::note);
+            } catch (Exception e) {
+                android.util.Log.w("ClipStudio", "Face tracking; centered fallback", e);
+            }
+            final FaceCrop result = crop;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (result == null || !result.foundFace()) {
+                    android.widget.Toast.makeText(this, "No se detectó rostro; recorte centrado.",
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+                startExport(uri, a, b, parsed, tint, mode, result, sample);
+            });
+        });
+    }
+
+    private void startExport(Uri uri, double a, double b, List<Captions.Cue> parsed,
+                             int tint, int mode, FaceCrop crop, boolean sample) {
         try {
-            exporter.start(source, seconds(start), seconds(end), parsed, chosenColor(),
-                    style.getSelectedItemPosition(), new ExportEngine.Listener() {
+            exporter.start(uri, a, b, parsed, tint, mode, crop, sample, new ExportEngine.Listener() {
                 @Override public void progress(String message, int percent) {
                     if (isDestroyed()) return;
                     status.setText(message);
@@ -578,6 +632,20 @@ public class MainActivity extends Activity {
                 }
                 @Override public void finished(String message) {
                     finish(message);
+                }
+                @Override public void previewReady(File file) {
+                    if (isDestroyed()) { file.delete(); return; }
+                    VideoView video = new VideoView(MainActivity.this);
+                    video.setVideoURI(Uri.fromFile(file));
+                    video.setOnPreparedListener(p -> { p.setLooping(true); video.start(); });
+                    LinearLayout box = new LinearLayout(MainActivity.this);
+                    box.setGravity(Gravity.CENTER);
+                    box.addView(video, new LinearLayout.LayoutParams(dp(240), dp(420)));
+                    AlertDialog dialog = new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Muestra real · 1080 × 1920")
+                            .setView(box).setPositiveButton("Cerrar", null).create();
+                    dialog.setOnDismissListener(d -> { video.stopPlayback(); file.delete(); });
+                    dialog.show();
                 }
             });
         } catch (Exception e) {
@@ -600,6 +668,7 @@ public class MainActivity extends Activity {
         out.putInt("color", color.getSelectedItemPosition());
         out.putInt("style", style.getSelectedItemPosition());
         out.putInt("model", model.getSelectedItemPosition());
+        out.putInt("faceTracking", faceTracking.isChecked() ? 1 : 0);
         out.putInt("position", ready ? player.getCurrentPosition() : 0);
         out.putBoolean("interrupted", working);
         if (searchResult != null) {
@@ -629,6 +698,7 @@ public class MainActivity extends Activity {
         color.setSelection(state.getInt("color", 0));
         style.setSelection(state.getInt("style", 0));
         model.setSelection(state.getInt("model", 0));
+        faceTracking.setChecked(state.getInt("faceTracking", 0) != 0);
         activeUrl = state.getString("activeUrl");
         ArrayList<Bundle> bundles = state.getParcelableArrayList("suggestions");
         if (bundles != null) {

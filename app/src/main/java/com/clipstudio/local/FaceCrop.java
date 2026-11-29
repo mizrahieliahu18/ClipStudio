@@ -1,0 +1,132 @@
+package com.clipstudio.local;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Matrix;
+import android.graphics.PointF;
+import android.media.FaceDetector;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import androidx.media3.common.util.Size;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.effect.MatrixTransformation;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Samples frontal faces locally; interpolates a smooth portrait crop. */
+@UnstableApi
+final class FaceCrop implements MatrixTransformation {
+    private final long[] times;
+    private final float[] xs, ys;
+    private float cropX = 1, cropY = 1;
+    private final boolean foundFace;
+
+    private FaceCrop(long[] times, float[] xs, float[] ys, boolean foundFace) {
+        this.times = times;
+        this.xs = xs;
+        this.ys = ys;
+        this.foundFace = foundFace;
+    }
+
+    boolean foundFace() { return foundFace; }
+
+    static FaceCrop scan(Context context, Uri uri, double start, double end,
+                         YouTubeEngine.Status status) throws Exception {
+        List<Long> times = new ArrayList<>();
+        List<Float> xs = new ArrayList<>(), ys = new ArrayList<>();
+        float x = .5f, y = .5f;
+        boolean found = false;
+        try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
+            retriever.setDataSource(context, uri);
+            double length = end - start;
+            int count = Math.max(2, Math.min(120, (int)Math.ceil(length / 1.25) + 1));
+            for (int i = 0; i < count; i++) {
+                double t = Math.min(Math.max(0, length - .04), i * length / (count - 1));
+                status.set("Reencuadrando rostro · " + (i + 1) + "/" + count);
+                Bitmap frame = null, rgb = null;
+                try {
+                    frame = retriever.getScaledFrameAtTime(Math.round((start + t) * 1000000),
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480);
+                    if (frame != null) {
+                        int width = frame.getWidth() & ~1;
+                        int height = frame.getHeight();
+                        if (width >= 2 && height >= 2) {
+                            Bitmap resized = frame;
+                            if (width != frame.getWidth()) {
+                                resized = Bitmap.createScaledBitmap(frame, width, height, true);
+                            }
+                            try { rgb = resized.copy(Bitmap.Config.RGB_565, false); }
+                            finally { if (resized != frame) resized.recycle(); }
+                            if (rgb != null) {
+                                FaceDetector detector = new FaceDetector(width, height, 5);
+                                FaceDetector.Face[] faces = new FaceDetector.Face[5];
+                                int total = detector.findFaces(rgb, faces);
+                                float best = -1;
+                                PointF point = new PointF();
+                                float nx = x, ny = y;
+                                for (int j = 0; j < total; j++) {
+                                    FaceDetector.Face f = faces[j];
+                                    if (f == null || f.confidence() < .35f) continue;
+                                    f.getMidPoint(point);
+                                    float fx = point.x / width;
+                                    float fy = point.y / height;
+                                    float distance = found ? Math.abs(fx - x) + Math.abs(fy - y) : 0;
+                                    float score = (f.eyesDistance() / width) / (1 + 3 * distance);
+                                    if (score > best) {
+                                        best = score;
+                                        nx = fx;
+                                        ny = Math.min(1, fy + .13f);
+                                    }
+                                }
+                                if (best >= 0) {
+                                    x = found ? x * .55f + nx * .45f : nx;
+                                    y = found ? y * .55f + ny * .45f : ny;
+                                    found = true;
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    if (rgb != null) rgb.recycle();
+                    if (frame != null) frame.recycle();
+                }
+                times.add(Math.round(t * 1000000));
+                xs.add(x);
+                ys.add(y);
+            }
+        }
+        long[] ts = new long[times.size()];
+        float[] px = new float[ts.length], py = new float[ts.length];
+        for (int i = 0; i < ts.length; i++) {
+            ts[i] = times.get(i);
+            px[i] = xs.get(i);
+            py[i] = ys.get(i);
+        }
+        return new FaceCrop(ts, px, py, found);
+    }
+
+    @Override public Size configure(int width, int height) {
+        float aspect = (float) width / height;
+        float target = 9f / 16f;
+        cropX = Math.min(1, target / aspect);
+        cropY = Math.min(1, aspect / target);
+        return new Size(1080, 1920);
+    }
+
+    @Override public Matrix getMatrix(long timeUs) {
+        int i = 0;
+        while (i + 1 < times.length && times[i + 1] <= timeUs) i++;
+        float x = xs[i], y = ys[i];
+        if (i + 1 < times.length && times[i + 1] > times[i]) {
+            float f = Math.max(0, Math.min(1, (float)(timeUs - times[i]) / (times[i + 1] - times[i])));
+            x += (xs[i + 1] - x) * f;
+            y += (ys[i + 1] - y) * f;
+        }
+        float cx = Math.max(cropX - 1, Math.min(1 - cropX, 2 * x - 1));
+        float cy = Math.max(cropY - 1, Math.min(1 - cropY, 1 - 2 * y));
+        Matrix matrix = new Matrix();
+        matrix.postTranslate(-cx, -cy);
+        matrix.postScale(1 / cropX, 1 / cropY);
+        return matrix;
+    }
+}

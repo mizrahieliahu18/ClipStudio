@@ -29,6 +29,7 @@ final class ExportEngine {
     interface Listener {
         void progress(String message, int percent);
         void finished(String message);
+        default void previewReady(File file) { }
     }
     private final Context context;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -59,7 +60,7 @@ final class ExportEngine {
     private static final int CAPTION_FONT_SIZE = 64;
 
     void start(Uri source, double start, double end, List<Captions.Cue> cues,
-               int tint, int mode, Listener callback) throws Exception {
+               int tint, int mode, FaceCrop crop, boolean preview, Listener callback) throws Exception {
         listener = callback;
         canceled = false;
         output = new File(context.getCacheDir(), "clip-" + System.nanoTime() + ".mp4");
@@ -68,7 +69,8 @@ final class ExportEngine {
                         .setStartPositionMs(Math.round(start * 1000))
                         .setEndPositionMs(Math.round(end * 1000)).build()).build();
         List<Effect> effects = new ArrayList<>();
-        effects.add(Presentation.createForWidthAndHeight(OUTPUT_WIDTH, OUTPUT_HEIGHT,
+        if (crop != null && crop.foundFace()) effects.add(crop);
+        else effects.add(Presentation.createForWidthAndHeight(OUTPUT_WIDTH, OUTPUT_HEIGHT,
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
         if (!cues.isEmpty()) {
             TextOverlay dynamic = new TextOverlay() {
@@ -93,8 +95,13 @@ final class ExportEngine {
                 handler.removeCallbacks(poll);
                 transformer = null;
                 File completed = output;
-                listener.progress("Guardando en Galería…", 100);
-                new Thread(() -> save(completed), "clip-save").start();
+                if (preview) {
+                    listener.previewReady(completed);
+                    finish("Muestra de video lista.");
+                } else {
+                    listener.progress("Guardando en Galería…", 100);
+                    new Thread(() -> save(completed), "clip-save").start();
+                }
             }
             @Override public void onError(Composition composition, ExportResult result, ExportException error) {
                 handler.removeCallbacks(poll);
