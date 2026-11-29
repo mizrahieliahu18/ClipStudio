@@ -17,6 +17,11 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.effect.Presentation;
 import androidx.media3.effect.OverlayEffect;
 import androidx.media3.effect.TextOverlay;
+import androidx.media3.effect.OverlaySettings;
+import android.graphics.Typeface;
+import android.text.style.StyleSpan;
+import android.text.style.AbsoluteSizeSpan;
+import android.text.style.BackgroundColorSpan;
 import androidx.media3.transformer.*;
 import java.io.*;
 import java.util.*;
@@ -26,34 +31,48 @@ public class MainActivity extends Activity {
   private Uri source;
   private VideoView player;
   private EditText start,end,caption;
+  private Spinner style;
+  private List<Cue> previewCues=Collections.emptyList();
+  private static class Cue { final double start,end; final String text; Cue(double a,double b,String t){start=a;end=b;text=t;} }
+  private String at(List<Cue> cues,double seconds){for(Cue c:cues)if(seconds>=c.start&&seconds<c.end)return c.text;return "";}
+  private List<Cue> parseCues(){List<Cue> cues=new ArrayList<>();String raw=caption.getText().toString().trim();if(raw.isEmpty())return cues;double len=seconds(end)-seconds(start);if(!raw.contains("|")){cues.add(new Cue(0,len,raw));return cues;}double previous=0;for(String line:raw.split("\\r?\\n")){if(line.trim().isEmpty())continue;String[] parts=line.split("\\|",3);if(parts.length!=3)throw new IllegalArgumentException("Usa inicio | fin | texto, una frase por línea.");double a=Double.parseDouble(parts[0].trim()),b=Double.parseDouble(parts[1].trim());if(!Double.isFinite(a)||!Double.isFinite(b)||a<previous||b<=a||b>len+0.001||parts[2].trim().isEmpty())throw new IllegalArgumentException("Revisa los tiempos de las frases: deben estar ordenados y dentro del clip.");cues.add(new Cue(a,b,parts[2].trim()));previous=b;}return cues;}
+  private String wrapCaption(String text){StringBuilder out=new StringBuilder();int n=0;for(String word:text.split("\\s+")){if(n>0&&n+1+word.length()>23){out.append('\n');n=0;}if(n>0){out.append(' ');n++;}out.append(word);n+=word.length();}return out.toString();}
   private TextView status,overlay;
   private Spinner color;
   private Transformer transformer;
   private Button export;
   private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
-  private final Runnable previewLoop=new Runnable(){public void run(){if(player!=null && player.isPlaying()){int stop=(int)(seconds(end)*1000); if(stop>0 && player.getCurrentPosition()>=stop)player.pause();}handler.postDelayed(this,150);}};
+  private final Runnable previewLoop=new Runnable(){public void run(){if(player!=null && player.isPlaying()){int stop=(int)(seconds(end)*1000); if(stop>0 && player.getCurrentPosition()>=stop){player.pause();overlay.setText("");}else{overlay.setText(at(previewCues,player.getCurrentPosition()/1000.0-seconds(start)));}}handler.postDelayed(this,150);}};
   private double seconds(EditText e){try{return Double.parseDouble(e.getText().toString());}catch(Exception x){return -1;}}
   private void label(LinearLayout l,String s){TextView t=new TextView(this);t.setText(s);t.setTextSize(16);l.addView(t);}
   private EditText number(LinearLayout l,String s){EditText e=new EditText(this);e.setInputType(8194);e.setText(s);l.addView(e);return e;}
   private Button button(LinearLayout l,String s,Runnable r){Button b=new Button(this);b.setText(s);l.addView(b);b.setOnClickListener(v->r.run());return b;}
   @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(24,32,24,32);scroll.addView(l);setContentView(scroll);
-    label(l,"ClipStudio · Editor local");label(l,"Versión inicial: recorte manual y texto fijo");
+    scroll.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
+    scroll.requestApplyInsets();
+    label(l,"ClipStudio · Editor local");label(l,"Recorta, edita y exporta");
+    l.setBackgroundColor(Color.rgb(20,24,34));
     button(l,"Elegir video",()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,10);});
     android.widget.FrameLayout frame=new android.widget.FrameLayout(this);l.addView(frame,new LinearLayout.LayoutParams(-1,420));player=new VideoView(this);frame.addView(player,new android.widget.FrameLayout.LayoutParams(-1,-1));overlay=new TextView(this);overlay.setTextSize(24);overlay.setGravity(17);overlay.setShadowLayer(3,1,1,Color.BLACK);android.widget.FrameLayout.LayoutParams p=new android.widget.FrameLayout.LayoutParams(-1,-2,android.view.Gravity.BOTTOM);p.bottomMargin=30;frame.addView(overlay,p);
     label(l,"Inicio (segundos)");start=number(l,"0");label(l,"Fin (segundos)");end=number(l,"60");
-    label(l,"Texto de subtítulo fijo");caption=new EditText(this);caption.setHint("Escribe o corrige el texto");l.addView(caption);
+    label(l,"Subtítulos del clip");label(l,"Texto fijo o una frase por línea: inicio | fin | texto (segundos relativos al clip)");caption=new EditText(this);caption.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);caption.setMinLines(3);caption.setHint("0 | 3 | Primera frase\n3 | 6 | Segunda frase");l.addView(caption);
     color=new Spinner(this);color.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Blanco","Amarillo","Verde"}));l.addView(color);
-    button(l,"Previsualizar fragmento",()->{if(!valid())return;overlay.setText(caption.getText());overlay.setTextColor(chosenColor());player.seekTo((int)(seconds(start)*1000));player.start();});
+    style=new Spinner(this);style.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Clásico","Negrita","Bloque oscuro"}));l.addView(style);
+    button(l,"Previsualizar fragmento",()->{if(!valid())return;try{previewCues=parseCues();}catch(Exception e){status.setText("Subtítulos: "+e.getMessage());return;}overlay.setText(at(previewCues,0));overlay.setTextColor(chosenColor());overlay.setTypeface(null,style.getSelectedItemPosition()==1?Typeface.BOLD:Typeface.NORMAL);overlay.setBackgroundColor(style.getSelectedItemPosition()==2?0xbb000000:Color.TRANSPARENT);player.seekTo((int)(seconds(start)*1000));player.start();});
     export=button(l,"Exportar MP4 vertical",()->render());status=new TextView(this);l.addView(status);handler.post(previewLoop);
   }
   private int chosenColor(){return color.getSelectedItemPosition()==1?Color.YELLOW:color.getSelectedItemPosition()==2?Color.GREEN:Color.WHITE;}
   private boolean valid(){if(source==null||seconds(start)<0||seconds(end)<=seconds(start)|| (player.getDuration()>0&&seconds(end)*1000>player.getDuration()+100)){status.setText("Selecciona un video y un intervalo válido.");return false;}return true;}
-  @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==10&&c==RESULT_OK&&d!=null){source=d.getData();player.setVideoURI(source);player.setOnPreparedListener(m->{end.setText(String.valueOf(Math.min(60,m.getDuration()/1000.0)));player.seekTo(1);status.setText("Video listo");});}}
+  @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==10&&c==RESULT_OK&&d!=null){source=d.getData();player.setOnPreparedListener(m->{start.setText("0");end.setText(String.valueOf(Math.min(60,m.getDuration()/1000.0)));player.seekTo(1);status.setText("Video listo");});player.setOnErrorListener((m,w,e)->{status.setText("No se pudo reproducir el video");return true;});player.setVideoURI(source);}}
   private void render(){if(!valid())return;player.pause();export.setEnabled(false);status.setText("Exportando…");try{
     File out=new File(getCacheDir(),"clip-"+System.currentTimeMillis()+".mp4");
     MediaItem item=new MediaItem.Builder().setUri(source).setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder().setStartPositionMs((long)(seconds(start)*1000)).setEndPositionMs((long)(seconds(end)*1000)).build()).build();
     List<Effect> effects=new ArrayList<>();effects.add(Presentation.createForAspectRatio(9f/16f,Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));effects.add(Presentation.createForHeight(1920));
-    if(caption.length()>0){SpannableString text=new SpannableString(caption.getText().toString());text.setSpan(new ForegroundColorSpan(chosenColor()),0,text.length(),0);effects.add(new OverlayEffect(Collections.singletonList(TextOverlay.createStaticTextOverlay(text))));}
+    final List<Cue> cues=parseCues();final int tint=chosenColor(), mode=style.getSelectedItemPosition();
+    if(!cues.isEmpty()){TextOverlay dynamic=new TextOverlay(){
+      @Override public SpannableString getText(long us){String value=wrapCaption(at(cues,us/1000000.0));boolean hidden=value.isEmpty();SpannableString t=new SpannableString(hidden?" ":value);t.setSpan(new ForegroundColorSpan(hidden?Color.TRANSPARENT:tint),0,t.length(),0);t.setSpan(new AbsoluteSizeSpan(64),0,t.length(),0);if(mode==1)t.setSpan(new StyleSpan(Typeface.BOLD),0,t.length(),0);if(mode==2&&!hidden)t.setSpan(new BackgroundColorSpan(0xbb000000),0,t.length(),0);return t;}
+      @Override public OverlaySettings getOverlaySettings(long us){return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f,-0.65f).build();}
+    };effects.add(new OverlayEffect(Collections.singletonList(dynamic)));}
     EditedMediaItem edited=new EditedMediaItem.Builder(item).setEffects(new Effects(Collections.emptyList(),effects)).build();
     transformer=new Transformer.Builder(this).addListener(new Transformer.Listener(){
       @Override public void onCompleted(Composition composition,ExportResult result){new Thread(()->save(out)).start();}
