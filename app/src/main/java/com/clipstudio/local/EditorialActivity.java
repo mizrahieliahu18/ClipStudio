@@ -1,0 +1,288 @@
+package com.clipstudio.local;
+
+import android.app.*;
+import android.content.*;
+import android.content.res.Configuration;
+import android.net.Uri;
+import android.os.*;
+import android.text.InputType;
+import android.view.View;
+import android.widget.*;
+import java.io.OutputStream;
+import java.util.concurrent.*;
+
+public final class EditorialActivity extends Activity {
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private EditText link, title, author, date, body;
+    private Spinner model, method, output;
+    private TextView status, sourceLabel;
+    private ProgressBar busyBar;
+    private LinearLayout layout;
+    private Uri local;
+    private EditorialProject project;
+    private boolean working, loading;
+    private final java.util.List<View> controls = new java.util.ArrayList<>();
+    private String dictionary = "";
+    private String selectedOutput = "full";
+    private String currentKey = "";
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        dictionary = getIntent().getStringExtra("dictionary");
+        if (dictionary == null) dictionary = "";
+        ScrollView scroll = new ScrollView(this);
+        layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(24, 32, 24, 32);
+        scroll.addView(layout);
+        setContentView(scroll);
+        scroll.setOnApplyWindowInsetsListener((v, i) -> {
+            v.setPadding(i.getSystemWindowInsetLeft(), i.getSystemWindowInsetTop(),
+                    i.getSystemWindowInsetRight(), i.getSystemWindowInsetBottom());
+            return i;
+        });
+        scroll.requestApplyInsets();
+        label("Estudio editorial", 28);
+        label("Redacción de conferencias · Word editable", 16);
+        link = field("Enlace de YouTube de la conferencia completa", getIntent().getStringExtra("url"), false);
+        local = getIntent().getParcelableExtra("local");
+        sourceLabel = label(local == null ? "O selecciona un archivo de audio/video" : "Archivo local seleccionado", 14);
+        button("Elegir conferencia local", this::chooseLocal);
+        method = spinner(new String[]{"Whisper: transcribir audio completo", "Usar subtítulos de YouTube"});
+        model = spinner(new String[]{"Tiny · rápido", "Base · equilibrado", "Small · precisión"});
+        model.setSelection(1);
+        title = field("Título de la conferencia", "", false);
+        author = field("Conferencista", "Rav Shaul A. Maleh", false);
+        date = field("Fecha (opcional)", "", false);
+        output = spinner(new String[]{"Documento completo", "Folleto semanal"});
+        output.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
+                if (loading || working) return;
+                saveEdit();
+                selectedOutput = i == 1 ? "brief" : "full";
+                if (project != null) body.setText(project.text(selectedOutput + "Edited").isEmpty()
+                        ? project.text(selectedOutput) : project.text(selectedOutput + "Edited"));
+            }
+            public void onNothingSelected(AdapterView<?> p) {}
+        });
+        button("1 · Transcribir / continuar", () -> process(false));
+        button("2 · Redactar con IA local", () -> new AlertDialog.Builder(this)
+                .setTitle("Redacción editorial local")
+                .setMessage("La primera vez descarga un modelo de 2.5 GB. Procesamiento local, sin API de pago. "
+                        + "Revisa citas, términos y enseñanzas antes de publicar.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Redactar", (d, w) -> process(true)).show());
+        button("Consultar transcripción original", this::showTranscript);
+        label("Borrador editorial editable · ## para subtítulos", 16);
+        body = field("Aquí aparecerá el documento redactado", "", true);
+        button("Guardar borrador", this::saveEdit);
+        button("Exportar a Word (.docx)", this::export);
+        button("Exportar transcripción original a Word", this::exportSource);
+        busyBar = new ProgressBar(this);
+        busyBar.setVisibility(View.GONE);
+        layout.addView(busyBar);
+        status = label("Selecciona la conferencia y el método de transcripción.", 14);
+        if (state != null) {
+            loading = true;
+            link.setText(state.getString("link", ""));
+            local = state.getParcelable("local");
+            title.setText(state.getString("title", ""));
+            author.setText(state.getString("author", ""));
+            date.setText(state.getString("date", ""));
+            body.setText(state.getString("body", ""));
+            model.setSelection(state.getInt("model", 1));
+            method.setSelection(state.getInt("method", 0));
+            selectedOutput = state.getString("output", "full");
+            output.setSelection(selectedOutput.equals("brief") ? 1 : 0);
+            loading = false;
+        }
+    }
+
+    private TextView label(String text, int size) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(size);
+        layout.addView(t);
+        return t;
+    }
+    private EditText field(String hint, String initial, boolean multi) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setText(initial == null ? "" : initial);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | (multi ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
+        if (multi) { e.setMinLines(12); e.setGravity(android.view.Gravity.TOP); }
+        else e.setSingleLine(true);
+        layout.addView(e);
+        controls.add(e);
+        return e;
+    }
+    private Spinner spinner(String[] options) {
+        Spinner s = new Spinner(this);
+        s.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options));
+        layout.addView(s);
+        controls.add(s);
+        return s;
+    }
+    private void button(String title, Runnable action) {
+        Button b = new Button(this);
+        b.setText(title);
+        layout.addView(b);
+        controls.add(b);
+        b.setOnClickListener(v -> { if (!working) action.run(); });
+    }
+    private void note(String message) {
+        runOnUiThread(() -> { if (!isDestroyed()) status.setText(message); });
+    }
+    private void busy(boolean value) {
+        working = value;
+        for (View v : controls) v.setEnabled(!value);
+        busyBar.setVisibility(value ? View.VISIBLE : View.GONE);
+        if (value) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    private void chooseLocal() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "audio/*"});
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(i, 50);
+    }
+    private void process(boolean redact) {
+        if (working) return;
+        String url = link.getText().toString().trim();
+        final boolean youtube = !url.isEmpty();
+        final String source;
+        try {
+            source = youtube ? YouTubeEngine.checkUrl(url) : local == null ? "" : local.toString();
+            if (source.isEmpty()) throw new IllegalArgumentException("Selecciona una conferencia.");
+        } catch (Exception e) { note(e.getMessage()); return; }
+        final String mode = method.getSelectedItemPosition() == 1 ? "captions" : "whisper";
+        if (!youtube && mode.equals("captions")) { note("Para archivo local utiliza Whisper."); return; }
+        final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
+        final String kind = output.getSelectedItemPosition() == 1 ? "brief" : "full";
+        final String heading = title.getText().toString(), speaker = author.getText().toString(), when = date.getText().toString();
+        saveEdit();
+        busy(true);
+        worker.execute(() -> {
+            try {
+                EditorialProject p = new EditorialProject(this, source, youtube, mode, selected, dictionary);
+                p.transcribe(this::note);
+                String generated = redact ? p.draft(kind.equals("brief"), this::note) : p.text(kind);
+                p.state.put("title", heading);
+                p.state.put("author", speaker);
+                p.state.put("date", when);
+                p.save();
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    project = p;
+                    currentKey = source;
+                    selectedOutput = kind;
+                    String edited = p.text(kind + "Edited");
+                    body.setText(edited.isEmpty() ? generated : edited);
+                    note(redact ? "Borrador listo para revisión editorial." : "Transcripción completa guardada. Puedes consultarla o redactar.");
+                });
+            } catch (Exception | LinkageError e) {
+                note("Proceso detenido: " + e.getMessage() + ". Puedes continuar con la misma fuente.");
+            } finally {
+                runOnUiThread(() -> { if (!isDestroyed()) busy(false); });
+            }
+        });
+    }
+    private void saveEdit() {
+        if (project == null || body == null || loading || working) return;
+        try {
+            project.state.put(selectedOutput + "Edited", body.getText().toString());
+            project.state.put("title", title.getText().toString());
+            project.state.put("author", author.getText().toString());
+            project.state.put("date", date.getText().toString());
+            project.save();
+        } catch (Exception e) { note("No se pudo guardar: " + e.getMessage()); }
+    }
+    private void showTranscript() {
+        if (project == null) { note("Primero transcribe o reabre la conferencia."); return; }
+        try {
+            TextView t = new TextView(this);
+            t.setText(project.transcript());
+            t.setTextIsSelectable(true);
+            t.setPadding(20, 12, 20, 12);
+            ScrollView s = new ScrollView(this);
+            s.addView(t);
+            new AlertDialog.Builder(this).setTitle("Fuente original · sin edición").setView(s)
+                    .setPositiveButton("Cerrar", null).show();
+        } catch (Exception e) { note(e.getMessage()); }
+    }
+    private String exportBody = "";
+    private boolean exportBooklet;
+    private String exportTitle;
+    private void export() {
+        if (body.getText().toString().trim().isEmpty()) { note("No hay borrador editorial."); return; }
+        if (title.getText().toString().trim().isEmpty()) { note("Escribe el título antes de exportar."); return; }
+        saveEdit();
+        exportBody = body.getText().toString();
+        exportBooklet = selectedOutput.equals("brief");
+        exportTitle = title.getText().toString();
+        createWord();
+    }
+    private void exportSource() {
+        if (project == null) { note("Primero transcribe la conferencia."); return; }
+        try {
+            exportBody = project.transcript();
+            exportBooklet = false;
+            exportTitle = "Transcripción original · " + title.getText().toString();
+            createWord();
+        } catch (Exception e) { note(e.getMessage()); }
+    }
+    private void createWord() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        i.putExtra(Intent.EXTRA_TITLE, exportTitle.replaceAll("[\\\\/:*?\"<>|]", "_") + ".docx");
+        startActivityForResult(i, 51);
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (request == 50) {
+            local = data.getData();
+            try { getContentResolver().takePersistableUriPermission(local, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+            catch (SecurityException ignored) {}
+            link.setText("");
+            sourceLabel.setText("Archivo local seleccionado");
+        } else if (request == 51) {
+            try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                if (out == null) throw new IllegalStateException("No se pudo abrir destino.");
+                EditorialDocx.write(out, exportTitle, author.getText().toString(), date.getText().toString(),
+                        exportBody, exportBooklet);
+                note("Documento Word guardado.");
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+                share.putExtra(Intent.EXTRA_STREAM, data.getData());
+                share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                new AlertDialog.Builder(this).setMessage("¿Compartir el documento?")
+                        .setNegativeButton("Cerrar", null).setPositiveButton("Compartir", (d, w) ->
+                                startActivity(Intent.createChooser(share, "Compartir Word"))).show();
+            } catch (Exception e) { note("Error Word: " + e.getMessage()); }
+        }
+    }
+    @Override public void onConfigurationChanged(Configuration config) { super.onConfigurationChanged(config); }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("link", link.getText().toString());
+        out.putParcelable("local", local);
+        out.putString("title", title.getText().toString());
+        out.putString("author", author.getText().toString());
+        out.putString("date", date.getText().toString());
+        out.putString("body", body.getText().toString());
+        out.putInt("model", model.getSelectedItemPosition());
+        out.putInt("method", method.getSelectedItemPosition());
+        out.putString("output", selectedOutput);
+    }
+    @Override protected void onStop() { saveEdit(); super.onStop(); }
+    @Override public void onBackPressed() {
+        if (working) { note("El proceso está en curso. Puedes continuar después de cerrar Android; los bloques terminados quedan guardados."); return; }
+        saveEdit();
+        super.onBackPressed();
+    }
+    @Override protected void onDestroy() { worker.shutdownNow(); super.onDestroy(); }
+}

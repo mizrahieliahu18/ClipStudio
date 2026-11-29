@@ -191,6 +191,75 @@ final class YouTubeEngine  {
         if(fs!=null)for(File f:fs)if(f.isFile()&&f.getName().startsWith("video.")&&!f.getName().endsWith(".part")&&!f.getName().endsWith(".ytdl")&&f.length()>0)return f;
         throw new IOException("YouTube no devolvió el video.");
     }
+    static synchronized File editorialAudio(Context c, String url, File folder, Status status) throws Exception {
+        init(c);
+        File ready = new File(folder, "conference.audio");
+        if (ready.isFile()) return ready;
+        YoutubeDLRequest request = new YoutubeDLRequest(checkUrl(url));
+        request.addOption("--no-playlist");
+        request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best");
+        request.addOption("-o", new File(folder, "download.%(ext)s").getAbsolutePath());
+        status.set("Descargando audio completo, sin video HD…");
+        YoutubeDL.getInstance().execute(request);
+        File[] files = folder.listFiles();
+        if (files != null) for (File file : files) {
+            if (file.getName().startsWith("download.") && !file.getName().endsWith(".part")
+                    && !file.getName().endsWith(".ytdl") && file.length() > 0) {
+                if (file.renameTo(ready)) return ready;
+            }
+        }
+        throw new IOException("No se pudo guardar audio de la conferencia.");
+    }
+
+    static synchronized List<Suggestion> editorialCaptions(Context c, String url, Status status) throws Exception {
+        init(c);
+        File dir = new File(c.getCacheDir(), "editorial-captions-" + System.nanoTime());
+        if (!dir.mkdirs()) throw new IOException("Sin espacio de trabajo.");
+        try {
+            YoutubeDLRequest req = new YoutubeDLRequest(checkUrl(url));
+            req.addOption("--no-playlist");
+            req.addOption("--skip-download");
+            req.addOption("--write-subs");
+            req.addOption("--write-auto-subs");
+            req.addOption("--sub-langs", "es,es-.*");
+            req.addOption("--sub-format", "json3");
+            req.addOption("-o", new File(dir, "source.%(ext)s").getAbsolutePath());
+            status.set("Descargando subtítulos originales de YouTube…");
+            YoutubeDL.getInstance().execute(req);
+            File[] files = dir.listFiles();
+            List<Suggestion> result = new ArrayList<>();
+            if (files == null) return result;
+            Arrays.sort(files, Comparator.comparing(File::getName));
+            for (File file : files) {
+                if (!file.getName().endsWith(".json3")) continue;
+                JSONArray events = new JSONObject(read(file)).optJSONArray("events");
+                if (events == null) continue;
+                for (int i = 0; i < events.length(); i++) {
+                    JSONObject e = events.optJSONObject(i);
+                    if (e == null) continue;
+                    JSONArray segs = e.optJSONArray("segs");
+                    if (segs == null) continue;
+                    StringBuilder text = new StringBuilder();
+                    for (int j = 0; j < segs.length(); j++) {
+                        JSONObject seg = segs.optJSONObject(j);
+                        if (seg != null) text.append(seg.optString("utf8"));
+                    }
+                    String value = text.toString().replaceAll("\\s+", " ").trim();
+                    double a = e.optDouble("tStartMs", 0) / 1000;
+                    double b = a + e.optDouble("dDurationMs", 0) / 1000;
+                    if (b > a && !value.isEmpty()) result.add(new Suggestion(a, b, value, 0));
+                }
+                if (!result.isEmpty()) break;
+            }
+            result.sort(Comparator.comparingDouble(x -> x.a));
+            return result;
+        } finally {
+            File[] files = dir.listFiles();
+            if (files != null) for (File f : files) f.delete();
+            dir.delete();
+        }
+    }
+
     private static String read(File f) throws IOException  {
         try (InputStream in = new FileInputStream(f))  {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);

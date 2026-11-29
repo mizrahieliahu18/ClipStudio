@@ -1,0 +1,223 @@
+package com.clipstudio.local;
+
+import android.content.Context;
+import android.net.Uri;
+import android.media.MediaMetadataRetriever;
+import android.util.AtomicFile;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
+import org.json.*;
+
+/** Each source has its own durable checkpoint; source transcript and editorial text are independent. */
+final class EditorialProject {
+    private final Context context;
+    final File folder;
+    final String key;
+    private final AtomicFile stateFile;
+    JSONObject state;
+
+    EditorialProject(Context c, String source, boolean fromYoutube, String method,
+                     WhisperEngine.Model model, String dictionary) throws Exception {
+        context = c.getApplicationContext();
+        key = source;
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+                (source + "\n" + method + "\n" + model.name()).getBytes(StandardCharsets.UTF_8));
+        StringBuilder id = new StringBuilder();
+        for (byte b : digest) id.append(String.format(Locale.ROOT, "%02x", b & 255));
+        folder = new File(context.getFilesDir(), "editorial/" + id);
+        if (!folder.exists() && !folder.mkdirs()) throw new IOException("No se pudo crear proyecto.");
+        stateFile = new AtomicFile(new File(folder, "project.json"));
+        if (stateFile.getBaseFile().exists()) {
+            state = new JSONObject(new String(stateFile.readFully(), StandardCharsets.UTF_8));
+        } else {
+            state = new JSONObject();
+            state.put("source", source);
+            state.put("youtube", fromYoutube);
+            state.put("method", method);
+            state.put("model", model.name());
+            state.put("dictionary", dictionary);
+            state.put("blocks", new JSONArray());
+            state.put("drafts", new JSONArray());
+            state.put("briefs", new JSONArray());
+            save();
+        }
+    }
+
+    synchronized void save() throws Exception {
+        FileOutputStream out = null;
+        try {
+            out = stateFile.startWrite();
+            out.write(state.toString().getBytes(StandardCharsets.UTF_8));
+            stateFile.finishWrite(out);
+        } catch (Exception e) {
+            if (out != null) stateFile.failWrite(out);
+            throw e;
+        }
+    }
+
+    String text(String name) { return state.optString(name, ""); }
+
+    String transcript() throws Exception {
+        StringBuilder out = new StringBuilder();
+        JSONArray blocks = state.getJSONArray("blocks");
+        for (int i = 0; i < blocks.length(); i++) {
+            JSONObject block = blocks.getJSONObject(i);
+            out.append("[").append(time(block.getDouble("start"))).append(" – ")
+                    .append(time(block.getDouble("end"))).append("]\n")
+                    .append(block.optString("raw")).append("\n\n");
+        }
+        return out.toString().trim();
+    }
+
+    private static String time(double seconds) {
+        long s = (long) seconds;
+        return String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+    }
+
+    void transcribe(YouTubeEngine.Status status) throws Exception {
+        if (state.optBoolean("transcribed")) return;
+        if (state.optString("method").equals("captions")) {
+            List<YouTubeEngine.Suggestion> cues = YouTubeEngine.editorialCaptions(context, key, status);
+            if (cues.isEmpty()) throw new IOException("No se encontraron subtítulos en español. Elige Whisper.");
+            JSONArray blocks = new JSONArray();
+            double a = -1, b = 0;
+            StringBuilder text = new StringBuilder();
+            for (YouTubeEngine.Suggestion cue : cues) {
+                if (a < 0) a = cue.a;
+                if (cue.a - a >= 100 || text.length() > 2000) {
+                    appendBlock(blocks, a, b, text.toString());
+                    text.setLength(0);
+                    a = cue.a;
+                }
+                text.append(cue.text).append(' ');
+                b = cue.b;
+            }
+            if (text.length() > 0) appendBlock(blocks, a, b, text.toString());
+            state.put("blocks", blocks);
+            state.put("transcribed", true);
+            save();
+            return;
+        }
+        File input;
+        if (state.optBoolean("youtube")) {
+            input = YouTubeEngine.editorialAudio(context, key, folder, status);
+        } else {
+            input = new File(folder, "local.media");
+            if (!input.isFile()) {
+                File partial = new File(folder, "local.part");
+                status.set("Preparando archivo de la conferencia…");
+                try (InputStream in = context.getContentResolver().openInputStream(Uri.parse(key));
+                     FileOutputStream out = new FileOutputStream(partial)) {
+                    if (in == null) throw new IOException("No se pudo abrir el archivo.");
+                    byte[] buf = new byte[131072];
+                    int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                    out.getFD().sync();
+                }
+                if (!partial.renameTo(input)) throw new IOException("No se pudo guardar archivo.");
+            }
+        }
+        Uri uri = Uri.fromFile(input);
+        double duration;
+        try (MediaMetadataRetriever meta = new MediaMetadataRetriever()) {
+            meta.setDataSource(context, uri);
+            duration = Long.parseLong(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0;
+        }
+        if (!Double.isFinite(duration) || duration <= 0) throw new IOException("Duración desconocida.");
+        JSONArray blocks = state.getJSONArray("blocks");
+        double a = blocks.length() == 0 ? 0 : blocks.getJSONObject(blocks.length() - 1).getDouble("end");
+        WhisperEngine.Model model = WhisperEngine.Model.valueOf(state.getString("model"));
+        while (a + .02 < duration) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
+            double b = Math.min(duration, a + 90);
+            String prefix = "Transcripción " + time(a) + "/" + time(duration) + " · ";
+            String raw = WhisperEngine.transcribe(context, uri, a, b, model, s -> status.set(prefix + s));
+            StringBuilder original = new StringBuilder();
+            for (Captions.Cue cue : Captions.parse(raw, b - a)) {
+                original.append("[").append(time(a + cue.start)).append("] ").append(cue.text).append('\n');
+            }
+            appendBlock(blocks, a, b, original.toString());
+            save();
+            a = b;
+        }
+        state.put("transcribed", true);
+        save();
+    }
+
+    private static void appendBlock(JSONArray blocks, double a, double b, String raw) throws JSONException {
+        JSONObject item = new JSONObject();
+        item.put("start", a);
+        item.put("end", b);
+        item.put("raw", raw.trim());
+        blocks.put(item);
+    }
+
+    String draft(boolean brief, YouTubeEngine.Status status) throws Exception {
+        if (!state.optBoolean("transcribed")) throw new IllegalStateException("Primero termina la transcripción.");
+        JSONArray blocks = state.getJSONArray("blocks");
+        JSONArray drafts = state.getJSONArray("drafts");
+        JSONArray briefs = state.getJSONArray("briefs");
+        String dictionary = state.optString("dictionary");
+        try (EditorialModel editor = new EditorialModel(context, status)) {
+            for (int i = drafts.length(); i < blocks.length(); i++) {
+                JSONObject block = blocks.getJSONObject(i);
+                String raw = block.optString("raw");
+                status.set("Redacción editorial: sección " + (i + 1) + "/" + blocks.length());
+                String result = "";
+                if (!raw.trim().isEmpty()) {
+                    result = editor.generate("Redacta este fragmento como sección de una conferencia escrita. "
+                            + "Conserva argumentos, historias y ejemplos importantes, sin resumir en exceso. "
+                            + "Elimina muletillas, no inventes introducción ni cierre. Escribe párrafos completos. "
+                            + "Incluye un subtítulo con ## solamente si hay un tema claramente nuevo. "
+                            + "Diccionario de grafías (no son hechos): " + dictionary, raw, 1100);
+                }
+                drafts.put(result);
+                save();
+            }
+            String full = join(drafts);
+            state.put("full", full);
+            save();
+            if (!brief) return full;
+            for (int i = briefs.length(); i < drafts.length(); i++) {
+                status.set("Preparando folleto: sección " + (i + 1) + "/" + drafts.length());
+                String value = drafts.optString(i);
+                briefs.put(value.trim().isEmpty() ? "" : editor.generate(
+                        "Extrae las enseñanzas centrales y ejemplos esenciales en un párrafo breve de hasta 60 palabras. "
+                                + "No agregues información ni citas.", value, 180));
+                save();
+            }
+            // Hierarchical synthesis, never truncate a long conference to the first N characters.
+            List<String> level = new ArrayList<>();
+            for (int i = 0; i < briefs.length(); i++) {
+                if (!briefs.optString(i).trim().isEmpty()) level.add(briefs.optString(i));
+            }
+            if (level.isEmpty()) throw new IOException("No hay contenido para el folleto.");
+            while (level.size() > 1) {
+                List<String> next = new ArrayList<>();
+                for (int i = 0; i < level.size(); i += 4) {
+                    String source = String.join("\n\n", level.subList(i, Math.min(level.size(), i + 4)));
+                    status.set("Integrando secciones del folleto…");
+                    next.add(editor.generate("Integra estas enseñanzas en español editorial, en orden lógico. "
+                            + "Conserva los puntos centrales y evita repeticiones. No inventes citas. "
+                            + "Usa subtítulos ## cuando proceda.", source, 700));
+                }
+                level = next;
+            }
+            String result = level.get(0);
+            state.put("brief", result);
+            save();
+            return result;
+        }
+    }
+
+    private static String join(JSONArray array) {
+        List<String> sections = new ArrayList<>();
+        for (int i = 0; i < array.length(); i++) {
+            String s = array.optString(i);
+            if (!s.trim().isEmpty()) sections.add(s);
+        }
+        return String.join("\n\n", sections);
+    }
+}

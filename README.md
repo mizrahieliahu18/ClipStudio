@@ -17,3 +17,6 @@ El flujo manual de GitHub Actions admite los secretos CLIPSTUDIO_KEYSTORE_B64, C
 
 ## Pruebas pendientes
 Validar el funcionamiento en Samsung S26 Ultra y Tab S10+, importación YouTube real, sincronía, rotación durante tareas y exportación. Pendientes pruebas de inferencia semántica y calidad de selección, seguimiento facial, sincronía real del karaoke y firma de release. Una compilación exitosa no sustituye las pruebas funcionales.
+
+## Estudio editorial (desarrollo)
+Desde la pantalla principal se abre una actividad independiente. Permite transcribir la clase por bloques con puntos de recuperación, elegir subtítulos YouTube, generar borradores completos y folletos con Qwen3-4B local, revisar el original y exportar DOCX editable. El modelo de 2.5 GB se descarga exclusivamente al redactar. Antes de compilar en local, ejecutar `bash scripts/build-editor-native.sh`; CI lo hace automáticamente. La calidad editorial, inferencia en teléfonos y firma release todavía requieren pruebas.

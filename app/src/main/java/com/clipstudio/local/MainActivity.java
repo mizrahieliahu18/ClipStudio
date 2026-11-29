@@ -104,6 +104,14 @@ public class MainActivity extends Activity {
         title.setTextColor(0xffe9e9ff);
         layout.addView(title);
         label(layout, "Editor local · Sin suscripciones");
+        button(layout, "Estudio editorial · Conferencia a Word", () -> {
+            autosave();
+            Intent intent = new Intent(this, EditorialActivity.class);
+            intent.putExtra("url", youtube.getText().toString());
+            intent.putExtra("dictionary", getPreferences(MODE_PRIVATE).getString("dictionary", ""));
+            if (source != null && "content".equals(source.getScheme())) intent.putExtra("local", source);
+            startActivity(intent);
+        });
         button(layout, "Guardar proyecto", this::saveProject);
         button(layout, "Abrir proyectos guardados", this::openProjects);
         label(layout, "YouTube (videos propios o autorizados)");
