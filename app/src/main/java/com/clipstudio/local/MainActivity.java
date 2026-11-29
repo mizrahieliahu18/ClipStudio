@@ -45,6 +45,8 @@ public class MainActivity extends Activity {
     private boolean advanced;
     private boolean boundedPlayback;
     private Switch faceTracking;
+    private Switch semanticSearch;
+    private EditText semanticFocus;
     private final Runnable previewLoop = new Runnable() {
         @Override public void run() {
             if (player != null && ready) {
@@ -110,6 +112,14 @@ public class MainActivity extends Activity {
         youtube.setHint("https://youtu.be/...");
         youtube.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         addControl(layout, youtube);
+        semanticSearch = new Switch(this);
+        semanticSearch.setText("IA semántica local (descarga inicial ~135 MB)");
+        semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic", true));
+        addControl(layout, semanticSearch);
+        semanticFocus = new EditText(this);
+        semanticFocus.setHint("Tema de interés (opcional)");
+        semanticFocus.setText(getPreferences(MODE_PRIVATE).getString("semanticFocus", ""));
+        addControl(layout, semanticFocus);
         button(layout, "Buscar fragmentos de YouTube", this::findYouTube);
         button(layout, "Ver sugerencias anteriores", this::showSuggestions);
         button(layout, "Elegir video", this::chooseVideo);
@@ -380,14 +390,18 @@ public class MainActivity extends Activity {
             note(e.getMessage());
             return;
         }
+        final boolean useAi = semanticSearch.isChecked();
+        final String focus = semanticFocus.getText().toString();
+        getPreferences(MODE_PRIVATE).edit().putBoolean("semantic", useAi)
+                .putString("semanticFocus", focus).apply();
         task(() -> {
             try {
-                YouTubeEngine.Search result = YouTubeEngine.search(this, url, this::note);
+                YouTubeEngine.Search result = YouTubeEngine.search(this, url, useAi, focus, this::note);
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     activeUrl = url;
                     searchResult = result;
-                    status.setText("Búsqueda terminada.");
+                    status.setText(result.semantic ? "Búsqueda semántica terminada." : "Búsqueda por reglas/capítulos terminada.");
                     showSuggestions();
                 });
             } catch (Exception e) {
@@ -407,18 +421,20 @@ public class MainActivity extends Activity {
             return;
         }
         List<YouTubeEngine.Suggestion> list = searchResult.suggestions;
-        String[] items = new String[list.size() + 1];
+        String[] items = new String[list.size() + (list.isEmpty() ? 1 : 2)];
         for (int i = 0; i < list.size(); i++) {
             YouTubeEngine.Suggestion x = list.get(i);
             items[i] = time(x.a) + " – " + time(x.b) + "\n"
                     + x.text.substring(0, Math.min(110, x.text.length()));
         }
         items[list.size()] = "Elegir intervalo manual";
+        if (!list.isEmpty()) items[list.size() + 1] = "Preparar todos los clips y transcribir";
         new AlertDialog.Builder(this)
-                .setTitle(list.isEmpty() ? "No hay subtítulos/capítulos utilizables" : "Fragmentos sugeridos por reglas de texto")
+                .setTitle(list.isEmpty() ? "No hay subtítulos/capítulos utilizables" : searchResult.semantic ? "Fragmentos sugeridos por IA local" : "Fragmentos sugeridos por reglas de texto")
                 .setItems(items, (d, i) -> {
                     if (working) return;
                     if (i == list.size()) manualYouTube();
+                    else if (i == list.size() + 1) prepareAll();
                     else downloadClip(list.get(i).a, list.get(i).b);
                 }).show();
     }
@@ -455,6 +471,69 @@ public class MainActivity extends Activity {
                 note("Descarga: " + e.getMessage());
             }
         });
+    }
+
+    private void prepareAll() {
+        if (searchResult == null || searchResult.suggestions.isEmpty() || working) return;
+        final String url = activeUrl;
+        final List<YouTubeEngine.Suggestion> clips = new ArrayList<>(searchResult.suggestions);
+        final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
+        final String rules = getPreferences(MODE_PRIVATE).getString("dictionary", "");
+        final Bundle template = snapshot();
+        template.putBoolean("interrupted", false);
+        task(() -> {
+            int completed = 0;
+            Bundle first = null;
+            List<String> errors = new ArrayList<>();
+            for (int i = 0; i < clips.size(); i++) {
+                final String prefix = "Clip " + (i + 1) + "/" + clips.size() + " · ";
+                YouTubeEngine.Suggestion s = clips.get(i);
+                try {
+                    File file = YouTubeEngine.download(this, url, s.a, s.b, text -> note(prefix + text));
+                    Uri uri = Uri.fromFile(file);
+                    double duration;
+                    try (android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever()) {
+                        retriever.setDataSource(this, uri);
+                        duration = Long.parseLong(retriever.extractMetadata(
+                                android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0;
+                    }
+                    double endTime = Math.min(duration, s.b - s.a);
+                    if (!Double.isFinite(endTime) || endTime <= 0) throw new IllegalStateException("Duración inválida.");
+                    String raw = WhisperEngine.transcribe(this, uri, 0, endTime, selected,
+                            text -> note(prefix + text));
+                    String corrected = CaptionDictionary.apply(raw, rules, endTime);
+                    Bundle state = new Bundle(template);
+                    state.putString("source", uri.toString());
+                    state.putString("start", "0");
+                    state.putString("end", Double.toString(endTime));
+                    state.putString("caption", corrected);
+                    state.putInt("position", 0);
+                    drafts.save("clip_" + System.currentTimeMillis(), state);
+                    if (first == null) first = state;
+                    completed++;
+                } catch (Exception | LinkageError e) {
+                    errors.add("Clip " + (i + 1) + ": " + e.getMessage());
+                }
+            }
+            final Bundle initial = first;
+            final String summary = completed + "/" + clips.size() + " clips preparados y guardados."
+                    + (errors.isEmpty() ? "" : "\n" + String.join("\n", errors));
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (initial != null) {
+                    restore(initial);
+                    draftsSaveQuietly(initial);
+                }
+                note(summary);
+                new AlertDialog.Builder(this).setTitle("Preparación de clips").setMessage(summary)
+                        .setPositiveButton("Aceptar", null).show();
+            });
+        });
+    }
+
+    private void draftsSaveQuietly(Bundle state) {
+        try { drafts.save("autosave", state); }
+        catch (Exception e) { android.util.Log.w("ClipStudio", "Autoguardado", e); }
     }
 
     private void transcribe() {
@@ -674,6 +753,7 @@ public class MainActivity extends Activity {
         if (searchResult != null) {
             out.putString("activeUrl", activeUrl);
             out.putDouble("duration", searchResult.duration);
+            out.putBoolean("semanticResult", searchResult.semantic);
             ArrayList<Bundle> list = new ArrayList<>();
             for (YouTubeEngine.Suggestion x : searchResult.suggestions) {
                 Bundle b = new Bundle();
@@ -707,7 +787,7 @@ public class MainActivity extends Activity {
                 suggestions.add(new YouTubeEngine.Suggestion(b.getDouble("a"), b.getDouble("b"),
                         b.getString("text", ""), b.getDouble("score")));
             }
-            searchResult = new YouTubeEngine.Search(state.getDouble("duration"), suggestions);
+            searchResult = new YouTubeEngine.Search(state.getDouble("duration"), suggestions, state.getBoolean("semanticResult"));
         }
         String saved = state.getString("source");
         if (saved != null) loadSource(Uri.parse(saved), state);

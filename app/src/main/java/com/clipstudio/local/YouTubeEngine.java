@@ -27,9 +27,14 @@ final class YouTubeEngine  {
     static final class Search  {
         final double duration;
         final List<Suggestion> suggestions;
+        final boolean semantic;
         Search(double d,List<Suggestion>s) {
+            this(d, s, false);
+        }
+        Search(double d, List<Suggestion> s, boolean semantic) {
             duration=d;
             suggestions=s;
+            this.semantic=semantic;
         }
     }
     private static boolean initialized=false;
@@ -59,7 +64,7 @@ final class YouTubeEngine  {
         if(!"https".equals(u.getScheme())||h==null||!(h.equals("youtu.be")||h.equals("youtube.com")||h.endsWith(".youtube.com")))throw new IllegalArgumentException("Introduce un enlace HTTPS de YouTube.");
         return url.trim();
     }
-    static synchronized Search search(Context c,String url,Status status)throws Exception {
+    static synchronized Search search(Context c,String url,boolean useSemantic,String focus,Status status)throws Exception {
         init(c);
         File dir=new File(c.getCacheDir(),"search-"+System.nanoTime());
         if(!dir.mkdirs())throw new IOException("Sin espacio de trabajo");
@@ -143,6 +148,16 @@ final class YouTubeEngine  {
                     }
                 }
             }
+            boolean semantic = false;
+            if (useSemantic && !candidates.isEmpty() && !cues.isEmpty()) {
+                try {
+                    candidates = SemanticRanker.rank(c, candidates, focus, status);
+                    semantic = true;
+                } catch (Exception | LinkageError e) {
+                    android.util.Log.w("ClipStudio", "Modelo semántico no disponible", e);
+                    status.set("IA no disponible; se conservan las sugerencias por reglas.");
+                }
+            }
             candidates.sort((a,b)->Double.compare(b.score,a.score));
             List<Suggestion> picks=new ArrayList<>();
             for(Suggestion x:candidates) {
@@ -151,7 +166,7 @@ final class YouTubeEngine  {
                 if(!overlap)picks.add(x);
                 if(picks.size()==4)break;
             }
-            return new Search(duration,picks);
+            return new Search(duration,picks,semantic);
         }finally {
             File[] fs=dir.listFiles();
             if(fs!=null)for(File f:fs)f.delete();
