@@ -1,6 +1,6 @@
 # Estudio editorial — alcance acordado y diseño
 
-Estado: integración inicial en código (pendiente de compilación y validación real). Debe integrarse en la misma aplicación Android sin reemplazar el editor de clips ni exigir transcripción completa para generar clips.
+Estado: integración inicial en código; biblioteca, puntos de recuperación, revisión automática por sección y comparación con fuente implementados (pendientes de compilación y validación real). Debe integrarse en la misma aplicación Android sin reemplazar el editor de clips ni exigir transcripción completa para generar clips.
 
 ## Entrada y procesamiento
 - Video propio/autorizado de YouTube o archivo local.

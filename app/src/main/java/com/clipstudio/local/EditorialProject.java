@@ -59,6 +59,36 @@ final class EditorialProject {
 
     String text(String name) { return state.optString(name, ""); }
 
+    static List<EditorialProject> library(Context c) {
+        List<EditorialProject> result = new ArrayList<>();
+        File parent = new File(c.getFilesDir(), "editorial");
+        File[] children = parent.listFiles(File::isDirectory);
+        if (children == null) return result;
+        Arrays.sort(children, (a,b) -> Long.compare(new File(b, "project.json").lastModified(),
+                new File(a, "project.json").lastModified()));
+        for (File folder : children) {
+            try {
+                AtomicFile file = new AtomicFile(new File(folder, "project.json"));
+                JSONObject data = new JSONObject(new String(file.readFully(), StandardCharsets.UTF_8));
+                result.add(new EditorialProject(c, data.getString("source"), data.getBoolean("youtube"),
+                        data.getString("method"), WhisperEngine.Model.valueOf(data.getString("model")),
+                        data.optString("dictionary", "")));
+            } catch (Exception e) {
+                android.util.Log.w("ClipStudio", "No se pudo abrir proyecto editorial " + folder.getName(), e);
+            }
+        }
+        return result;
+    }
+
+    String sectionReview(int index) throws Exception {
+        JSONArray blocks = state.getJSONArray("blocks");
+        JSONArray drafts = state.getJSONArray("drafts");
+        JSONObject b = blocks.getJSONObject(index);
+        return "[" + time(b.getDouble("start")) + " – " + time(b.getDouble("end")) + "]\n\n"
+                + "FUENTE ORIGINAL\n" + b.optString("raw") + "\n\nREDACCIÓN GENERADA\n"
+                + drafts.optString(index, "Pendiente de redactar.");
+    }
+
     String transcript() throws Exception {
         StringBuilder out = new StringBuilder();
         JSONArray blocks = state.getJSONArray("blocks");
@@ -156,6 +186,8 @@ final class EditorialProject {
 
     String draft(boolean brief, YouTubeEngine.Status status) throws Exception {
         if (!state.optBoolean("transcribed")) throw new IllegalStateException("Primero termina la transcripción.");
+        String cached = text(brief ? "brief" : "full");
+        if (!cached.trim().isEmpty()) return cached;
         JSONArray blocks = state.getJSONArray("blocks");
         JSONArray drafts = state.getJSONArray("drafts");
         JSONArray briefs = state.getJSONArray("briefs");
@@ -172,12 +204,24 @@ final class EditorialProject {
                             + "Elimina muletillas, no inventes introducción ni cierre. Escribe párrafos completos. "
                             + "Incluye un subtítulo con ## solamente si hay un tema claramente nuevo. "
                             + "Diccionario de grafías (no son hechos): " + dictionary, raw, 1100);
+                    status.set("Revisión de fidelidad: sección " + (i + 1) + "/" + blocks.length());
+                    String previous = i > 0 ? drafts.optString(i - 1) : "";
+                    if (previous.length() > 350) previous = previous.substring(previous.length() - 350);
+                    result = editor.generate("Revisa la REDACCIÓN contra la FUENTE ORIGINAL. "
+                            + "Elimina afirmaciones no sustentadas, recupera enseñanzas, ejemplos y argumentos omitidos, "
+                            + "corrige solo errores evidentes de redacción; conserva grafías hebreas y marca dudas. "
+                            + "No reproduzcas la sección anterior ni inventes enlaces. Devuelve la sección revisada completa, "
+                            + "con subtítulo ## si procede. "
+                            + "Diccionario de grafías: " + dictionary,
+                            "FINAL DE LA SECCIÓN ANTERIOR (solo contexto):\n" + previous
+                            + "\n\nFUENTE ORIGINAL:\n" + raw + "\n\nREDACCIÓN A REVISAR:\n" + result, 1200);
                 }
                 drafts.put(result);
                 save();
             }
             String full = join(drafts);
             state.put("full", full);
+            state.put("reviewedByModel", true);
             save();
             if (!brief) return full;
             for (int i = briefs.length(); i < drafts.length(); i++) {

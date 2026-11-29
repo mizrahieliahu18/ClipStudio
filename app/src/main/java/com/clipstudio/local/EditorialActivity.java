@@ -48,6 +48,7 @@ public final class EditorialActivity extends Activity {
         local = getIntent().getParcelableExtra("local");
         sourceLabel = label(local == null ? "O selecciona un archivo de audio/video" : "Archivo local seleccionado", 14);
         button("Elegir conferencia local", this::chooseLocal);
+        button("Biblioteca de conferencias", this::openLibrary);
         method = spinner(new String[]{"Whisper: transcribir audio completo", "Usar subtítulos de YouTube"});
         model = spinner(new String[]{"Tiny · rápido", "Base · equilibrado", "Small · precisión"});
         model.setSelection(1);
@@ -57,11 +58,10 @@ public final class EditorialActivity extends Activity {
         output = spinner(new String[]{"Documento completo", "Folleto semanal"});
         output.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
-                if (loading || working) return;
+                if (loading || working || body == null) return;
                 saveEdit();
                 selectedOutput = i == 1 ? "brief" : "full";
-                if (project != null) body.setText(project.text(selectedOutput + "Edited").isEmpty()
-                        ? project.text(selectedOutput) : project.text(selectedOutput + "Edited"));
+                if (project != null) body.setText(editedText(project, selectedOutput));
             }
             public void onNothingSelected(AdapterView<?> p) {}
         });
@@ -73,6 +73,7 @@ public final class EditorialActivity extends Activity {
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Redactar", (d, w) -> process(true)).show());
         button("Consultar transcripción original", this::showTranscript);
+        button("Revisar fuente y redacción por sección", this::reviewSections);
         label("Borrador editorial editable · ## para subtítulos", 16);
         body = field("Aquí aparecerá el documento redactado", "", true);
         button("Guardar borrador", this::saveEdit);
@@ -89,11 +90,21 @@ public final class EditorialActivity extends Activity {
             title.setText(state.getString("title", ""));
             author.setText(state.getString("author", ""));
             date.setText(state.getString("date", ""));
-            body.setText(state.getString("body", ""));
+            String folder = state.getString("projectFolder", "");
+            if (!folder.isEmpty()) {
+                for (EditorialProject p : EditorialProject.library(this)) {
+                    if (p.folder.getName().equals(folder)) { project = p; currentKey = p.key; break; }
+                }
+            }
             model.setSelection(state.getInt("model", 1));
             method.setSelection(state.getInt("method", 0));
             selectedOutput = state.getString("output", "full");
             output.setSelection(selectedOutput.equals("brief") ? 1 : 0);
+            if (project != null) body.setText(editedText(project, selectedOutput));
+            else body.setText(state.getString("body", ""));
+            exportBody = state.getString("exportBody", "");
+            exportBooklet = state.getBoolean("exportBooklet");
+            exportTitle = state.getString("exportTitle");
             loading = false;
         }
     }
@@ -167,6 +178,10 @@ public final class EditorialActivity extends Activity {
         worker.execute(() -> {
             try {
                 EditorialProject p = new EditorialProject(this, source, youtube, mode, selected, dictionary);
+                p.state.put("title", heading);
+                p.state.put("author", speaker);
+                p.state.put("date", when);
+                p.save();
                 p.transcribe(this::note);
                 String generated = redact ? p.draft(kind.equals("brief"), this::note) : p.text(kind);
                 p.state.put("title", heading);
@@ -178,21 +193,82 @@ public final class EditorialActivity extends Activity {
                     project = p;
                     currentKey = source;
                     selectedOutput = kind;
-                    String edited = p.text(kind + "Edited");
-                    body.setText(edited.isEmpty() ? generated : edited);
+                    body.setText(editedText(p, kind));
                     note(redact ? "Borrador listo para revisión editorial." : "Transcripción completa guardada. Puedes consultarla o redactar.");
                 });
             } catch (Exception | LinkageError e) {
-                note("Proceso detenido: " + e.getMessage() + ". Puedes continuar con la misma fuente.");
+                note("Proceso detenido: " + e.getMessage() + ". Puedes continuar con la misma fuente o desde la biblioteca.");
             } finally {
                 runOnUiThread(() -> { if (!isDestroyed()) busy(false); });
             }
         });
     }
+    private String editedText(EditorialProject p, String kind) {
+        String key = kind + "Edited";
+        return p.state.has(key) ? p.text(key) : p.text(kind);
+    }
+
+    private void openLibrary() {
+        saveEdit();
+        java.util.List<EditorialProject> entries = EditorialProject.library(this);
+        if (entries.isEmpty()) { note("Aún no hay conferencias guardadas."); return; }
+        String[] names = new String[entries.size()];
+        for (int i = 0; i < names.length; i++) {
+            EditorialProject p = entries.get(i);
+            String heading = p.text("title").trim();
+            names[i] = (heading.isEmpty() ? p.key : heading) + "\n"
+                    + (p.state.optBoolean("transcribed") ? "Transcripción lista" : "Transcripción pendiente")
+                    + " · " + p.state.optJSONArray("drafts").length() + " secciones redactadas";
+        }
+        new AlertDialog.Builder(this).setTitle("Biblioteca editorial").setItems(names, (d,i) -> {
+            loading = true;
+            project = entries.get(i);
+            currentKey = project.key;
+            boolean fromYoutube = project.state.optBoolean("youtube");
+            link.setText(fromYoutube ? project.key : "");
+            local = fromYoutube ? null : Uri.parse(project.key);
+            sourceLabel.setText(fromYoutube ? "Conferencia de YouTube" : "Archivo local seleccionado");
+            method.setSelection(project.text("method").equals("captions") ? 1 : 0);
+            model.setSelection(WhisperEngine.Model.valueOf(project.text("model")).ordinal());
+            title.setText(project.text("title"));
+            author.setText(project.text("author"));
+            date.setText(project.text("date"));
+            body.setText(editedText(project, selectedOutput));
+            loading = false;
+            note("Conferencia abierta. Continúa la transcripción o redacción cuando quieras.");
+        }).show();
+    }
+
+    private void reviewSections() {
+        if (project == null) { note("Abre una conferencia primero."); return; }
+        org.json.JSONArray blocks = project.state.optJSONArray("blocks");
+        if (blocks == null || blocks.length() == 0) { note("Todavía no hay secciones."); return; }
+        String[] items = new String[blocks.length()];
+        for (int i = 0; i < items.length; i++) {
+            org.json.JSONObject b = blocks.optJSONObject(i);
+            items[i] = "Sección " + (i + 1) + " · minuto " + (int)(b.optDouble("start") / 60);
+        }
+        new AlertDialog.Builder(this).setTitle("Comparar secciones").setItems(items, (d,i) -> {
+            try {
+                TextView text = new TextView(this);
+                text.setText(project.sectionReview(i));
+                text.setTextIsSelectable(true);
+                text.setPadding(20, 12, 20, 12);
+                ScrollView scroll = new ScrollView(this);
+                scroll.addView(text);
+                new AlertDialog.Builder(this).setTitle("Comprobar fidelidad").setView(scroll)
+                        .setPositiveButton("Cerrar", null).show();
+            } catch (Exception e) { note(e.getMessage()); }
+        }).show();
+    }
+
     private void saveEdit() {
         if (project == null || body == null || loading || working) return;
         try {
-            project.state.put(selectedOutput + "Edited", body.getText().toString());
+            String value = body.getText().toString();
+            if ((!value.isEmpty() && !value.equals(project.text(selectedOutput))) || project.state.has(selectedOutput + "Edited")) {
+                project.state.put(selectedOutput + "Edited", value);
+            }
             project.state.put("title", title.getText().toString());
             project.state.put("author", author.getText().toString());
             project.state.put("date", date.getText().toString());
@@ -250,6 +326,7 @@ public final class EditorialActivity extends Activity {
             link.setText("");
             sourceLabel.setText("Archivo local seleccionado");
         } else if (request == 51) {
+            if (exportBody.trim().isEmpty() || exportTitle == null) { note("La exportación se interrumpió. Vuelve a exportar."); return; }
             try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
                 if (out == null) throw new IllegalStateException("No se pudo abrir destino.");
                 EditorialDocx.write(out, exportTitle, author.getText().toString(), date.getText().toString(),
@@ -273,10 +350,15 @@ public final class EditorialActivity extends Activity {
         out.putString("title", title.getText().toString());
         out.putString("author", author.getText().toString());
         out.putString("date", date.getText().toString());
-        out.putString("body", body.getText().toString());
+        if (!working) saveEdit();
+        if (project != null) out.putString("projectFolder", project.folder.getName());
+        else if (body.length() < 50000) out.putString("body", body.getText().toString());
         out.putInt("model", model.getSelectedItemPosition());
         out.putInt("method", method.getSelectedItemPosition());
         out.putString("output", selectedOutput);
+        out.putString("exportBody", exportBody.length() < 50000 ? exportBody : "");
+        out.putBoolean("exportBooklet", exportBooklet);
+        out.putString("exportTitle", exportTitle);
     }
     @Override protected void onStop() { saveEdit(); super.onStop(); }
     @Override public void onBackPressed() {
