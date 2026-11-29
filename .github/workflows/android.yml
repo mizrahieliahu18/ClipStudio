@@ -23,7 +23,7 @@ jobs:
       - name: Instalar SDK Android 35
         shell: bash
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
       - run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
