@@ -22,7 +22,7 @@ final class DraftStore {
             String value = state.getString(key);
             if (value != null) json.put(key, value);
         }
-        for (String key : new String[]{"color", "style", "model", "position", "faceTracking"}) {
+        for (String key : new String[]{"color", "style", "model", "position", "faceTracking", "font"}) {
             json.put(key, state.getInt(key));
         }
         json.put("duration", state.getDouble("duration"));
@@ -62,7 +62,7 @@ final class DraftStore {
         for (String key : new String[]{"source", "start", "end", "caption", "youtube", "activeUrl"}) {
             if (json.has(key)) state.putString(key, json.getString(key));
         }
-        for (String key : new String[]{"color", "style", "model", "position", "faceTracking"}) {
+        for (String key : new String[]{"color", "style", "model", "position", "faceTracking", "font"}) {
             state.putInt(key, json.optInt(key));
         }
         state.putDouble("duration", json.optDouble("duration", 0));

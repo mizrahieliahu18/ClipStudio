@@ -1,5 +1,25 @@
 plugins { id 'com.android.application' }
+def signingPath = System.getenv('CLIPSTUDIO_KEYSTORE_PATH')
+def hasReleaseKey = signingPath && System.getenv('CLIPSTUDIO_KEYSTORE_PASSWORD') &&
+        System.getenv('CLIPSTUDIO_KEY_ALIAS') && System.getenv('CLIPSTUDIO_KEY_PASSWORD')
+
 android {
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(signingPath)
+                storePassword System.getenv('CLIPSTUDIO_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CLIPSTUDIO_KEY_ALIAS')
+                keyPassword System.getenv('CLIPSTUDIO_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            debuggable false
+            if (hasReleaseKey) signingConfig signingConfigs.release
+        }
+    }
     namespace 'com.clipstudio.local'
     compileSdk 35
     defaultConfig {

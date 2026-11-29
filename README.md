@@ -12,5 +12,8 @@ Editor de clips locales para Android ARM64 (Android 10+). No requiere Termux. Us
 ## Compilación
 JDK 17, Android SDK 35, NDK 28.2.13676358, CMake 3.22.1 y Gradle 8.9. Ejecutar `gradle assembleDebug` o consultar GitHub Actions. La compilación debug no usa una clave de publicación permanente; las instalaciones de compilaciones distintas pueden requerir una firma compatible. No guardar claves de firma ni contraseñas en el repositorio.
 
+## Firma de publicación
+El flujo manual de GitHub Actions admite los secretos CLIPSTUDIO_KEYSTORE_B64, CLIPSTUDIO_KEYSTORE_PASSWORD, CLIPSTUDIO_KEY_ALIAS y CLIPSTUDIO_KEY_PASSWORD. Usa una clave propia permanente y conserva una copia segura. No se incluye una clave de ejemplo ni se escribe ningún secreto al repositorio. Si faltan los secretos no se publica un APK release. Una primera transición desde una firma debug diferente puede requerir reinstalación.
+
 ## Pruebas pendientes
 Validar el funcionamiento en Samsung S26 Ultra y Tab S10+, importación YouTube real, sincronía, rotación durante tareas y exportación. Pendientes pruebas de inferencia semántica y calidad de selección, seguimiento facial, sincronía real del karaoke y firma de release. Una compilación exitosa no sustituye las pruebas funcionales.

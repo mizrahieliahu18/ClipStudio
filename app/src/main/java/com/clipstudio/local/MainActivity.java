@@ -23,7 +23,7 @@ public class MainActivity extends Activity {
     private Uri source;
     private VideoView player;
     private EditText start, end, caption, youtube;
-    private Spinner style, color, model;
+    private Spinner style, color, model, font;
     private TextView status, overlay;
     private ProgressBar progress;
     private ScrollView scroll;
@@ -222,7 +222,11 @@ public class MainActivity extends Activity {
         };
         start.addTextChangedListener(intervalWatcher);
         end.addTextChangedListener(intervalWatcher);
-        color = spinner(layout, new String[]{"Blanco", "Amarillo", "Verde"});
+        label(layout, "Color");
+        color = spinner(layout, new String[]{"Blanco", "Amarillo", "Verde", "Dorado", "Celeste", "Rosa"});
+        label(layout, "Tipografía");
+        font = spinner(layout, new String[]{"Sans serif", "Condensada", "Serif", "Extra gruesa"});
+        label(layout, "Estilo de subtítulos");
         style = spinner(layout, new String[]{"Clásico", "Negrita", "Bloque oscuro", "Karaoke · palabra destacada", "Pop · palabra en bloque"});
         button(layout, "Diccionario de correcciones", this::editDictionary);
         faceTracking = new Switch(this);
@@ -563,8 +567,8 @@ public class MainActivity extends Activity {
     }
 
     private int chosenColor() {
-        return color.getSelectedItemPosition() == 1 ? Color.YELLOW
-                : color.getSelectedItemPosition() == 2 ? Color.GREEN : Color.WHITE;
+        int[] colors = {Color.WHITE, Color.YELLOW, Color.GREEN, 0xffe6c47d, 0xff67d8ff, 0xffff92bb};
+        return colors[Math.min(colors.length - 1, Math.max(0, color.getSelectedItemPosition()))];
     }
 
     private List<Captions.Cue> cues() {
@@ -596,7 +600,7 @@ public class MainActivity extends Activity {
         if (style == null || color == null) return;
         int mode = style.getSelectedItemPosition();
         overlay.setText(CaptionStyle.render(previewCues, position / 1000.0 - seconds(start),
-                chosenColor(), mode, 0));
+                chosenColor(), mode, 0, font.getSelectedItemPosition()));
         overlay.setBackgroundColor(Color.TRANSPARENT);
     }
 
@@ -675,9 +679,10 @@ public class MainActivity extends Activity {
         final double b = sample ? Math.min(seconds(end), a + 12) : seconds(end);
         final int tint = chosenColor();
         final int mode = style.getSelectedItemPosition();
+        final int fontIndex = font.getSelectedItemPosition();
         final boolean follow = faceTracking.isChecked();
         if (!follow) {
-            startExport(uri, a, b, parsed, tint, mode, null, sample);
+            startExport(uri, a, b, parsed, tint, mode, fontIndex, null, sample);
             return;
         }
         worker.execute(() -> {
@@ -694,15 +699,15 @@ public class MainActivity extends Activity {
                     android.widget.Toast.makeText(this, "No se detectó rostro; recorte centrado.",
                             android.widget.Toast.LENGTH_LONG).show();
                 }
-                startExport(uri, a, b, parsed, tint, mode, result, sample);
+                startExport(uri, a, b, parsed, tint, mode, fontIndex, result, sample);
             });
         });
     }
 
     private void startExport(Uri uri, double a, double b, List<Captions.Cue> parsed,
-                             int tint, int mode, FaceCrop crop, boolean sample) {
+                             int tint, int mode, int fontIndex, FaceCrop crop, boolean sample) {
         try {
-            exporter.start(uri, a, b, parsed, tint, mode, crop, sample, new ExportEngine.Listener() {
+            exporter.start(uri, a, b, parsed, tint, mode, fontIndex, crop, sample, new ExportEngine.Listener() {
                 @Override public void progress(String message, int percent) {
                     if (isDestroyed()) return;
                     status.setText(message);
@@ -746,6 +751,7 @@ public class MainActivity extends Activity {
         out.putString("youtube", youtube.getText().toString());
         out.putInt("color", color.getSelectedItemPosition());
         out.putInt("style", style.getSelectedItemPosition());
+        out.putInt("font", font.getSelectedItemPosition());
         out.putInt("model", model.getSelectedItemPosition());
         out.putInt("faceTracking", faceTracking.isChecked() ? 1 : 0);
         out.putInt("position", ready ? player.getCurrentPosition() : 0);
@@ -777,6 +783,7 @@ public class MainActivity extends Activity {
         youtube.setText(state.getString("youtube", ""));
         color.setSelection(state.getInt("color", 0));
         style.setSelection(state.getInt("style", 0));
+        font.setSelection(state.getInt("font", 0));
         model.setSelection(state.getInt("model", 0));
         faceTracking.setChecked(state.getInt("faceTracking", 0) != 0);
         activeUrl = state.getString("activeUrl");

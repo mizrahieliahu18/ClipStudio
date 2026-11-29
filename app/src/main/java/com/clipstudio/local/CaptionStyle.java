@@ -9,6 +9,7 @@ import android.text.style.BackgroundColorSpan;
 import android.text.style.CharacterStyle;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
+import android.text.style.TypefaceSpan;
 import android.text.style.UpdateAppearance;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -27,7 +28,7 @@ final class CaptionStyle {
     }
 
     static SpannableString render(List<Captions.Cue> cues, double seconds,
-                                  int tint, int mode, int pixelSize) {
+                                  int tint, int mode, int pixelSize, int font) {
         Captions.Cue cue = Captions.current(cues, seconds);
         if (cue == null) return new SpannableString("");
         String wrapped = Captions.wrap(cue.text);
@@ -37,6 +38,8 @@ final class CaptionStyle {
         int primary = karaoke ? Color.WHITE : tint;
         int highlight = tint == Color.WHITE ? 0xffffd54f : tint;
         result.setSpan(new ForegroundColorSpan(primary), 0, result.length(), 0);
+        String family = font == 1 ? "sans-serif-condensed" : font == 2 ? "serif" : font == 3 ? "sans-serif-black" : "sans-serif";
+        result.setSpan(new TypefaceSpan(family), 0, result.length(), 0);
         if (pixelSize > 0) result.setSpan(new AbsoluteSizeSpan(pixelSize), 0, result.length(), 0);
         if (mode == 1 || karaoke) result.setSpan(new StyleSpan(Typeface.BOLD), 0, result.length(), 0);
         if (mode == 2) result.setSpan(new BackgroundColorSpan(0xbb000000), 0, result.length(), 0);

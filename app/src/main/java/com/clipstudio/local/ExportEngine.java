@@ -60,7 +60,7 @@ final class ExportEngine {
     private static final int CAPTION_FONT_SIZE = 64;
 
     void start(Uri source, double start, double end, List<Captions.Cue> cues,
-               int tint, int mode, FaceCrop crop, boolean preview, Listener callback) throws Exception {
+               int tint, int mode, int font, FaceCrop crop, boolean preview, Listener callback) throws Exception {
         listener = callback;
         canceled = false;
         output = new File(context.getCacheDir(), "clip-" + System.nanoTime() + ".mp4");
@@ -76,7 +76,7 @@ final class ExportEngine {
             TextOverlay dynamic = new TextOverlay() {
                 @Override public SpannableString getText(long us) {
                     SpannableString result = CaptionStyle.render(cues, us / 1000000.0,
-                            tint, mode, CAPTION_FONT_SIZE);
+                            tint, mode, CAPTION_FONT_SIZE, font);
                     if (result.length() > 0) return result;
                     SpannableString invisible = new SpannableString(" ");
                     invisible.setSpan(new ForegroundColorSpan(Color.TRANSPARENT), 0, 1, 0);
