@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <locale>
+#include <cctype>
 
 namespace {
 std::mutex model_mutex;
@@ -63,6 +64,7 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
     params.print_realtime = false;
     params.print_timestamps = false;
     params.no_context = true;
+    params.token_timestamps = true;
     if (whisper_full(context, params, samples.data(), n) != 0) {
         release_model();
         return fail(env, "Whisper no pudo transcribir.");
@@ -81,7 +83,50 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
             if (ch == '\n' || ch == '\r' || ch == '|') ch = ' ';
         }
         if (b - a < 0.015 || text.find_first_not_of(' ') == std::string::npos) continue;
-        out << a << " | " << b << " | " << text << "\n";
+        std::vector<std::string> words;
+        std::vector<double> starts;
+        std::string current;
+        double word_start = a;
+        bool valid = true;
+        for (int j = 0; j < whisper_full_n_tokens(context, i); j++) {
+            if (whisper_full_get_token_id(context, i, j) >= whisper_token_eot(context)) continue;
+            auto token = whisper_full_get_token_data(context, i, j);
+            std::string part = whisper_full_get_token_text(context, i, j);
+            for (unsigned char ch : part) {
+                if (std::isspace(ch) || ch == '|') {
+                    if (!current.empty()) {
+                        words.push_back(current);
+                        starts.push_back(word_start);
+                        current.clear();
+                    }
+                } else {
+                    if (current.empty()) {
+                        if (token.t0 < 0) valid = false;
+                        word_start = std::max(a, std::min(b, token.t0 / 100.0));
+                    }
+                    current.push_back(static_cast<char>(ch));
+                }
+            }
+        }
+        if (!current.empty()) {
+            words.push_back(current);
+            starts.push_back(word_start);
+        }
+        std::vector<std::string> expected;
+        std::istringstream in(text);
+        std::string word;
+        while (in >> word) expected.push_back(word);
+        out << a << " | " << b << " | " << text;
+        if (valid && !words.empty() && words == expected) {
+            out << " | @";
+            double last = a;
+            for (size_t j = 0; j < starts.size(); j++) {
+                if (j > 0) out << ",";
+                last = std::max(last, starts[j]);
+                out << last;
+            }
+        }
+        out << "\n";
         previous = b;
     }
     std::string result = out.str();

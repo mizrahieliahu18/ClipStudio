@@ -36,16 +36,25 @@ public class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ExportEngine exporter;
+    private CaptionEditor editor;
+    private SeekBar timeline;
+    private TextView playTime;
+    private boolean seeking;
+    private DraftStore drafts;
+    private boolean restoring;
+    private boolean advanced;
+    private boolean boundedPlayback;
     private final Runnable previewLoop = new Runnable() {
         @Override public void run() {
-            if (player != null && player.isPlaying()) {
+            if (player != null && ready) {
+                int position = player.getCurrentPosition();
                 int stop = (int)(seconds(end) * 1000);
-                if (stop > 0 && player.getCurrentPosition() >= stop) {
+                if (boundedPlayback && player.isPlaying() && stop > 0 && position >= stop) {
                     player.pause();
-                    overlay.setText("");
-                } else {
-                    overlay.setText(Captions.at(previewCues, player.getCurrentPosition() / 1000.0 - seconds(start)));
                 }
+                if (!seeking) timeline.setProgress(position);
+                playTime.setText(time(position / 1000.0) + " / " + time(player.getDuration() / 1000.0));
+                updateOverlay(position);
             }
             handler.postDelayed(this, 150);
         }
@@ -54,7 +63,12 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         exporter = new ExportEngine(this);
+        drafts = new DraftStore(this);
         buildUi();
+        if (state == null) {
+            try { state = drafts.load("autosave"); }
+            catch (Exception ignored) {}
+        }
         if (state != null) restore(state);
         handler.post(previewLoop);
         new Thread(() -> YouTubeEngine.updateDaily(getApplicationContext()), "yt-dlp-update").start();
@@ -80,7 +94,15 @@ public class MainActivity extends Activity {
             return insets;
         });
         scroll.requestApplyInsets();
-        label(layout, "ClipStudio · Editor local");
+        TextView title = new TextView(this);
+        title.setText("ClipStudio");
+        title.setTextSize(30);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setTextColor(0xffe9e9ff);
+        layout.addView(title);
+        label(layout, "Editor local · Sin suscripciones");
+        button(layout, "Guardar proyecto", this::saveProject);
+        button(layout, "Abrir proyectos guardados", this::openProjects);
         label(layout, "YouTube (videos propios o autorizados)");
         youtube = new EditText(this);
         youtube.setSingleLine(true);
@@ -102,6 +124,35 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         p.bottomMargin = dp(16);
         frame.addView(overlay, p);
+        timeline = new SeekBar(this);
+        timeline.setMax(1);
+        addControl(layout, timeline);
+        timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onStartTrackingTouch(SeekBar bar) { seeking = true; }
+            public void onStopTrackingTouch(SeekBar bar) {
+                seeking = false;
+                if (ready) player.seekTo(bar.getProgress());
+            }
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                if (fromUser && ready) {
+                    playTime.setText(time(value / 1000.0) + " / " + time(player.getDuration() / 1000.0));
+                    updateOverlay(value);
+                }
+            }
+        });
+        playTime = new TextView(this);
+        layout.addView(playTime);
+        button(layout, "Reproducir / Pausar", () -> {
+            if (!ready) return;
+            boundedPlayback = false;
+            if (player.isPlaying()) player.pause(); else player.start();
+        });
+        button(layout, "Marcar inicio del clip aquí", () -> {
+            if (ready) start.setText(String.format(Locale.US, "%.2f", player.getCurrentPosition() / 1000.0));
+        });
+        button(layout, "Marcar fin del clip aquí", () -> {
+            if (ready) end.setText(String.format(Locale.US, "%.2f", player.getCurrentPosition() / 1000.0));
+        });
 
         label(layout, "Inicio (segundos)");
         start = number(layout, "0", true);
@@ -112,14 +163,56 @@ public class MainActivity extends Activity {
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model", 0));
         button(layout, "Transcribir solo este clip (Whisper)", this::transcribe);
         label(layout, "Subtítulos del clip");
-        label(layout, "Texto fijo o una frase por línea: inicio | fin | texto");
+        label(layout, "Toca una frase para corregirla, ajustar tiempos o reproducirla.");
         caption = new EditText(this);
         caption.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         caption.setMinLines(3);
         caption.setHint("0 | 3 | Primera frase\n3 | 6 | Segunda frase");
         addControl(layout, caption);
+        caption.setVisibility(android.view.View.GONE);
+        button(layout, "Mostrar / ocultar editor avanzado", () -> {
+            advanced = !advanced;
+            caption.setVisibility(advanced ? android.view.View.VISIBLE : android.view.View.GONE);
+            if (!advanced) refreshCaptions();
+        });
+        editor = new CaptionEditor(this, new CaptionEditor.Host() {
+            public List<Captions.Cue> read() { return cues(); }
+            public void write(List<Captions.Cue> values) {
+                caption.setText(Captions.serialize(values));
+                refreshCaptions();
+                autosave();
+            }
+            public void seek(double value) {
+                if (!ready || working) return;
+                boundedPlayback = true;
+                player.seekTo((int)Math.round((seconds(start) + value) * 1000));
+                player.start();
+            }
+            public double position() {
+                return ready ? Math.max(0, player.getCurrentPosition() / 1000.0 - seconds(start)) : 0;
+            }
+            public double duration() { return Math.max(0, seconds(end) - seconds(start)); }
+            public void error(String message) { note(message); }
+        });
+        layout.addView(editor);
+        caption.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int c, int f) {}
+            public void onTextChanged(CharSequence s, int a, int before, int count) {
+                if (!advanced && editor != null) refreshCaptions();
+            }
+            public void afterTextChanged(android.text.Editable e) {}
+        });
+        android.text.TextWatcher intervalWatcher = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int c, int f) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+                if (editor != null) refreshCaptions();
+            }
+            public void afterTextChanged(android.text.Editable e) {}
+        };
+        start.addTextChangedListener(intervalWatcher);
+        end.addTextChangedListener(intervalWatcher);
         color = spinner(layout, new String[]{"Blanco", "Amarillo", "Verde"});
-        style = spinner(layout, new String[]{"Clásico", "Negrita", "Bloque oscuro"});
+        style = spinner(layout, new String[]{"Clásico", "Negrita", "Bloque oscuro", "Karaoke · palabra destacada", "Pop · palabra en bloque"});
         button(layout, "Previsualizar fragmento", this::preview);
         button(layout, "Exportar MP4 vertical", this::render);
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -128,6 +221,7 @@ public class MainActivity extends Activity {
         layout.addView(progress);
         status = new TextView(this);
         layout.addView(status);
+        refreshCaptions();
     }
 
     private int dp(int n) {
@@ -189,6 +283,8 @@ public class MainActivity extends Activity {
         if (working || isDestroyed()) return false;
         working = true;
         for (android.view.View control : controls) control.setEnabled(false);
+        editor.setBusy(true);
+        player.pause();
         return true;
     }
 
@@ -196,6 +292,7 @@ public class MainActivity extends Activity {
         if (isDestroyed()) return;
         working = false;
         for (android.view.View control : controls) control.setEnabled(true);
+        editor.setBusy(false);
         progress.setVisibility(android.view.View.GONE);
         if (message != null) status.setText(message);
     }
@@ -226,6 +323,7 @@ public class MainActivity extends Activity {
         overlay.setText("");
         player.setOnPreparedListener(m -> {
             ready = true;
+            timeline.setMax(Math.max(1, m.getDuration()));
             if (state == null) {
                 start.setText("0");
                 end.setText(String.valueOf(Math.min(60, m.getDuration() / 1000.0)));
@@ -234,6 +332,7 @@ public class MainActivity extends Activity {
             } else {
                 player.seekTo(Math.max(0, Math.min(m.getDuration(), state.getInt("position", 0))));
             }
+            refreshCaptions();
             if (!working) status.setText("Video listo · " + (m.getDuration() / 1000) + " s");
         });
         player.setOnErrorListener((m, w, e) -> {
@@ -251,6 +350,7 @@ public class MainActivity extends Activity {
                 getContentResolver().takePersistableUriPermission(data.getData(),
                         data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (SecurityException ignored) {}
+            autosave();
             loadSource(data.getData(), null);
         }
     }
@@ -340,7 +440,10 @@ public class MainActivity extends Activity {
             try {
                 File file = YouTubeEngine.download(this, url, a, b, this::note);
                 runOnUiThread(() -> {
-                    if (!isDestroyed()) loadSource(Uri.fromFile(file), null);
+                    if (!isDestroyed()) {
+                        autosave();
+                        loadSource(Uri.fromFile(file), null);
+                    }
                 });
             } catch (Exception e) {
                 note("Descarga: " + e.getMessage());
@@ -362,6 +465,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     caption.setText(text);
+                    refreshCaptions();
+                    autosave();
                     status.setText(text.isEmpty() ? "No se detectaron palabras" : "Transcripción lista. Corrige el texto si es necesario.");
                 });
             } catch (Throwable e) {
@@ -387,12 +492,65 @@ public class MainActivity extends Activity {
             note("Subtítulos: " + e.getMessage());
             return;
         }
-        overlay.setText(Captions.at(previewCues, 0));
-        overlay.setTextColor(chosenColor());
-        overlay.setTypeface(null, style.getSelectedItemPosition() == 1 ? Typeface.BOLD : Typeface.NORMAL);
-        overlay.setBackgroundColor(style.getSelectedItemPosition() == 2 ? 0xbb000000 : Color.TRANSPARENT);
+        boundedPlayback = true;
+        updateOverlay((int)(seconds(start) * 1000));
         player.seekTo((int)(seconds(start) * 1000));
         player.start();
+    }
+
+    private void refreshCaptions() {
+        if (editor == null) return;
+        try { previewCues = cues(); }
+        catch (Exception e) { previewCues = Collections.emptyList(); }
+        editor.refresh();
+    }
+
+    private void updateOverlay(int position) {
+        if (style == null || color == null) return;
+        int mode = style.getSelectedItemPosition();
+        overlay.setText(CaptionStyle.render(previewCues, position / 1000.0 - seconds(start),
+                chosenColor(), mode, 0));
+        overlay.setBackgroundColor(Color.TRANSPARENT);
+    }
+
+    private void saveProject() {
+        if (!ready || source == null) { note("Primero abre un video."); return; }
+        try {
+            cues();
+            String name = "clip_" + System.currentTimeMillis();
+            drafts.save(name, snapshot());
+            note("Proyecto guardado.");
+        } catch (Exception e) { note("No se pudo guardar: " + e.getMessage()); }
+    }
+
+    private void openProjects() {
+        String[] names = drafts.names();
+        if (names.length == 0) { note("No hay proyectos guardados."); return; }
+        String[] labels = new String[names.length];
+        for (int i = 0; i < names.length; i++) {
+            long timestamp = Long.parseLong(names[i].substring(5));
+            labels[i] = java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(timestamp));
+        }
+        new AlertDialog.Builder(this).setTitle("Proyectos guardados").setItems(labels, (d, i) -> {
+            try {
+                Bundle state = drafts.load(names[i]);
+                if (state != null) {
+                    autosave();
+                    restore(state);
+                }
+            } catch (Exception e) { note("No se pudo abrir: " + e.getMessage()); }
+        }).show();
+    }
+
+    private void autosave() {
+        if (restoring || drafts == null || caption == null) return;
+        try { drafts.save("autosave", snapshot()); }
+        catch (Exception e) { android.util.Log.w("ClipStudio", "Autoguardado", e); }
+    }
+
+    @Override protected void onStop() {
+        autosave();
+        super.onStop();
     }
 
     private void render() {
@@ -429,6 +587,11 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putAll(snapshot());
+    }
+
+    private Bundle snapshot() {
+        Bundle out = new Bundle();
         if (source != null) out.putString("source", source.toString());
         out.putString("start", start.getText().toString());
         out.putString("end", end.getText().toString());
@@ -453,9 +616,12 @@ public class MainActivity extends Activity {
             }
             out.putParcelableArrayList("suggestions", list);
         }
+        return out;
     }
 
     private void restore(Bundle state) {
+        restoring = true;
+        searchResult = null;
         start.setText(state.getString("start", "0"));
         end.setText(state.getString("end", "60"));
         caption.setText(state.getString("caption", ""));
@@ -475,6 +641,9 @@ public class MainActivity extends Activity {
         }
         String saved = state.getString("source");
         if (saved != null) loadSource(Uri.parse(saved), state);
+        else { source = null; ready = false; player.stopPlayback(); }
+        refreshCaptions();
+        restoring = false;
         if (state.getBoolean("interrupted")) note("La tarea anterior se interrumpió; vuelve a iniciarla.");
     }
 

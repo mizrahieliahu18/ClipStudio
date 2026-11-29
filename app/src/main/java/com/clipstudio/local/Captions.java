@@ -2,16 +2,24 @@ package com.clipstudio.local;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 final class Captions {
     static final class Cue {
         final double start;
         final double end;
         final String text;
+        final double[] wordStarts;
+
         Cue(double start, double end, String text) {
+            this(start, end, text, null);
+        }
+
+        Cue(double start, double end, String text, double[] wordStarts) {
             this.start = start;
             this.end = end;
             this.text = text;
+            this.wordStarts = wordStarts == null ? null : wordStarts.clone();
         }
     }
 
@@ -19,8 +27,11 @@ final class Captions {
         List<Cue> cues = new ArrayList<>();
         raw = raw.trim();
         if (raw.isEmpty()) return cues;
+        if (!Double.isFinite(duration) || duration <= 0) {
+            throw new IllegalArgumentException("Selecciona primero un intervalo válido.");
+        }
         if (!raw.contains("|")) {
-            cues.add(new Cue(0, duration, raw));
+            cues.add(new Cue(0, duration, raw.replaceAll("\\s+", " ")));
             return cues;
         }
         double previous = 0;
@@ -30,27 +41,96 @@ final class Captions {
             if (parts.length != 3) throw new IllegalArgumentException("Usa inicio | fin | texto.");
             double a = Double.parseDouble(parts[0].trim());
             double b = Double.parseDouble(parts[1].trim());
-            if (!Double.isFinite(a) || !Double.isFinite(b) || a < previous || b <= a
-                    || b > duration + 0.011 || parts[2].trim().isEmpty()) {
-                throw new IllegalArgumentException("Revisa los tiempos de las frases.");
+            String text = parts[2].trim();
+            double[] timings = null;
+            int marker = text.lastIndexOf(" | @");
+            if (marker >= 0) {
+                String metadata = text.substring(marker + 4);
+                text = text.substring(0, marker).trim();
+                try {
+                    String[] values = metadata.split(",");
+                    if (values.length == words(text).length) {
+                        timings = new double[values.length];
+                        double last = a;
+                        for (int i = 0; i < values.length; i++) {
+                            double value = Double.parseDouble(values[i]);
+                            if (!Double.isFinite(value) || value < last - 0.001 || value > b + 0.001) {
+                                throw new IllegalArgumentException();
+                            }
+                            timings[i] = Math.max(last, Math.min(value, b));
+                            last = timings[i];
+                        }
+                    }
+                } catch (Exception ignored) {
+                    timings = null;
+                }
             }
-            cues.add(new Cue(a, Math.min(b, duration), parts[2].trim()));
+            if (!Double.isFinite(a) || !Double.isFinite(b) || a < previous - 0.000001
+                    || b <= a || b > duration + 0.011 || text.isEmpty()) {
+                throw new IllegalArgumentException("Revisa los tiempos de las frases; no deben superponerse.");
+            }
+            cues.add(new Cue(a, Math.min(b, duration), text, timings));
             previous = b;
         }
         return cues;
     }
 
-    static String at(List<Cue> cues, double seconds) {
-        for (Cue cue : cues) {
-            if (seconds >= cue.start && seconds < cue.end) return cue.text;
+    static String serialize(List<Cue> cues) {
+        StringBuilder out = new StringBuilder();
+        for (Cue c : cues) {
+            if (out.length() > 0) out.append('\n');
+            out.append(Double.toString(c.start)).append(" | ")
+                    .append(Double.toString(c.end)).append(" | ")
+                    .append(c.text.replaceAll("[\\r\\n]+", " "));
+            if (c.wordStarts != null) {
+                out.append(" | @");
+                for (int i = 0; i < c.wordStarts.length; i++) {
+                    if (i > 0) out.append(',');
+                    out.append(Double.toString(c.wordStarts[i]));
+                }
+            }
         }
-        return "";
+        return out.toString();
+    }
+
+    static Cue current(List<Cue> cues, double seconds) {
+        for (Cue cue : cues) {
+            if (seconds >= cue.start && seconds < cue.end) return cue;
+        }
+        return null;
+    }
+
+    static String at(List<Cue> cues, double seconds) {
+        Cue cue = current(cues, seconds);
+        return cue == null ? "" : cue.text;
+    }
+
+    static String[] words(String text) {
+        String cleaned = text.trim();
+        return cleaned.isEmpty() ? new String[0] : cleaned.split("\\s+");
+    }
+
+    // Real token-derived timings are retained when available. Edited/manual
+    // captions use an evenly spaced fallback, not a claim of speech alignment.
+    static int activeWord(Cue cue, double seconds) {
+        int count = words(cue.text).length;
+        if (count == 0) return -1;
+        if (cue.wordStarts != null && cue.wordStarts.length == count) {
+            int active = -1;
+            for (int i = 0; i < count; i++) {
+                if (seconds + 0.001 >= cue.wordStarts[i]) active = i;
+                else break;
+            }
+            return active;
+        }
+        double ratio = (seconds - cue.start) / (cue.end - cue.start);
+        return Math.max(0, Math.min(count - 1, (int)(ratio * count)));
     }
 
     static String wrap(String text) {
         StringBuilder out = new StringBuilder();
         int n = 0;
-        for (String word : text.split("\\s+")) {
+        for (String word : words(text)) {
             if (n > 0 && n + 1 + word.length() > 23) {
                 out.append('\n');
                 n = 0;

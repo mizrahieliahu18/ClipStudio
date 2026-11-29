@@ -161,7 +161,7 @@ final class YouTubeEngine  {
     static synchronized File download(Context c,String url,double a,double b,Status status)throws Exception {
         init(c);
         if(!Double.isFinite(a)||!Double.isFinite(b)||a<0||b<=a)throw new IllegalArgumentException("Intervalo incorrecto.");
-        File dir=new File(c.getCacheDir(),"clip-"+System.nanoTime());
+        File dir=new File(c.getFilesDir(),"clip-"+System.nanoTime());
         if(!dir.mkdirs())throw new IOException("No se pudo crear carpeta.");
         YoutubeDLRequest req=new YoutubeDLRequest(checkUrl(url));
         req.addOption("--no-playlist");

@@ -73,16 +73,12 @@ final class ExportEngine {
         if (!cues.isEmpty()) {
             TextOverlay dynamic = new TextOverlay() {
                 @Override public SpannableString getText(long us) {
-                    String value = Captions.wrap(Captions.at(cues, us / 1000000.0));
-                    boolean hidden = value.isEmpty();
-                    SpannableString t = new SpannableString(hidden ? " " : value);
-                    t.setSpan(new ForegroundColorSpan(hidden ? Color.TRANSPARENT : tint), 0, t.length(), 0);
-                    t.setSpan(new AbsoluteSizeSpan(CAPTION_FONT_SIZE), 0, t.length(), 0);
-                    if (mode == 1) t.setSpan(new StyleSpan(Typeface.BOLD), 0, t.length(), 0);
-                    if (mode == 2 && !hidden) {
-                        t.setSpan(new BackgroundColorSpan(0xbb000000), 0, t.length(), 0);
-                    }
-                    return t;
+                    SpannableString result = CaptionStyle.render(cues, us / 1000000.0,
+                            tint, mode, CAPTION_FONT_SIZE);
+                    if (result.length() > 0) return result;
+                    SpannableString invisible = new SpannableString(" ");
+                    invisible.setSpan(new ForegroundColorSpan(Color.TRANSPARENT), 0, 1, 0);
+                    return invisible;
                 }
                 @Override public OverlaySettings getOverlaySettings(long us) {
                     return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.65f).build();
