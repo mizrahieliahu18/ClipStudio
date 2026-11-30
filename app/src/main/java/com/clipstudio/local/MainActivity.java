@@ -398,8 +398,24 @@ public class MainActivity extends Activity {
     }
     private void startProcessing(){
         ProcessingService.start(this);
+        askBatteryExemption();
         if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},707);
+    }
+    /** Samsung and others pause long tasks of "optimized" apps; ask once to be left alone while processing. */
+    private void askBatteryExemption(){
+        android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);
+        if(pm==null||pm.isIgnoringBatteryOptimizations(getPackageName()))return;
+        android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        if(prefs.getBoolean("batteryAsked",false))return;
+        prefs.edit().putBoolean("batteryAsked",true).apply();
+        new AlertDialog.Builder(this).setTitle("Trabajar en segundo plano")
+            .setMessage("Para que el procesamiento siga con la pantalla apagada o mientras usas otras apps, permite que Derashtudio no tenga restricciones de batería. Solo consume batería mientras procesa.")
+            .setNegativeButton("Ahora no",null)
+            .setPositiveButton("Permitir",(d,w)->{
+                try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}
+                catch(Exception e){try{startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}catch(Exception ignored){}}
+            }).show();
     }
     private void refreshJob(){
         if(isDestroyed()||jobStatus==null)return;
