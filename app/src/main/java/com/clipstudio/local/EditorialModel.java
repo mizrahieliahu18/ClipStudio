@@ -10,7 +10,7 @@ import java.util.Locale;
 /** Local generative editor. No transcript is sent over the network. */
 final class EditorialModel implements AutoCloseable {
     private static final String FILE = "Qwen3-4B-Q4_K_M.gguf";
-    private static final String URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/a9a60d0/" + FILE;
+    private static final String URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/" + FILE;
     private static final String SHA = "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5";
     private static native byte[] generateNative(String path, byte[] prompt, int threads, int maxOutput);
     private static native void releaseNative();
@@ -53,6 +53,12 @@ final class EditorialModel implements AutoCloseable {
             if (!target.delete()) throw new IOException("No se pudo retirar el modelo dañado.");
         }
         File part = new File(c.getFilesDir(), FILE + ".part");
+        final long expectedSize = 2497280256L;
+        if (part.length() == expectedSize && SHA.equals(hash(part))) {
+            if (!part.renameTo(target)) throw new IOException("No se pudo guardar el modelo.");
+            return target;
+        }
+        if (part.length() >= expectedSize && !part.delete()) throw new IOException("No se pudo retirar descarga dañada.");
         long existing = part.length();
         if (c.getFilesDir().getUsableSpace() < Math.max(0, 2900000000L - existing)) {
             throw new IOException("Libera espacio para el modelo editorial (aprox. 2.5 GB).");

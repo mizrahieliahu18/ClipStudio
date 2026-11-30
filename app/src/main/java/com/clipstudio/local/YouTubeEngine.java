@@ -64,7 +64,38 @@ final class YouTubeEngine  {
         if(!"https".equals(u.getScheme())||h==null||!(h.equals("youtu.be")||h.equals("youtube.com")||h.endsWith(".youtube.com")))throw new IllegalArgumentException("Introduce un enlace HTTPS de YouTube.");
         return url.trim();
     }
+    static boolean sameVideo(String a, String b) {
+        String first = videoId(a), second = videoId(b);
+        return first != null && first.equals(second);
+    }
+
+    private static String videoId(String url) {
+        try {
+            Uri uri = Uri.parse(checkUrl(url));
+            String host = uri.getHost();
+            String id = null;
+            if ("youtu.be".equals(host)) {
+                List<String> path = uri.getPathSegments();
+                if (!path.isEmpty()) id = path.get(0);
+            } else if ("/watch".equals(uri.getPath())) id = uri.getQueryParameter("v");
+            else {
+                List<String> path = uri.getPathSegments();
+                if (path.size() >= 2 && Arrays.asList("live", "shorts", "embed").contains(path.get(0))) {
+                    id = path.get(1);
+                }
+            }
+            return id != null && id.matches("[A-Za-z0-9_-]{11}") ? id : null;
+        } catch (Exception e) { return null; }
+    }
+
     static synchronized Search search(Context c,String url,boolean useSemantic,String focus,Status status)throws Exception {
+        EditorialProject.Timeline saved = EditorialProject.savedTimeline(c, url);
+        if (saved != null) {
+            status.set("Reutilizando transcripción completa guardada…");
+            // A subtitles-only source does not reliably contain the full media duration.
+            // Use its available timed speech for ranking; manual range falls back to metadata.
+            return rank(c, saved.duration, saved.cues, null, useSemantic, focus, status);
+        }
         init(c);
         File dir=new File(c.getCacheDir(),"search-"+System.nanoTime());
         if(!dir.mkdirs())throw new IOException("Sin espacio de trabajo");
@@ -112,67 +143,72 @@ final class YouTubeEngine  {
                 }
                 if(!cues.isEmpty())break;
             }
-            List<Suggestion> candidates=new ArrayList<>();
-            cues.sort(Comparator.comparingDouble(x->x.a));
-            if(!cues.isEmpty()) {
-                for(int i=0; i<cues.size(); i++) {
-                    Suggestion first=cues.get(i);
-                    if(i>0&&first.a-cues.get(i-1).a<0.5)continue;
-                    double a=first.a,b=a;
-                    StringBuilder t=new StringBuilder();
-                    int complete=0;
-                    for(int j=i; j<cues.size(); j++) {
-                        Suggestion q=cues.get(j);
-                        if(q.b-a>58)break;
-                        if(t.length()<1000)t.append(q.text).append(" ");
-                        if(q.text.matches(".*[.!?¿¡]$"))complete++;
-                        b=q.b;
-                    }
-                    if(b-a<28)continue;
-                    String value=t.toString().trim();
-                    String lower=value.toLowerCase(Locale.ROOT);
-                    int hits=0;
-                    for(String term:new String[] {
-                        "por qué","imagínate","enseña","importante","historia","pregunta","respuesta","significa","aprendemos","por ejemplo","reflexión","nunca","siempre","torá","vida","personas"
-                    })if(lower.contains(term))hits++;
-                    double score=hits*3+complete*0.6+Math.min(2,value.length()/300.0);
-                    candidates.add(new Suggestion(a,Math.min(duration,b),value,score));
-                }
-            }
-            else if(chapters!=null) {
-                for(int i=0; i<chapters.length(); i++) {
-                    JSONObject ch=chapters.optJSONObject(i);
-                    if(ch!=null) {
-                        double a=ch.optDouble("start_time",0),b=Math.min(a+58,ch.optDouble("end_time",duration));
-                        if(b>a)candidates.add(new Suggestion(a,b,ch.optString("title","Capítulo"),1));
-                    }
-                }
-            }
-            boolean semantic = false;
-            if (useSemantic && !candidates.isEmpty() && !cues.isEmpty()) {
-                try {
-                    candidates = SemanticRanker.rank(c, candidates, focus, status);
-                    semantic = true;
-                } catch (Exception | LinkageError e) {
-                    android.util.Log.w("ClipStudio", "Modelo semántico no disponible", e);
-                    status.set("IA no disponible; se conservan las sugerencias por reglas.");
-                }
-            }
-            candidates.sort((a,b)->Double.compare(b.score,a.score));
-            List<Suggestion> picks=new ArrayList<>();
-            for(Suggestion x:candidates) {
-                boolean overlap=false;
-                for(Suggestion y:picks)if(x.a<y.b+15&&x.b>y.a-15)overlap=true;
-                if(!overlap)picks.add(x);
-                if(picks.size()==4)break;
-            }
-            return new Search(duration,picks,semantic);
+            return rank(c, duration, cues, chapters, useSemantic, focus, status);
         }finally {
             File[] fs=dir.listFiles();
             if(fs!=null)for(File f:fs)f.delete();
             dir.delete();
         }
     }
+    static Search rank(Context c, double duration, List<Suggestion> cues, JSONArray chapters,
+                       boolean useSemantic, String focus, Status status) throws Exception {
+        List<Suggestion> candidates=new ArrayList<>();
+        cues.sort(Comparator.comparingDouble(x->x.a));
+        if(!cues.isEmpty()) {
+            for(int i=0; i<cues.size(); i++) {
+                Suggestion first=cues.get(i);
+                if(i>0&&first.a-cues.get(i-1).a<0.5)continue;
+                double a=first.a,b=a;
+                StringBuilder t=new StringBuilder();
+                int complete=0;
+                for(int j=i; j<cues.size(); j++) {
+                    Suggestion q=cues.get(j);
+                    if(q.b-a>58)break;
+                    if(t.length()<1000)t.append(q.text).append(" ");
+                    if(q.text.matches(".*[.!?¿¡]$"))complete++;
+                    b=q.b;
+                }
+                if(b-a<28)continue;
+                String value=t.toString().trim();
+                String lower=value.toLowerCase(Locale.ROOT);
+                int hits=0;
+                for(String term:new String[] {
+                    "por qué","imagínate","enseña","importante","historia","pregunta","respuesta","significa","aprendemos","por ejemplo","reflexión","nunca","siempre","torá","vida","personas"
+                })if(lower.contains(term))hits++;
+                double score=hits*3+complete*0.6+Math.min(2,value.length()/300.0);
+                candidates.add(new Suggestion(a,Math.min(duration,b),value,score));
+            }
+        }
+        else if(chapters!=null) {
+            for(int i=0; i<chapters.length(); i++) {
+                JSONObject ch=chapters.optJSONObject(i);
+                if(ch!=null) {
+                    double a=ch.optDouble("start_time",0),b=Math.min(a+58,ch.optDouble("end_time",duration));
+                    if(b>a)candidates.add(new Suggestion(a,b,ch.optString("title","Capítulo"),1));
+                }
+            }
+        }
+        boolean semantic = false;
+        if (useSemantic && !candidates.isEmpty() && !cues.isEmpty()) {
+            try {
+                candidates = SemanticRanker.rank(c, candidates, focus, status);
+                semantic = true;
+            } catch (Exception | LinkageError e) {
+                android.util.Log.w("ClipStudio", "Modelo semántico no disponible", e);
+                status.set("IA no disponible; se conservan las sugerencias por reglas.");
+            }
+        }
+        candidates.sort((a,b)->Double.compare(b.score,a.score));
+        List<Suggestion> picks=new ArrayList<>();
+        for(Suggestion x:candidates) {
+            boolean overlap=false;
+            for(Suggestion y:picks)if(x.a<y.b+15&&x.b>y.a-15)overlap=true;
+            if(!overlap)picks.add(x);
+            if(picks.size()==4)break;
+        }
+        return new Search(duration,picks,semantic);
+    }
+
     static synchronized File download(Context c,String url,double a,double b,Status status)throws Exception {
         init(c);
         if(!Double.isFinite(a)||!Double.isFinite(b)||a<0||b<=a)throw new IllegalArgumentException("Intervalo incorrecto.");

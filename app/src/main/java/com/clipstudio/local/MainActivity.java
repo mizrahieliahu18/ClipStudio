@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
             intent.putExtra("url", youtube.getText().toString());
             intent.putExtra("dictionary", getPreferences(MODE_PRIVATE).getString("dictionary", ""));
             if (source != null && "content".equals(source.getScheme())) intent.putExtra("local", source);
-            startActivity(intent);
+            startActivityForResult(intent, 73);
         });
         button(layout, "Guardar proyecto", this::saveProject);
         button(layout, "Abrir proyectos guardados", this::openProjects);
@@ -373,6 +373,14 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == 73 && result == RESULT_OK && data != null) {
+            String url = data.getStringExtra("clipUrl");
+            if (url != null && !url.isEmpty()) {
+                youtube.setText(url);
+                findYouTube();
+            }
+            return;
+        }
         if (request == 10 && result == RESULT_OK && data != null && data.getData() != null) {
             try {
                 getContentResolver().takePersistableUriPermission(data.getData(),

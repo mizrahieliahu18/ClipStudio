@@ -39,6 +39,7 @@ final class EditorialProject {
             state.put("model", model.name());
             state.put("dictionary", dictionary);
             state.put("blocks", new JSONArray());
+            state.put("timelineVersion", 1);
             state.put("drafts", new JSONArray());
             state.put("briefs", new JSONArray());
             save();
@@ -114,17 +115,22 @@ final class EditorialProject {
             JSONArray blocks = new JSONArray();
             double a = -1, b = 0;
             StringBuilder text = new StringBuilder();
+            JSONArray timed = new JSONArray();
             for (YouTubeEngine.Suggestion cue : cues) {
                 if (a < 0) a = cue.a;
                 if (cue.a - a >= 100 || text.length() > 2000) {
-                    appendBlock(blocks, a, b, text.toString());
+                    appendBlock(blocks, a, b, text.toString(), timed);
+                    timed = new JSONArray();
                     text.setLength(0);
                     a = cue.a;
                 }
                 text.append(cue.text).append(' ');
-                b = cue.b;
+                timed.put(timedCue(cue.a, cue.b, cue.text));
+                b = Math.max(b, cue.b);
             }
-            if (text.length() > 0) appendBlock(blocks, a, b, text.toString());
+            if (text.length() > 0) appendBlock(blocks, a, b, text.toString(), timed);
+            state.put("timelineVersion", 1);
+            state.put("duration", b);
             state.put("blocks", blocks);
             state.put("transcribed", true);
             save();
@@ -157,6 +163,9 @@ final class EditorialProject {
         }
         if (!Double.isFinite(duration) || duration <= 0) throw new IOException("Duración desconocida.");
         JSONArray blocks = state.getJSONArray("blocks");
+        state.put("duration", duration);
+        state.put("durationVerified", true);
+        if (blocks.length() == 0) state.put("timelineVersion", 1);
         double a = blocks.length() == 0 ? 0 : blocks.getJSONObject(blocks.length() - 1).getDouble("end");
         WhisperEngine.Model model = WhisperEngine.Model.valueOf(state.getString("model"));
         while (a + .02 < duration) {
@@ -165,10 +174,12 @@ final class EditorialProject {
             String prefix = "Transcripción " + time(a) + "/" + time(duration) + " · ";
             String raw = WhisperEngine.transcribe(context, uri, a, b, model, s -> status.set(prefix + s));
             StringBuilder original = new StringBuilder();
+            JSONArray timed = new JSONArray();
             for (Captions.Cue cue : Captions.parse(raw, b - a)) {
                 original.append("[").append(time(a + cue.start)).append("] ").append(cue.text).append('\n');
+                timed.put(timedCue(a + cue.start, a + cue.end, cue.text));
             }
-            appendBlock(blocks, a, b, original.toString());
+            appendBlock(blocks, a, b, original.toString(), timed);
             save();
             a = b;
         }
@@ -176,12 +187,75 @@ final class EditorialProject {
         save();
     }
 
-    private static void appendBlock(JSONArray blocks, double a, double b, String raw) throws JSONException {
+    private static void appendBlock(JSONArray blocks, double a, double b, String raw, JSONArray timed) throws JSONException {
         JSONObject item = new JSONObject();
         item.put("start", a);
         item.put("end", b);
         item.put("raw", raw.trim());
+        item.put("timed", timed);
         blocks.put(item);
+    }
+
+
+    private static JSONObject timedCue(double a, double b, String text) throws JSONException {
+        JSONObject cue = new JSONObject();
+        cue.put("a", a);
+        cue.put("b", b);
+        cue.put("text", text);
+        return cue;
+    }
+
+    static final class Timeline {
+        final double duration;
+        final List<YouTubeEngine.Suggestion> cues;
+        Timeline(double duration, List<YouTubeEngine.Suggestion> cues) {
+            this.duration = duration;
+            this.cues = cues;
+        }
+    }
+
+    /** A complete, chronological source transcript, never an AI-rewritten draft. */
+    static Timeline savedTimeline(Context c, String url) {
+        File parent = new File(c.getFilesDir(), "editorial");
+        File[] folders = parent.listFiles(File::isDirectory);
+        if (folders == null) return null;
+        Arrays.sort(folders, (a,b) -> Long.compare(new File(b, "project.json").lastModified(),
+                new File(a, "project.json").lastModified()));
+        Timeline alternative = null;
+        for (File folder : folders) {
+            try {
+                AtomicFile file = new AtomicFile(new File(folder, "project.json"));
+                JSONObject data = new JSONObject(new String(file.readFully(), StandardCharsets.UTF_8));
+                if (!data.optBoolean("transcribed") || !data.optBoolean("youtube")
+                        || data.optInt("timelineVersion") != 1
+                        || !YouTubeEngine.sameVideo(url, data.optString("source"))) continue;
+                JSONArray blocks = data.getJSONArray("blocks");
+                List<YouTubeEngine.Suggestion> cues = new ArrayList<>();
+                double duration = data.optDouble("duration", 0);
+                boolean complete = true;
+                for (int i = 0; i < blocks.length(); i++) {
+                    JSONObject block = blocks.getJSONObject(i);
+                    JSONArray timed = block.optJSONArray("timed");
+                    if (timed == null) { complete = false; break; }
+                    duration = Math.max(duration, block.getDouble("end"));
+                    for (int j = 0; j < timed.length(); j++) {
+                        JSONObject cue = timed.getJSONObject(j);
+                        double a = cue.getDouble("a"), b = cue.getDouble("b");
+                        String text = cue.optString("text");
+                        if (Double.isFinite(a) && Double.isFinite(b) && a >= 0 && b > a && !text.trim().isEmpty()) {
+                            cues.add(new YouTubeEngine.Suggestion(a, b, text, 0));
+                        }
+                    }
+                }
+                if (!complete || cues.isEmpty() || !Double.isFinite(duration) || duration <= 0) continue;
+                Timeline value = new Timeline(duration, cues);
+                if (data.optString("method").equals("whisper")) return value;
+                if (data.optBoolean("durationVerified") && alternative == null) alternative = value;
+            } catch (Exception e) {
+                android.util.Log.w("ClipStudio", "No se pudo reutilizar la transcripción", e);
+            }
+        }
+        return alternative;
     }
 
     String draft(boolean brief, YouTubeEngine.Status status) throws Exception {

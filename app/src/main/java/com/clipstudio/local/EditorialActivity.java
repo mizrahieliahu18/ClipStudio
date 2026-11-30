@@ -21,6 +21,8 @@ public final class EditorialActivity extends Activity {
     private Uri local;
     private EditorialProject project;
     private boolean working, loading;
+    private final java.util.concurrent.atomic.AtomicBoolean pauseRequested = new java.util.concurrent.atomic.AtomicBoolean();
+    private Button pauseButton;
     private final java.util.List<View> controls = new java.util.ArrayList<>();
     private String dictionary = "";
     private String selectedOutput = "full";
@@ -72,6 +74,7 @@ public final class EditorialActivity extends Activity {
                         + "Revisa citas, términos y enseñanzas antes de publicar.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Redactar", (d, w) -> process(true)).show());
+        button("Buscar clips de esta conferencia", this::sendToClips);
         button("Consultar transcripción original", this::showTranscript);
         button("Revisar fuente y redacción por sección", this::reviewSections);
         label("Borrador editorial editable · ## para subtítulos", 16);
@@ -82,6 +85,11 @@ public final class EditorialActivity extends Activity {
         busyBar = new ProgressBar(this);
         busyBar.setVisibility(View.GONE);
         layout.addView(busyBar);
+        pauseButton = new Button(this);
+        pauseButton.setText("Pausar y conservar avance");
+        pauseButton.setVisibility(View.GONE);
+        layout.addView(pauseButton);
+        pauseButton.setOnClickListener(v -> requestPause());
         status = label("Selecciona la conferencia y el método de transcripción.", 14);
         if (state != null) {
             loading = true;
@@ -148,9 +156,23 @@ public final class EditorialActivity extends Activity {
         working = value;
         for (View v : controls) v.setEnabled(!value);
         busyBar.setVisibility(value ? View.VISIBLE : View.GONE);
+        pauseButton.setVisibility(value ? View.VISIBLE : View.GONE);
+        pauseButton.setEnabled(value);
         if (value) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
+    private void requestPause() {
+        if (!working) return;
+        pauseRequested.set(true);
+        pauseButton.setEnabled(false);
+        note("Pausa solicitada: se conserva el avance al terminar la operación actual.");
+    }
+
+    private void guardedStatus(String message) {
+        if (pauseRequested.get()) throw new java.util.concurrent.CancellationException("Pausa solicitada");
+        note(message);
+    }
+
     private void chooseLocal() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.setType("*/*");
@@ -174,6 +196,7 @@ public final class EditorialActivity extends Activity {
         final String kind = output.getSelectedItemPosition() == 1 ? "brief" : "full";
         final String heading = title.getText().toString(), speaker = author.getText().toString(), when = date.getText().toString();
         saveEdit();
+        pauseRequested.set(false);
         busy(true);
         worker.execute(() -> {
             try {
@@ -182,8 +205,9 @@ public final class EditorialActivity extends Activity {
                 p.state.put("author", speaker);
                 p.state.put("date", when);
                 p.save();
-                p.transcribe(this::note);
-                String generated = redact ? p.draft(kind.equals("brief"), this::note) : p.text(kind);
+                p.transcribe(this::guardedStatus);
+                guardedStatus("Transcripción completa guardada.");
+                String generated = redact ? p.draft(kind.equals("brief"), this::guardedStatus) : p.text(kind);
                 p.state.put("title", heading);
                 p.state.put("author", speaker);
                 p.state.put("date", when);
@@ -196,6 +220,8 @@ public final class EditorialActivity extends Activity {
                     body.setText(editedText(p, kind));
                     note(redact ? "Borrador listo para revisión editorial." : "Transcripción completa guardada. Puedes consultarla o redactar.");
                 });
+            } catch (java.util.concurrent.CancellationException e) {
+                note("Proceso pausado. Abre la conferencia en la biblioteca para continuar.");
             } catch (Exception | LinkageError e) {
                 note("Proceso detenido: " + e.getMessage() + ". Puedes continuar con la misma fuente o desde la biblioteca.");
             } finally {
@@ -275,6 +301,22 @@ public final class EditorialActivity extends Activity {
             project.save();
         } catch (Exception e) { note("No se pudo guardar: " + e.getMessage()); }
     }
+    private void sendToClips() {
+        if (project == null || !project.state.optBoolean("transcribed")) {
+            note("Primero completa la transcripción.");
+            return;
+        }
+        if (!project.state.optBoolean("youtube")) {
+            note("Para una conferencia local, vuelve al editor audiovisual y selecciona el archivo original.");
+            return;
+        }
+        saveEdit();
+        Intent result = new Intent();
+        result.putExtra("clipUrl", project.key);
+        setResult(RESULT_OK, result);
+        finish();
+    }
+
     private void showTranscript() {
         if (project == null) { note("Primero transcribe o reabre la conferencia."); return; }
         try {
@@ -362,7 +404,7 @@ public final class EditorialActivity extends Activity {
     }
     @Override protected void onStop() { saveEdit(); super.onStop(); }
     @Override public void onBackPressed() {
-        if (working) { note("El proceso está en curso. Puedes continuar después de cerrar Android; los bloques terminados quedan guardados."); return; }
+        if (working) { requestPause(); return; }
         saveEdit();
         super.onBackPressed();
     }
