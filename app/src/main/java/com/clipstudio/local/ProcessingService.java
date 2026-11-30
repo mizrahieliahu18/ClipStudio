@@ -12,6 +12,7 @@ import java.util.regex.*;
 import org.json.*;
 
 /** A user-started foreground job. Checkpoints survive process death; resume is explicit. */
+@androidx.media3.common.util.UnstableApi
 public final class ProcessingService extends Service {
     static volatile boolean running=false;
     static final String START="start",PAUSE="pause";
@@ -121,9 +122,42 @@ public final class ProcessingService extends Service {
                 AutoClipEngine.Result r=AutoClipEngine.generate(this,uri,url,d.optInt("count",4),d.optInt("limit",60),
                     d.optString("focus"),d.optBoolean("semantic",true),d.optBoolean("deep",true),model,rules,defaults,new DraftStore(this),this::status,job.id);
                 check();d.put("clips",new JSONArray(r.names));d.put("clipsSummary",r.summary());
+                if(r.names.isEmpty())throw new IOException(r.summary());
                 d.put("clipsDone",true);job.save();message=r.summary();
             }
-            if(batch)message="Conferencia procesada: "+d.optString("clipsSummary")+" · Word listo para revisión.";
+            if(batch||kind.equals("export")){
+                org.json.JSONObject published=d.optJSONObject("published");
+                if(published==null){published=new org.json.JSONObject();d.put("published",published);}
+                if(batch){
+                    EditorialProject project=null;
+                    for(EditorialProject p:EditorialProject.library(this))if(p.folder.getName().equals(d.optString("editorialFolder"))){project=p;break;}
+                    if(project==null)throw new IOException("No se encontró el proyecto Word.");
+                    for(String format:d.optBoolean("brief")?new String[]{"full","brief"}:new String[]{"full"}){
+                        check();
+                        if(!published.has(format)){
+                            status("Guardando "+(format.equals("brief")?"folleto":"documento Word")+"…");
+                            Uri file=BatchPublisher.word(this,project,job.id,format);
+                            published.put(format,file.toString());job.save();
+                        }
+                    }
+                }
+                List<String> names=job.clips();
+                DraftStore drafts=new DraftStore(this);
+                for(int i=0;i<names.size();i++){
+                    check();String name=names.get(i);
+                    Bundle clip=drafts.load(name);
+                    if(clip==null)throw new IOException("Proyecto perdido: "+name);
+                    if(!published.has(name)){
+                        final String prefix="Exportando clip "+(i+1)+"/"+names.size()+" · ";
+                        status(prefix+"Preparando MP4");
+                        Uri file=BatchPublisher.video(this,clip,job.id,i,t->status(prefix+t),this::check);
+                        published.put(name,file.toString());job.save();
+                    }
+                    clip.putString("exportUri",published.getString(name));drafts.save(name,clip);
+                }
+                if(batch)message=names.size()+" MP4 guardados en Galería/Derashtudio · Word en Descargas/Derashtudio. "+d.optString("clipsSummary");
+                else message=names.size()+" MP4 guardados en Galería/Derashtudio.";
+            }
             else if(kind.equals("word"))message=d.optBoolean("redact",true)?"Borrador editorial listo para revisión.":"Transcripción guardada.";
         }catch(CancellationException e){state="paused";message="Tarea pausada. Reanuda desde Inicio.";}
         catch(Exception|LinkageError e){state=pause||timeout?"paused":"error";message=(state.equals("paused")?"Tarea pausada.":"Error: "+e.getMessage())+" · Puedes reanudar desde Inicio.";}

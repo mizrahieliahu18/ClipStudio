@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     private TextView jobStatus;
     private String lastJobResult="";
     private Switch batchMode, batchBrief;
+    private EditText batchTitle;
     private final Runnable jobPoll=new Runnable(){public void run(){refreshJob();handler.postDelayed(this,1000);}};
     private Switch editorialRanking;
     private LinearLayout activePage;
@@ -163,9 +164,10 @@ public class MainActivity extends Activity {
         clipDuration.setSelection(3);
         semanticFocus=new EditText(this);semanticFocus.setHint("Tema de interés (opcional)");addControl(createPage,semanticFocus);
         label(createPage,"Si hay subtítulos de YouTube, se aprovechan para analizar más rápido. En videos locales se analiza el audio. La evaluación editorial descarga una sola vez 1.28 GB (puedes elegir modo rápido en Ajustes). Los clips se guardan con subtítulos para revisar y exportar.");
-        batchMode=new Switch(this);batchMode.setText("Generar también Word completo (modo lote)");addControl(createPage,batchMode);
+        batchMode=new Switch(this);batchMode.setText("Modo nocturno · exportar clips y Word automáticamente");addControl(createPage,batchMode);
         batchBrief=new Switch(this);batchBrief.setText("Incluir folleto semanal");batchBrief.setVisibility(android.view.View.GONE);addControl(createPage,batchBrief);
-        batchMode.setOnCheckedChangeListener((v,checked)->batchBrief.setVisibility(checked?android.view.View.VISIBLE:android.view.View.GONE));
+        batchTitle=new EditText(this);batchTitle.setSingleLine(true);batchTitle.setHint("Título de la conferencia (opcional)");addControl(createPage,batchTitle);batchTitle.setVisibility(android.view.View.GONE);
+        batchMode.setOnCheckedChangeListener((v,checked)->{int visibility=checked?android.view.View.VISIBLE:android.view.View.GONE;batchBrief.setVisibility(visibility);batchTitle.setVisibility(visibility);});
         button(createPage,"Generar clips automáticamente",this::generateAutomatic);
         button(createPage,"Edición manual (opcional)",()->{openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
         button(createPage,"Volver al inicio",()->showPage(homePage));
@@ -374,6 +376,7 @@ public class MainActivity extends Activity {
             org.json.JSONObject options=new org.json.JSONObject();
             options.put("kind",batchMode.isChecked()?"batch":"clips");
             options.put("brief",batchBrief.isChecked());options.put("redact",true);
+            options.put("title",batchTitle.getText().toString().trim().isEmpty()?"Conferencia":batchTitle.getText().toString().trim());
             options.put("local",uri==null?"":uri.toString());options.put("url",url);
             options.put("count",count);options.put("limit",limit);options.put("focus",focus);
             options.put("dictionary",rules);options.put("semantic",ai);options.put("deep",deep);
@@ -418,6 +421,18 @@ public class MainActivity extends Activity {
                     }).show();
             }).show();
     }
+    private void sharePublished(ProcessingJob job){
+        org.json.JSONObject items=job.data.optJSONObject("published");
+        if(items==null||items.length()==0){note("Aún no hay archivos exportados.");return;}
+        List<String> keys=new ArrayList<>();java.util.Iterator<String> iterator=items.keys();while(iterator.hasNext())keys.add(iterator.next());
+        String[] labels=new String[keys.size()];
+        for(int i=0;i<labels.length;i++){String k=keys.get(i);labels[i]=k.equals("full")?"Documento Word":k.equals("brief")?"Folleto Word":"Video "+(job.clips().indexOf(k)+1);}
+        new AlertDialog.Builder(this).setTitle("Compartir archivo").setItems(labels,(d,index)->{
+            String k=keys.get(index);Uri uri=Uri.parse(items.optString(k));
+            Intent send=new Intent(Intent.ACTION_SEND);send.setType(k.startsWith("clip_")?"video/mp4":"application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+            send.putExtra(Intent.EXTRA_STREAM,uri);send.setClipData(android.content.ClipData.newRawUri("Derashtudio",uri));send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(send,"Compartir"));
+        }).setNegativeButton("Cerrar",null).show();
+    }
     private void jobMenu(){
         ProcessingJob j=ProcessingJob.read(this);
         if(j==null){note("No hay una tarea pendiente.");return;}
@@ -428,6 +443,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Descartar",(x,w)->{try{ProcessingJob.discard(this);}catch(Exception e){note(e.getMessage());}});
         else if(!j.clips().isEmpty())d.setPositiveButton("Ver clips",(x,w)->showResults(j.clips(),message));
         if(!ProcessingService.running&&!j.data.optString("editorialFolder").isEmpty()&&!j.pending())d.setNegativeButton("Abrir Word",(x,w)->{Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);});
+        if(!ProcessingService.running&&j.data.optJSONObject("published")!=null&&!j.pending())d.setNeutralButton("Compartir archivos",(x,w)->sharePublished(j));
         d.show();
     }
     private void showLibrary(){
@@ -458,30 +474,13 @@ public class MainActivity extends Activity {
     }
     private void exportAll() {
         if(generatedNames.isEmpty()){note("No hay clips para exportar.");return;}
+        if(working||ProcessingService.running){jobMenu();return;}
         autosave();
-        if(!begin())return;
-        List<String> names=new ArrayList<>(generatedNames);
-        exportNext(names,0,new ArrayList<>());
-    }
-    private void exportNext(List<String> names,int i,List<String> failures) {
-        if(isDestroyed())return;
-        if(i>=names.size()){
-            String summary=(names.size()-failures.size())+"/"+names.size()+" clips exportados a Galería / Derashtudio";
-            finish(summary);new AlertDialog.Builder(this).setTitle("Exportación terminada").setMessage(summary+(failures.isEmpty()?"":"\n"+String.join("\n",failures))).setPositiveButton("Aceptar",null).show();return;
-        }
-        try {
-            Bundle state=drafts.load(names.get(i));
-            if(state==null)throw new IllegalStateException("Proyecto no encontrado");
-            double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
-            List<Captions.Cue> cs=Captions.parse(state.getString("caption",""),b-a);
-            if(cs.isEmpty())throw new IllegalStateException("No hay subtítulos; vuelve a generarlos.");
-            int[] colors={Color.WHITE,Color.YELLOW,Color.GREEN,0xffe6c47d,0xff67d8ff,0xffff92bb};
-            int tint=colors[Math.max(0,Math.min(colors.length-1,state.getInt("color",0)))];
-            exporter.start(Uri.parse(state.getString("source")),a,b,cs,tint,state.getInt("style",3),state.getInt("font",3),null,false,new ExportEngine.Listener(){
-                public void progress(String text,int percent){if(!isDestroyed())progressPanel.show("Clip "+(i+1)+"/"+names.size()+" · "+text,percent);}
-                public void finished(String text){if(!text.startsWith("Guardado"))failures.add("Clip "+(i+1)+": "+text);exportNext(names,i+1,failures);}
-            });
-        }catch(Exception|LinkageError e){failures.add("Clip "+(i+1)+": "+e.getMessage());exportNext(names,i+1,failures);}
+        try{
+            org.json.JSONObject options=new org.json.JSONObject();
+            options.put("kind","export");options.put("clips",new org.json.JSONArray(generatedNames));
+            ProcessingJob.create(this,options);startProcessing();showPage(homePage);
+        }catch(Exception e){note(e.getMessage());jobMenu();}
     }
     private int dp(int n) {
         return Math.round(n * getResources().getDisplayMetrics().density);
@@ -562,6 +561,7 @@ public class MainActivity extends Activity {
         editor.setBusy(false);
         progressPanel.busy(false);
         if (message != null) progressPanel.show(message);
+        autosave();
     }
 
     private void task(Runnable work) {
@@ -618,6 +618,7 @@ public class MainActivity extends Activity {
     }
     private void applyTrim(double a,double b){
         if(!ready||working||b<=a)return;
+        lastExportUri=null;
         double oldA=seconds(start),oldB=seconds(end);
         List<Captions.Cue> adjusted=Collections.emptyList();
         boolean extendsRange=a<oldA-.01||b>oldB+.01;

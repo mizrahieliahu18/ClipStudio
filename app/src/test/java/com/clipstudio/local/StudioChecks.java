@@ -14,6 +14,22 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class StudioChecks {
+    @Test public void actualSamplesProduceExpectedWaveformPeaks() {
+        float[] peaks=WaveformTrim.peaks(new float[]{0f,-.3f,.1f,.8f},2);
+        assertEquals(.3f,peaks[0],.0001f);assertEquals(.8f,peaks[1],.0001f);
+    }
+    @Test public void trimRetimesSubtitlesAndKeepsValidBounds() {
+        java.util.List<Captions.Cue> original=java.util.Arrays.asList(new Captions.Cue(0,2,"Uno dos",new double[]{0,1}),new Captions.Cue(2,4,"Tres cuatro",new double[]{2,3}));
+        java.util.List<Captions.Cue> trimmed=Captions.slice(original,1,3.5);
+        assertEquals(2,trimmed.size());assertEquals("dos",trimmed.get(0).text);
+        assertEquals(0,trimmed.get(0).start,.001);assertEquals(2.5,trimmed.get(1).end,.001);
+        assertEquals(2,Captions.parse(Captions.serialize(trimmed),2.5).size());
+    }
+    @Test public void batchOutputNamesAreStableAndDistinct() {
+        assertEquals("Derashtudio_123_clip_01.mp4",BatchPublisher.videoName("123",0));
+        assertNotEquals(BatchPublisher.videoName("123",0),BatchPublisher.videoName("123",1));
+        assertNotEquals(BatchPublisher.wordName("123","full"),BatchPublisher.wordName("123","brief"));
+    }
     @Test public void jobCheckpointSurvivesReadAndResumesWithoutOverwrite() throws Exception {
         Activity a=Robolectric.buildActivity(Activity.class).setup().get();
         org.json.JSONObject input=new org.json.JSONObject();
