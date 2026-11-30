@@ -36,7 +36,7 @@ final class ExportEngine {
     private Transformer transformer;
     private File output;
     private Listener listener;
-    private boolean canceled;
+    private volatile boolean canceled;
     private final ProgressHolder holder = new ProgressHolder();
     private final Runnable poll = new Runnable() {
         @Override public void run() {
@@ -90,11 +90,21 @@ final class ExportEngine {
         }
         EditedMediaItem edited = new EditedMediaItem.Builder(item)
                 .setEffects(new Effects(Collections.emptyList(), effects)).build();
-        transformer = new Transformer.Builder(context).addListener(new Transformer.Listener() {
+        transformer = new Transformer.Builder(context)
+                .setVideoMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
+                .setAudioMimeType(androidx.media3.common.MimeTypes.AUDIO_AAC)
+                .addListener(new Transformer.Listener() {
             @Override public void onCompleted(Composition composition, ExportResult result) {
                 handler.removeCallbacks(poll);
                 transformer = null;
                 File completed = output;
+                try {
+                    verifyVideo(completed);
+                } catch (Exception e) {
+                    completed.delete();
+                    finish("El MP4 no pasó la validación: " + e.getMessage());
+                    return;
+                }
                 if (preview) {
                     listener.previewReady(completed);
                     finish("Muestra de video lista.");
@@ -117,6 +127,27 @@ final class ExportEngine {
         } catch (RuntimeException e) {
             cancel();
             throw e;
+        }
+    }
+
+    private void verifyVideo(File file) throws Exception {
+        try (android.media.MediaMetadataRetriever meta = new android.media.MediaMetadataRetriever()) {
+            meta.setDataSource(file.getAbsolutePath());
+            int width = Integer.parseInt(meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            int height = Integer.parseInt(meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            String angle = meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            if (angle != null && Integer.parseInt(angle) % 180 != 0) {
+                int tmp = width;
+                width = height;
+                height = tmp;
+            }
+            if (width != OUTPUT_WIDTH || height != OUTPUT_HEIGHT) {
+                throw new IOException("Resolución recibida " + width + " × " + height
+                        + "; se esperaba 1080 × 1920.");
+            }
+            if (Long.parseLong(meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)) <= 0) {
+                throw new IOException("Duración inválida.");
+            }
         }
     }
 
@@ -145,7 +176,9 @@ final class ExportEngine {
             }
             v.clear();
             v.put(MediaStore.Video.Media.IS_PENDING, 0);
-            context.getContentResolver().update(dest, v, null, null);
+            if (context.getContentResolver().update(dest, v, null, null) <= 0) {
+                throw new IOException("No se pudo publicar el video en Galería.");
+            }
             file.delete();
             finish("Guardado en Galería / ClipStudio");
         } catch (Exception e) {

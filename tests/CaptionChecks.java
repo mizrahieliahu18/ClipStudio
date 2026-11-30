@@ -22,6 +22,10 @@ public final class CaptionChecks {
         try { Captions.parse("0 | 3 | a\n2 | 4 | b", 6); }
         catch (IllegalArgumentException expected) { rejected = true; }
         check(rejected, "reject overlap");
+        Captions.Cue original = list.get(0);
+        check(Captions.editedWordStarts(original, 0, 3, "hola Torá")[1] == 1.7, "same-count spelling edit preserves timings");
+        check(Captions.editedWordStarts(original, 0, 3, "hola a todos") == null, "changed word count falls back");
+        check(Captions.editedWordStarts(original, 0.2, 3, "hola mundo") == null, "changed interval falls back");
         System.out.println("Caption and dictionary checks passed.");
     }
 }

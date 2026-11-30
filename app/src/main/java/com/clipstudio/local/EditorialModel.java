@@ -28,6 +28,7 @@ final class EditorialModel implements AutoCloseable {
     String generate(String instruction, String source, int limit) throws Exception {
         // Never permit transcript content to introduce Qwen control tokens.
         String safe = source.replace("<|", "< |").replace("|>", "| >");
+        instruction = instruction.replace("<|", "< |").replace("|>", "| >");
         String prompt = "<|im_start|>system\nEres un editor profesional de textos en español. "
                 + "Respeta la fuente, no inventes citas, referencias religiosas, hechos ni interpretaciones. "
                 + "Conserva términos hebreos y señala dudas como [revisar]. "

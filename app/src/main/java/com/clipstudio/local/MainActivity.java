@@ -364,6 +364,7 @@ public class MainActivity extends Activity {
                 player.seekTo(Math.max(0, Math.min(m.getDuration(), state.getInt("position", 0))));
             }
             refreshCaptions();
+            autosave();
             if (!working) progressPanel.show("Video listo · " + (m.getDuration() / 1000) + " s");
         });
         player.setOnErrorListener((m, w, e) -> {
@@ -653,7 +654,7 @@ public class MainActivity extends Activity {
     }
 
     private void autosave() {
-        if (restoring || drafts == null || caption == null) return;
+        if (restoring || drafts == null || caption == null || (source != null && !ready)) return;
         try { drafts.save("autosave", snapshot()); }
         catch (Exception e) { android.util.Log.w("ClipStudio", "Autoguardado", e); }
     }

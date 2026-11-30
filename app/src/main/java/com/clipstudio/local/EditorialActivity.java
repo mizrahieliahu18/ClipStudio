@@ -176,8 +176,10 @@ public final class EditorialActivity extends Activity {
     }
 
     private void guardedStatus(String message) {
-        if (pauseRequested.get()) throw new java.util.concurrent.CancellationException("Pausa solicitada");
-        note(message);
+        if (pauseRequested.get() && !message.contains("de audio procesado")) {
+            throw new java.util.concurrent.CancellationException("Pausa solicitada");
+        }
+        if (!pauseRequested.get()) note(message);
     }
 
     private void chooseLocal() {
@@ -206,8 +208,10 @@ public final class EditorialActivity extends Activity {
         pauseRequested.set(false);
         busy(true);
         worker.execute(() -> {
+            EditorialProject checkpoint = null;
             try {
                 EditorialProject p = new EditorialProject(this, source, youtube, mode, selected, dictionary);
+                checkpoint = p;
                 p.state.put("title", heading);
                 p.state.put("author", speaker);
                 p.state.put("date", when);
@@ -232,7 +236,17 @@ public final class EditorialActivity extends Activity {
             } catch (Exception | LinkageError e) {
                 note("Proceso detenido: " + e.getMessage() + ". Puedes continuar con la misma fuente o desde la biblioteca.");
             } finally {
-                runOnUiThread(() -> { if (!isDestroyed()) busy(false); });
+                final EditorialProject recovered = checkpoint;
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (recovered != null) {
+                        project = recovered;
+                        currentKey = recovered.key;
+                        selectedOutput = kind;
+                        body.setText(editedText(recovered, kind));
+                    }
+                    busy(false);
+                });
             }
         });
     }

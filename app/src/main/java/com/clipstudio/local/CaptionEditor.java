@@ -65,14 +65,14 @@ final class CaptionEditor extends LinearLayout {
             LinearLayout card = new LinearLayout(getContext());
             card.setOrientation(VERTICAL);
             card.setPadding(16, 10, 16, 12);
-            card.setBackgroundColor(Color.rgb(37, 43, 56));
+            card.setBackground(StudioUi.shape(getContext(), StudioUi.SURFACE, StudioUi.BORDER, 12));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             params.bottomMargin = 10;
             addView(card, params);
             TextView time = new TextView(getContext());
             time.setText(String.format(Locale.US, "%.2f – %.2f s", cue.start, cue.end)
                     + (cue.wordStarts != null ? " · tiempos Whisper" : " · tiempos de frase"));
-            time.setTextColor(0xffb9c6ef);
+            time.setTextColor(StudioUi.MUTED);
             card.addView(time);
             TextView text = new TextView(getContext());
             text.setText(cue.text);
@@ -87,6 +87,7 @@ final class CaptionEditor extends LinearLayout {
         }
         Button add = new Button(getContext());
         add.setText("Añadir frase en este punto");
+        StudioUi.button(add, false);
         addView(add);
         add.setOnClickListener(v -> edit(-1));
         setChildrenEnabled(this, !busy);
@@ -95,6 +96,7 @@ final class CaptionEditor extends LinearLayout {
     private void action(LinearLayout row, String title, Runnable run) {
         Button b = new Button(getContext());
         b.setText(title);
+        StudioUi.button(b, false);
         row.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
         b.setOnClickListener(v -> {
             if (!busy) run.run();
@@ -141,8 +143,7 @@ final class CaptionEditor extends LinearLayout {
                         || end <= start || end > duration + 0.001 || value.isEmpty()) {
                     throw new IllegalArgumentException("Introduce texto y un intervalo válido.");
                 }
-                double[] words = original != null && original.text.equals(value)
-                        && original.start == start && original.end == end ? original.wordStarts : null;
+                double[] words = Captions.editedWordStarts(original, start, end, value);
                 Captions.Cue updated = new Captions.Cue(start, end, value, words);
                 if (index >= 0) list.set(index, updated);
                 else list.add(updated);

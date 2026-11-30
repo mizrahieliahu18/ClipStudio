@@ -174,7 +174,15 @@ final class EditorialProject {
             String prefix = "Transcripción " + time(a) + "/" + time(duration) + " · ";
             final int done = (int)Math.floor(100 * a / duration);
             status.set(prefix + "(" + done + "% de audio completado)");
-            String raw = WhisperEngine.transcribe(context, uri, a, b, model, s -> status.set(prefix + s));
+            final double blockStart = a, blockEnd = b;
+            String raw = WhisperEngine.transcribe(context, uri, a, b, model, s -> {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("Whisper: transcribiendo bloque \\((\\d+)%\\)").matcher(s);
+                if (m.find()) {
+                    double fraction = Math.min(100, Integer.parseInt(m.group(1))) / 100.0;
+                    int overall = (int)Math.floor(100 * (blockStart + fraction * (blockEnd - blockStart)) / duration);
+                    status.set(prefix + "(" + overall + "% de audio procesado)");
+                } else status.set(prefix + s);
+            });
             StringBuilder original = new StringBuilder();
             JSONArray timed = new JSONArray();
             for (Captions.Cue cue : Captions.parse(raw, b - a)) {

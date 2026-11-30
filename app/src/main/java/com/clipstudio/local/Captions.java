@@ -66,7 +66,7 @@ final class Captions {
                 }
             }
             if (!Double.isFinite(a) || !Double.isFinite(b) || a < previous - 0.000001
-                    || b <= a || b > duration + 0.011 || text.isEmpty()) {
+                    || b <= a || a >= duration || b > duration + 0.011 || text.isEmpty()) {
                 throw new IllegalArgumentException("Revisa los tiempos de las frases; no deben superponerse.");
             }
             cues.add(new Cue(a, Math.min(b, duration), text, timings));
@@ -125,6 +125,12 @@ final class Captions {
         }
         double ratio = (seconds - cue.start) / (cue.end - cue.start);
         return Math.max(0, Math.min(count - 1, (int)(ratio * count)));
+    }
+
+    static double[] editedWordStarts(Cue original, double start, double end, String text) {
+        if (original == null || original.wordStarts == null) return null;
+        if (Math.abs(start - original.start) > 0.0001 || Math.abs(end - original.end) > 0.0001) return null;
+        return words(text).length == original.wordStarts.length ? original.wordStarts.clone() : null;
     }
 
     static String wrap(String text) {

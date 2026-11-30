@@ -23,3 +23,6 @@ Desde la pantalla principal se abre una actividad independiente. Permite transcr
 
 ## Interfaz adaptable y progreso
 Diseño neutral oscuro, inspirado en editores de video minimalistas, sin identidad gráfica de los folletos. Los estudios usan una columna en ventanas compactas y dos desde 720 dp útiles; el cambio no reconstruye los controles. El progreso fijo muestra porcentajes de etapas medibles (Whisper, descarga de modelos, ranking semántico, bloques editoriales, render); si el motor no ofrece un total, muestra actividad indeterminada. Los porcentajes corresponden a la etapa indicada, no a una estimación de tiempo restante. Validar distribución, teclado y rotación en teléfono y tablet.
+
+## Auditoría de estabilidad
+El MP4 se comprueba antes de publicar: pista y duración válidas, tamaño efectivo 1080 × 1920; codificación H.264/AAC. La importación rechaza sidecars y archivos incompletos. Las correcciones ortográficas de igual número de palabras conservan los tiempos originales cuando no se cambia el intervalo. El progreso de transcripción editorial indica porcentaje del audio completo. Las pruebas de código no sustituyen un ensayo real en Android.

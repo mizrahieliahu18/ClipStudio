@@ -219,14 +219,44 @@ final class YouTubeEngine  {
         req.addOption("--download-sections",String.format(Locale.US,"*%.3f-%.3f",a,b));
         req.addOption("-f","bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/b[height<=720]");
         req.addOption("--merge-output-format","mp4");
+        req.addOption("--force-keyframes-at-cuts");
         req.addOption("--no-mtime");
         req.addOption("-o",new File(dir,"video.%(ext)s").getAbsolutePath());
         status.set("Descargando solo el intervalo solicitado…");
-        YoutubeDL.getInstance().execute(req);
-        File[] fs=dir.listFiles();
-        if(fs!=null)for(File f:fs)if(f.isFile()&&f.getName().startsWith("video.")&&!f.getName().endsWith(".part")&&!f.getName().endsWith(".ytdl")&&f.length()>0)return f;
-        throw new IOException("YouTube no devolvió el video.");
+        boolean completed = false;
+        try {
+            YoutubeDL.getInstance().execute(req);
+            File result = mediaFile(dir, "video", true);
+            completed = true;
+            return result;
+        } finally {
+            if (!completed) {
+                File[] files = dir.listFiles();
+                if (files != null) for (File f : files) f.delete();
+                dir.delete();
+            }
+        }
     }
+
+    private static File mediaFile(File dir, String prefix, boolean video) throws IOException {
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                String name = f.getName().toLowerCase(Locale.ROOT);
+                if (!f.isFile() || f.length() == 0 || !name.matches(
+                        java.util.regex.Pattern.quote(prefix) + "\\.(mp4|m4a|webm|mkv|opus|ogg|aac|mp3|wav|flac)")) continue;
+                try (android.media.MediaMetadataRetriever meta = new android.media.MediaMetadataRetriever()) {
+                    meta.setDataSource(f.getAbsolutePath());
+                    long duration = Long.parseLong(meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+                    String track = meta.extractMetadata(video ? android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO
+                            : android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO);
+                    if (duration > 0 && "yes".equalsIgnoreCase(track)) return f;
+                } catch (Exception ignored) {}
+            }
+        }
+        throw new IOException(video ? "No se recibió un video reproducible." : "No se recibió audio reproducible.");
+    }
+
     static synchronized File editorialAudio(Context c, String url, File folder, Status status) throws Exception {
         init(c);
         File ready = new File(folder, "conference.audio");
@@ -237,14 +267,9 @@ final class YouTubeEngine  {
         request.addOption("-o", new File(folder, "download.%(ext)s").getAbsolutePath());
         status.set("Descargando audio completo, sin video HD…");
         YoutubeDL.getInstance().execute(request);
-        File[] files = folder.listFiles();
-        if (files != null) for (File file : files) {
-            if (file.getName().startsWith("download.") && !file.getName().endsWith(".part")
-                    && !file.getName().endsWith(".ytdl") && file.length() > 0) {
-                if (file.renameTo(ready)) return ready;
-            }
-        }
-        throw new IOException("No se pudo guardar audio de la conferencia.");
+        File file = mediaFile(folder, "download", false);
+        if (!file.renameTo(ready)) throw new IOException("No se pudo guardar audio de la conferencia.");
+        return ready;
     }
 
     static synchronized List<Suggestion> editorialCaptions(Context c, String url, Status status) throws Exception {

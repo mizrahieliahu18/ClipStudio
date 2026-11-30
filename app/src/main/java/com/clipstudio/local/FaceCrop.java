@@ -42,7 +42,7 @@ final class FaceCrop implements MatrixTransformation {
             int count = Math.max(2, Math.min(120, (int)Math.ceil(length / 1.25) + 1));
             for (int i = 0; i < count; i++) {
                 double t = Math.min(Math.max(0, length - .04), i * length / (count - 1));
-                status.set("Reencuadrando rostro · " + (i + 1) + "/" + count);
+                status.set("Reencuadrando rostro · " + (i + 1) + "/" + count + " (" + (100 * i / count) + "%)");
                 Bitmap frame = null, rgb = null;
                 try {
                     frame = retriever.getScaledFrameAtTime(Math.round((start + t) * 1000000),
