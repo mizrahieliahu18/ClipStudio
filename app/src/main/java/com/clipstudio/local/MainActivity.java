@@ -60,6 +60,16 @@ public class MainActivity extends Activity {
     private LinearLayout resultCards;
     private TextView localName, resultSummary;
     private Spinner clipCount, clipDuration;
+    private static final String[] COUNT_LABELS={"2","3","4","6","8","10"};
+    private static final int[] COUNT_POS={1,2,3,5,7,9};
+    private static final String[] DURATION_LABELS={"30 s","45 s","1 min","90 s","2 min"};
+    private static final int[] DURATION_POS={1,2,3,4,5};
+    private java.util.function.IntConsumer countPills, durationPills;
+    private static int pillFor(int[] positions,int position){int best=0;for(int i=0;i<positions.length;i++)if(Math.abs(positions[i]-position)<Math.abs(positions[best]-position))best=i;return best;}
+    private void syncPills(){
+        if(countPills!=null){clipCount.setSelection(COUNT_POS[pillFor(COUNT_POS,clipCount.getSelectedItemPosition())]);countPills.accept(pillFor(COUNT_POS,clipCount.getSelectedItemPosition()));}
+        if(durationPills!=null){clipDuration.setSelection(DURATION_POS[pillFor(DURATION_POS,clipDuration.getSelectedItemPosition())]);durationPills.accept(pillFor(DURATION_POS,clipDuration.getSelectedItemPosition()));}
+    }
     private Uri automaticLocal;
     private TextView jobStatus;
     private StudioUi.TabBar tabBar;
@@ -111,7 +121,7 @@ public class MainActivity extends Activity {
             restore(state);
             automaticLocal=state.getParcelable("wizardLocal");
             if(automaticLocal!=null)localName.setText("Video local seleccionado");
-            clipCount.setSelection(state.getInt("wizardCount",3));clipDuration.setSelection(state.getInt("wizardDuration",3));
+            clipCount.setSelection(state.getInt("wizardCount",3));clipDuration.setSelection(state.getInt("wizardDuration",3));syncPills();
             int screen=state.getInt("activePage",0);
             if(screen==1)showPage(createPage);else if(screen==2)showPage(editPage);else if(screen==3)showLibrary();else if(screen==4)showPage(settingsPage);
         }
@@ -179,13 +189,16 @@ public class MainActivity extends Activity {
             public void onTextChanged(CharSequence t,int a,int b,int c){}
             public void afterTextChanged(android.text.Editable e){if(e.toString().trim().length()>0&&automaticLocal!=null){automaticLocal=null;localName.setText("Origen: YouTube");}}
         });
-        StudioUi.heading(createPage,"2 · Personaliza los clips");
-        label(createPage,"Cantidad de clips");
+        // Hidden spinners keep the saved positions; the visible control is a row of pills.
         clipCount=spinner(createPage,new String[]{"1","2","3","4","5","6","7","8","9","10"});
-        clipCount.setSelection(3);
-        label(createPage,"Duración máxima por clip");
+        clipCount.setSelection(3);clipCount.setVisibility(android.view.View.GONE);
         clipDuration=spinner(createPage,new String[]{"15 segundos","30 segundos","45 segundos","60 segundos","90 segundos","120 segundos","180 segundos"});
-        clipDuration.setSelection(3);
+        clipDuration.setSelection(3);clipDuration.setVisibility(android.view.View.GONE);
+        LinearLayout clipsCard=StudioUi.section(createPage,"Clips",null);
+        countPills=StudioUi.choice(clipsCard,"Cantidad","Cuántos momentos buscar en la clase.",COUNT_LABELS,pillFor(COUNT_POS,3),
+                i->{clipCount.setSelection(COUNT_POS[i]);saveWizard();});
+        durationPills=StudioUi.choice(clipsCard,"Duración máxima","Cada clip dura como mucho esto.",DURATION_LABELS,pillFor(DURATION_POS,3),
+                i->{clipDuration.setSelection(DURATION_POS[i]);saveWizard();});
         LinearLayout moreOptions=page(createPage);moreOptions.setVisibility(android.view.View.GONE);
         final LinearLayout[] moreRowRef=new LinearLayout[1];
         LinearLayout moreRow=StudioUi.row(this,"Más opciones","Tema, hacer todo solo y edición manual",()->{
@@ -1275,6 +1288,7 @@ public class MainActivity extends Activity {
         if (!local.isEmpty()) automaticLocal = Uri.parse(local);
         clipCount.setSelection(w.getInt("count", 3));
         clipDuration.setSelection(w.getInt("duration", 3));
+        syncPills();
         semanticFocus.setText(w.getString("focus", ""));
         batchMode.setChecked(w.getBoolean("batch", false));
         batchBrief.setChecked(w.getBoolean("brief", false));

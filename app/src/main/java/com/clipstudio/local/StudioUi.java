@@ -478,7 +478,8 @@ final class StudioUi {
     }
 
     /** One-of-several choice shown as pills (replaces dropdowns). */
-    static void choice(LinearLayout card, String title, String detail, String[] options, int selected, java.util.function.IntConsumer picked) {
+    /** @return repaints the pills when the value is restored from outside. */
+    static java.util.function.IntConsumer choice(LinearLayout card, String title, String detail, String[] options, int selected, java.util.function.IntConsumer picked) {
         Context c = card.getContext();
         divider(card);
         LinearLayout box = new LinearLayout(c);
@@ -508,6 +509,7 @@ final class StudioUi {
         }
         paintPills(all, selected);
         card.addView(box);
+        return index -> paintPills(all, index);
     }
 
     private static void paintPills(java.util.List<TextView> all, int selected) {
