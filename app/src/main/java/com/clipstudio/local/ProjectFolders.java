@@ -25,7 +25,7 @@ final class ProjectFolders {
     static final class Folder {
         String id, name, source;
         long created;
-        String key() { return key(source); }
+        String key() { return ProjectFolders.key(source); }
     }
 
     private static final Pattern YT = Pattern.compile("(?:v=|youtu\\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})");
