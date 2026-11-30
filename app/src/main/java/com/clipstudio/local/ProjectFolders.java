@@ -159,6 +159,24 @@ final class ProjectFolders {
         return best;
     }
 
+    /** Deletes the folder with its clips, Word, folleto, transcripts and thumbnails. Gallery MP4s stay. */
+    static synchronized void delete(Context c, DraftStore drafts, Folder f) throws Exception {
+        for (String name : clips(drafts, f)) {
+            drafts.delete(name);
+            thumbFile(c, "clip-" + name).delete();
+        }
+        for (EditorialProject p : EditorialProject.library(c)) if (key(p.key).equals(f.key())) wipe(p.folder);
+        thumbFile(c, "folder-" + f.key()).delete();
+        List<Folder> list = read(c);
+        list.removeIf(x -> x.id.equals(f.id) || x.key().equals(f.key()));
+        write(c, list);
+    }
+    private static void wipe(File file) {
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) wipe(child);
+        file.delete();
+    }
+
     // ---------- thumbnails ----------
 
     static File thumbFile(Context c, String id) {

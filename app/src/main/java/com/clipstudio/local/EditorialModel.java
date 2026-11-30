@@ -74,8 +74,11 @@ final class EditorialModel implements AutoCloseable {
     private static File download(Context c,YouTubeEngine.Status status,String filename,String url,String sha,long expectedSize)throws Exception {
         File target = new File(c.getFilesDir(), filename);
         if (target.isFile()) {
+            android.content.SharedPreferences verified = c.getSharedPreferences("models", Context.MODE_PRIVATE);
+            String stamp = target.length() + ":" + target.lastModified();
+            if (stamp.equals(verified.getString(filename, ""))) return target;
             status.set("Verificando el modelo editorial…");
-            if (sha.equals(hash(target))) return target;
+            if (sha.equals(hash(target))) { verified.edit().putString(filename, stamp).apply(); return target; }
             if (!target.delete()) throw new IOException("No se pudo retirar el modelo dañado.");
         }
         File part = new File(c.getFilesDir(), filename + ".part");

@@ -582,6 +582,7 @@ public class MainActivity extends Activity {
             name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,StudioUi.dp(this,8),0,0);card.addView(name);
             TextView meta=new TextView(this);meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);meta.setText(folderSummary(f));card.addView(meta);
             card.setClickable(true);card.setOnClickListener(v->{if(!working)showFolder(f);});StudioUi.pressable(card);
+            card.setOnLongClickListener(v->{if(!working)confirmDeleteFolder(f);return true;});
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);
             if(i%2==0)cp.rightMargin=StudioUi.dp(this,8);else cp.leftMargin=StudioUi.dp(this,8);
             row.addView(card,cp);
@@ -633,6 +634,9 @@ public class MainActivity extends Activity {
 
         documentRow(f,"full","Word","Documento completo de la clase");
         documentRow(f,"brief","Folleto","Versión corta para imprimir");
+        TextView remove=new TextView(this);remove.setText("Eliminar proyecto");remove.setTextSize(15);remove.setTextColor(0xffff6b6b);
+        remove.setGravity(android.view.Gravity.CENTER);remove.setMinHeight(StudioUi.dp(this,52));remove.setPadding(0,StudioUi.dp(this,24),0,0);
+        remove.setOnClickListener(v->{if(!working)confirmDeleteFolder(f);});folderPage.addView(remove);
         showPage(folderPage);
     }
 
@@ -654,6 +658,8 @@ public class MainActivity extends Activity {
             TextView d=new TextView(this);d.setText(Math.round(b-a)+" s"+(first.isEmpty()?"":" · "+first));d.setTextSize(13);d.setTextColor(StudioUi.MUTED);d.setMaxLines(2);d.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(d);
             item.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
             item.setClickable(true);item.setOnClickListener(v->{if(working)return;autosave();openProjectName=clip;restore(state);showPage(editPage);});StudioUi.pressable(item);
+            final ProjectFolders.Folder owner=currentFolder;
+            item.setOnLongClickListener(v->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);return true;});
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=StudioUi.dp(this,8);list.addView(item,p);
         }catch(Exception ignored){}
     }
@@ -670,6 +676,25 @@ public class MainActivity extends Activity {
             else{if(ProjectFolders.youtubeId(f.source)!=null)intent.putExtra("url",f.source);intent.putExtra("title",f.name);intent.putExtra("output",output);}
             startActivity(intent);
         }));
+    }
+
+    private void confirmDeleteFolder(ProjectFolders.Folder f){
+        int clips=ProjectFolders.clips(drafts,f).size();
+        new AlertDialog.Builder(this).setTitle("¿Eliminar «"+f.name+"»?")
+            .setMessage("Se borran "+(clips==1?"1 clip":clips+" clips")+", el Word, el folleto y la transcripción de este video. Los MP4 que ya exportaste a la galería se quedan.")
+            .setNegativeButton("Cancelar",null)
+            .setPositiveButton("Eliminar",(d,w)->{
+                try{ProjectFolders.delete(this,drafts,f);if(openProjectName!=null&&ProjectFolders.clips(drafts,f).isEmpty())openProjectName=null;note("Proyecto eliminado");showFolders();}
+                catch(Exception e){note("No se pudo eliminar el proyecto.");}
+            }).show();
+    }
+
+    private void confirmDeleteClip(String clip,ProjectFolders.Folder f){
+        new AlertDialog.Builder(this).setTitle("¿Eliminar este clip?")
+            .setMessage("Se borra el clip y sus subtítulos. Si ya lo exportaste, el MP4 de la galería se queda.")
+            .setNegativeButton("Cancelar",null)
+            .setPositiveButton("Eliminar",(d,w)->{drafts.delete(clip);ProjectFolders.thumbFile(this,"clip-"+clip).delete();
+                if(clip.equals(openProjectName))openProjectName=null;note("Clip eliminado");showFolder(f);}).show();
     }
 
     private void renameFolder(ProjectFolders.Folder f){

@@ -92,4 +92,9 @@ final class DraftStore {
         for (int i = 0; i < files.length; i++) files[i] = files[i].substring(0, files[i].length() - 5);
         return files;
     }
+
+    /** Removes a saved clip (its edits and subtitles). Exported MP4 files in the gallery are kept. */
+    void delete(String name) {
+        new android.util.AtomicFile(new File(folder, name + ".json")).delete();
+    }
 }
