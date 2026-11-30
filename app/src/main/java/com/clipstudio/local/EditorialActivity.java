@@ -84,7 +84,7 @@ public final class EditorialActivity extends Activity {
         button("Ajustes de transcripción",()->advancedPage.setVisibility(advancedPage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
         advancedPage=new LinearLayout(this);advancedPage.setOrientation(LinearLayout.VERTICAL);layout.addView(advancedPage);layout=advancedPage;
         method=spinner(new String[]{"Whisper: transcribir audio completo","Usar subtítulos de YouTube","Automático: reutilizar transcripción o procesar audio"});method.setSelection(2);
-        model=spinner(new String[]{"Tiny · rápido","Base · equilibrado","Small · precisión"});model.setSelection(1);
+        model=spinner(new String[]{"Tiny · rápido","Base · equilibrado","Small · precisión (recomendado)"});model.setSelection(2);
         button("Solo transcribir (sin redacción)",()->process(false));advancedPage.setVisibility(View.GONE);
         layout=documentPage;
         StudioUi.heading(layout, "3 · Revisa tu documento");

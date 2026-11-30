@@ -143,7 +143,7 @@ public final class ProcessingService extends Service {
                 String method=d.optString("method","whisper");
                 if(method.equals("auto")||batch)method="whisper";
                 if(method.equals("captions")&&!online)method="whisper";
-                WhisperEngine.Model speech=batch?WhisperEngine.Model.BASE:model;
+                WhisperEngine.Model speech=model;
                 EditorialProject project=new EditorialProject(this,online?url:local,online,method,speech,rules);
                 project.state.put("title",d.optString("title","Conferencia"));
                 project.state.put("author",d.optString("author","Rav Shaul A. Maleh"));
