@@ -9,12 +9,16 @@ import java.util.Locale;
 
 /** Local generative editor. No transcript is sent over the network. */
 final class EditorialModel implements AutoCloseable {
-    private static final String FILE = "Qwen3-4B-Q4_K_M.gguf";
-    private static final String URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/" + FILE;
-    private static final String SHA = "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5";
-    private static final String CLIP_FILE="Qwen3-1.7B-Q4_K_M.gguf";
-    private static final String CLIP_URL="https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/"+CLIP_FILE;
-    private static final String CLIP_SHA="d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5";
+    // Qwen3.5 (2026): same size as the previous Qwen3 models, better Spanish and instruction following.
+    // Files are verified by SHA-256, so the "main" path cannot silently change what runs.
+    static final String FILE = "Qwen3.5-4B-Q4_K_M.gguf";
+    private static final String URL = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/" + FILE;
+    private static final String SHA = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4";
+    static final String CLIP_FILE="Qwen3.5-2B-Q4_K_M.gguf";
+    private static final String CLIP_URL="https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/"+CLIP_FILE;
+    private static final String CLIP_SHA="aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223";
+    /** Models replaced by Qwen3.5; removed to free space once the new one is in place. */
+    private static final String[] OLD = {"Qwen3-4B-Q4_K_M.gguf", "Qwen3-1.7B-Q4_K_M.gguf"};
     /** Called from native code every few tokens; throwing (e.g. on pause) stops generation. */
     interface Progress { void tick(int produced); }
     private static native byte[] generateNative(String path, byte[] prompt, int threads, int maxOutput, Progress progress);
@@ -37,7 +41,8 @@ final class EditorialModel implements AutoCloseable {
         // Avoid keeping two large native models resident at once.
         WhisperEngine.release();
         System.loadLibrary("clipeditor");
-        file = download(c,status,clips?CLIP_FILE:FILE,clips?CLIP_URL:URL,clips?CLIP_SHA:SHA,clips?1282439264L:2497280256L);
+        file = download(c,status,clips?CLIP_FILE:FILE,clips?CLIP_URL:URL,clips?CLIP_SHA:SHA,clips?1280835840L:2740937888L);
+        for (String old : OLD) { new File(c.getFilesDir(), old).delete(); new File(c.getFilesDir(), old + ".part").delete(); }
         threads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors()));
         style = WritingStyle.get(c).replace("<|", "< |").replace("|>", "| >");
     }

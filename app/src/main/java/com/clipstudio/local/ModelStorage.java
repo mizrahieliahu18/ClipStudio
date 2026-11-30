@@ -8,7 +8,7 @@ final class ModelStorage {
         List<File> out=new ArrayList<>();
         File root=c.getFilesDir();
         for(WhisperEngine.Model m:WhisperEngine.Model.values())add(out,new File(root,m.fileName));
-        for(String name:new String[]{"Qwen3-1.7B-Q4_K_M.gguf","Qwen3-4B-Q4_K_M.gguf"}){
+        for(String name:new String[]{EditorialModel.CLIP_FILE,EditorialModel.FILE,"Qwen3-1.7B-Q4_K_M.gguf","Qwen3-4B-Q4_K_M.gguf"}){
             add(out,new File(root,name));add(out,new File(root,name+".part"));
         }
         File semantic=new File(root,"semantic");

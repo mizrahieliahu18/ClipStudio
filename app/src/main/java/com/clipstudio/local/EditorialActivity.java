@@ -78,7 +78,7 @@ public final class EditorialActivity extends Activity {
         });
         button("Generar documento con IA", () -> new AlertDialog.Builder(this)
                 .setTitle("Redacción editorial local")
-                .setMessage("La primera vez descarga un modelo de 2.5 GB. Procesamiento local, sin API de pago. "
+                .setMessage("La primera vez descarga un modelo de 2.7 GB. Procesamiento local, sin API de pago. "
                         + "Revisa citas, términos y enseñanzas antes de publicar.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Redactar", (d, w) -> process(true)).show());
