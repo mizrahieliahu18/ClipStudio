@@ -18,6 +18,8 @@ final class StudioUi {
     static final int TEXT = 0xfff5f5f6;
     static final int MUTED = 0xffaeb2b9;
     static final int ACCENT = 0xffa9f0e8;
+    static final int BRAND_LIGHT = 0xffe4e6e8;
+    static final int BRAND_MINT = 0xff79e3d5;
     static final int BORDER = 0xff34373c;
     static int dp(Context c, int n) {
         return Math.round(n * c.getResources().getDisplayMetrics().density);
@@ -74,6 +76,22 @@ final class StudioUi {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.bottomMargin = dp(parent.getContext(), 8);
         parent.addView(child, p);
+    }
+    /** Approved wordmark: Dera + h in gray-white; s + tudio in turquoise. */
+    static TextView wordmark(Context c, float size) {
+        TextView view = new TextView(c);
+        android.text.SpannableString name = new android.text.SpannableString("Derashtudio");
+        name.setSpan(new android.text.style.ForegroundColorSpan(BRAND_MINT), 4, 5,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        name.setSpan(new android.text.style.ForegroundColorSpan(BRAND_MINT), 6, name.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        view.setTextColor(BRAND_LIGHT);
+        view.setText(name);
+        view.setTextSize(size);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setLetterSpacing(-0.035f);
+        view.setSingleLine(true);
+        return view;
     }
     static void heading(LinearLayout parent, String text) {
         TextView t = new TextView(parent.getContext());

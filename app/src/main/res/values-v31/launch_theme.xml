@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><style name="DerashtudioLaunchTheme" parent="ClipStudioTheme"><item name="android:windowSplashScreenBackground">@color/brand_background</item><item name="android:windowSplashScreenAnimatedIcon">@drawable/brand_symbol</item><item name="android:windowBackground">@color/brand_background</item></style></resources>

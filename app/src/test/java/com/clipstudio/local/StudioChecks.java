@@ -14,6 +14,22 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class StudioChecks {
+    @Test public void brandWordmarkUsesApprovedLettersAndColors() {
+        Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+        TextView mark = StudioUi.wordmark(a, 34);
+        assertEquals("Derashtudio", mark.getText().toString());
+        assertEquals(0xffe4e6e8, mark.getCurrentTextColor());
+        android.text.Spanned text = (android.text.Spanned) mark.getText();
+        android.text.style.ForegroundColorSpan[] spans = text.getSpans(0, text.length(),
+                android.text.style.ForegroundColorSpan.class);
+        assertEquals(2, spans.length);
+        for (android.text.style.ForegroundColorSpan span : spans)
+            assertEquals(0xff79e3d5, span.getForegroundColor());
+        java.util.Set<String> highlighted = new java.util.HashSet<>();
+        for (android.text.style.ForegroundColorSpan span : spans)
+            highlighted.add(text.subSequence(text.getSpanStart(span), text.getSpanEnd(span)).toString());
+        assertEquals(new java.util.HashSet<>(java.util.Arrays.asList("s", "tudio")), highlighted);
+    }
     @Test public void workspaceKeepsChildrenAcrossWidths() {
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
         StudioUi.Workspace workspace = new StudioUi.Workspace(a);

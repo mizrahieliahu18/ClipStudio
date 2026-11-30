@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     };
 
     @Override public void onCreate(Bundle state) {
+        setTheme(R.style.ClipStudioTheme);
         super.onCreate(state);
         exporter = new ExportEngine(this);
         drafts = new DraftStore(this);
@@ -94,12 +95,7 @@ public class MainActivity extends Activity {
         status = progressPanel.message;
         StudioUi.shell(this, scroll, progressPanel);
         progressPanel.show("Listo para editar");
-        TextView title = new TextView(this);
-        title.setText("ClipStudio");
-        title.setTextSize(30);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setTextColor(StudioUi.TEXT);
-        layout.addView(title);
+        layout.addView(StudioUi.wordmark(this, 34));
         label(layout, "Editor local · Sin suscripciones");
         button(layout, "Estudio editorial · Conferencia a Word", () -> {
             autosave();
@@ -341,14 +337,14 @@ public class MainActivity extends Activity {
     }
 
     private void backupMenu() {
-        new AlertDialog.Builder(this).setTitle("Copia de seguridad de ClipStudio")
+        new AlertDialog.Builder(this).setTitle("Copia de seguridad de Derashtudio")
                 .setItems(new String[]{"Crear copia ZIP", "Importar copia ZIP"}, (d,i) -> {
                     if (i == 0) {
                         autosave();
                         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                         intent.setType("application/zip");
                         intent.addCategory(Intent.CATEGORY_OPENABLE);
-                        intent.putExtra(Intent.EXTRA_TITLE, "ClipStudio-copia-" + System.currentTimeMillis() + ".zip");
+                        intent.putExtra(Intent.EXTRA_TITLE, "Derashtudio-copia-" + System.currentTimeMillis() + ".zip");
                         startActivityForResult(intent, 81);
                     } else {
                         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);

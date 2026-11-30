@@ -1,6 +1,6 @@
-# ClipStudio Android
+# Derashtudio Android
 
-Editor de clips locales para Android ARM64 (Android 10+). No requiere Termux. Usa Media3 para exportar, Whisper.cpp por JNI para transcribir y yt-dlp para importar videos propios o autorizados.
+Derashtudio (anteriormente ClipStudio) es un editor de clips locales para Android ARM64 (Android 10+). No requiere Termux. Usa Media3 para exportar, Whisper.cpp por JNI para transcribir y yt-dlp para importar videos propios o autorizados.
 
 ## Uso
 1. Abre un video local o busca un enlace de YouTube. La búsqueda semántica opcional usa E5 multilingüe cuantizado mediante ONNX Runtime local. Descarga inicial verificada por SHA-256 (~135 MB); si falla o no hay subtítulos, vuelve a reglas/capítulos. Es relevancia temática, no predicción de viralidad.
@@ -32,3 +32,6 @@ Pruebas Android simuladas (Robolectric) de distribución, progreso y recuperaci�
 
 ## Respaldo y traslado
 El menú «Respaldar o transferir proyectos» crea/importa un ZIP con borradores, biblioteca editorial, diccionario y multimedia accesible; no incluye modelos de IA. La importación valida rutas y referencias, crea nuevos proyectos audiovisuales y omite conferencias ya existentes. Las fuentes no accesibles se informan. La copia contiene contenido privado en texto claro; guárdala en un lugar seguro. No es sincronización automática. Probar exportación e importación antes de una migración de firma.
+
+## Identidad visual
+Nombre visible: Derashtudio. Dera y h en #E4E6E8; s y tudio en #79E3D5; fondo #101113. Icono adaptativo de Android y pantalla de arranque nativa. Se conserva el identificador de paquete com.clipstudio.local y los formatos de proyectos anteriores para mantener compatibilidad.

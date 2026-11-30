@@ -43,7 +43,8 @@ public final class EditorialActivity extends Activity {
         status = progressPanel.message;
         StudioUi.shell(this, scroll, progressPanel);
         progressPanel.show("Selecciona una conferencia.");
-        label("Estudio editorial", 28);
+        layout.addView(StudioUi.wordmark(this, 30));
+        label("Estudio editorial", 24);
         label("Redacción de conferencias · Word editable", 16);
         StudioUi.Workspace workspace = new StudioUi.Workspace(this);
         layout.addView(workspace, new LinearLayout.LayoutParams(-1, -2));
