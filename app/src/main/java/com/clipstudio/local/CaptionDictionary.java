@@ -341,6 +341,21 @@ final class CaptionDictionary {
         "jofetz jaim = Jafetz Jaim",
         "jafez jaim = Jafetz Jaim",
         "gaon de vilna = Gaón de Vilna");
+    /** Same corrections for plain text (the Word transcript). */
+    static String applyText(String text, String rules) {
+        String all = DEFAULT_RULES + "\n" + (rules == null ? "" : rules);
+        String out = FuzzyTerms.apply(text);
+        for (String line : all.split("\\r?\\n")) {
+            int index = line.indexOf("=");
+            if (index < 1) continue;
+            String from = line.substring(0, index).trim(), to = line.substring(index + 1).trim();
+            if (from.isEmpty() || to.isEmpty()) continue;
+            out = Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}])" + Pattern.quote(from) + "(?![\\p{L}\\p{M}\\p{N}])",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(out).replaceAll(Matcher.quoteReplacement(to));
+        }
+        return out;
+    }
+
     static String apply(String transcript, String rules, double duration) {
         rules = DEFAULT_RULES + "\n" + (rules == null ? "" : rules);
         List<Pattern> patterns = new ArrayList<>();

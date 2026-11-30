@@ -291,6 +291,10 @@ final class EditorialProject {
     String draft(boolean brief, YouTubeEngine.Status status) throws Exception {
         if (!state.optBoolean("transcribed")) throw new IllegalStateException("Primero termina la transcripción.");
         String cached = text(brief ? "brief" : "full");
+        if (STAMP.matcher(cached).find()) { // an older draft copied the transcript with times: write it again
+            state.put("drafts", new JSONArray()); state.put("briefs", new JSONArray());
+            state.put("full", ""); state.put("brief", ""); save(); cached = "";
+        }
         if (!cached.trim().isEmpty()) return cached;
         JSONArray blocks = state.getJSONArray("blocks");
         JSONArray drafts = state.getJSONArray("drafts");
@@ -302,7 +306,7 @@ final class EditorialProject {
         try (EditorialModel editor = new EditorialModel(context, status, !fine)) {
             for (int i = drafts.length(); i < blocks.length(); i++) {
                 JSONObject block = blocks.getJSONObject(i);
-                String raw = block.optString("raw");
+                String raw = prose(block.optString("raw"));
                 if (writing.getBoolean("needsCharger", true) && !charging())
                     throw new java.io.IOException("Conecta el cargador para seguir redactando el Word. Lo ya redactado está guardado.");
                 final int section = i, sections = blocks.length();
@@ -313,6 +317,8 @@ final class EditorialProject {
                 String result = "";
                 if (!raw.trim().isEmpty()) {
                     result = editor.generate("Redacta este fragmento como sección de una conferencia escrita. "
+                            + "Escríbelo como texto de libro en párrafos corridos: no copies la transcripción frase por frase, "
+                            + "no incluyas tiempos ni marcas, corrige la gramática del habla oral. "
                             + "Conserva argumentos, historias y ejemplos importantes, sin resumir en exceso. "
                             + "Elimina muletillas, no inventes introducción ni cierre. Escribe párrafos completos. "
                             + "Incluye un subtítulo con ## solamente si hay un tema claramente nuevo. "
@@ -332,7 +338,7 @@ final class EditorialProject {
                             + "\n\nFUENTE ORIGINAL:\n" + raw + "\n\nREDACCIÓN A REVISAR:\n" + result, 1200);
                     }
                 }
-                drafts.put(result);
+                drafts.put(clean(result));
                 save();
                 status.set("Redactando el Word · sección " + (i + 1) + " de " + blocks.length() + " lista (" + (100 * drafts.length() / blocks.length()) + "%)");
             }
@@ -375,6 +381,17 @@ final class EditorialProject {
             save();
             return result;
         }
+    }
+
+    private static final java.util.regex.Pattern STAMP = java.util.regex.Pattern.compile("\\[\\d{1,2}:\\d{2}(?::\\d{2})?\\]\\s*");
+    /** What the writer sees: the spoken text as one flowing paragraph, corrected, without timestamps. */
+    private String prose(String raw) {
+        String text = STAMP.matcher(raw).replaceAll("").replaceAll("\\s*\\n\\s*", " ").trim();
+        return CaptionDictionary.applyText(text, state.optString("dictionary"));
+    }
+    /** Small models sometimes copy timestamps; they never belong in the document. */
+    private static String clean(String text) {
+        return STAMP.matcher(text).replaceAll("").replaceAll("(?m)^\\s+$", "").trim();
     }
 
     private static String join(JSONArray array) {
