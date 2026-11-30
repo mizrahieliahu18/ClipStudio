@@ -68,7 +68,9 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
     // Spelling hint: Whisper writes these Torah terms the way the author does instead of guessing.
     params.initial_prompt = "Shiur de Torá en español. Hashem, Torá, Pasuk, Perashá, Jajamim, Midrash, Mitzvá, Mitzvot, "
         "Tehilim, Guemará, Mishná, Tefilá, Berajá, Teshubá, Shabat, Yehudim, Mashíaj, Tzadik, Tzadikim, Rashi, Rambam, "
-        "Zóhar, Bet Hamikdash, Yerushaláim, Lashón Hará, Abrej, Yeshivá, Rav, Rabí.";
+        "Zóhar, Bet Hamikdash, Yerushaláim, Lashón Hará, Abrej, Yeshivá, Rav, Rabí. "
+        "Abraham, Sará, Itzjak, Ribká, Yaakob, Rajel, Leá, Esav, Yosef, Moshé, Aharón, Miriam, David, Shelomó, "
+        "Nóaj, Lot, Abimélej, Pelishtim, Faraón, Mitzráim, Kenáan, Israel, Shem, Yéfet, Eliahu.";
     params.n_threads = std::max(1, static_cast<int>(threads));
     params.translate = false;
     params.print_progress = false;

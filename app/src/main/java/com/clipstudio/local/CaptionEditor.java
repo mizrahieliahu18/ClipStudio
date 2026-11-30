@@ -70,8 +70,7 @@ final class CaptionEditor extends LinearLayout {
             params.bottomMargin = 10;
             addView(card, params);
             TextView time = new TextView(getContext());
-            time.setText(String.format(Locale.US, "%.2f – %.2f s", cue.start, cue.end)
-                    + (cue.wordStarts != null ? " · tiempos Whisper" : " · tiempos de frase"));
+            time.setText("Frase " + (i + 1));
             time.setTextColor(StudioUi.MUTED);
             card.addView(time);
             TextView text = new TextView(getContext());

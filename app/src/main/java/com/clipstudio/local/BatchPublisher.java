@@ -67,8 +67,7 @@ final class BatchPublisher {
         List<Captions.Cue> captions=Captions.parse(state.getString("caption",""),b-a);
         if(captions.isEmpty())throw new IOException("El proyecto no tiene subtítulos.");
         Uri source=Uri.parse(state.getString("source"));
-        int[] colors={Color.WHITE,Color.YELLOW,Color.GREEN,0xffe6c47d,0xff67d8ff,0xffff92bb};
-        int tint=colors[Math.max(0,Math.min(colors.length-1,state.getInt("color",0)))];
+        int tint=CaptionColors.resolve(state);
         CountDownLatch complete=new CountDownLatch(1);
         AtomicReference<Uri> saved=new AtomicReference<>();
         AtomicReference<Throwable> failure=new AtomicReference<>();

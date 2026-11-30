@@ -21,8 +21,6 @@ import java.util.*;
 final class CaptionStudio extends LinearLayout {
     interface Store { Bundle load(String name) throws Exception; void save(String name, Bundle state) throws Exception; }
 
-    static final int[] COLORS = {Color.WHITE, Color.YELLOW, Color.GREEN, 0xffe6c47d, 0xff67d8ff, 0xffff92bb};
-    private static final String[] COLOR_NAMES = {"Blanco", "Amarillo", "Verde", "Dorado", "Celeste", "Rosa"};
     // Indexes into the editor's style list: 0 Clásico, 1 Negrita, 2 Bloque oscuro, 3 Karaoke, 4 Pop.
     private static final int[] STYLE_IDS = {3, 4, 1, 2, 0};
     private static final String[] STYLE_NAMES = {"Karaoke", "Pop", "Impacto", "Bloque", "Clásico"};
@@ -34,12 +32,12 @@ final class CaptionStudio extends LinearLayout {
     private final TextView overlay;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<TextView> styleChips = new ArrayList<>(), fontChips = new ArrayList<>();
-    private final List<View> swatches = new ArrayList<>();
+    private final CaptionColors.Row colorRow;
     private final Button apply;
     private List<String> names = Collections.emptyList();
     private List<Captions.Cue> cues = Collections.emptyList();
     private double start, end;
-    private int style = 3, color = 0, font = 3;
+    private int style = 3, color = Color.WHITE, font = 3;
     private long fakeClock;
     private boolean videoReady, running;
 
@@ -55,7 +53,7 @@ final class CaptionStudio extends LinearLayout {
                 double len = Math.max(1, end - start);
                 t = ((android.os.SystemClock.uptimeMillis() - fakeClock) / 1000.0) % len;
             }
-            overlay.setText(CaptionStyle.render(cues, t, COLORS[color], style, 0, font));
+            overlay.setText(CaptionStyle.render(cues, t, color, style, 0, font));
             handler.postDelayed(this, 60);
         }
     };
@@ -99,21 +97,7 @@ final class CaptionStudio extends LinearLayout {
         addView(label(c, "Estilo"));
         addView(chips(c, STYLE_NAMES, styleChips, i -> { style = STYLE_IDS[i]; refresh(); }));
         addView(label(c, "Color"));
-        LinearLayout colorRow = new LinearLayout(c);
-        colorRow.setOrientation(HORIZONTAL);
-        for (int i = 0; i < COLORS.length; i++) {
-            final int index = i;
-            FrameLayout hit = new FrameLayout(c);
-            hit.setContentDescription(COLOR_NAMES[i]);
-            hit.setClickable(true);
-            hit.setFocusable(true);
-            View dot = new View(c);
-            hit.addView(dot, new FrameLayout.LayoutParams(StudioUi.dp(c, 32), StudioUi.dp(c, 32), Gravity.CENTER));
-            hit.setOnClickListener(v -> { color = index; refresh(); });
-            StudioUi.pressable(hit);
-            colorRow.addView(hit, new LayoutParams(StudioUi.dp(c, 48), StudioUi.dp(c, 48)));
-            swatches.add(dot);
-        }
+        colorRow = new CaptionColors.Row(c, v -> { color = v; refresh(); });
         addView(colorRow);
         addView(label(c, "Letra"));
         addView(chips(c, FONT_NAMES, fontChips, i -> { font = FONT_IDS[i]; refresh(); }));
@@ -170,13 +154,7 @@ final class CaptionStudio extends LinearLayout {
         Context c = getContext();
         for (int i = 0; i < styleChips.size(); i++) chip(styleChips.get(i), STYLE_IDS[i] == style);
         for (int i = 0; i < fontChips.size(); i++) chip(fontChips.get(i), FONT_IDS[i] == font);
-        for (int i = 0; i < swatches.size(); i++) {
-            android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
-            d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            d.setColor(COLORS[i]);
-            d.setStroke(StudioUi.dp(c, i == color ? 3 : 1), i == color ? StudioUi.ACCENT : StudioUi.BORDER);
-            swatches.get(i).setBackground(d);
-        }
+        colorRow.select(color);
         Typeface black = font == 3 ? StudioUi.black(c) : null;
         if (black != null) overlay.setTypeface(black);
     }
@@ -202,7 +180,7 @@ final class CaptionStudio extends LinearLayout {
                 cues = Captions.parse(state.getString("caption", ""), end - start);
                 if (cues.isEmpty()) continue;
                 style = state.getInt("style", 3);
-                color = Math.max(0, Math.min(COLORS.length - 1, state.getInt("color", 0)));
+                color = CaptionColors.resolve(state);
                 font = state.getInt("font", 3);
                 refresh();
                 videoReady = false;
@@ -240,7 +218,7 @@ final class CaptionStudio extends LinearLayout {
                 Bundle state = store.load(name);
                 if (state == null) continue;
                 state.putInt("style", style);
-                state.putInt("color", color);
+                state.putInt("colorValue", color);
                 state.putInt("font", font);
                 store.save(name, state);
                 done++;

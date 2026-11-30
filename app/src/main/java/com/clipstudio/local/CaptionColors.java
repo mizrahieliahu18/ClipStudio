@@ -1,0 +1,165 @@
+package com.clipstudio.local;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.*;
+import java.util.*;
+
+/** Subtitle colors: a neutral-first palette, colors saved by the user and any hex code. */
+final class CaptionColors {
+    static final int[] PALETTE = {Color.WHITE, 0xffd6d6d6, 0xff8a8a8a, 0xff000000, StudioUi.ACCENT,
+            0xffffe14d, 0xffe6c47d, 0xff67d8ff, 0xffff92bb, 0xffff5a5a};
+    private static final String[] NAMES = {"Blanco", "Gris claro", "Gris", "Negro", "Menta",
+            "Amarillo", "Dorado", "Celeste", "Rosa", "Rojo"};
+    /** Colors of the old 6-item list, so existing projects keep their look. */
+    static final int[] LEGACY = {Color.WHITE, Color.YELLOW, Color.GREEN, 0xffe6c47d, 0xff67d8ff, 0xffff92bb};
+
+    static int resolve(Bundle state) {
+        if (state.containsKey("colorValue")) return state.getInt("colorValue");
+        return LEGACY[Math.max(0, Math.min(LEGACY.length - 1, state.getInt("color", 0)))];
+    }
+
+    static List<Integer> saved(Context c) {
+        List<Integer> out = new ArrayList<>();
+        for (String v : prefs(c).getString("saved", "").split(",")) {
+            try { if (!v.isEmpty()) out.add((int) Long.parseLong(v, 16)); } catch (NumberFormatException ignored) { }
+        }
+        return out;
+    }
+    static void save(Context c, int color) {
+        List<Integer> list = saved(c);
+        list.remove(Integer.valueOf(color));
+        list.add(0, color);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(8, list.size()); i++) b.append(i > 0 ? "," : "").append(Integer.toHexString(list.get(i)));
+        prefs(c).edit().putString("saved", b.toString()).apply();
+    }
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("colors", Context.MODE_PRIVATE); }
+
+    static String hex(int color) { return String.format(Locale.ROOT, "#%06X", color & 0xffffff); }
+
+    /** Horizontal row of swatches + "+" for a hex code. */
+    static final class Row extends HorizontalScrollView {
+        interface Listener { void picked(int color); }
+        private final LinearLayout row;
+        private final Listener listener;
+        private int selected = Color.WHITE;
+
+        Row(Context c, Listener listener) {
+            super(c);
+            this.listener = listener;
+            setHorizontalScrollBarEnabled(false);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+            row = new LinearLayout(c);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            addView(row);
+            rebuild();
+        }
+
+        void select(int color) { selected = color; rebuild(); }
+
+        private void rebuild() {
+            Context c = getContext();
+            row.removeAllViews();
+            List<Integer> all = new ArrayList<>();
+            for (int v : PALETTE) all.add(v);
+            List<Integer> mine = saved(c);
+            for (int v : mine) if (!all.contains(v)) all.add(v);
+            if (!all.contains(selected)) all.add(selected);
+            for (int i = 0; i < all.size(); i++) {
+                int value = all.get(i);
+                String name = i < NAMES.length ? NAMES[i] : "Color " + hex(value);
+                row.addView(swatch(c, value, name, value == selected));
+            }
+            FrameLayout add = new FrameLayout(c);
+            add.setContentDescription("Elegir color por código");
+            TextView plus = new TextView(c);
+            plus.setText("+");
+            plus.setTextSize(20);
+            plus.setTextColor(StudioUi.TEXT);
+            plus.setGravity(Gravity.CENTER);
+            plus.setBackground(StudioUi.shape(c, StudioUi.SURFACE, StudioUi.BORDER, 16));
+            add.addView(plus, new FrameLayout.LayoutParams(StudioUi.dp(c, 32), StudioUi.dp(c, 32), Gravity.CENTER));
+            add.setOnClickListener(v -> custom());
+            StudioUi.pressable(add);
+            row.addView(add, new LinearLayout.LayoutParams(StudioUi.dp(c, 48), StudioUi.dp(c, 48)));
+        }
+
+        private View swatch(Context c, int value, String name, boolean on) {
+            FrameLayout hit = new FrameLayout(c);
+            hit.setContentDescription(name);
+            hit.setClickable(true);
+            View dot = new View(c);
+            GradientDrawable d = new GradientDrawable();
+            d.setShape(GradientDrawable.OVAL);
+            d.setColor(value);
+            d.setStroke(StudioUi.dp(c, on ? 3 : 1), on ? StudioUi.ACCENT : 0xff3a3a3a);
+            dot.setBackground(d);
+            hit.addView(dot, new FrameLayout.LayoutParams(StudioUi.dp(c, 32), StudioUi.dp(c, 32), Gravity.CENTER));
+            hit.setOnClickListener(v -> { selected = value; rebuild(); listener.picked(value); });
+            StudioUi.pressable(hit);
+            hit.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(c, 48), StudioUi.dp(c, 48)));
+            return hit;
+        }
+
+        private void custom() {
+            Context c = getContext();
+            LinearLayout form = new LinearLayout(c);
+            form.setOrientation(LinearLayout.HORIZONTAL);
+            form.setGravity(Gravity.CENTER_VERTICAL);
+            form.setPadding(StudioUi.dp(c, 20), StudioUi.dp(c, 8), StudioUi.dp(c, 20), 0);
+            View preview = new View(c);
+            GradientDrawable d = new GradientDrawable();
+            d.setShape(GradientDrawable.OVAL);
+            d.setColor(selected);
+            d.setStroke(StudioUi.dp(c, 1), 0xff3a3a3a);
+            preview.setBackground(d);
+            form.addView(preview, new LinearLayout.LayoutParams(StudioUi.dp(c, 40), StudioUi.dp(c, 40)));
+            EditText code = new EditText(c);
+            code.setSingleLine(true);
+            code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            code.setText(hex(selected));
+            code.setSelectAllOnFocus(true);
+            StudioUi.field(code);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
+            cp.leftMargin = StudioUi.dp(c, 12);
+            form.addView(code, cp);
+            code.addTextChangedListener(new TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
+                public void onTextChanged(CharSequence s, int a, int b, int n) { }
+                public void afterTextChanged(Editable e) {
+                    Integer v = parse(e.toString());
+                    if (v != null) d.setColor(v);
+                }
+            });
+            AlertDialog dialog = new AlertDialog.Builder(c).setTitle("Color por código")
+                    .setMessage("Escribe un código como #FFFFFF (blanco) o #1E1E1E. Se guarda en tus colores.")
+                    .setView(form).setNegativeButton("Cancelar", null).setPositiveButton("Usar color", null).create();
+            dialog.setOnShowListener(x -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
+                Integer v = parse(code.getText().toString());
+                if (v == null) { code.setError("Usa 6 caracteres, por ejemplo #FFD700"); return; }
+                save(c, v);
+                selected = v;
+                rebuild();
+                listener.picked(v);
+                dialog.dismiss();
+            }));
+            dialog.show();
+        }
+    }
+
+    static Integer parse(String text) {
+        String t = text.trim().replace("#", "");
+        if (!t.matches("[0-9a-fA-F]{6}")) return null;
+        return 0xff000000 | Integer.parseInt(t, 16);
+    }
+}

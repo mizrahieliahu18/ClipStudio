@@ -43,6 +43,9 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ExportEngine exporter;
     private CaptionEditor editor;
+    private PhraseCard phraseCard;
+    private CaptionColors.Row colorRow;
+    private int captionColor = Color.WHITE;
     private SeekBar timeline;
     private TextView playTime;
     private boolean seeking;
@@ -84,6 +87,7 @@ public class MainActivity extends Activity {
                 if(waveform!=null)waveform.position(position/1000.0);
                 playTime.setText(time(position / 1000.0) + " / " + time(player.getDuration() / 1000.0));
                 updateOverlay(position);
+                if (phraseCard != null) phraseCard.follow(position / 1000.0 - seconds(start));
             }
             handler.postDelayed(this, 150);
         }
@@ -212,7 +216,8 @@ public class MainActivity extends Activity {
         editorialRanking.setOnCheckedChangeListener((v,checked)->getPreferences(MODE_PRIVATE).edit().putBoolean("editorialRanking",checked).apply());
         label(settingsPage,"Modelo para subtítulos");
         model=spinner(settingsPage,new String[]{"Tiny q5_1 · rápido","Base q5_1 · equilibrado","Small q5_1 · mayor precisión"});
-        model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",1));
+        if(!getPreferences(MODE_PRIVATE).getBoolean("smallDefault",false))getPreferences(MODE_PRIVATE).edit().putInt("model",2).putBoolean("smallDefault",true).apply();
+        model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",2));
         button(settingsPage,"Administrar modelos y almacenamiento",this::manageModels);
         button(settingsPage,"Mi estilo de redacción (Word)",this::editWritingStyle);
         Switch strict=new Switch(this);strict.setText("Revisión extra de fidelidad en el Word (tarda el doble)");
@@ -279,20 +284,16 @@ public class MainActivity extends Activity {
         button(trimOptions,"Volver a generar subtítulos",this::transcribe);
         button(trimOptions,"Actualizar onda",this::loadWaveform);
         layout = workspace.second;
-        StudioUi.heading(layout, "Subtítulos y edición");
-        label(layout, "Toca una frase para corregirla, ajustar tiempos o reproducirla.");
+        StudioUi.heading(layout, "Subtítulos");
+        label(layout, "Reproduce el video: aquí aparece la frase que se escucha. Toca el texto para corregirlo.");
+        final int phraseAt = layout.getChildCount();
         caption = new EditText(this);
         caption.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         caption.setMinLines(3);
         caption.setHint("0 | 3 | Primera frase\n3 | 6 | Segunda frase");
         addControl(layout, caption);
         caption.setVisibility(android.view.View.GONE);
-        button(layout, "Mostrar / ocultar editor avanzado", () -> {
-            advanced = !advanced;
-            caption.setVisibility(advanced ? android.view.View.VISIBLE : android.view.View.GONE);
-            if (!advanced) refreshCaptions();
-        });
-        editor = new CaptionEditor(this, new CaptionEditor.Host() {
+        CaptionEditor.Host captionHost = new CaptionEditor.Host() {
             public List<Captions.Cue> read() { return cues(); }
             public void write(List<Captions.Cue> values) {
                 caption.setText(Captions.serialize(values));
@@ -310,9 +311,14 @@ public class MainActivity extends Activity {
             }
             public double duration() { return Math.max(0, seconds(end) - seconds(start)); }
             public void error(String message) { note(message); }
-        });
+        };
+        editor = new CaptionEditor(this, captionHost);
+        phraseCard = new PhraseCard(this, captionHost);
+        LinearLayout.LayoutParams phraseParams = new LinearLayout.LayoutParams(-1, -2);
+        phraseParams.bottomMargin = StudioUi.dp(this, 12);
+        layout.addView(phraseCard, phraseAt, phraseParams);
         LinearLayout captionTools=page(layout);
-        button(captionTools,"Editar texto de subtítulos",()->editor.setVisibility(editor.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+        button(captionTools,"Ver todas las frases",()->editor.setVisibility(editor.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
         captionTools.addView(editor);editor.setVisibility(android.view.View.GONE);
         caption.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int c, int f) {}
@@ -334,9 +340,12 @@ public class MainActivity extends Activity {
         StudioUi.heading(layout,"Estilo de subtítulos");
         presets=new CaptionPresets(this,(mode,tint,family)->{if(working)return;style.setSelection(mode);color.setSelection(tint);font.setSelection(family);updateOverlay(player.getCurrentPosition());autosave();});
         layout.addView(presets);controls.add(presets);
+        label(layout,"Color del texto");
+        colorRow=new CaptionColors.Row(this,v->{if(working)return;captionColor=v;if(player!=null)updateOverlay(player.getCurrentPosition());autosave();});
+        layout.addView(colorRow);
         LinearLayout advancedStyle=page(layout);advancedStyle.setVisibility(android.view.View.GONE);
         button(layout,"Personalizar estilo",()->advancedStyle.setVisibility(advancedStyle.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
-        label(advancedStyle,"Color");color=spinner(advancedStyle,new String[]{"Blanco","Amarillo","Verde","Dorado","Celeste","Rosa"});
+        color=spinner(advancedStyle,new String[]{"Blanco","Amarillo","Verde","Dorado","Celeste","Rosa"});color.setVisibility(android.view.View.GONE);
         label(advancedStyle,"Tipografía");font=spinner(advancedStyle,new String[]{"Sans serif","Condensada","Serif","Extra gruesa"});
         label(advancedStyle,"Estilo");style=spinner(advancedStyle,new String[]{"Clásico","Negrita","Bloque oscuro","Karaoke · palabra destacada","Pop · palabra en bloque"});
         style.setSelection(3);font.setSelection(3);
@@ -997,8 +1006,7 @@ public class MainActivity extends Activity {
     }
 
     private int chosenColor() {
-        int[] colors = {Color.WHITE, Color.YELLOW, Color.GREEN, 0xffe6c47d, 0xff67d8ff, 0xffff92bb};
-        return colors[Math.min(colors.length - 1, Math.max(0, color.getSelectedItemPosition()))];
+        return captionColor;
     }
 
     private List<Captions.Cue> cues() {
@@ -1235,6 +1243,7 @@ public class MainActivity extends Activity {
         out.putString("clipTitle",activeTitle);out.putString("clipReason",activeReason);out.putString("clipGroup",activeGroup);
         out.putString("youtube", youtube.getText().toString());
         out.putInt("color", color.getSelectedItemPosition());
+        out.putInt("colorValue", captionColor);
         out.putInt("style", style.getSelectedItemPosition());
         out.putInt("font", font.getSelectedItemPosition());
         out.putInt("model", model.getSelectedItemPosition());
@@ -1268,6 +1277,8 @@ public class MainActivity extends Activity {
         caption.setText(state.getString("caption", ""));
         youtube.setText(state.getString("youtube", ""));
         color.setSelection(state.getInt("color", 0));
+        captionColor = CaptionColors.resolve(state);
+        if (colorRow != null) colorRow.select(captionColor);
         style.setSelection(state.getInt("style", 0));
         font.setSelection(state.getInt("font", 0));
         model.setSelection(state.getInt("model", 0));
