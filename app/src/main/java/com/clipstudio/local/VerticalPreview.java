@@ -1,0 +1,66 @@
+package com.clipstudio.local;
+
+import android.content.Context;
+import android.graphics.Matrix;
+import android.graphics.SurfaceTexture;
+import android.media.MediaPlayer;
+import android.net.Uri;
+import android.view.Surface;
+import android.view.TextureView;
+
+/** Center-cropped 9:16 video preview, using the same crop geometry as the default exporter. */
+final class VerticalPreview extends TextureView implements TextureView.SurfaceTextureListener {
+    private MediaPlayer player;
+    private Uri uri;
+    private Surface surface;
+    private boolean prepared;
+    private int videoWidth,videoHeight,position;
+    private MediaPlayer.OnPreparedListener onPrepared;
+    private MediaPlayer.OnErrorListener onError;
+    VerticalPreview(Context c){super(c);setSurfaceTextureListener(this);}
+    void setOnPreparedListener(MediaPlayer.OnPreparedListener l){onPrepared=l;}
+    void setOnErrorListener(MediaPlayer.OnErrorListener l){onError=l;}
+    void setVideoURI(Uri u){stopPlayback();uri=u;if(isAvailable())open();}
+    private void open(){
+        if(uri==null||!isAvailable())return;
+        releasePlayer();
+        try{
+            surface=new Surface(getSurfaceTexture());
+            MediaPlayer m=new MediaPlayer();player=m;m.setSurface(surface);
+            m.setDataSource(getContext(),uri);
+            m.setOnPreparedListener(v->{
+                if(player!=v)return;
+                prepared=true;videoWidth=v.getVideoWidth();videoHeight=v.getVideoHeight();crop();
+                if(position>0)v.seekTo(position);
+                if(onPrepared!=null)onPrepared.onPrepared(v);
+            });
+            m.setOnVideoSizeChangedListener((v,w,h)->{if(player==v){videoWidth=w;videoHeight=h;crop();}});
+            m.setOnErrorListener((v,w,e)->{if(player==v){prepared=false;return onError!=null&&onError.onError(v,w,e);}return true;});
+            m.prepareAsync();
+        }catch(Exception e){prepared=false;if(onError!=null)onError.onError(player,MediaPlayer.MEDIA_ERROR_UNKNOWN,0);releasePlayer();}
+    }
+    private void crop(){
+        if(videoWidth<=0||videoHeight<=0||getWidth()<=0||getHeight()<=0)return;
+        float vw=getWidth(),vh=getHeight();
+        float scale=Math.max(vw/videoWidth,vh/videoHeight);
+        Matrix matrix=new Matrix();
+        matrix.setScale(videoWidth*scale/vw,videoHeight*scale/vh,vw/2,vh/2);
+        setTransform(matrix);
+    }
+    private void releasePlayer(){
+        prepared=false;
+        if(player!=null){player.release();player=null;}
+        if(surface!=null){surface.release();surface=null;}
+    }
+    void stopPlayback(){uri=null;position=0;releasePlayer();}
+    boolean isPlaying(){try{return prepared&&player!=null&&player.isPlaying();}catch(Exception e){return false;}}
+    int getDuration(){try{return prepared?player.getDuration():0;}catch(Exception e){return 0;}}
+    int getCurrentPosition(){try{return prepared?player.getCurrentPosition():position;}catch(Exception e){return position;}}
+    void seekTo(int value){position=Math.max(0,value);if(prepared)try{player.seekTo(position);}catch(Exception ignored){}}
+    void start(){if(prepared)try{player.start();}catch(Exception ignored){}}
+    void pause(){if(isPlaying())player.pause();}
+    public void onSurfaceTextureAvailable(SurfaceTexture t,int w,int h){open();}
+    public void onSurfaceTextureSizeChanged(SurfaceTexture t,int w,int h){crop();}
+    public boolean onSurfaceTextureDestroyed(SurfaceTexture t){position=getCurrentPosition();releasePlayer();return true;}
+    public void onSurfaceTextureUpdated(SurfaceTexture t){}
+}

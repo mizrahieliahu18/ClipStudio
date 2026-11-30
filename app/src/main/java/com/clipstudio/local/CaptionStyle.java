@@ -43,8 +43,8 @@ final class CaptionStyle {
         if (pixelSize > 0) result.setSpan(new AbsoluteSizeSpan(pixelSize), 0, result.length(), 0);
         if (mode == 1 || karaoke) result.setSpan(new StyleSpan(Typeface.BOLD), 0, result.length(), 0);
         if (mode == 2) result.setSpan(new BackgroundColorSpan(0xbb000000), 0, result.length(), 0);
+        result.setSpan(new Shadow(pixelSize > 0 ? 5f : 3f), 0, result.length(), 0);
         if (karaoke) {
-            result.setSpan(new Shadow(pixelSize > 0 ? 5f : 3f), 0, result.length(), 0);
             int active = Captions.activeWord(cue, seconds);
             Matcher matcher = Pattern.compile("\\S+").matcher(wrapped);
             int index = 0;

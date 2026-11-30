@@ -157,6 +157,30 @@ final class Captions {
         return out;
     }
 
+    static List<Cue> slice(List<Cue> input,double a,double b){
+        List<Cue> out=new ArrayList<>();
+        for(Cue c:input){
+            double start=Math.max(c.start,a),end=Math.min(c.end,b);
+            if(end<=start+.001)continue;
+            String[] words=words(c.text);
+            if(words.length==0)continue;
+            if(start<=c.start+.001&&end>=c.end-.001){
+                double[] times=c.wordStarts==null?null:c.wordStarts.clone();
+                if(times!=null)for(int i=0;i<times.length;i++)times[i]-=a;
+                out.add(new Cue(start-a,end-a,c.text,times));continue;
+            }
+            int i=0,j=words.length;
+            while(i<j&&(c.wordStarts!=null?c.wordStarts[i]:c.start+(c.end-c.start)*i/words.length)<start-.02)i++;
+            while(j>i&&(c.wordStarts!=null?c.wordStarts[j-1]:c.start+(c.end-c.start)*(j-1)/words.length)>=end)j--;
+            if(j<=i)continue;
+            String text=String.join(" ",java.util.Arrays.copyOfRange(words,i,j));
+            double[] times=c.wordStarts==null?null:java.util.Arrays.copyOfRange(c.wordStarts,i,j);
+            if(times!=null)for(int k=0;k<times.length;k++)times[k]=Math.max(start-a,times[k]-a);
+            out.add(new Cue(start-a,end-a,text,times));
+        }
+        return out;
+    }
+
     static String wrap(String text) {
         StringBuilder out = new StringBuilder();
         int n = 0;

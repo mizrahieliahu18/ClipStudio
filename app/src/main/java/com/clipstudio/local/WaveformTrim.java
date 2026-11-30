@@ -1,0 +1,81 @@
+package com.clipstudio.local;
+import android.content.Context;
+import android.graphics.*;
+import android.view.*;
+import java.util.*;
+
+/** Actual decoded PCM peaks; drag either boundary or tap to seek. No fabricated waveform. */
+final class WaveformTrim extends View {
+    interface Listener {void seek(double t);void trim(double a,double b);}
+    private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Listener listener;
+    private float[] peaks;
+    private double left,right=1,start,end=1,play,oldStart,oldEnd;
+    private int drag;
+    private String empty="Abre un clip para ver su audio.";
+    WaveformTrim(Context c,Listener l){super(c);listener=l;setContentDescription("Línea de tiempo de audio. Arrastra los extremos para recortar.");setFocusable(true);}
+    static float[] peaks(float[] samples,int bins){
+        float[] result=new float[bins];
+        for(int i=0;i<samples.length;i++){
+            int bin=Math.min(bins-1,(int)((long)i*bins/Math.max(1,samples.length)));
+            result[bin]=Math.max(result[bin],Math.abs(samples[i]));
+        }
+        return result;
+    }
+    void loading(double l,double r,double a,double b){
+        left=l;right=Math.max(l+.01,r);start=a;end=b;peaks=null;empty="Leyendo onda de audio…";invalidate();
+    }
+    void setPeaks(float[] values){peaks=values;invalidate();}
+    void unavailable(){peaks=null;empty="Onda no disponible. Puedes ajustar los tiempos en Opciones.";invalidate();}
+    void interval(double a,double b){if(drag==0){start=a;end=b;invalidate();}}
+    void position(double t){play=t;invalidate();}
+    private float x(double t){return (float)((t-left)/(right-left)*getWidth());}
+    private double t(float x){return left+Math.max(0,Math.min(1,x/Math.max(1,getWidth())))*(right-left);}
+    private float dp(float n){return n*getResources().getDisplayMetrics().density;}
+    @Override protected void onDraw(Canvas c){
+        super.onDraw(c);float w=getWidth(),h=getHeight();
+        paint.setColor(0xff202226);c.drawRoundRect(0,0,w,h,dp(10),dp(10),paint);
+        float a=Math.max(0,Math.min(w,x(start))),b=Math.max(0,Math.min(w,x(end)));
+        paint.setColor(0xff23423e);c.drawRect(a,dp(6),b,h-dp(22),paint);
+        if(peaks==null){paint.setColor(StudioUi.MUTED);paint.setTextSize(dp(12));paint.setTextAlign(Paint.Align.CENTER);c.drawText(empty,w/2,h/2,paint);}
+        else{
+            float mid=(h-dp(20))/2,scale=mid-dp(8);
+            paint.setStrokeWidth(Math.max(dp(1),w/peaks.length*.72f));paint.setStrokeCap(Paint.Cap.ROUND);
+            for(int i=0;i<peaks.length;i++){
+                float x=w*(i+.5f)/peaks.length,amp=Math.max(dp(1),scale*(float)Math.sqrt(peaks[i]));
+                paint.setColor(x>=a&&x<=b?StudioUi.BRAND_MINT:0xff64696e);c.drawLine(x,mid-amp,x,mid+amp,paint);
+            }
+            paint.setStrokeCap(Paint.Cap.BUTT);
+        }
+        paint.setColor(StudioUi.BRAND_MINT);paint.setStrokeWidth(dp(2));c.drawRect(a,dp(4),b,dp(7),paint);c.drawRect(a,h-dp(23),b,h-dp(20),paint);
+        for(float edge:new float[]{a,b}){c.drawRoundRect(edge-dp(6),dp(4),edge+dp(6),h-dp(20),dp(3),dp(3),paint);paint.setColor(StudioUi.BG);c.drawRect(edge-dp(1),h*.32f,edge+dp(1),h*.58f,paint);paint.setColor(StudioUi.BRAND_MINT);}
+        float cursor=x(play);if(cursor>=0&&cursor<=w){paint.setColor(Color.WHITE);paint.setStrokeWidth(dp(2));c.drawLine(cursor,0,cursor,h-dp(17),paint);}
+        paint.setColor(StudioUi.MUTED);paint.setTextSize(dp(11));paint.setTextAlign(Paint.Align.LEFT);c.drawText(clock(left),dp(5),h-dp(5),paint);
+        paint.setTextAlign(Paint.Align.RIGHT);c.drawText(clock(right),w-dp(5),h-dp(5),paint);
+    }
+    private String clock(double n){long s=(long)n;return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
+    @Override public boolean onTouchEvent(android.view.MotionEvent e){
+        if(!isEnabled()||right<=left)return false;
+        float x=e.getX();
+        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+            oldStart=start;oldEnd=end;
+            float da=Math.abs(x-x(start)),db=Math.abs(x-x(end));
+            drag=Math.min(da,db)<=dp(24)?(da<=db?1:2):3;
+            getParent().requestDisallowInterceptTouchEvent(true);return true;
+        }
+        if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
+            if(drag==1)start=Math.max(left,Math.max(end-180,Math.min(end-.5,t(x))));
+            else if(drag==2)end=Math.min(right,Math.min(start+180,Math.max(start+.5,t(x))));
+            else if(drag==3){play=t(x);listener.seek(play);}
+            invalidate();return true;
+        }
+        if(e.getActionMasked()==MotionEvent.ACTION_UP){
+            if(drag==1||drag==2)listener.trim(start,end);
+            else if(drag==3)listener.seek(t(x));
+            drag=0;getParent().requestDisallowInterceptTouchEvent(false);performClick();invalidate();return true;
+        }
+        if(e.getActionMasked()==MotionEvent.ACTION_CANCEL){start=oldStart;end=oldEnd;drag=0;invalidate();getParent().requestDisallowInterceptTouchEvent(false);return true;}
+        return true;
+    }
+    @Override public boolean performClick(){super.performClick();return true;}
+}

@@ -30,11 +30,13 @@ final class ExportEngine {
         void progress(String message, int percent);
         void finished(String message);
         default void previewReady(File file) { }
+        default void saved(Uri uri) { }
     }
     private final Context context;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Transformer transformer;
     private File output;
+    private String outputName;
     private Listener listener;
     private volatile boolean canceled;
     private final ProgressHolder holder = new ProgressHolder();
@@ -61,7 +63,11 @@ final class ExportEngine {
 
     void start(Uri source, double start, double end, List<Captions.Cue> cues,
                int tint, int mode, int font, FaceCrop crop, boolean preview, Listener callback) throws Exception {
+        startNamed(source,start,end,cues,tint,mode,font,crop,preview,null,callback);
+    }
+    void startNamed(Uri source,double start,double end,List<Captions.Cue> cues,int tint,int mode,int font,FaceCrop crop,boolean preview,String name,Listener callback)throws Exception{
         if(cues.isEmpty())throw new IllegalArgumentException("Faltan subtítulos.");
+        outputName=name;
         listener = callback;
         canceled = false;
         output = new File(context.getCacheDir(), "clip-" + System.nanoTime() + ".mp4");
@@ -162,7 +168,7 @@ final class ExportEngine {
         Uri dest = null;
         try {
             ContentValues v = new ContentValues();
-            v.put(MediaStore.Video.Media.DISPLAY_NAME, file.getName());
+            v.put(MediaStore.Video.Media.DISPLAY_NAME, outputName==null?file.getName():outputName);
             v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
             v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Derashtudio");
             v.put(MediaStore.Video.Media.IS_PENDING, 1);
@@ -181,6 +187,7 @@ final class ExportEngine {
                 throw new IOException("No se pudo publicar el video en Galería.");
             }
             file.delete();
+            final Uri saved=dest;handler.post(()->{if(!canceled&&listener!=null)listener.saved(saved);});
             finish("Guardado en Galería / Derashtudio");
         } catch (Exception e) {
             if (dest != null) context.getContentResolver().delete(dest, null, null);

@@ -21,7 +21,13 @@ import java.util.concurrent.*;
 @UnstableApi
 public class MainActivity extends Activity {
     private Uri source;
-    private VideoView player;
+    private VerticalPreview player;
+    private WaveformTrim waveform;
+    private CaptionPresets presets;
+    private final ExecutorService waveformWorker=Executors.newSingleThreadExecutor();
+    private int waveformVersion;
+    private boolean adjustingTrim;
+    private Uri lastExportUri;
     private EditText start, end, caption, youtube;
     private Spinner style, color, model, font;
     private TextView status, overlay;
@@ -70,6 +76,7 @@ public class MainActivity extends Activity {
                     player.pause();
                 }
                 if (!seeking) timeline.setProgress(position);
+                if(waveform!=null)waveform.position(position/1000.0);
                 playTime.setText(time(position / 1000.0) + " / " + time(player.getDuration() / 1000.0));
                 updateOverlay(position);
             }
@@ -191,20 +198,25 @@ public class MainActivity extends Activity {
         StudioUi.heading(layout, "Vista previa");
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
-        layout.addView(frame, new LinearLayout.LayoutParams(-1, dp(240)));
-        player = new VideoView(this);
+        int previewHeight=Math.max(dp(300),Math.min(dp(520),(int)(getResources().getDisplayMetrics().heightPixels*.52f)));
+        LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(previewHeight*9/16,previewHeight);previewParams.gravity=Gravity.CENTER_HORIZONTAL;
+        layout.addView(frame,previewParams);
+        layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int width=Math.min(r-l,previewHeight*9/16);if(width>0&&frame.getLayoutParams().width!=width){frame.getLayoutParams().width=width;frame.getLayoutParams().height=width*16/9;frame.requestLayout();}});
+        player = new VerticalPreview(this);
         frame.addView(player, new FrameLayout.LayoutParams(-1, -1));
         overlay = new TextView(this);
-        overlay.setTextSize(24);
+        overlay.setTextSize(19);
         overlay.setGravity(Gravity.CENTER);
         overlay.setShadowLayer(3, 1, 1, Color.BLACK);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        p.bottomMargin = dp(16);
+        p.bottomMargin = previewHeight*12/100;
         frame.addView(overlay, p);
         overlay.setElevation(dp(4));overlay.setPadding(dp(8),0,dp(8),0);
         timeline = new SeekBar(this);
         timeline.setMax(1);
-        addControl(layout, timeline);
+        addControl(layout, timeline);timeline.setVisibility(android.view.View.GONE);
+        waveform=new WaveformTrim(this,new WaveformTrim.Listener(){public void seek(double t){if(ready&&!working){player.seekTo((int)(t*1000));updateOverlay((int)(t*1000));}}public void trim(double a,double b){applyTrim(a,b);}});
+        layout.addView(waveform,new LinearLayout.LayoutParams(-1,dp(96)));controls.add(waveform);
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onStartTrackingTouch(SeekBar bar) { seeking = true; }
             public void onStopTrackingTouch(SeekBar bar) {
@@ -222,22 +234,19 @@ public class MainActivity extends Activity {
         layout.addView(playTime);
         button(layout, "Reproducir / Pausar", () -> {
             if (!ready) return;
-            boundedPlayback = false;
-            if (player.isPlaying()) player.pause(); else player.start();
+            boundedPlayback = true;
+            if (player.isPlaying()) player.pause(); else {if(player.getCurrentPosition()<seconds(start)*1000||player.getCurrentPosition()>=seconds(end)*1000)player.seekTo((int)(seconds(start)*1000));player.start();}
         });
-        button(layout, "Marcar inicio del clip aquí", () -> {
-            if (ready) start.setText(String.format(Locale.US, "%.2f", player.getCurrentPosition() / 1000.0));
-        });
-        button(layout, "Marcar fin del clip aquí", () -> {
-            if (ready) end.setText(String.format(Locale.US, "%.2f", player.getCurrentPosition() / 1000.0));
-        });
-
-        label(layout, "Inicio (segundos)");
-        start = number(layout, "0", true);
-        label(layout, "Fin (segundos)");
-        end = number(layout, "60", true);
-        button(layout, "Volver a generar subtítulos", this::transcribe);
-        button(layout, "Guardar cambios", this::saveProject);
+        label(layout,"Arrastra los extremos turquesa para recortar. Toca la onda para buscar un punto.");
+        button(layout,"Guardar cambios",this::saveProject);
+        button(layout,"Exportar MP4 vertical",()->render(false));
+        button(layout,"Compartir último MP4",this::shareLastExport);
+        LinearLayout trimOptions=page(layout);trimOptions.setVisibility(android.view.View.GONE);
+        button(layout,"Opciones de recorte y audio",()->trimOptions.setVisibility(trimOptions.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+        label(trimOptions,"Inicio (segundos)");start=number(trimOptions,"0",true);
+        label(trimOptions,"Fin (segundos)");end=number(trimOptions,"60",true);
+        button(trimOptions,"Volver a generar subtítulos",this::transcribe);
+        button(trimOptions,"Actualizar onda",this::loadWaveform);
         layout = workspace.second;
         StudioUi.heading(layout, "Subtítulos y edición");
         label(layout, "Toca una frase para corregirla, ajustar tiempos o reproducirla.");
@@ -271,7 +280,9 @@ public class MainActivity extends Activity {
             public double duration() { return Math.max(0, seconds(end) - seconds(start)); }
             public void error(String message) { note(message); }
         });
-        layout.addView(editor);
+        LinearLayout captionTools=page(layout);
+        button(captionTools,"Editar texto de subtítulos",()->editor.setVisibility(editor.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+        captionTools.addView(editor);editor.setVisibility(android.view.View.GONE);
         caption.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int c, int f) {}
             public void onTextChanged(CharSequence s, int a, int before, int count) {
@@ -282,25 +293,25 @@ public class MainActivity extends Activity {
         android.text.TextWatcher intervalWatcher = new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int c, int f) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {
-                if (editor != null) refreshCaptions();
+                if (editor != null&&!adjustingTrim) refreshCaptions();
+                if(waveform!=null&&!adjustingTrim)waveform.interval(seconds(start),seconds(end));
             }
             public void afterTextChanged(android.text.Editable e) {}
         };
         start.addTextChangedListener(intervalWatcher);
         end.addTextChangedListener(intervalWatcher);
-        label(layout, "Color");
-        color = spinner(layout, new String[]{"Blanco", "Amarillo", "Verde", "Dorado", "Celeste", "Rosa"});
-        label(layout, "Tipografía");
-        font = spinner(layout, new String[]{"Sans serif", "Condensada", "Serif", "Extra gruesa"});
-        label(layout, "Estilo de subtítulos");
-        style = spinner(layout, new String[]{"Clásico", "Negrita", "Bloque oscuro", "Karaoke · palabra destacada", "Pop · palabra en bloque"});
-        button(layout, "Diccionario de correcciones", this::editDictionary);
-        faceTracking = new Switch(this);
-        faceTracking.setText("Seguimiento automático del rostro (experimental)");
-        addControl(layout, faceTracking);
-        button(layout, "Previsualizar fragmento", this::preview);
-        button(layout, "Ver muestra vertical real", () -> render(true));
-        button(layout, "Exportar MP4 vertical", () -> render(false));
+        StudioUi.heading(layout,"Estilo de subtítulos");
+        presets=new CaptionPresets(this,(mode,tint,family)->{if(working)return;style.setSelection(mode);color.setSelection(tint);font.setSelection(family);updateOverlay(player.getCurrentPosition());autosave();});
+        layout.addView(presets);controls.add(presets);
+        LinearLayout advancedStyle=page(layout);advancedStyle.setVisibility(android.view.View.GONE);
+        button(layout,"Personalizar estilo",()->advancedStyle.setVisibility(advancedStyle.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+        label(advancedStyle,"Color");color=spinner(advancedStyle,new String[]{"Blanco","Amarillo","Verde","Dorado","Celeste","Rosa"});
+        label(advancedStyle,"Tipografía");font=spinner(advancedStyle,new String[]{"Sans serif","Condensada","Serif","Extra gruesa"});
+        label(advancedStyle,"Estilo");style=spinner(advancedStyle,new String[]{"Clásico","Negrita","Bloque oscuro","Karaoke · palabra destacada","Pop · palabra en bloque"});
+        style.setSelection(3);font.setSelection(3);
+        style.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int index,long id){presets.highlight(index);if(ready)updateOverlay(player.getCurrentPosition());}public void onNothingSelected(android.widget.AdapterView<?> parent){}});
+        faceTracking=new Switch(this);faceTracking.setText("Encuadre de rostro (experimental; comprueba muestra real)");addControl(advancedStyle,faceTracking);
+        button(layout,"Ver muestra vertical real",()->render(true));
         refreshCaptions();
         showPage(homePage);
     }
@@ -314,6 +325,7 @@ public class MainActivity extends Activity {
         for(LinearLayout p:new LinearLayout[]{homePage,createPage,resultsPage,editPage,settingsPage})
             if(p!=null)p.setVisibility(p==target?android.view.View.VISIBLE:android.view.View.GONE);
         if(target!=editPage&&player!=null)player.pause();
+        if(target==editPage&&ready)loadWaveform();
         scroll.post(()->scroll.scrollTo(0,0));
     }
     private void actionCard(LinearLayout parent,String title,String subtitle,boolean primary,Runnable action) {
@@ -590,23 +602,58 @@ public class MainActivity extends Activity {
         startActivityForResult(intent, 10);
     }
 
+    private void loadWaveform(){
+        if(!ready||source==null||waveform==null||activePage!=editPage||ProcessingService.running)return;
+        final Uri uri=source;final int version=++waveformVersion;
+        double a=seconds(start),b=seconds(end),duration=player.getDuration()/1000.0;
+        if(a<0||b<=a||duration<=0)return;
+        final double l=Math.max(0,a-8),r=Math.min(duration,Math.min(b+8,l+196));
+        if(r<=l)return;
+        waveform.loading(l,r,a,b);
+        waveformWorker.execute(()->{
+            try{float[] peaks=WaveformTrim.peaks(AudioDecoder.read(this,uri,l,r,text->{if(version!=waveformVersion)throw new java.util.concurrent.CancellationException();}),120);
+                runOnUiThread(()->{if(!isDestroyed()&&version==waveformVersion)waveform.setPeaks(peaks);});
+            }catch(Exception|LinkageError e){runOnUiThread(()->{if(!isDestroyed()&&version==waveformVersion)waveform.unavailable();});}
+        });
+    }
+    private void applyTrim(double a,double b){
+        if(!ready||working||b<=a)return;
+        double oldA=seconds(start),oldB=seconds(end);
+        List<Captions.Cue> adjusted=Collections.emptyList();
+        boolean extendsRange=a<oldA-.01||b>oldB+.01;
+        try{if(!extendsRange)adjusted=Captions.slice(cues(),a-oldA,b-oldA);}catch(Exception ignored){}
+        adjustingTrim=true;
+        start.setText(String.format(Locale.US,"%.3f",a));end.setText(String.format(Locale.US,"%.3f",b));
+        caption.setText(Captions.serialize(adjusted));adjustingTrim=false;
+        refreshCaptions();waveform.interval(a,b);player.seekTo((int)(a*1000));autosave();
+        if(extendsRange){note("Ampliaste el intervalo. Genera nuevamente los subtítulos.");new AlertDialog.Builder(this).setTitle("Actualizar subtítulos").setMessage("El nuevo intervalo contiene audio que no estaba transcrito. ¿Generar subtítulos ahora?").setPositiveButton("Generar",(d,w)->transcribe()).setNegativeButton("Después",null).show();}
+    }
+    private void shareLastExport(){
+        if(lastExportUri==null&&openProjectName!=null){try{Bundle state=drafts.load(openProjectName);String uri=state==null?"":state.getString("exportUri","");if(!uri.isEmpty())lastExportUri=Uri.parse(uri);}catch(Exception ignored){}}
+        if(lastExportUri==null){note("Exporta el clip primero.");return;}
+        Intent i=new Intent(Intent.ACTION_SEND);i.setType("video/mp4");i.putExtra(Intent.EXTRA_STREAM,lastExportUri);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        i.setClipData(android.content.ClipData.newRawUri("Video",lastExportUri));startActivity(Intent.createChooser(i,"Compartir clip"));
+    }
     private void loadSource(Uri uri, Bundle state) {
+        waveformVersion++;lastExportUri=null;
         source = uri;
         ready = false;
         player.stopPlayback();
         overlay.setText("");
         player.setOnPreparedListener(m -> {
+            boolean wasReady=ready;
             ready = true;
             timeline.setMax(Math.max(1, m.getDuration()));
-            if (state == null) {
+            if (state == null&&!wasReady) {
                 start.setText("0");
                 end.setText(String.valueOf(Math.min(60, m.getDuration() / 1000.0)));
                 caption.setText("");
                 player.seekTo(1);
-            } else {
+            } else if(state!=null&&!wasReady) {
                 player.seekTo(Math.max(0, Math.min(m.getDuration(), state.getInt("position", 0))));
             }
             refreshCaptions();
+            loadWaveform();
             autosave();
             if (!working) progressPanel.show("Video listo · " + (m.getDuration() / 1000) + " s");
         });
@@ -1015,6 +1062,7 @@ public class MainActivity extends Activity {
                 @Override public void finished(String message) {
                     finish(message);
                 }
+                @Override public void saved(Uri uri) {lastExportUri=uri;autosave();}
                 @Override public void previewReady(File file) {
                     if (isDestroyed()) { file.delete(); return; }
                     VideoView video = new VideoView(MainActivity.this);
@@ -1051,6 +1099,7 @@ public class MainActivity extends Activity {
         out.putString("start", start.getText().toString());
         out.putString("end", end.getText().toString());
         out.putString("caption", caption.getText().toString());
+        if(lastExportUri!=null)out.putString("exportUri",lastExportUri.toString());
         if(openProjectName!=null)out.putString("openProjectName",openProjectName);
         out.putString("clipTitle",activeTitle);out.putString("clipReason",activeReason);out.putString("clipGroup",activeGroup);
         out.putString("youtube", youtube.getText().toString());
@@ -1103,7 +1152,7 @@ public class MainActivity extends Activity {
             searchResult = new YouTubeEngine.Search(state.getDouble("duration"), suggestions, state.getBoolean("semanticResult"));
         }
         String saved = state.getString("source");
-        if (saved != null) loadSource(Uri.parse(saved), state);
+        if (saved != null) {loadSource(Uri.parse(saved), state);String exported=state.getString("exportUri","");if(!exported.isEmpty())lastExportUri=Uri.parse(exported);}
         else { source = null; ready = false; player.stopPlayback(); }
         refreshCaptions();
         restoring = false;
@@ -1120,6 +1169,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(previewLoop);
         handler.removeCallbacks(jobPoll);
         exporter.cancel();
+        waveformVersion++;waveformWorker.shutdownNow();
         worker.shutdown();
         if (player != null) player.stopPlayback();
         super.onDestroy();
