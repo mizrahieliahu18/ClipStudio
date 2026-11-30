@@ -133,6 +133,29 @@ final class Captions {
         return words(text).length == original.wordStarts.length ? original.wordStarts.clone() : null;
     }
 
+    /** Break long ASR segments into short readable phrases; keep real word timing when available. */
+    static List<Cue> readable(List<Cue> input) {
+        List<Cue> out=new ArrayList<>();
+        for(Cue cue:input) {
+            String[] words=words(cue.text);
+            int i=0;
+            while(i<words.length) {
+                int j=i,chars=0;
+                while(j<words.length&&(j==i||(j-i<8&&chars+words[j].length()+1<=42))) {
+                    chars+=words[j].length()+1;j++;
+                }
+                boolean exact=cue.wordStarts!=null&&cue.wordStarts.length==words.length;
+                double a=i==0?cue.start:exact?cue.wordStarts[i]:cue.start+(cue.end-cue.start)*i/words.length;
+                double b=j==words.length?cue.end:exact?cue.wordStarts[j]:cue.start+(cue.end-cue.start)*j/words.length;
+                if(b<=a+0.02&&j<words.length){j++;b=j==words.length?cue.end:exact?cue.wordStarts[j]:cue.start+(cue.end-cue.start)*j/words.length;}
+                String text=String.join(" ",java.util.Arrays.copyOfRange(words,i,j));
+                if(b>a)out.add(new Cue(a,b,text,exact?java.util.Arrays.copyOfRange(cue.wordStarts,i,j):null));
+                i=j;
+            }
+        }
+        return out;
+    }
+
     static String wrap(String text) {
         StringBuilder out = new StringBuilder();
         int n = 0;

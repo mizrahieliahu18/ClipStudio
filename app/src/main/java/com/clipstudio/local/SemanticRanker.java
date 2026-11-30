@@ -46,9 +46,9 @@ final class SemanticRanker implements AutoCloseable {
             if (old == null || old.score < c.score) regions.put(bucket, c);
         }
         List<YouTubeEngine.Suggestion> pool = new ArrayList<>(regions.values());
-        if (pool.size() > 64) {
+        if (pool.size() > 96) {
             List<YouTubeEngine.Suggestion> sampled = new ArrayList<>();
-            for (int i = 0; i < 64; i++) sampled.add(pool.get(i * (pool.size() - 1) / 63));
+            for (int i = 0; i < 96; i++) sampled.add(pool.get(i * (pool.size() - 1) / 95));
             pool = sampled;
         }
         if (pool.size() < 16) {

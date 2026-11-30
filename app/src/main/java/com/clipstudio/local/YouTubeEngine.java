@@ -152,61 +152,40 @@ final class YouTubeEngine  {
     }
     static Search rank(Context c, double duration, List<Suggestion> cues, JSONArray chapters,
                        boolean useSemantic, String focus, Status status) throws Exception {
+        return rank(c,duration,cues,useSemantic,focus,4,60,status);
+    }
+
+    static Search rank(Context c,double duration,List<Suggestion> cues,boolean useSemantic,
+                       String focus,int count,int limit,Status status) throws Exception {
+        List<Captions.Cue> speech=new ArrayList<>();
+        // JSON3 rolling captions can repeat prior text. Keep timestamp order, drop exact repeats.
+        List<Suggestion> ordered=new ArrayList<>(cues);
+        ordered.sort(Comparator.comparingDouble(x->x.a));
+        Suggestion previous=null;
+        for(Suggestion s:ordered) {
+            if(previous!=null && previous.text.equals(s.text) && s.a<previous.b+0.2)continue;
+            speech.add(new Captions.Cue(s.a,s.b,s.text));
+            previous=s;
+        }
         List<Suggestion> candidates=new ArrayList<>();
-        cues.sort(Comparator.comparingDouble(x->x.a));
-        if(!cues.isEmpty()) {
-            for(int i=0; i<cues.size(); i++) {
-                Suggestion first=cues.get(i);
-                if(i>0&&first.a-cues.get(i-1).a<0.5)continue;
-                double a=first.a,b=a;
-                StringBuilder t=new StringBuilder();
-                int complete=0;
-                for(int j=i; j<cues.size(); j++) {
-                    Suggestion q=cues.get(j);
-                    if(q.b-a>58)break;
-                    if(t.length()<1000)t.append(q.text).append(" ");
-                    if(q.text.matches(".*[.!?¿¡]$"))complete++;
-                    b=q.b;
-                }
-                if(b-a<28)continue;
-                String value=t.toString().trim();
-                String lower=value.toLowerCase(Locale.ROOT);
-                int hits=0;
-                for(String term:new String[] {
-                    "por qué","imagínate","enseña","importante","historia","pregunta","respuesta","significa","aprendemos","por ejemplo","reflexión","nunca","siempre","torá","vida","personas"
-                })if(lower.contains(term))hits++;
-                double score=hits*3+complete*0.6+Math.min(2,value.length()/300.0);
-                candidates.add(new Suggestion(a,Math.min(duration,b),value,score));
-            }
-        }
-        else if(chapters!=null) {
-            for(int i=0; i<chapters.length(); i++) {
-                JSONObject ch=chapters.optJSONObject(i);
-                if(ch!=null) {
-                    double a=ch.optDouble("start_time",0),b=Math.min(a+58,ch.optDouble("end_time",duration));
-                    if(b>a)candidates.add(new Suggestion(a,b,ch.optString("title","Capítulo"),1));
-                }
-            }
-        }
-        boolean semantic = false;
-        if (useSemantic && !candidates.isEmpty() && !cues.isEmpty()) {
+        for(ClipSelector.Moment m:ClipSelector.candidates(speech,duration,limit))
+            candidates.add(new Suggestion(m.start,m.end,m.text,m.score));
+        boolean semantic=false;
+        if(useSemantic&&!candidates.isEmpty()) {
             try {
-                candidates = SemanticRanker.rank(c, candidates, focus, status);
-                semantic = true;
-            } catch (Exception | LinkageError e) {
-                android.util.Log.w("ClipStudio", "Modelo semántico no disponible", e);
-                status.set("IA no disponible; se conservan las sugerencias por reglas.");
+                candidates=SemanticRanker.rank(c,candidates,focus,status);
+                semantic=true;
+            } catch(Exception|LinkageError e) {
+                android.util.Log.w("Derashtudio","Clasificación semántica no disponible",e);
+                status.set("Clasificando por límites de ideas y pausas.");
             }
         }
-        candidates.sort((a,b)->Double.compare(b.score,a.score));
-        List<Suggestion> picks=new ArrayList<>();
-        for(Suggestion x:candidates) {
-            boolean overlap=false;
-            for(Suggestion y:picks)if(x.a<y.b+15&&x.b>y.a-15)overlap=true;
-            if(!overlap)picks.add(x);
-            if(picks.size()==4)break;
-        }
-        return new Search(duration,picks,semantic);
+        List<ClipSelector.Moment> moments=new ArrayList<>();
+        for(Suggestion s:candidates)moments.add(new ClipSelector.Moment(s.a,s.b,s.text,s.score));
+        List<Suggestion> picked=new ArrayList<>();
+        for(ClipSelector.Moment m:ClipSelector.select(moments,count))
+            picked.add(new Suggestion(m.start,m.end,m.text,m.score));
+        return new Search(duration,picked,semantic);
     }
 
     static synchronized File download(Context c,String url,double a,double b,Status status)throws Exception {

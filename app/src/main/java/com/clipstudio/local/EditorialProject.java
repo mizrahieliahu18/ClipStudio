@@ -140,26 +140,13 @@ final class EditorialProject {
             save();
             return;
         }
-        File input;
+        Uri uri;
         if (state.optBoolean("youtube")) {
-            input = YouTubeEngine.editorialAudio(context, key, folder, status);
+            uri=Uri.fromFile(YouTubeEngine.editorialAudio(context,key,folder,status));
         } else {
-            input = new File(folder, "local.media");
-            if (!input.isFile()) {
-                File partial = new File(folder, "local.part");
-                status.set("Preparando archivo de la conferencia…");
-                try (InputStream in = context.getContentResolver().openInputStream(Uri.parse(key));
-                     FileOutputStream out = new FileOutputStream(partial)) {
-                    if (in == null) throw new IOException("No se pudo abrir el archivo.");
-                    byte[] buf = new byte[131072];
-                    int n;
-                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-                    out.getFD().sync();
-                }
-                if (!partial.renameTo(input)) throw new IOException("No se pudo guardar archivo.");
-            }
+            File saved=new File(folder,"local.media");
+            uri=saved.isFile()?Uri.fromFile(saved):Uri.parse(key);
         }
-        Uri uri = Uri.fromFile(input);
         double duration;
         try (MediaMetadataRetriever meta = new MediaMetadataRetriever()) {
             meta.setDataSource(context, uri);
@@ -271,6 +258,22 @@ final class EditorialProject {
             }
         }
         return alternative;
+    }
+
+    Timeline timeline() throws Exception {
+        if(!state.optBoolean("transcribed"))throw new IOException("La conferencia aún no está transcrita.");
+        List<YouTubeEngine.Suggestion> cues=new ArrayList<>();
+        JSONArray blocks=state.getJSONArray("blocks");
+        for(int i=0;i<blocks.length();i++) {
+            JSONArray values=blocks.getJSONObject(i).optJSONArray("timed");
+            if(values==null)throw new IOException("Esta transcripción antigua no tiene tiempos.");
+            for(int j=0;j<values.length();j++) {
+                JSONObject v=values.getJSONObject(j);
+                double a=v.getDouble("a"),b=v.getDouble("b");
+                if(b>a&&!v.optString("text").trim().isEmpty())cues.add(new YouTubeEngine.Suggestion(a,b,v.optString("text"),0));
+            }
+        }
+        return new Timeline(state.optDouble("duration",0),cues);
     }
 
     String draft(boolean brief, YouTubeEngine.Status status) throws Exception {
