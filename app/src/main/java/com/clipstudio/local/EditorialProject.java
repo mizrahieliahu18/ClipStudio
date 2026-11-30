@@ -377,7 +377,8 @@ final class EditorialProject {
                     status.set("Integrando secciones del folleto…");
                     editor.onProgress(p -> status.set("Uniendo el folleto (" + p + "%)"), 500);
                     next.add(editor.generate("Integra estas enseñanzas en español editorial, en orden lógico. "
-                            + "Conserva los puntos centrales y evita repeticiones. No inventes citas, referencias ni ejemplos. "
+                            + "Conserva los puntos centrales y evita repeticiones. No inventes citas, referencias ni ejemplos, "
+                            + "y no agregues reflexiones, conclusiones ni explicaciones propias. "
                             + "Usa subtítulos ## cuando proceda.", source, 700));
                 }
                 level = next;
