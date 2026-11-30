@@ -366,8 +366,12 @@ final class EditorialProject {
             if (level.isEmpty()) throw new IOException("No hay contenido para el folleto.");
             while (level.size() > 1) {
                 List<String> next = new ArrayList<>();
-                for (int i = 0; i < level.size(); i += 4) {
-                    String source = String.join("\n\n", level.subList(i, Math.min(level.size(), i + 4)));
+                // Groups sized by length (not by count) so long classes never overflow the model's memory.
+                for (int i = 0; i < level.size(); ) {
+                    int j = i, chars = 0;
+                    while (j < level.size() && (j - i < 2 || chars + level.get(j).length() <= 4200)) chars += level.get(j++).length();
+                    String source = String.join("\n\n", level.subList(i, j));
+                    i = j;
                     status.set("Integrando secciones del folleto…");
                     editor.onProgress(p -> status.set("Uniendo el folleto (" + p + "%)"), 500);
                     next.add(editor.generate("Integra estas enseñanzas en español editorial, en orden lógico. "
