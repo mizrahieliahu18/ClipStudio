@@ -428,7 +428,7 @@ public class MainActivity extends Activity {
         ((TextView)((LinearLayout)jobRow.getChildAt(0)).getChildAt(0)).setText(state.equals("error")?"Tarea detenida · toca para ver":"Tarea en pausa · toca para reanudar");
         if(j==null)return;
         jobStatus.setText(message);
-        if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.show(message);}
+        if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.show(message);progressPanel.message.append(" · toca para pausar");}
         else if(!working){progressPanel.busy(false);}
         if(state.equals("done")&&!j.id.equals(lastJobResult)){
             lastJobResult=j.id;
