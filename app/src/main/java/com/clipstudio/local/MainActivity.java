@@ -95,6 +95,7 @@ public class MainActivity extends Activity {
         exporter = new ExportEngine(this);
         drafts = new DraftStore(this);
         buildUi();
+        boolean fresh = state == null;
         if (state == null) {
             try { state = drafts.load("autosave"); }
             catch (Exception ignored) {}
@@ -108,6 +109,7 @@ public class MainActivity extends Activity {
             int screen=state.getInt("activePage",0);
             if(screen==1)showPage(createPage);else if(screen==2)showPage(editPage);else if(screen==3)showLibrary();else if(screen==4)showPage(settingsPage);
         }
+        if (fresh) restoreWizard();
         handler.post(previewLoop);
         handler.post(jobPoll);
         new Thread(() -> YouTubeEngine.updateDaily(getApplicationContext()), "yt-dlp-update").start();
@@ -1050,7 +1052,37 @@ public class MainActivity extends Activity {
         catch (Exception e) { android.util.Log.w("ClipStudio", "Autoguardado", e); }
     }
 
+    /** The "Crear" form survives leaving the app, not only rotation. */
+    private void saveWizard() {
+        if (clipCount == null) return;
+        getSharedPreferences("wizard", MODE_PRIVATE).edit()
+            .putString("youtube", youtube.getText().toString())
+            .putString("local", automaticLocal == null ? "" : automaticLocal.toString())
+            .putInt("count", clipCount.getSelectedItemPosition())
+            .putInt("duration", clipDuration.getSelectedItemPosition())
+            .putString("focus", semanticFocus.getText().toString())
+            .putBoolean("batch", batchMode.isChecked())
+            .putBoolean("brief", batchBrief.isChecked())
+            .putString("title", batchTitle.getText().toString())
+            .apply();
+    }
+    private void restoreWizard() {
+        android.content.SharedPreferences w = getSharedPreferences("wizard", MODE_PRIVATE);
+        if (!w.contains("count")) return;
+        String local = w.getString("local", "");
+        if (!local.isEmpty()) { automaticLocal = Uri.parse(local); localName.setText("Video local seleccionado"); }
+        if (youtube.getText().length() == 0) youtube.setText(w.getString("youtube", ""));
+        if (!local.isEmpty()) automaticLocal = Uri.parse(local);
+        clipCount.setSelection(w.getInt("count", 3));
+        clipDuration.setSelection(w.getInt("duration", 3));
+        semanticFocus.setText(w.getString("focus", ""));
+        batchMode.setChecked(w.getBoolean("batch", false));
+        batchBrief.setChecked(w.getBoolean("brief", false));
+        batchTitle.setText(w.getString("title", ""));
+    }
+
     @Override protected void onStop() {
+        saveWizard();
         autosave();
         super.onStop();
     }

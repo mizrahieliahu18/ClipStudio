@@ -56,9 +56,10 @@ public final class ProcessingService extends Service {
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&PAUSE.equals(intent.getAction())){pause=true;YouTubeEngine.stopDownloads();return START_NOT_STICKY;}
-        if(running)return START_NOT_STICKY;
+        if(running)return START_STICKY;
         job=ProcessingJob.read(this);
-        if(job==null||!job.pending()){
+        boolean restarted=intent==null;
+        if(job==null||!job.pending()||(restarted&&"paused".equals(job.data.optString("state")))){
             startForeground(NOTIFICATION,notification("No hay tareas pendientes.",true));stopSelf();return START_NOT_STICKY;
         }
         pause=false;timeout=false;running=true;
@@ -70,6 +71,7 @@ public final class ProcessingService extends Service {
             wake.setReferenceCounted(false);wake.acquire(6*60*60*1000L);
             job.update("running","Preparando conferencia…");
             worker.execute(this::execute);
+            return START_STICKY;
         }catch(Exception e){
             try{job.update("error","No se pudo iniciar el procesamiento: "+e.getMessage());}catch(Exception ignored){}
             running=false;releaseWake();stopSelf();
