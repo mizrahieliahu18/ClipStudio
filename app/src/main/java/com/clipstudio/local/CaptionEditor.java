@@ -17,6 +17,7 @@ final class CaptionEditor extends LinearLayout {
         double position();
         double duration();
         void error(String message);
+        default void pause() { }
     }
 
     private final Host host;

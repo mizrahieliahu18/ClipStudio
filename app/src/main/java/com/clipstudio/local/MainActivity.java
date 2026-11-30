@@ -220,6 +220,12 @@ public class MainActivity extends Activity {
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",2));
         button(settingsPage,"Administrar modelos y almacenamiento",this::manageModels);
         button(settingsPage,"Mi estilo de redacción (Word)",this::editWritingStyle);
+        Switch fine=new Switch(this);fine.setText("Redacción fina (IA grande: más lenta y gasta más batería)");
+        fine.setChecked(getSharedPreferences("writing",MODE_PRIVATE).getBoolean("fineWriter",false));addControl(settingsPage,fine);
+        fine.setOnCheckedChangeListener((v,checked)->getSharedPreferences("writing",MODE_PRIVATE).edit().putBoolean("fineWriter",checked).apply());
+        Switch charger=new Switch(this);charger.setText("Redactar el Word solo con el cargador conectado");
+        charger.setChecked(getSharedPreferences("writing",MODE_PRIVATE).getBoolean("needsCharger",true));addControl(settingsPage,charger);
+        charger.setOnCheckedChangeListener((v,checked)->getSharedPreferences("writing",MODE_PRIVATE).edit().putBoolean("needsCharger",checked).apply());
         Switch strict=new Switch(this);strict.setText("Revisión extra de fidelidad en el Word (tarda el doble)");
         strict.setChecked(getSharedPreferences("writing",MODE_PRIVATE).getBoolean("strict",false));addControl(settingsPage,strict);
         strict.setOnCheckedChangeListener((v,checked)->getSharedPreferences("writing",MODE_PRIVATE).edit().putBoolean("strict",checked).apply());
@@ -311,6 +317,7 @@ public class MainActivity extends Activity {
             }
             public double duration() { return Math.max(0, seconds(end) - seconds(start)); }
             public void error(String message) { note(message); }
+            public void pause() { if (player != null && player.isPlaying()) player.pause(); }
         };
         editor = new CaptionEditor(this, captionHost);
         phraseCard = new PhraseCard(this, captionHost);
@@ -392,7 +399,7 @@ public class MainActivity extends Activity {
         autosave();
         Intent intent=new Intent(this,EditorialActivity.class);
         intent.putExtra("url",youtube.getText().toString());
-        intent.putExtra("dictionary",getPreferences(MODE_PRIVATE).getString("dictionary",CaptionDictionary.DEFAULT_RULES));
+        intent.putExtra("dictionary",getPreferences(MODE_PRIVATE).getString("dictionary",""));
         if(automaticLocal!=null)intent.putExtra("local",automaticLocal);
         startActivityForResult(intent,73);
     }
@@ -413,7 +420,7 @@ public class MainActivity extends Activity {
         final int count=clipCount.getSelectedItemPosition()+1;
         final int limit=new int[]{15,30,45,60,90,120,180}[clipDuration.getSelectedItemPosition()];
         final String focus=semanticFocus.getText().toString();
-        final String rules=getPreferences(MODE_PRIVATE).getString("dictionary",CaptionDictionary.DEFAULT_RULES);
+        final String rules=getPreferences(MODE_PRIVATE).getString("dictionary","");
         final boolean ai=semanticSearch.isChecked();
         final boolean deep=editorialRanking.isChecked();
         final WhisperEngine.Model selected=WhisperEngine.Model.values()[model.getSelectedItemPosition()];
@@ -771,7 +778,7 @@ public class MainActivity extends Activity {
                         try (java.io.OutputStream out = getContentResolver().openOutputStream(destination)) {
                             if (out == null) throw new java.io.IOException("No se pudo abrir destino.");
                             summary = ProjectBackup.exportAll(this, out,
-                                    getPreferences(MODE_PRIVATE).getString("dictionary", CaptionDictionary.DEFAULT_RULES), this::note);
+                                    getPreferences(MODE_PRIVATE).getString("dictionary", ""), this::note);
                         }
                     } else {
                         try (java.io.InputStream in = getContentResolver().openInputStream(destination)) {
@@ -920,7 +927,7 @@ public class MainActivity extends Activity {
         final String url = activeUrl;
         final List<YouTubeEngine.Suggestion> clips = new ArrayList<>(searchResult.suggestions);
         final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
-        final String rules = getPreferences(MODE_PRIVATE).getString("dictionary", CaptionDictionary.DEFAULT_RULES);
+        final String rules = getPreferences(MODE_PRIVATE).getString("dictionary", "");
         final Bundle template = snapshot();
         template.putBoolean("interrupted", false);
         task(() -> {
@@ -984,7 +991,7 @@ public class MainActivity extends Activity {
         final double a = seconds(start);
         final double b = seconds(end);
         final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
-        final String rules = getPreferences(MODE_PRIVATE).getString("dictionary", CaptionDictionary.DEFAULT_RULES);
+        final String rules = getPreferences(MODE_PRIVATE).getString("dictionary", "");
         getPreferences(MODE_PRIVATE).edit().putInt("model", model.getSelectedItemPosition()).apply();
         player.pause();
         task(() -> {
@@ -1133,7 +1140,7 @@ public class MainActivity extends Activity {
         text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         text.setMinLines(5);
         text.setHint("palabra incorrecta = palabra correcta");
-        text.setText(getPreferences(MODE_PRIVATE).getString("dictionary", CaptionDictionary.DEFAULT_RULES));
+        text.setText(getPreferences(MODE_PRIVATE).getString("dictionary", ""));
         new AlertDialog.Builder(this).setTitle("Diccionario personal")
                 .setMessage("Una corrección por línea: original = corrección. Se aplica después de Whisper.")
                 .setView(text).setNegativeButton("Cancelar", null)

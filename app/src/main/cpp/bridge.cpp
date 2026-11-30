@@ -66,11 +66,12 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
     auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     params.language = "es";
     // Spelling hint: Whisper writes these Torah terms the way the author does instead of guessing.
-    params.initial_prompt = "Shiur de Torá en español. Hashem, Torá, Pasuk, Perashá, Jajamim, Midrash, Mitzvá, Mitzvot, "
-        "Tehilim, Guemará, Mishná, Tefilá, Berajá, Teshubá, Shabat, Yehudim, Mashíaj, Tzadik, Tzadikim, Rashi, Rambam, "
-        "Zóhar, Bet Hamikdash, Yerushaláim, Lashón Hará, Abrej, Yeshivá, Rav, Rabí. "
-        "Abraham, Sará, Itzjak, Ribká, Yaakob, Rajel, Leá, Esav, Yosef, Moshé, Aharón, Miriam, David, Shelomó, "
-        "Nóaj, Lot, Abimélej, Pelishtim, Faraón, Mitzráim, Kenáan, Israel, Shem, Yéfet, Eliahu.";
+    params.initial_prompt = "Shiur de Torá en español. Hashem, Torá, Pasuk, Perashá, Jajamim, Rabí, Midrash, Guemará, Mishná, "
+        "Tehilim, Mitzvá, Mitzvot, Tefilá, Berajá, Teshubá, Tzedaká, Emuná, Mashíaj, Tzadik, Tzadikim, Shabat, Pésaj, "
+        "Bet Hamikdash, Bet Hakenéset, Yeshibá, Abrej, Gan Eden, Lashón Hará, Yetzer Hará, Rashi, Rambam, Zóhar, Bereshit, "
+        "Abraham, Sará, Itzjak, Ribká, Yaakob, Esav, Rajel, Leá, Labán, Yosef, Moshé, Aharón, Kóraj, Nóaj, Eliahu, "
+        "Shemuel, Shaul, Yehudá, Shelomó, Yehoshúa, Akibá, Yojanán, Sedom, Kenaan, Mitzráim, Yerushaláim, Pelishtim, Abimélej, "
+        "Yehudim, Steipler, Jazón Ish, Gaón de Vilna.";
     params.n_threads = std::max(1, static_cast<int>(threads));
     params.translate = false;
     params.print_progress = false;

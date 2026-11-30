@@ -46,6 +46,8 @@ final class PhraseCard extends LinearLayout {
         text.setPadding(0, StudioUi.dp(c, 6), 0, StudioUi.dp(c, 6));
         text.setMinLines(2);
         addView(text, new LayoutParams(-1, -2));
+        // Editing and playback are independent: writing pauses the video so the phrase stays put.
+        text.setOnFocusChangeListener((v, focus) -> { if (focus) host.pause(); else commitText(); });
         text.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
             public void onTextChanged(CharSequence s, int a, int b, int n) { }
@@ -149,6 +151,7 @@ final class PhraseCard extends LinearLayout {
         int next = Math.max(0, Math.min(cues.size() - 1, index + step));
         show(cues, next);
         host.seek(cues.get(next).start);
+        host.pause();
     }
 
     private void split() {
