@@ -16,7 +16,7 @@ final class AutoClipEngine {
         String summary(){return names.size()+" de "+requested+" clips preparados"+(errors.isEmpty()?"":" · "+String.join(" · ",errors));}
     }
     static Result generate(Context c,Uri local,String url,int count,int limit,String focus,
-                           boolean semantic,WhisperEngine.Model model,String rules,Bundle defaults,
+                           boolean semantic,boolean deep,WhisperEngine.Model model,String rules,Bundle defaults,
                            DraftStore store,YouTubeEngine.Status status)throws Exception {
         if(count<1||count>10||limit<15||limit>180)throw new IllegalArgumentException("Cantidad o duración no válidas.");
         boolean online=local==null;
@@ -42,15 +42,34 @@ final class AutoClipEngine {
         }
         if(timeline.cues.isEmpty())throw new IOException("No se detectaron palabras. Comprueba el audio de la conferencia.");
         status.set("Buscando enseñanzas con inicio y conclusión…");
-        YouTubeEngine.Search selected=YouTubeEngine.rank(c,timeline.duration,timeline.cues,semantic,focus,count,limit,status);
-        if(selected.suggestions.isEmpty())throw new IOException("No se encontraron fragmentos con límites de ideas fiables en la duración solicitada. Prueba una duración mayor.");
+        YouTubeEngine.Search selected=YouTubeEngine.rank(c,timeline.duration,timeline.cues,semantic,focus,deep?Math.min(24,Math.max(8,count*3)):count,limit,status);
+        if(online&&selected.suggestions.size()<count&&EditorialProject.savedTimeline(c,url)==null) {
+            status.set("Los subtítulos no delimitan suficientes ideas. Analizando audio completo…");
+            EditorialProject source=new EditorialProject(c,url,true,"whisper",WhisperEngine.Model.BASE,rules);
+            source.transcribe(status);timeline=source.timeline();
+            selected=YouTubeEngine.rank(c,timeline.duration,timeline.cues,semantic,focus,deep?Math.min(24,Math.max(8,count*3)):count,limit,status);
+        }
+        Map<YouTubeEngine.Suggestion,EditorialClipRanker.Evaluation> evaluation=new HashMap<>();
+        List<YouTubeEngine.Suggestion> finalClips=new ArrayList<>(selected.suggestions);
+        String evaluationNote="";
+        if(deep&&!finalClips.isEmpty()){
+            try {
+                evaluation=EditorialClipRanker.evaluate(c,finalClips,count,status);
+                final Map<YouTubeEngine.Suggestion,EditorialClipRanker.Evaluation> ratings=evaluation;
+                finalClips.removeIf(s->!ratings.containsKey(s)||!ratings.get(s).standalone||ratings.get(s).score<55);
+                finalClips.sort((a,b)->Integer.compare(ratings.get(b).score,ratings.get(a).score));
+            }catch(Exception|LinkageError e){evaluationNote="Evaluación profunda no disponible: "+e.getMessage();status.set(evaluationNote);}
+        }
+        if(finalClips.size()>count)finalClips=new ArrayList<>(finalClips.subList(0,count));
+        if(finalClips.isEmpty())throw new IOException("No se encontraron fragmentos con límites de ideas fiables en la duración solicitada. Prueba una duración mayor.");
         Result result=new Result();
         result.requested=count;
+        if(!evaluationNote.isEmpty())result.errors.add(evaluationNote);
         long id=System.currentTimeMillis();
         String group=Long.toString(id);
-        for(int i=0;i<selected.suggestions.size();i++) {
-            YouTubeEngine.Suggestion s=selected.suggestions.get(i);
-            final String prefix="Clip "+(i+1)+"/"+selected.suggestions.size()+" · ";
+        for(int i=0;i<finalClips.size();i++) {
+            YouTubeEngine.Suggestion s=finalClips.get(i);
+            final String prefix="Clip "+(i+1)+"/"+finalClips.size()+" · ";
             status.set(prefix+"Preparando fragmento");
             try {
                 Uri uri=local;
@@ -74,8 +93,9 @@ final class AutoClipEngine {
                 state.putString("source",uri.toString());
                 state.putString("start",Double.toString(a));state.putString("end",Double.toString(b));
                 state.putString("caption",Captions.serialize(captions));
-                state.putString("clipTitle",ClipSelector.title(s.text));
-                state.putString("clipReason",selected.semantic?"Límites de frases y relevancia temática":"Límites de frases y pausas");
+                EditorialClipRanker.Evaluation rating=evaluation.get(s);
+                state.putString("clipTitle",rating!=null&&!rating.title.isEmpty()?rating.title:ClipSelector.title(s.text));
+                state.putString("clipReason",rating!=null?rating.reason:selected.semantic?"Límites de frases y relevancia temática":"Límites de frases y pausas");
                 state.putString("clipGroup",group);
                 state.putString("youtube",online?url:"");
                 state.putInt("position",(int)(a*1000));state.putBoolean("interrupted",false);
@@ -84,7 +104,7 @@ final class AutoClipEngine {
             } catch(Exception|LinkageError e) {
                 result.errors.add("Clip "+(i+1)+": "+e.getMessage());
             }
-            status.set("Preparados "+(i+1)+"/"+selected.suggestions.size()+" ("+(100*(i+1)/selected.suggestions.size())+"% de los candidatos procesados)");
+            status.set("Preparados "+(i+1)+"/"+finalClips.size()+" ("+(100*(i+1)/finalClips.size())+"% de los candidatos procesados)");
         }
         if(result.names.size()<count&&result.errors.isEmpty())result.errors.add("No se encontraron más momentos distintos con los límites solicitados.");
         return result;

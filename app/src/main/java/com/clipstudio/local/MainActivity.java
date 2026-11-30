@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
     private TextView localName, resultSummary;
     private Spinner clipCount, clipDuration;
     private Uri automaticLocal;
+    private Switch editorialRanking;
+    private LinearLayout activePage;
     private String openProjectName;
     private String activeTitle = "", activeReason = "", activeGroup = "";
     private List<String> generatedNames = new ArrayList<>();
@@ -81,7 +83,15 @@ public class MainActivity extends Activity {
             try { state = drafts.load("autosave"); }
             catch (Exception ignored) {}
         }
-        if (state != null) restore(state);
+        if (state != null) {
+            openProjectName=state.getString("openProjectName");
+            restore(state);
+            automaticLocal=state.getParcelable("wizardLocal");
+            if(automaticLocal!=null)localName.setText("Video local seleccionado");
+            clipCount.setSelection(state.getInt("wizardCount",3));clipDuration.setSelection(state.getInt("wizardDuration",3));
+            int screen=state.getInt("activePage",0);
+            if(screen==1)showPage(createPage);else if(screen==2)showPage(editPage);else if(screen==3)showLibrary();else if(screen==4)showPage(settingsPage);
+        }
         handler.post(previewLoop);
         new Thread(() -> YouTubeEngine.updateDaily(getApplicationContext()), "yt-dlp-update").start();
     }
@@ -152,6 +162,9 @@ public class MainActivity extends Activity {
         StudioUi.heading(settingsPage,"Ajustes");
         semanticSearch=new Switch(this);semanticSearch.setText("Clasificación semántica local (primera descarga ~135 MB)");
         semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic",true));addControl(settingsPage,semanticSearch);
+        editorialRanking=new Switch(this);editorialRanking.setText("Evaluación editorial profunda (modelo local de 2.5 GB, más lenta)");
+        editorialRanking.setChecked(getPreferences(MODE_PRIVATE).getBoolean("editorialRanking",false));addControl(settingsPage,editorialRanking);
+        editorialRanking.setOnCheckedChangeListener((v,checked)->getPreferences(MODE_PRIVATE).edit().putBoolean("editorialRanking",checked).apply());
         label(settingsPage,"Modelo para subtítulos");
         model=spinner(settingsPage,new String[]{"Tiny q5_1 · rápido","Base q5_1 · equilibrado","Small q5_1 · mayor precisión"});
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",1));
@@ -286,6 +299,7 @@ public class MainActivity extends Activity {
         parent.addView(child,new LinearLayout.LayoutParams(-1,-2));return child;
     }
     private void showPage(LinearLayout target) {
+        activePage=target;
         for(LinearLayout p:new LinearLayout[]{homePage,createPage,resultsPage,editPage,settingsPage})
             if(p!=null)p.setVisibility(p==target?android.view.View.VISIBLE:android.view.View.GONE);
         if(target!=editPage&&player!=null)player.pause();
@@ -329,6 +343,7 @@ public class MainActivity extends Activity {
         final String focus=semanticFocus.getText().toString();
         final String rules=getPreferences(MODE_PRIVATE).getString("dictionary","");
         final boolean ai=semanticSearch.isChecked();
+        final boolean deep=editorialRanking.isChecked()||EditorialModel.isDownloaded(this);
         final WhisperEngine.Model selected=WhisperEngine.Model.values()[model.getSelectedItemPosition()];
         getPreferences(MODE_PRIVATE).edit().putInt("model",model.getSelectedItemPosition()).putBoolean("semantic",ai).apply();
         final Bundle defaults=snapshot();
@@ -339,7 +354,7 @@ public class MainActivity extends Activity {
         autosave();
         task(()->{
             try{
-                AutoClipEngine.Result r=AutoClipEngine.generate(this,uri,url,count,limit,focus,ai,selected,rules,defaults,drafts,this::note);
+                AutoClipEngine.Result r=AutoClipEngine.generate(this,uri,url,count,limit,focus,ai,deep,selected,rules,defaults,drafts,this::note);
                 runOnUiThread(()->{
                     if(isDestroyed())return;
                     generatedNames=new ArrayList<>(r.names);
@@ -379,6 +394,7 @@ public class MainActivity extends Activity {
     }
     private void exportAll() {
         if(generatedNames.isEmpty()){note("No hay clips para exportar.");return;}
+        autosave();
         if(!begin())return;
         List<String> names=new ArrayList<>(generatedNames);
         exportNext(names,0,new ArrayList<>());
@@ -465,6 +481,7 @@ public class MainActivity extends Activity {
     private boolean begin() {
         if (working || isDestroyed()) return false;
         working = true;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         progressPanel.busy(true);
         for (android.view.View control : controls) control.setEnabled(false);
         editor.setBusy(true);
@@ -475,6 +492,7 @@ public class MainActivity extends Activity {
     private void finish(String message) {
         if (isDestroyed()) return;
         working = false;
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         for (android.view.View control : controls) control.setEnabled(true);
         editor.setBusy(false);
         progressPanel.busy(false);
@@ -581,6 +599,8 @@ public class MainActivity extends Activity {
             localName.setText("Video seleccionado: "+name);youtube.setText("");showPage(createPage);return;
         }
         if (request == 73 && result == RESULT_OK && data != null) {
+            Uri transferred=data.getParcelableExtra("clipLocal");
+            if(transferred!=null){automaticLocal=transferred;youtube.setText("");localName.setText("Conferencia local seleccionada");showPage(createPage);return;}
             String url = data.getStringExtra("clipUrl");
             if (url != null && !url.isEmpty()) {
                 youtube.setText(url);
@@ -965,6 +985,11 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putAll(snapshot());
+        out.putString("openProjectName",openProjectName);
+        out.putParcelable("wizardLocal",automaticLocal);
+        out.putInt("wizardCount",clipCount.getSelectedItemPosition());
+        out.putInt("wizardDuration",clipDuration.getSelectedItemPosition());
+        out.putInt("activePage",activePage==createPage?1:activePage==editPage?2:activePage==resultsPage?3:activePage==settingsPage?4:0);
     }
 
     private Bundle snapshot() {
@@ -973,6 +998,7 @@ public class MainActivity extends Activity {
         out.putString("start", start.getText().toString());
         out.putString("end", end.getText().toString());
         out.putString("caption", caption.getText().toString());
+        if(openProjectName!=null)out.putString("openProjectName",openProjectName);
         out.putString("clipTitle",activeTitle);out.putString("clipReason",activeReason);out.putString("clipGroup",activeGroup);
         out.putString("youtube", youtube.getText().toString());
         out.putInt("color", color.getSelectedItemPosition());
@@ -1029,6 +1055,12 @@ public class MainActivity extends Activity {
         refreshCaptions();
         restoring = false;
         if (state.getBoolean("interrupted")) note("La tarea anterior se interrumpió; vuelve a iniciarla.");
+    }
+
+    @Override public void onBackPressed() {
+        if(working){note("Hay una operación en curso.");return;}
+        autosave();if(activePage==editPage){showLibrary();return;}
+        if(activePage!=homePage){showPage(homePage);return;}super.onBackPressed();
     }
 
     @Override protected void onDestroy() {

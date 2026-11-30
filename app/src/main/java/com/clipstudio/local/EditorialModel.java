@@ -17,6 +17,8 @@ final class EditorialModel implements AutoCloseable {
     private final File file;
     private final int threads;
 
+    static boolean isDownloaded(Context c){return new File(c.getFilesDir(),FILE).isFile();}
+
     EditorialModel(Context c, YouTubeEngine.Status status) throws Exception {
         // Avoid keeping two large native models resident at once.
         WhisperEngine.release();

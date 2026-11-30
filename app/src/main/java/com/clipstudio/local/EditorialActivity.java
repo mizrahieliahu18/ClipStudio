@@ -17,7 +17,8 @@ public final class EditorialActivity extends Activity {
     private Spinner model, method, output;
     private TextView status, sourceLabel;
     private StudioUi.ProgressPanel progressPanel;
-    private LinearLayout layout;
+    private LinearLayout layout, setupPage, documentPage, advancedPage;
+    private ScrollView editorialScroll;
     private Uri local;
     private EditorialProject project;
     private boolean working, loading;
@@ -33,6 +34,7 @@ public final class EditorialActivity extends Activity {
         dictionary = getIntent().getStringExtra("dictionary");
         if (dictionary == null) dictionary = "";
         ScrollView scroll = new ScrollView(this);
+        editorialScroll=scroll;
         layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 12),
@@ -46,18 +48,17 @@ public final class EditorialActivity extends Activity {
         layout.addView(StudioUi.wordmark(this, 30));
         label("Estudio editorial", 24);
         label("Redacción de conferencias · Word editable", 16);
-        StudioUi.Workspace workspace = new StudioUi.Workspace(this);
-        layout.addView(workspace, new LinearLayout.LayoutParams(-1, -2));
-        layout = workspace.first;
-        StudioUi.heading(layout, "Conferencia y procesamiento");
+        LinearLayout root=layout;
+        setupPage=new LinearLayout(this);setupPage.setOrientation(LinearLayout.VERTICAL);root.addView(setupPage);
+        documentPage=new LinearLayout(this);documentPage.setOrientation(LinearLayout.VERTICAL);root.addView(documentPage);
+        layout=setupPage;
+        StudioUi.heading(layout, "1 · Elige tu conferencia");
         link = field("Enlace de YouTube de la conferencia completa", getIntent().getStringExtra("url"), false);
         local = getIntent().getParcelableExtra("local");
         sourceLabel = label(local == null ? "O selecciona un archivo de audio/video" : "Archivo local seleccionado", 14);
         button("Elegir conferencia local", this::chooseLocal);
         button("Biblioteca de conferencias", this::openLibrary);
-        method = spinner(new String[]{"Whisper: transcribir audio completo", "Usar subtítulos de YouTube"});
-        model = spinner(new String[]{"Tiny · rápido", "Base · equilibrado", "Small · precisión"});
-        model.setSelection(1);
+        StudioUi.heading(layout,"2 · Datos del documento");
         title = field("Título de la conferencia", "", false);
         author = field("Conferencista", "Rav Shaul A. Maleh", false);
         date = field("Fecha (opcional)", "", false);
@@ -71,23 +72,29 @@ public final class EditorialActivity extends Activity {
             }
             public void onNothingSelected(AdapterView<?> p) {}
         });
-        button("1 · Transcribir / continuar", () -> process(false));
-        button("2 · Redactar con IA local", () -> new AlertDialog.Builder(this)
+        button("Generar documento con IA", () -> new AlertDialog.Builder(this)
                 .setTitle("Redacción editorial local")
                 .setMessage("La primera vez descarga un modelo de 2.5 GB. Procesamiento local, sin API de pago. "
                         + "Revisa citas, términos y enseñanzas antes de publicar.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Redactar", (d, w) -> process(true)).show());
-        button("Buscar clips de esta conferencia", this::sendToClips);
-        button("Consultar transcripción original", this::showTranscript);
-        button("Revisar fuente y redacción por sección", this::reviewSections);
-        layout = workspace.second;
-        StudioUi.heading(layout, "Documento");
+        button("Ajustes de transcripción",()->advancedPage.setVisibility(advancedPage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        advancedPage=new LinearLayout(this);advancedPage.setOrientation(LinearLayout.VERTICAL);layout.addView(advancedPage);layout=advancedPage;
+        method=spinner(new String[]{"Whisper: transcribir audio completo","Usar subtítulos de YouTube","Automático: aprovechar subtítulos si están disponibles"});method.setSelection(2);
+        model=spinner(new String[]{"Tiny · rápido","Base · equilibrado","Small · precisión"});model.setSelection(1);
+        button("Solo transcribir (sin redacción)",()->process(false));advancedPage.setVisibility(View.GONE);
+        layout=documentPage;
+        StudioUi.heading(layout, "3 · Revisa tu documento");
+        button("Volver a datos de la conferencia",()->{saveEdit();showDocument(false);});
         label("Borrador editorial editable · ## para subtítulos", 14);
         body = field("Aquí aparecerá el documento redactado", "", true);
         button("Guardar borrador", this::saveEdit);
         button("Exportar a Word (.docx)", this::export);
+        button("Consultar transcripción original",this::showTranscript);
+        button("Revisar fuente y redacción por sección",this::reviewSections);
         button("Exportar transcripción original a Word", this::exportSource);
+        button("Crear shorts de esta conferencia",this::sendToClips);
+        showDocument(false);
         pauseButton = new Button(this);
         pauseButton.setText("Pausar y conservar avance");
         pauseButton.setVisibility(View.GONE);
@@ -108,7 +115,7 @@ public final class EditorialActivity extends Activity {
                 }
             }
             model.setSelection(state.getInt("model", 1));
-            method.setSelection(state.getInt("method", 0));
+            method.setSelection(state.getInt("method", 2));
             selectedOutput = state.getString("output", "full");
             output.setSelection(selectedOutput.equals("brief") ? 1 : 0);
             if (project != null) body.setText(editedText(project, selectedOutput));
@@ -117,9 +124,14 @@ public final class EditorialActivity extends Activity {
             exportBooklet = state.getBoolean("exportBooklet");
             exportTitle = state.getString("exportTitle");
             loading = false;
+            if(project!=null&&project.state.optBoolean("transcribed"))showDocument(true);
         }
     }
 
+    private void showDocument(boolean visible){
+        setupPage.setVisibility(visible?View.GONE:View.VISIBLE);documentPage.setVisibility(visible?View.VISIBLE:View.GONE);
+        editorialScroll.post(()->editorialScroll.scrollTo(0,0));
+    }
     private TextView label(String text, int size) {
         TextView t = new TextView(this);
         t.setText(text);
@@ -152,7 +164,7 @@ public final class EditorialActivity extends Activity {
     private void button(String title, Runnable action) {
         Button b = new Button(this);
         b.setText(title);
-        StudioUi.button(b, title.startsWith("1 ·") || title.startsWith("2 ·") || title.startsWith("Exportar a Word"));
+        StudioUi.button(b, title.startsWith("Generar documento") || title.startsWith("Exportar a Word"));
         StudioUi.add(layout, b);
         controls.add(b);
         b.setOnClickListener(v -> { if (!working) action.run(); });
@@ -200,7 +212,8 @@ public final class EditorialActivity extends Activity {
             source = youtube ? YouTubeEngine.checkUrl(url) : local == null ? "" : local.toString();
             if (source.isEmpty()) throw new IllegalArgumentException("Selecciona una conferencia.");
         } catch (Exception e) { note(e.getMessage()); return; }
-        final String mode = method.getSelectedItemPosition() == 1 ? "captions" : "whisper";
+        final int chosenMethod=method.getSelectedItemPosition();
+        final String mode = chosenMethod == 1 ? "captions" : chosenMethod==2&&youtube?"auto":"whisper";
         if (!youtube && mode.equals("captions")) { note("Para archivo local utiliza Whisper."); return; }
         final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
         final String kind = output.getSelectedItemPosition() == 1 ? "brief" : "full";
@@ -211,7 +224,14 @@ public final class EditorialActivity extends Activity {
         worker.execute(() -> {
             EditorialProject checkpoint = null;
             try {
-                EditorialProject p = new EditorialProject(this, source, youtube, mode, selected, dictionary);
+                String actualMode=mode;
+                if(mode.equals("auto")) {
+                    actualMode="whisper";
+                    for(EditorialProject existing:EditorialProject.library(this)) {
+                        if(existing.state.optBoolean("transcribed")&&existing.state.optBoolean("youtube")&&YouTubeEngine.sameVideo(source,existing.key)) {actualMode=existing.text("method");break;}
+                    }
+                }
+                EditorialProject p = new EditorialProject(this, source, youtube, actualMode, selected, dictionary);
                 checkpoint = p;
                 p.state.put("title", heading);
                 p.state.put("author", speaker);
@@ -230,6 +250,7 @@ public final class EditorialActivity extends Activity {
                     currentKey = source;
                     selectedOutput = kind;
                     body.setText(editedText(p, kind));
+                    showDocument(true);
                     note(redact ? "Borrador listo para revisión editorial." : "Transcripción completa guardada. Puedes consultarla o redactar.");
                 });
             } catch (java.util.concurrent.CancellationException e) {
@@ -245,6 +266,7 @@ public final class EditorialActivity extends Activity {
                         currentKey = recovered.key;
                         selectedOutput = kind;
                         body.setText(editedText(recovered, kind));
+                        if(recovered.state.optBoolean("transcribed"))showDocument(true);
                     }
                     busy(false);
                 });
@@ -283,6 +305,7 @@ public final class EditorialActivity extends Activity {
             date.setText(project.text("date"));
             body.setText(editedText(project, selectedOutput));
             loading = false;
+            showDocument(project.state.optBoolean("transcribed"));
             note("Conferencia abierta. Continúa la transcripción o redacción cuando quieras.");
         }).show();
     }
@@ -328,13 +351,10 @@ public final class EditorialActivity extends Activity {
             note("Primero completa la transcripción.");
             return;
         }
-        if (!project.state.optBoolean("youtube")) {
-            note("Para una conferencia local, vuelve al editor audiovisual y selecciona el archivo original.");
-            return;
-        }
         saveEdit();
         Intent result = new Intent();
-        result.putExtra("clipUrl", project.key);
+        if(project.state.optBoolean("youtube"))result.putExtra("clipUrl",project.key);
+        else result.putExtra("clipLocal",Uri.parse(project.key));
         setResult(RESULT_OK, result);
         finish();
     }
@@ -357,7 +377,7 @@ public final class EditorialActivity extends Activity {
     private String exportTitle;
     private void export() {
         if (body.getText().toString().trim().isEmpty()) { note("No hay borrador editorial."); return; }
-        if (title.getText().toString().trim().isEmpty()) { note("Escribe el título antes de exportar."); return; }
+        if (title.getText().toString().trim().isEmpty()) title.setText("Conferencia");
         saveEdit();
         exportBody = body.getText().toString();
         exportBooklet = selectedOutput.equals("brief");

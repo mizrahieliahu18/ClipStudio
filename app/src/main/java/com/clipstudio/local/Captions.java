@@ -147,7 +147,8 @@ final class Captions {
                 boolean exact=cue.wordStarts!=null&&cue.wordStarts.length==words.length;
                 double a=i==0?cue.start:exact?cue.wordStarts[i]:cue.start+(cue.end-cue.start)*i/words.length;
                 double b=j==words.length?cue.end:exact?cue.wordStarts[j]:cue.start+(cue.end-cue.start)*j/words.length;
-                if(b<=a+0.02&&j<words.length){j++;b=j==words.length?cue.end:exact?cue.wordStarts[j]:cue.start+(cue.end-cue.start)*j/words.length;}
+                while(b<=a+0.02&&j<words.length){j++;b=j==words.length?cue.end:exact?cue.wordStarts[j]:cue.start+(cue.end-cue.start)*j/words.length;}
+                if(b<=a&&i>0&&!out.isEmpty()){Cue previous=out.remove(out.size()-1);out.add(new Cue(previous.start,cue.end,previous.text+" "+String.join(" ",java.util.Arrays.copyOfRange(words,i,j))));break;}
                 String text=String.join(" ",java.util.Arrays.copyOfRange(words,i,j));
                 if(b>a)out.add(new Cue(a,b,text,exact?java.util.Arrays.copyOfRange(cue.wordStarts,i,j):null));
                 i=j;

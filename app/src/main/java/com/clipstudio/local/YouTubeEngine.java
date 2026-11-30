@@ -207,6 +207,7 @@ final class YouTubeEngine  {
         try {
             YoutubeDL.getInstance().execute(req, null, (percent, eta, line) -> {
                 if (percent >= 0 && percent <= 100) status.set("Descargando video (" + Math.round(percent) + "%)");
+                else if(line!=null){java.util.regex.Matcher time=java.util.regex.Pattern.compile("time=(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)").matcher(line);if(time.find()){double done=3600*Double.parseDouble(time.group(1))+60*Double.parseDouble(time.group(2))+Double.parseDouble(time.group(3));status.set("Procesando intervalo ("+(int)Math.min(99,100*done/(b-a))+"%)");}}
                 return kotlin.Unit.INSTANCE;
             });
             File result = mediaFile(dir, "video", true);
