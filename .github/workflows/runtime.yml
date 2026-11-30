@@ -1,0 +1,62 @@
+name: Android runtime validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  actual-android:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[runtime]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      DERASHTUDIO_TEST_ABI: x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4.0.3
+        with:
+          packages: 'platform-tools'
+      - name: SDK and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+      - name: Generate Spanish speech and black video fixture
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng ffmpeg
+          mkdir -p app/src/androidTest/assets
+          espeak-ng -v es -s 135 -w /tmp/spoken.wav "Esta es una enseñanza importante. Debemos ayudar a los demás sin esperar nada a cambio."
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=black:s=640x360:r=25 -i /tmp/spoken.wav -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest app/src/androidTest/assets/sample.mp4
+          curl --fail --location --retry 3 "https://huggingface.co/ggerganov/whisper.cpp/resolve/c521a4b02f422512d734391fdf08bb08c0862f68/ggml-tiny-q5_1.bin" -o app/src/androidTest/assets/ggml-tiny-q5_1.bin
+          echo "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  app/src/androidTest/assets/ggml-tiny-q5_1.bin" | sha256sum -c -
+      - name: Build x86 instrumentation package
+        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest
+      - name: Enable emulator hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual Android audio, Whisper and video subtitle checks
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: gradle --no-daemon connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-runtime-test-results
+          path: app/build/outputs/androidTest-results/
+          if-no-files-found: warn
