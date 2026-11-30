@@ -220,12 +220,16 @@ final class YouTubeEngine  {
         req.addOption("-f","bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/b[height<=720]");
         req.addOption("--merge-output-format","mp4");
         req.addOption("--force-keyframes-at-cuts");
+        req.addOption("--newline");
         req.addOption("--no-mtime");
         req.addOption("-o",new File(dir,"video.%(ext)s").getAbsolutePath());
         status.set("Descargando solo el intervalo solicitado…");
         boolean completed = false;
         try {
-            YoutubeDL.getInstance().execute(req);
+            YoutubeDL.getInstance().execute(req, null, (percent, eta, line) -> {
+                if (percent >= 0 && percent <= 100) status.set("Descargando video (" + Math.round(percent) + "%)");
+                return kotlin.Unit.INSTANCE;
+            });
             File result = mediaFile(dir, "video", true);
             completed = true;
             return result;
@@ -266,7 +270,10 @@ final class YouTubeEngine  {
         request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best");
         request.addOption("-o", new File(folder, "download.%(ext)s").getAbsolutePath());
         status.set("Descargando audio completo, sin video HD…");
-        YoutubeDL.getInstance().execute(request);
+        YoutubeDL.getInstance().execute(request, null, (percent, eta, line) -> {
+            if (percent >= 0 && percent <= 100) status.set("Descargando audio (" + Math.round(percent) + "%)");
+            return kotlin.Unit.INSTANCE;
+        });
         File file = mediaFile(folder, "download", false);
         if (!file.renameTo(ready)) throw new IOException("No se pudo guardar audio de la conferencia.");
         return ready;

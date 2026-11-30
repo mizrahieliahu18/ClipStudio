@@ -8,7 +8,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     names = set(z.namelist())
     expected = {"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libclipwhisper.so",
                 "lib/arm64-v8a/libclipeditor.so", "lib/arm64-v8a/libonnxruntime.so",
-                "lib/arm64-v8a/libffmpeg.so"}
+                "lib/arm64-v8a/libffmpeg.so", "lib/arm64-v8a/libc++_shared.so"}
     assert expected <= names, f"Missing: {expected-names}"
     payloads = {"libffmpeg.zip.so", "libpython.zip.so"}
     for name in sorted(names):

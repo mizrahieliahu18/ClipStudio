@@ -64,75 +64,16 @@ final class WhisperEngine {
         if (!Double.isFinite(a) || !Double.isFinite(b) || a < 0 || b <= a || b - a > 180) {
             throw new IllegalArgumentException("Selecciona un intervalo válido de hasta 3 minutos.");
         }
-        YouTubeEngine.init(context);
-        File input = null;
-        boolean copied = false;
-        File pcm = File.createTempFile("audio-", ".pcm", context.getCacheDir());
-        try {
-            if ("file".equals(source.getScheme())) {
-                input = new File(source.getPath());
-            } else {
-                input = File.createTempFile("source-", ".video", context.getCacheDir());
-                copied = true;
-                status.set("Preparando archivo local…");
-                try (InputStream in = context.getContentResolver().openInputStream(source);
-                     OutputStream out = new FileOutputStream(input)) {
-                    if (in == null) throw new IOException("No se pudo leer video");
-                    transfer(in, out);
-                }
-            }
-            status.set("Extrayendo audio del fragmento…");
-            extractAudio(context, input, pcm, a, b);
-            float[] samples = readPcm(pcm);
-            File model = verifiedModel(context, selected, status);
-            loadLibrary();
-            int threads = Math.max(1, Runtime.getRuntime().availableProcessors());
-            status.set("Whisper: transcribiendo fragmento (" + threads + " hilos)…");
-            NativeProgress progress = new NativeProgress(status);
-            byte[] result = transcribeNative(model.getAbsolutePath(), samples, threads, progress);
-            if (progress.error != null) throw progress.error;
-            return new String(result, StandardCharsets.UTF_8).trim();
-        } finally {
-            pcm.delete();
-            if (copied && input != null) input.delete();
-        }
-    }
-
-    private static void extractAudio(Context c, File input, File pcm, double a, double b)
-            throws Exception {
-        String bin = new File(c.getApplicationInfo().nativeLibraryDir, "libffmpeg.so").getAbsolutePath();
-        ProcessBuilder pb = new ProcessBuilder(bin, "-hide_banner", "-loglevel", "error", "-y",
-                "-ss", String.format(Locale.US, "%.3f", a), "-i", input.getAbsolutePath(),
-                "-t", String.format(Locale.US, "%.3f", b - a), "-vn", "-ac", "1", "-ar", "16000",
-                "-f", "f32le", pcm.getAbsolutePath());
-        pb.environment().put("LD_LIBRARY_PATH",
-                new File(c.getNoBackupFilesDir(), "youtubedl-android/packages/ffmpeg/usr/lib").getAbsolutePath()
-                        + ":" + c.getApplicationInfo().nativeLibraryDir);
-        pb.redirectErrorStream(true);
-        Process p = pb.start();
-        try {
-            String output;
-            try (InputStream in = p.getInputStream()) {
-                output = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            }
-            if (p.waitFor() != 0) throw new IOException("Error de audio: " + output);
-        } finally {
-            if (p.isAlive()) p.destroyForcibly();
-        }
-    }
-
-    private static float[] readPcm(File pcm) throws IOException {
-        long length = pcm.length();
-        if (length == 0 || length % 4 != 0 || length > 16000L * 4 * 185) {
-            throw new IOException("Audio vacío, inválido o demasiado largo.");
-        }
-        float[] samples = new float[(int) (length / 4)];
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(pcm)))) {
-            for (int i = 0; i < samples.length; i++) {
-                samples[i] = Float.intBitsToFloat(Integer.reverseBytes(in.readInt()));
-            }
-        }
-        return samples;
+        float[] samples = AudioDecoder.read(context, source, a, b, status);
+        File model = verifiedModel(context, selected, status);
+        loadLibrary();
+        int threads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors()));
+        status.set("Whisper: preparando transcripción…");
+        NativeProgress progress = new NativeProgress(status);
+        byte[] result = transcribeNative(model.getAbsolutePath(), samples, threads, progress);
+        if (progress.error != null) throw progress.error;
+        if (result == null) throw new IOException("Whisper no devolvió resultado.");
+        return new String(result, StandardCharsets.UTF_8).trim();
     }
 
     private static File verifiedModel(Context c, Model m, YouTubeEngine.Status status) throws Exception {

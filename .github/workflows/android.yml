@@ -61,8 +61,8 @@ jobs:
           CLIPSTUDIO_KEY_PASSWORD: ${{ secrets.CLIPSTUDIO_KEY_PASSWORD }}
         run: |
           if [[ -z "$CLIPSTUDIO_KEYSTORE_B64" || -z "$CLIPSTUDIO_KEYSTORE_PASSWORD" || -z "$CLIPSTUDIO_KEY_ALIAS" || -z "$CLIPSTUDIO_KEY_PASSWORD" ]]; then
-            echo "::notice::Release signing is not configured; only the test APK was built."
-            exit 0
+            echo "::error::Release signing is not configured; signed APK was not built."
+            exit 1
           fi
           umask 077
           export CLIPSTUDIO_KEYSTORE_PATH="$RUNNER_TEMP/clipstudio-release.jks"
@@ -70,10 +70,11 @@ jobs:
           printf '%s' "$CLIPSTUDIO_KEYSTORE_B64" | base64 --decode > "$CLIPSTUDIO_KEYSTORE_PATH"
           gradle --no-daemon assembleRelease
           APK="app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
+          python3 scripts/check_apk.py "$APK"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
           name: ClipStudio-Release
           path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: ignore
+          if-no-files-found: error

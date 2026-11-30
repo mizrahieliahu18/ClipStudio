@@ -73,7 +73,7 @@ final class SemanticRanker implements AutoCloseable {
                 float[] vector = ranker.embed("passage: " + c.text);
                 double similarity = dot(target, vector);
                 // Favor semantic relevance with a small editorial completeness prior.
-                double score = 0.85 * similarity + 0.15 * c.score / maxRule;
+                double score = 0.35 * similarity + 0.65 * c.score / maxRule;
                 ranked.add(new YouTubeEngine.Suggestion(c.a, c.b, c.text, score));
             }
             return ranked;
