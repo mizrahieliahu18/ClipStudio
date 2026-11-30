@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -81,3 +81,17 @@ jobs:
           name: ClipStudio-Release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Publish signed APK as a GitHub Release
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[firmar]')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          TAG="v${VERSION}-build${{ github.run_number }}"
+          cp app/build/outputs/apk/release/app-release.apk "Derashtudio-${VERSION}.apk"
+          git log -1 --pretty=%B > notes.txt
+          gh release create "$TAG" "Derashtudio-${VERSION}.apk" \
+            --title "Derashtudio ${VERSION} (build ${{ github.run_number }})" \
+            --notes-file notes.txt --target "${{ github.sha }}" --latest
