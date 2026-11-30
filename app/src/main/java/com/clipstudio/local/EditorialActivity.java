@@ -62,10 +62,11 @@ public final class EditorialActivity extends Activity {
         button("Elegir conferencia local", this::chooseLocal);
         button("Biblioteca de conferencias", this::openLibrary);
         StudioUi.heading(layout,"2 · Datos del documento");
-        title = field("Título de la conferencia", "", false);
+        title = field("Nombre del proyecto (título de la conferencia)", getIntent().getStringExtra("title") == null ? "" : getIntent().getStringExtra("title"), false);
         author = field("Conferencista", "Rav Shaul A. Maleh", false);
         date = field("Fecha (opcional)", "", false);
         output = spinner(new String[]{"Documento completo", "Folleto semanal"});
+        if ("brief".equals(getIntent().getStringExtra("output"))) output.setSelection(1);
         output.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
                 if (loading || working || body == null) return;
@@ -101,7 +102,7 @@ public final class EditorialActivity extends Activity {
         jobHandler.post(poll);
         String completed=getIntent().getStringExtra("completedFolder");
         if(completed!=null)for(EditorialProject p:EditorialProject.library(this))if(p.folder.getName().equals(completed)){
-            project=p;currentKey=p.key;selectedOutput="full";title.setText(p.text("title"));author.setText(p.text("author"));date.setText(p.text("date"));body.setText(editedText(p,"full"));showDocument(true);break;
+            project=p;currentKey=p.key;selectedOutput="brief".equals(getIntent().getStringExtra("completedOutput"))&&!p.text("brief").trim().isEmpty()?"brief":"full";title.setText(p.text("title"));author.setText(p.text("author"));date.setText(p.text("date"));body.setText(editedText(p,selectedOutput));showDocument(true);break;
         }
         pauseButton = new Button(this);
         pauseButton.setText("Pausar y conservar avance");
@@ -226,7 +227,8 @@ public final class EditorialActivity extends Activity {
         if (!youtube && mode.equals("captions")) { note("Para archivo local utiliza Whisper."); return; }
         final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
         final String kind = output.getSelectedItemPosition() == 1 ? "brief" : "full";
-        final String heading = title.getText().toString(), speaker = author.getText().toString(), when = date.getText().toString();
+        if (title.getText().toString().trim().isEmpty()) { note("Escribe el nombre del proyecto."); title.requestFocus(); return; }
+        final String heading = title.getText().toString().trim(), speaker = author.getText().toString(), when = date.getText().toString();
         try{
             saveEdit();
             org.json.JSONObject options=new org.json.JSONObject();
@@ -234,6 +236,7 @@ public final class EditorialActivity extends Activity {
             options.put("method",mode);options.put("model",selected.name());options.put("brief",kind.equals("brief"));
             options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
             options.put("author",speaker);options.put("date",when);
+            ProjectFolders.ensure(this,source,heading);
             ProcessingJob j=ProcessingJob.create(this,options);observedJob=j.id;
             ProcessingService.start(this);
             if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)

@@ -1,0 +1,217 @@
+package com.clipstudio.local;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.AtomicFile;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * One folder per source video: its name, thumbnail, clips, Word and folleto.
+ * Clips and documents are matched to a folder by their source (YouTube id or local file).
+ */
+final class ProjectFolders {
+    static final class Folder {
+        String id, name, source;
+        long created;
+        String key() { return key(source); }
+    }
+
+    private static final Pattern YT = Pattern.compile("(?:v=|youtu\\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})");
+
+    static String youtubeId(String url) {
+        if (url == null) return null;
+        Matcher m = YT.matcher(url);
+        return m.find() ? m.group(1) : null;
+    }
+    static String key(String source) {
+        if (source == null) return "";
+        String id = youtubeId(source);
+        return id != null ? "yt:" + id : source.trim();
+    }
+    /** Source of a clip draft: its YouTube link, or the local video it was cut from. */
+    static String draftKey(Bundle state) {
+        String yt = state.getString("youtube", "");
+        if (!yt.isEmpty()) return key(yt);
+        String origin = state.getString("origin", "");
+        return key(origin.isEmpty() ? state.getString("source", "") : origin);
+    }
+
+    private static File file(Context c) { return new File(c.getFilesDir(), "folders.json"); }
+
+    private static List<Folder> read(Context c) {
+        List<Folder> out = new ArrayList<>();
+        try {
+            AtomicFile f = new AtomicFile(file(c));
+            if (!file(c).isFile()) return out;
+            JSONArray a = new JSONArray(new String(f.readFully(), StandardCharsets.UTF_8));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Folder x = new Folder();
+                x.id = o.getString("id"); x.name = o.getString("name"); x.source = o.getString("source");
+                x.created = o.optLong("created");
+                out.add(x);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    private static void write(Context c, List<Folder> list) throws Exception {
+        JSONArray a = new JSONArray();
+        for (Folder x : list) a.put(new JSONObject().put("id", x.id).put("name", x.name).put("source", x.source).put("created", x.created));
+        AtomicFile f = new AtomicFile(file(c));
+        FileOutputStream out = f.startWrite();
+        try { out.write(a.toString().getBytes(StandardCharsets.UTF_8)); f.finishWrite(out); }
+        catch (Exception e) { f.failWrite(out); throw e; }
+    }
+
+    /** Creates the folder for this source, or renames it if it exists. */
+    static synchronized Folder ensure(Context c, String source, String name) throws Exception {
+        List<Folder> list = read(c);
+        String k = key(source);
+        for (Folder x : list) if (x.key().equals(k)) {
+            if (name != null && !name.trim().isEmpty() && !name.trim().equals(x.name)) { x.name = name.trim(); write(c, list); }
+            return x;
+        }
+        Folder x = new Folder();
+        x.id = Long.toString(System.currentTimeMillis());
+        x.name = name == null || name.trim().isEmpty() ? "Proyecto sin nombre" : name.trim();
+        x.source = source;
+        x.created = System.currentTimeMillis();
+        list.add(x);
+        write(c, list);
+        return x;
+    }
+
+    static synchronized void rename(Context c, String id, String name) throws Exception {
+        List<Folder> list = read(c);
+        for (Folder x : list) if (x.id.equals(id)) x.name = name.trim();
+        write(c, list);
+    }
+
+    /** All folders, newest first. Older clips and documents without a folder get one automatically. */
+    static synchronized List<Folder> all(Context c, DraftStore drafts) {
+        List<Folder> list = read(c);
+        Set<String> known = new HashSet<>();
+        for (Folder x : list) known.add(x.key());
+        boolean changed = false;
+        int unnamed = 1;
+        for (EditorialProject p : EditorialProject.library(c)) {
+            String k = key(p.key);
+            if (k.isEmpty() || known.contains(k)) continue;
+            Folder x = new Folder();
+            x.id = "auto-" + Math.abs(k.hashCode());
+            String title = p.text("title");
+            x.name = title.isEmpty() || title.equals("Conferencia") ? "Conferencia " + (unnamed++) : title;
+            x.source = p.key; x.created = p.folder.lastModified();
+            list.add(x); known.add(k); changed = true;
+        }
+        for (String name : drafts.names()) {
+            try {
+                Bundle s = drafts.load(name);
+                if (s == null) continue;
+                String k = draftKey(s);
+                if (k.isEmpty() || known.contains(k)) continue;
+                Folder x = new Folder();
+                x.id = "auto-" + Math.abs(k.hashCode());
+                x.name = "Video " + (unnamed++);
+                String yt = s.getString("youtube", "");
+                x.source = yt.isEmpty() ? (s.getString("origin", "").isEmpty() ? s.getString("source", "") : s.getString("origin", "")) : yt;
+                x.created = System.currentTimeMillis();
+                list.add(x); known.add(k); changed = true;
+            } catch (Exception ignored) { }
+        }
+        if (changed) try { write(c, list); } catch (Exception ignored) { }
+        list.sort((a, b) -> Long.compare(b.created, a.created));
+        return list;
+    }
+
+    static List<String> clips(DraftStore drafts, Folder f) {
+        List<String> out = new ArrayList<>();
+        String k = f.key();
+        for (String name : drafts.names()) {
+            try { Bundle s = drafts.load(name); if (s != null && draftKey(s).equals(k)) out.add(name); }
+            catch (Exception ignored) { }
+        }
+        Collections.sort(out);
+        return out;
+    }
+
+    /** The document project for this folder; prefers one that already has the requested text. */
+    static EditorialProject document(Context c, Folder f, String output) {
+        EditorialProject best = null;
+        for (EditorialProject p : EditorialProject.library(c)) {
+            if (!key(p.key).equals(f.key())) continue;
+            if (!p.text(output).trim().isEmpty()) return p;
+            if (best == null || p.folder.lastModified() > best.folder.lastModified()) best = p;
+        }
+        return best;
+    }
+
+    // ---------- thumbnails ----------
+
+    static File thumbFile(Context c, String id) {
+        File dir = new File(c.getFilesDir(), "thumbs");
+        dir.mkdirs();
+        return new File(dir, id.replaceAll("[^A-Za-z0-9_-]", "_") + ".jpg");
+    }
+
+    /** Folder cover: YouTube's own thumbnail, or a frame of the local video. Blocking; call off the main thread. */
+    static Bitmap cover(Context c, Folder f) {
+        File cache = thumbFile(c, "folder-" + f.key());
+        Bitmap cached = cache.isFile() ? BitmapFactory.decodeFile(cache.getAbsolutePath()) : null;
+        if (cached != null) return cached;
+        Bitmap made = null;
+        String id = youtubeId(f.source);
+        if (id != null) {
+            for (String size : new String[]{"hqdefault", "mqdefault"}) {
+                try {
+                    HttpURLConnection http = (HttpURLConnection) new URL("https://i.ytimg.com/vi/" + id + "/" + size + ".jpg").openConnection();
+                    http.setConnectTimeout(10000); http.setReadTimeout(15000);
+                    if (http.getResponseCode() == 200) try (InputStream in = http.getInputStream()) { made = BitmapFactory.decodeStream(in); }
+                    http.disconnect();
+                    if (made != null) break;
+                } catch (Exception ignored) { }
+            }
+        } else made = frame(c, f.source, 5);
+        if (made != null) save(made, cache);
+        return made;
+    }
+
+    /** Clip thumbnail: the frame where the clip starts. */
+    static Bitmap clipCover(Context c, String name, Bundle state) {
+        File cache = thumbFile(c, "clip-" + name);
+        Bitmap cached = cache.isFile() ? BitmapFactory.decodeFile(cache.getAbsolutePath()) : null;
+        if (cached != null) return cached;
+        double start = 0;
+        try { start = Double.parseDouble(state.getString("start", "0")); } catch (Exception ignored) { }
+        Bitmap made = frame(c, state.getString("source", ""), start + 1);
+        if (made != null) save(made, cache);
+        return made;
+    }
+
+    private static Bitmap frame(Context c, String source, double seconds) {
+        if (source == null || source.isEmpty()) return null;
+        try (MediaMetadataRetriever r = new MediaMetadataRetriever()) {
+            r.setDataSource(c, Uri.parse(source));
+            Bitmap b = r.getScaledFrameAtTime((long) (seconds * 1_000_000), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480);
+            return b != null ? b : r.getFrameAtTime();
+        } catch (Exception e) { return null; }
+    }
+
+    private static void save(Bitmap b, File f) {
+        try (FileOutputStream out = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 85, out); }
+        catch (Exception ignored) { }
+    }
+}

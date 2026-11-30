@@ -54,7 +54,9 @@ public class MainActivity extends Activity {
     private boolean advanced;
     private boolean boundedPlayback;
     private Switch faceTracking;
-    private LinearLayout homePage, createPage, resultsPage, editPage, settingsPage;
+    private LinearLayout homePage, createPage, resultsPage, editPage, settingsPage, foldersPage, folderPage;
+    private ProjectFolders.Folder currentFolder;
+    private EditText projectName;
     private LinearLayout resultCards;
     private TextView localName, resultSummary;
     private Spinner clipCount, clipDuration;
@@ -147,7 +149,7 @@ public class MainActivity extends Activity {
             android.view.View tab=tabBar.addTab(item,icons[n],()->{if(working)return;autosave();if(item.equals("Inicio"))showPage(homePage);else if(item.equals("Proyectos"))showLibrary();else showPage(settingsPage);});
             controls.add(tab);
         }
-        homePage=page(layout);createPage=page(layout);resultsPage=page(layout);editPage=page(layout);settingsPage=page(layout);
+        homePage=page(layout);createPage=page(layout);resultsPage=page(layout);editPage=page(layout);settingsPage=page(layout);foldersPage=page(layout);folderPage=page(layout);
         StudioUi.heading(homePage,"¿Qué quieres crear?");
         StudioUi.Workspace homeCards=new StudioUi.Workspace(this);
         homePage.addView(homeCards,new LinearLayout.LayoutParams(-1,-2));
@@ -162,8 +164,11 @@ public class MainActivity extends Activity {
         StudioUi.add(homePage,jobRow);jobRow.setVisibility(android.view.View.GONE);
         jobStatus=new TextView(this);
 
-        StudioUi.heading(createPage,"Nuevo proyecto · Shorts");
-        label(createPage,"1 · Selecciona el video de tu dispositivo o pega un enlace de YouTube.");
+        StudioUi.heading(createPage,"Nuevo proyecto");
+        label(createPage,"Nombre del proyecto");
+        projectName=new EditText(this);projectName.setSingleLine(true);projectName.setHint("Por ejemplo: Parashat Toledot 5787");
+        projectName.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);addControl(createPage,projectName);
+        label(createPage,"Video: elige uno del teléfono o pega un enlace de YouTube.");
         button(createPage,"Elegir video del dispositivo",this::chooseAutomaticVideo);
         localName=new TextView(this);localName.setTextColor(StudioUi.ACCENT);localName.setText("Ningún archivo local seleccionado");StudioUi.add(createPage,localName);
         youtube=new EditText(this);youtube.setSingleLine(true);youtube.setHint("Enlace de YouTube");
@@ -209,31 +214,43 @@ public class MainActivity extends Activity {
         button(resultsPage,"Crear otro proyecto",()->showPage(createPage));
 
         StudioUi.heading(settingsPage,"Ajustes");
-        semanticSearch=new Switch(this);semanticSearch.setText("Clasificación semántica local (primera descarga ~135 MB)");
-        semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic",true));addControl(settingsPage,semanticSearch);
-        editorialRanking=new Switch(this);editorialRanking.setText("Evaluación editorial con IA (modelo local de 1.28 GB)");
-        editorialRanking.setChecked(getPreferences(MODE_PRIVATE).getBoolean("editorialRanking",false));addControl(settingsPage,editorialRanking);
-        editorialRanking.setOnCheckedChangeListener((v,checked)->getPreferences(MODE_PRIVATE).edit().putBoolean("editorialRanking",checked).apply());
-        label(settingsPage,"Modelo para subtítulos");
-        model=spinner(settingsPage,new String[]{"Tiny q5_1 · rápido","Base q5_1 · equilibrado","Small q5_1 · mayor precisión"});
+        android.content.SharedPreferences writing=getSharedPreferences("writing",MODE_PRIVATE);
+        // Hidden: the model spinner keeps the index other code reads; the pills drive it.
+        model=spinner(settingsPage,new String[]{"Tiny","Base","Small"});model.setVisibility(android.view.View.GONE);
         if(!getPreferences(MODE_PRIVATE).getBoolean("smallDefault",false))getPreferences(MODE_PRIVATE).edit().putInt("model",2).putBoolean("smallDefault",true).apply();
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",2));
-        button(settingsPage,"Administrar modelos y almacenamiento",this::manageModels);
-        button(settingsPage,"Mi estilo de redacción (Word)",this::editWritingStyle);
-        Switch fine=new Switch(this);fine.setText("Redacción fina (IA grande: más lenta y gasta más batería)");
-        fine.setChecked(getSharedPreferences("writing",MODE_PRIVATE).getBoolean("fineWriter",false));addControl(settingsPage,fine);
-        fine.setOnCheckedChangeListener((v,checked)->getSharedPreferences("writing",MODE_PRIVATE).edit().putBoolean("fineWriter",checked).apply());
-        Switch charger=new Switch(this);charger.setText("Redactar el Word solo con el cargador conectado");
-        charger.setChecked(getSharedPreferences("writing",MODE_PRIVATE).getBoolean("needsCharger",true));addControl(settingsPage,charger);
-        charger.setOnCheckedChangeListener((v,checked)->getSharedPreferences("writing",MODE_PRIVATE).edit().putBoolean("needsCharger",checked).apply());
-        Switch strict=new Switch(this);strict.setText("Revisión extra de fidelidad en el Word (tarda el doble)");
-        strict.setChecked(getSharedPreferences("writing",MODE_PRIVATE).getBoolean("strict",false));addControl(settingsPage,strict);
-        strict.setOnCheckedChangeListener((v,checked)->getSharedPreferences("writing",MODE_PRIVATE).edit().putBoolean("strict",checked).apply());
-        button(settingsPage,"Diccionario de correcciones",this::editDictionary);
-        button(settingsPage,"Respaldar o transferir proyectos",this::backupMenu);
+
+        LinearLayout subs=StudioUi.section(settingsPage,"Subtítulos","Cómo se convierte lo que se dice en texto.");
+        StudioUi.choice(subs,"Calidad de la transcripción","Precisa entiende mejor el español y los nombres hebreos. Rápida sirve para pruebas.",
+            new String[]{"Rápida","Normal","Precisa"},model.getSelectedItemPosition(),i->{model.setSelection(i);getPreferences(MODE_PRIVATE).edit().putInt("model",i).apply();});
+        StudioUi.item(subs,"Diccionario de palabras","Más de 300 términos de tus documentos ya incluidos. Agrega los tuyos.",this::editDictionary);
+
+        LinearLayout clipsGroup=StudioUi.section(settingsPage,"Clips","Cómo se eligen los mejores momentos de la clase.");
+        semanticSearch=new Switch(this);semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic",true));
+        semanticSearch.setOnCheckedChangeListener((v,checked)->getPreferences(MODE_PRIVATE).edit().putBoolean("semantic",checked).apply());
+        StudioUi.toggle(clipsGroup,"Buscar por tema","Entiende de qué habla cada parte para elegir mejor. Descarga 135 MB la primera vez.",semanticSearch);
+        editorialRanking=new Switch(this);editorialRanking.setChecked(getPreferences(MODE_PRIVATE).getBoolean("editorialRanking",false));
+        editorialRanking.setOnCheckedChangeListener((v,checked)->getPreferences(MODE_PRIVATE).edit().putBoolean("editorialRanking",checked).apply());
+        StudioUi.toggle(clipsGroup,"Revisión con IA","Una IA revisa que cada clip se entienda solo. Más lento; descarga 1.3 GB.",editorialRanking);
+
+        LinearLayout word=StudioUi.section(settingsPage,"Word y folleto","Cómo se redacta la clase escrita.");
+        StudioUi.item(word,"Mi estilo de redacción","Aprendido de tus documentos N.O. Puedes ajustarlo.",this::editWritingStyle);
+        Switch fine=new Switch(this);fine.setChecked(writing.getBoolean("fineWriter",false));
+        fine.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("fineWriter",checked).apply());
+        StudioUi.toggle(word,"Redacción fina","Usa la IA grande: redacta mejor, pero tarda más y gasta más batería.",fine);
+        Switch charger=new Switch(this);charger.setChecked(writing.getBoolean("needsCharger",true));
+        charger.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("needsCharger",checked).apply());
+        StudioUi.toggle(word,"Solo con el cargador","Redacta únicamente mientras el teléfono está cargando.",charger);
+        Switch strict=new Switch(this);strict.setChecked(writing.getBoolean("strict",false));
+        strict.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("strict",checked).apply());
+        StudioUi.toggle(word,"Doble revisión","Compara cada parte con lo que se dijo para no perder nada. Tarda el doble.",strict);
+
+        LinearLayout storage=StudioUi.section(settingsPage,"Almacenamiento",null);
+        StudioUi.item(storage,"Modelos descargados","Ve cuánto ocupa cada IA y borra las que no uses.",this::manageModels);
+        StudioUi.item(storage,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",this::backupMenu);
 
         StudioUi.heading(editPage,"Editar clip");
-        button(editPage,"Volver a mis proyectos",()->{autosave();showLibrary();});
+        button(editPage,"Volver al proyecto",()->{autosave();if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
         StudioUi.Workspace workspace=new StudioUi.Workspace(this);
         editPage.addView(workspace,new LinearLayout.LayoutParams(-1,-2));
         layout=workspace.first;
@@ -368,14 +385,14 @@ public class MainActivity extends Activity {
         parent.addView(child,new LinearLayout.LayoutParams(-1,-2));return child;
     }
     private void showPage(LinearLayout target) {
-        LinearLayout[] order={homePage,createPage,resultsPage,editPage,settingsPage};
+        LinearLayout[] order={homePage,createPage,foldersPage,folderPage,resultsPage,editPage,settingsPage};
         int from=Arrays.asList(order).indexOf(activePage),to=Arrays.asList(order).indexOf(target);
         boolean changed=activePage!=target;
         activePage=target;
         for(LinearLayout p:order)
             if(p!=null)p.setVisibility(p==target?android.view.View.VISIBLE:android.view.View.GONE);
         if(changed&&target!=null)StudioUi.enter(target,from<0||to>=from);
-        if(tabBar!=null)tabBar.select(target==homePage||target==createPage?0:target==resultsPage?1:target==settingsPage?2:-1);
+        if(tabBar!=null)tabBar.select(target==homePage||target==createPage?0:target==resultsPage||target==foldersPage||target==folderPage||target==editPage?1:target==settingsPage?2:-1);
         if(continueRow!=null){continueRow.setVisibility(source!=null&&target==homePage?android.view.View.VISIBLE:android.view.View.GONE);
             StudioUi.rowDetail(continueRow,activeTitle==null||activeTitle.isEmpty()?"Último clip abierto":activeTitle);}
         if(target!=editPage&&player!=null)player.pause();
@@ -417,6 +434,9 @@ public class MainActivity extends Activity {
             try{url=YouTubeEngine.checkUrl(entered);}
             catch(Exception e){note("Elige un video o pega un enlace válido.");return;}
         }else url="";
+        final String folderName=projectName.getText().toString().trim();
+        if(folderName.isEmpty()){note("Escribe el nombre del proyecto.");projectName.requestFocus();return;}
+        try{currentFolder=ProjectFolders.ensure(this,uri!=null?uri.toString():url,folderName);}catch(Exception e){note("No se pudo crear la carpeta del proyecto.");return;}
         final int count=clipCount.getSelectedItemPosition()+1;
         final int limit=new int[]{15,30,45,60,90,120,180}[clipDuration.getSelectedItemPosition()];
         final String focus=semanticFocus.getText().toString();
@@ -542,8 +562,128 @@ public class MainActivity extends Activity {
         if(!ProcessingService.running&&j.data.optJSONObject("published")!=null&&!j.pending())d.setNeutralButton("Compartir archivos",(x,w)->sharePublished(j));
         d.show();
     }
-    private void showLibrary(){
-        showResults(Arrays.asList(drafts.names()),"Proyectos guardados en este dispositivo");
+    private void showLibrary(){ showFolders(); }
+
+    /** Projects tab: one card per video, with its cover, name and what it contains. */
+    private void showFolders(){
+        foldersPage.removeAllViews();currentFolder=null;
+        StudioUi.heading(foldersPage,"Proyectos");
+        List<ProjectFolders.Folder> list=ProjectFolders.all(this,drafts);
+        if(list.isEmpty())label(foldersPage,"Todavía no hay proyectos. Crea uno desde Inicio.");
+        LinearLayout grid=new LinearLayout(this);grid.setOrientation(LinearLayout.VERTICAL);foldersPage.addView(grid);
+        LinearLayout row=null;
+        for(int i=0;i<list.size();i++){
+            if(i%2==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(this,16);grid.addView(row,rp);}
+            ProjectFolders.Folder f=list.get(i);
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+            android.widget.ImageView cover=coverView(f,16,9);card.addView(cover);
+            TextView name=new TextView(this);name.setText(f.name);name.setTextSize(15);name.setTextColor(StudioUi.TEXT);name.setMaxLines(2);
+            name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,StudioUi.dp(this,8),0,0);card.addView(name);
+            TextView meta=new TextView(this);meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);meta.setText(folderSummary(f));card.addView(meta);
+            card.setClickable(true);card.setOnClickListener(v->{if(!working)showFolder(f);});StudioUi.pressable(card);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);
+            if(i%2==0)cp.rightMargin=StudioUi.dp(this,8);else cp.leftMargin=StudioUi.dp(this,8);
+            row.addView(card,cp);
+        }
+        if(row!=null&&row.getChildCount()==1){android.view.View spacer=new android.view.View(this);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,1,1);sp.leftMargin=StudioUi.dp(this,8);row.addView(spacer,sp);}
+        showPage(foldersPage);StudioUi.stagger(grid);
+    }
+
+    private android.widget.ImageView coverView(ProjectFolders.Folder f,int w,int h){
+        android.widget.ImageView cover=new android.widget.ImageView(this){
+            @Override protected void onMeasure(int ws,int hs){int width=MeasureSpec.getSize(ws);setMeasuredDimension(width,width*h/w);}
+        };
+        cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        cover.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,14));cover.setClipToOutline(true);
+        Thumbs.into(cover,()->ProjectFolders.cover(getApplicationContext(),f));
+        return cover;
+    }
+
+    private String folderSummary(ProjectFolders.Folder f){
+        int clips=ProjectFolders.clips(drafts,f).size();
+        EditorialProject full=ProjectFolders.document(this,f,"full"),brief=ProjectFolders.document(this,f,"brief");
+        List<String> parts=new ArrayList<>();
+        parts.add(clips==1?"1 clip":clips+" clips");
+        if(full!=null&&!full.text("full").trim().isEmpty())parts.add("Word");
+        if(brief!=null&&!brief.text("brief").trim().isEmpty())parts.add("Folleto");
+        return String.join(" · ",parts);
+    }
+
+    /** Inside a project: cover, name and the three sections. */
+    private void showFolder(ProjectFolders.Folder f){
+        currentFolder=f;folderPage.removeAllViews();
+        folderPage.addView(coverView(f,16,9));
+        TextView name=new TextView(this);name.setText(f.name);name.setTextSize(24);name.setTextColor(StudioUi.TEXT);name.setTypeface(StudioUi.display(this));
+        name.setPadding(0,StudioUi.dp(this,14),0,StudioUi.dp(this,2));folderPage.addView(name);
+        TextView rename=new TextView(this);rename.setText("Cambiar nombre");rename.setTextSize(14);rename.setTextColor(StudioUi.ACCENT);
+        rename.setPadding(0,0,0,StudioUi.dp(this,16));rename.setOnClickListener(v->renameFolder(f));folderPage.addView(rename);
+
+        List<String> clips=ProjectFolders.clips(drafts,f);
+        LinearLayout clipList=new LinearLayout(this);clipList.setOrientation(LinearLayout.VERTICAL);clipList.setVisibility(android.view.View.GONE);
+        LinearLayout clipsRow=StudioUi.row(this,"Clips",clips.isEmpty()?"Aún no hay clips · toca para crear":(clips.size()==1?"1 clip":clips.size()+" clips")+" · toca para verlos",()->{
+            if(clips.isEmpty()){startClipsFor(f);return;}
+            boolean show=clipList.getVisibility()!=android.view.View.VISIBLE;
+            clipList.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.stagger(clipList);
+        });
+        StudioUi.add(folderPage,clipsRow);folderPage.addView(clipList);
+        for(String clip:clips)clipItem(clipList,clip);
+        if(!clips.isEmpty()){TextView more=new TextView(this);more.setText("Crear más clips de este video");more.setTextSize(14);more.setTextColor(StudioUi.ACCENT);
+            more.setMinHeight(StudioUi.dp(this,44));more.setGravity(android.view.Gravity.CENTER_VERTICAL);more.setOnClickListener(v->startClipsFor(f));clipList.addView(more);}
+
+        documentRow(f,"full","Word","Documento completo de la clase");
+        documentRow(f,"brief","Folleto","Versión corta para imprimir");
+        showPage(folderPage);
+    }
+
+    private void clipItem(LinearLayout list,String clip){
+        try{
+            Bundle state=drafts.load(clip);if(state==null)return;
+            LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.HORIZONTAL);item.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            item.setPadding(StudioUi.dp(this,10),StudioUi.dp(this,10),StudioUi.dp(this,12),StudioUi.dp(this,10));
+            item.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,14));
+            android.widget.ImageView thumb=new android.widget.ImageView(this);thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            thumb.setBackground(StudioUi.shape(this,0xff262626,0,10));thumb.setClipToOutline(true);
+            item.addView(thumb,new LinearLayout.LayoutParams(StudioUi.dp(this,54),StudioUi.dp(this,96)));
+            Thumbs.into(thumb,()->ProjectFolders.clipCover(getApplicationContext(),clip,state));
+            LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(StudioUi.dp(this,12),0,0,0);
+            String title=state.getString("clipTitle","");if(title.trim().isEmpty())title="Clip";
+            TextView t=new TextView(this);t.setText(title);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setMaxLines(2);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));texts.addView(t);
+            double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
+            String first="";try{List<Captions.Cue> cs=Captions.parse(state.getString("caption",""),b-a);if(!cs.isEmpty())first=cs.get(0).text;}catch(Exception ignored){}
+            TextView d=new TextView(this);d.setText(Math.round(b-a)+" s"+(first.isEmpty()?"":" · "+first));d.setTextSize(13);d.setTextColor(StudioUi.MUTED);d.setMaxLines(2);d.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(d);
+            item.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+            item.setClickable(true);item.setOnClickListener(v->{if(working)return;autosave();openProjectName=clip;restore(state);showPage(editPage);});StudioUi.pressable(item);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=StudioUi.dp(this,8);list.addView(item,p);
+        }catch(Exception ignored){}
+    }
+
+    private void documentRow(ProjectFolders.Folder f,String output,String title,String what){
+        EditorialProject doc=ProjectFolders.document(this,f,output);
+        boolean ready=doc!=null&&!doc.text(output).trim().isEmpty();
+        String detail=ready?"Listo · toca para abrir":what+" · toca para crearlo";
+        StudioUi.add(folderPage,StudioUi.row(this,title,detail,()->{
+            if(working)return;
+            Intent intent=new Intent(this,EditorialActivity.class);
+            intent.putExtra("dictionary",getPreferences(MODE_PRIVATE).getString("dictionary",""));
+            if(ready){intent.putExtra("completedFolder",doc.folder.getName());intent.putExtra("completedOutput",output);}
+            else{if(ProjectFolders.youtubeId(f.source)!=null)intent.putExtra("url",f.source);intent.putExtra("title",f.name);intent.putExtra("output",output);}
+            startActivity(intent);
+        }));
+    }
+
+    private void renameFolder(ProjectFolders.Folder f){
+        EditText text=new EditText(this);text.setSingleLine(true);text.setText(f.name);StudioUi.field(text);
+        new AlertDialog.Builder(this).setTitle("Nombre del proyecto").setView(text).setNegativeButton("Cancelar",null)
+            .setPositiveButton("Guardar",(d,w)->{String v=text.getText().toString().trim();if(v.isEmpty())return;
+                try{ProjectFolders.rename(this,f.id,v);f.name=v;showFolder(f);}catch(Exception e){note("No se pudo cambiar el nombre.");}}).show();
+    }
+
+    private void startClipsFor(ProjectFolders.Folder f){
+        projectName.setText(f.name);
+        if(ProjectFolders.youtubeId(f.source)!=null){youtube.setText(f.source);}
+        else{automaticLocal=Uri.parse(f.source);localName.setText("Video del proyecto");youtube.setText("");}
+        showPage(createPage);
     }
     private void showResults(List<String> names,String summary) {
         resultCards.removeAllViews();generatedNames=new ArrayList<>(names);resultSummary.setText(summary);
@@ -1090,6 +1230,7 @@ public class MainActivity extends Activity {
         if (clipCount == null) return;
         getSharedPreferences("wizard", MODE_PRIVATE).edit()
             .putString("youtube", youtube.getText().toString())
+            .putString("name", projectName.getText().toString())
             .putString("local", automaticLocal == null ? "" : automaticLocal.toString())
             .putInt("count", clipCount.getSelectedItemPosition())
             .putInt("duration", clipDuration.getSelectedItemPosition())
@@ -1105,6 +1246,7 @@ public class MainActivity extends Activity {
         String local = w.getString("local", "");
         if (!local.isEmpty()) { automaticLocal = Uri.parse(local); localName.setText("Video local seleccionado"); }
         if (youtube.getText().length() == 0) youtube.setText(w.getString("youtube", ""));
+        if (projectName.getText().length() == 0) projectName.setText(w.getString("name", ""));
         if (!local.isEmpty()) automaticLocal = Uri.parse(local);
         clipCount.setSelection(w.getInt("count", 3));
         clipDuration.setSelection(w.getInt("duration", 3));
@@ -1288,7 +1430,6 @@ public class MainActivity extends Activity {
         if (colorRow != null) colorRow.select(captionColor);
         style.setSelection(state.getInt("style", 0));
         font.setSelection(state.getInt("font", 0));
-        model.setSelection(state.getInt("model", 0));
         faceTracking.setChecked(state.getInt("faceTracking", 0) != 0);
         activeUrl = state.getString("activeUrl");
         ArrayList<Bundle> bundles = state.getParcelableArrayList("suggestions");
@@ -1310,7 +1451,9 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if(working){note("Hay una operación en curso.");return;}
-        autosave();if(activePage==editPage){showLibrary();return;}
+        autosave();
+        if(activePage==editPage&&currentFolder!=null){showFolder(currentFolder);return;}
+        if(activePage==editPage||activePage==folderPage){showFolders();return;}
         if(activePage!=homePage){showPage(homePage);return;}super.onBackPressed();
     }
 

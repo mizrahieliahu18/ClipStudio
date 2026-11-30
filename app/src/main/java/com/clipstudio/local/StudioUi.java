@@ -383,6 +383,143 @@ final class StudioUi {
         d.setVisibility(detail == null || detail.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
+    // ---------- grouped settings ----------
+
+    /** A titled group: small caption above, items inside one rounded card separated by hairlines. */
+    static LinearLayout section(LinearLayout parent, String title, String caption) {
+        Context c = parent.getContext();
+        TextView t = new TextView(c);
+        t.setText(title);
+        t.setTextSize(13);
+        t.setAllCaps(false);
+        t.setLetterSpacing(0.02f);
+        t.setTextColor(ACCENT);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setPadding(dp(c, 4), dp(c, 20), 0, dp(c, caption == null ? 8 : 2));
+        parent.addView(t);
+        if (caption != null) {
+            TextView d = new TextView(c);
+            d.setText(caption);
+            d.setTextSize(13);
+            d.setTextColor(MUTED);
+            d.setPadding(dp(c, 4), 0, 0, dp(c, 8));
+            parent.addView(d);
+        }
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(shape(c, SURFACE, 0, 16));
+        parent.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        return card;
+    }
+
+    private static void divider(LinearLayout card) {
+        if (card.getChildCount() == 0) return;
+        Context c = card.getContext();
+        View line = new View(c);
+        line.setBackgroundColor(BORDER);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, Math.max(1, dp(c, 1) / 2));
+        p.leftMargin = dp(c, 16);
+        card.addView(line, p);
+    }
+
+    private static LinearLayout texts(Context c, String title, String detail) {
+        LinearLayout texts = new LinearLayout(c);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(c);
+        t.setText(title);
+        t.setTextSize(16);
+        t.setTextColor(TEXT);
+        texts.addView(t);
+        if (detail != null && !detail.isEmpty()) {
+            TextView d = new TextView(c);
+            d.setText(detail);
+            d.setTextSize(13);
+            d.setTextColor(MUTED);
+            d.setPadding(0, dp(c, 2), 0, 0);
+            texts.addView(d);
+        }
+        return texts;
+    }
+
+    /** Title + one-line explanation on the left, switch on the right. The whole row toggles. */
+    static void toggle(LinearLayout card, String title, String detail, android.widget.CompoundButton toggle) {
+        Context c = card.getContext();
+        divider(card);
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(c, 64));
+        row.setPadding(dp(c, 16), dp(c, 12), dp(c, 12), dp(c, 12));
+        row.addView(texts(c, title, detail), new LinearLayout.LayoutParams(0, -2, 1));
+        toggle.setText("");
+        if (toggle.getParent() != null) ((ViewGroup) toggle.getParent()).removeView(toggle);
+        row.addView(toggle, new LinearLayout.LayoutParams(-2, -2));
+        row.setOnClickListener(v -> toggle.toggle());
+        card.addView(row);
+    }
+
+    /** Tappable item that opens something: title, explanation, chevron. */
+    static void item(LinearLayout card, String title, String detail, Runnable action) {
+        Context c = card.getContext();
+        divider(card);
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(c, 64));
+        row.setPadding(dp(c, 16), dp(c, 12), dp(c, 12), dp(c, 12));
+        row.addView(texts(c, title, detail), new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView chevron = new ImageView(c);
+        chevron.setImageResource(R.drawable.ic_chevron);
+        chevron.setImageTintList(ColorStateList.valueOf(MUTED));
+        row.addView(chevron, new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
+        row.setClickable(true);
+        row.setOnClickListener(v -> action.run());
+        card.addView(row);
+    }
+
+    /** One-of-several choice shown as pills (replaces dropdowns). */
+    static void choice(LinearLayout card, String title, String detail, String[] options, int selected, java.util.function.IntConsumer picked) {
+        Context c = card.getContext();
+        divider(card);
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 14));
+        box.addView(texts(c, title, detail));
+        LinearLayout pills = new LinearLayout(c);
+        pills.setOrientation(LinearLayout.HORIZONTAL);
+        pills.setPadding(0, dp(c, 10), 0, 0);
+        box.addView(pills);
+        java.util.List<TextView> all = new java.util.ArrayList<>();
+        for (int i = 0; i < options.length; i++) {
+            final int index = i;
+            TextView pill = new TextView(c);
+            pill.setText(options[i]);
+            pill.setTextSize(14);
+            pill.setGravity(Gravity.CENTER);
+            pill.setSingleLine(true);
+            pill.setMinHeight(dp(c, 44));
+            pill.setClickable(true);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i > 0) p.leftMargin = dp(c, 8);
+            pills.addView(pill, p);
+            all.add(pill);
+            pill.setOnClickListener(v -> { paintPills(all, index); picked.accept(index); });
+            pressable(pill);
+        }
+        paintPills(all, selected);
+        card.addView(box);
+    }
+
+    private static void paintPills(java.util.List<TextView> all, int selected) {
+        for (int i = 0; i < all.size(); i++) {
+            TextView p = all.get(i);
+            Context c = p.getContext();
+            boolean on = i == selected;
+            p.setBackground(shape(c, on ? ACCENT : SURFACE_HI, 0, 22));
+            p.setTextColor(on ? ON_ACCENT : TEXT);
+        }
+    }
+
     static LinearLayout shell(android.app.Activity a, ScrollView scroll, ProgressPanel progress, View bottom) {
         LinearLayout root = shell(a, scroll, progress);
         if (bottom != null) {

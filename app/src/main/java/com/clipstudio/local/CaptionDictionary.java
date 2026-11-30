@@ -200,7 +200,7 @@ final class CaptionDictionary {
         "mussar = Musar",
         "simja = Simjá",
         "simcha = Simjá",
-        "isaac = Itzjak",
+        "isaac = Itzjak", "itzhak = Itzjak", "itzhac = Itzjak", "isjak = Itzjak",
         "itzjac = Itzjak",
         "itzac = Itzjak",
         "itzak = Itzjak",
@@ -358,6 +358,7 @@ final class CaptionDictionary {
         List<Captions.Cue> result = new ArrayList<>();
         for (Captions.Cue cue : Captions.parse(transcript, duration)) {
             String text = cue.text;
+            text = FuzzyTerms.apply(text);
             for (int i = 0; i < patterns.size(); i++) text = patterns.get(i).matcher(text).replaceAll(replacements.get(i));
             double[] times = Captions.words(cue.text).length == Captions.words(text).length
                     ? cue.wordStarts : null;
