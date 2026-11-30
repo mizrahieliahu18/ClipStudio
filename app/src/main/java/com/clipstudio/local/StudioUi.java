@@ -374,6 +374,9 @@ final class StudioUi {
     static LinearLayout shell(android.app.Activity a, ScrollView scroll, ProgressPanel progress, View bottom) {
         LinearLayout root = shell(a, scroll, progress);
         if (bottom != null) {
+            // Progress sits right above the tab bar, where the thumb already is.
+            root.removeView(progress);
+            root.addView(progress, new LinearLayout.LayoutParams(-1, -2));
             View line = new View(a);
             line.setBackgroundColor(BORDER);
             root.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(a, 1) / 2)));
