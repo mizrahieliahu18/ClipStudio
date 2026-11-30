@@ -64,13 +64,13 @@ public class StudioChecks {
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
         TextView mark = StudioUi.wordmark(a, 34);
         assertEquals("Derashtudio", mark.getText().toString());
-        assertEquals(0xffe4e6e8, mark.getCurrentTextColor());
+        assertEquals(StudioUi.BRAND_LIGHT, mark.getCurrentTextColor());
         android.text.Spanned text = (android.text.Spanned) mark.getText();
         android.text.style.ForegroundColorSpan[] spans = text.getSpans(0, text.length(),
                 android.text.style.ForegroundColorSpan.class);
         assertEquals(2, spans.length);
         for (android.text.style.ForegroundColorSpan span : spans)
-            assertEquals(0xff79e3d5, span.getForegroundColor());
+            assertEquals(StudioUi.BRAND_MINT, span.getForegroundColor());
         java.util.Set<String> highlighted = new java.util.HashSet<>();
         for (android.text.style.ForegroundColorSpan span : spans)
             highlighted.add(text.subSequence(text.getSpanStart(span), text.getSpanEnd(span)).toString());
