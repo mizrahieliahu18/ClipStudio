@@ -16,7 +16,7 @@ public final class EditorialActivity extends Activity {
     private EditText link, title, author, date, body;
     private Spinner model, method, output;
     private TextView status, sourceLabel;
-    private ProgressBar busyBar;
+    private StudioUi.ProgressPanel progressPanel;
     private LinearLayout layout;
     private Uri local;
     private EditorialProject project;
@@ -35,17 +35,20 @@ public final class EditorialActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(24, 32, 24, 32);
+        layout.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 12),
+                StudioUi.dp(this, 16), StudioUi.dp(this, 20));
+        layout.setBackgroundColor(StudioUi.BG);
         scroll.addView(layout);
-        setContentView(scroll);
-        scroll.setOnApplyWindowInsetsListener((v, i) -> {
-            v.setPadding(i.getSystemWindowInsetLeft(), i.getSystemWindowInsetTop(),
-                    i.getSystemWindowInsetRight(), i.getSystemWindowInsetBottom());
-            return i;
-        });
-        scroll.requestApplyInsets();
+        progressPanel = new StudioUi.ProgressPanel(this);
+        status = progressPanel.message;
+        StudioUi.shell(this, scroll, progressPanel);
+        progressPanel.show("Selecciona una conferencia.");
         label("Estudio editorial", 28);
         label("Redacción de conferencias · Word editable", 16);
+        StudioUi.Workspace workspace = new StudioUi.Workspace(this);
+        layout.addView(workspace, new LinearLayout.LayoutParams(-1, -2));
+        layout = workspace.first;
+        StudioUi.heading(layout, "Conferencia y procesamiento");
         link = field("Enlace de YouTube de la conferencia completa", getIntent().getStringExtra("url"), false);
         local = getIntent().getParcelableExtra("local");
         sourceLabel = label(local == null ? "O selecciona un archivo de audio/video" : "Archivo local seleccionado", 14);
@@ -77,20 +80,19 @@ public final class EditorialActivity extends Activity {
         button("Buscar clips de esta conferencia", this::sendToClips);
         button("Consultar transcripción original", this::showTranscript);
         button("Revisar fuente y redacción por sección", this::reviewSections);
-        label("Borrador editorial editable · ## para subtítulos", 16);
+        layout = workspace.second;
+        StudioUi.heading(layout, "Documento");
+        label("Borrador editorial editable · ## para subtítulos", 14);
         body = field("Aquí aparecerá el documento redactado", "", true);
         button("Guardar borrador", this::saveEdit);
         button("Exportar a Word (.docx)", this::export);
         button("Exportar transcripción original a Word", this::exportSource);
-        busyBar = new ProgressBar(this);
-        busyBar.setVisibility(View.GONE);
-        layout.addView(busyBar);
         pauseButton = new Button(this);
         pauseButton.setText("Pausar y conservar avance");
         pauseButton.setVisibility(View.GONE);
-        layout.addView(pauseButton);
+        StudioUi.button(pauseButton, false);
+        progressPanel.addView(pauseButton);
         pauseButton.setOnClickListener(v -> requestPause());
-        status = label("Selecciona la conferencia y el método de transcripción.", 14);
         if (state != null) {
             loading = true;
             link.setText(state.getString("link", ""));
@@ -121,7 +123,9 @@ public final class EditorialActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(text);
         t.setTextSize(size);
-        layout.addView(t);
+        t.setTextColor(size >= 24 ? StudioUi.TEXT : StudioUi.MUTED);
+        if (size >= 24) t.setTypeface(null, android.graphics.Typeface.BOLD);
+        StudioUi.add(layout, t);
         return t;
     }
     private EditText field(String hint, String initial, boolean multi) {
@@ -131,31 +135,34 @@ public final class EditorialActivity extends Activity {
         e.setInputType(InputType.TYPE_CLASS_TEXT | (multi ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
         if (multi) { e.setMinLines(12); e.setGravity(android.view.Gravity.TOP); }
         else e.setSingleLine(true);
-        layout.addView(e);
+        StudioUi.field(e);
+        StudioUi.add(layout, e);
         controls.add(e);
         return e;
     }
     private Spinner spinner(String[] options) {
         Spinner s = new Spinner(this);
         s.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options));
-        layout.addView(s);
+        StudioUi.decorate(s);
+        StudioUi.add(layout, s);
         controls.add(s);
         return s;
     }
     private void button(String title, Runnable action) {
         Button b = new Button(this);
         b.setText(title);
-        layout.addView(b);
+        StudioUi.button(b, title.startsWith("1 ·") || title.startsWith("2 ·") || title.startsWith("Exportar a Word"));
+        StudioUi.add(layout, b);
         controls.add(b);
         b.setOnClickListener(v -> { if (!working) action.run(); });
     }
     private void note(String message) {
-        runOnUiThread(() -> { if (!isDestroyed()) status.setText(message); });
+        runOnUiThread(() -> { if (!isDestroyed()) progressPanel.show(message); });
     }
     private void busy(boolean value) {
         working = value;
         for (View v : controls) v.setEnabled(!value);
-        busyBar.setVisibility(value ? View.VISIBLE : View.GONE);
+        progressPanel.busy(value);
         pauseButton.setVisibility(value ? View.VISIBLE : View.GONE);
         pauseButton.setEnabled(value);
         if (value) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -384,7 +391,10 @@ public final class EditorialActivity extends Activity {
             } catch (Exception e) { note("Error Word: " + e.getMessage()); }
         }
     }
-    @Override public void onConfigurationChanged(Configuration config) { super.onConfigurationChanged(config); }
+    @Override public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        getWindow().getDecorView().requestApplyInsets();
+    }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("link", link.getText().toString());

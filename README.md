@@ -20,3 +20,6 @@ Validar el funcionamiento en Samsung S26 Ultra y Tab S10+, importación YouTube 
 
 ## Estudio editorial (desarrollo)
 Desde la pantalla principal se abre una actividad independiente. Permite transcribir la clase por bloques con puntos de recuperación, elegir subtítulos YouTube, generar borradores completos y folletos con Qwen3-4B local, revisar el original y exportar DOCX editable. El modelo de 2.5 GB se descarga exclusivamente al redactar. Antes de compilar en local, ejecutar `bash scripts/build-editor-native.sh`; CI lo hace automáticamente. La calidad editorial, inferencia en teléfonos y firma release todavía requieren pruebas.
+
+## Interfaz adaptable y progreso
+Diseño neutral oscuro, inspirado en editores de video minimalistas, sin identidad gráfica de los folletos. Los estudios usan una columna en ventanas compactas y dos desde 720 dp útiles; el cambio no reconstruye los controles. El progreso fijo muestra porcentajes de etapas medibles (Whisper, descarga de modelos, ranking semántico, bloques editoriales, render); si el motor no ofrece un total, muestra actividad indeterminada. Los porcentajes corresponden a la etapa indicada, no a una estimación de tiempo restante. Validar distribución, teclado y rotación en teléfono y tablet.

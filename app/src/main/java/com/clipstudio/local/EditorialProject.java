@@ -172,6 +172,8 @@ final class EditorialProject {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
             double b = Math.min(duration, a + 90);
             String prefix = "Transcripción " + time(a) + "/" + time(duration) + " · ";
+            final int done = (int)Math.floor(100 * a / duration);
+            status.set(prefix + "(" + done + "% de audio completado)");
             String raw = WhisperEngine.transcribe(context, uri, a, b, model, s -> status.set(prefix + s));
             StringBuilder original = new StringBuilder();
             JSONArray timed = new JSONArray();
@@ -182,6 +184,7 @@ final class EditorialProject {
             appendBlock(blocks, a, b, original.toString(), timed);
             save();
             a = b;
+            status.set("Transcripción guardada (" + (int)Math.floor(100 * a / duration) + "%)");
         }
         state.put("transcribed", true);
         save();
@@ -270,7 +273,7 @@ final class EditorialProject {
             for (int i = drafts.length(); i < blocks.length(); i++) {
                 JSONObject block = blocks.getJSONObject(i);
                 String raw = block.optString("raw");
-                status.set("Redacción editorial: sección " + (i + 1) + "/" + blocks.length());
+                status.set("Redacción: sección " + (i + 1) + "/" + blocks.length() + " (" + (100 * i / blocks.length()) + "% de secciones revisadas)");
                 String result = "";
                 if (!raw.trim().isEmpty()) {
                     result = editor.generate("Redacta este fragmento como sección de una conferencia escrita. "
@@ -278,7 +281,7 @@ final class EditorialProject {
                             + "Elimina muletillas, no inventes introducción ni cierre. Escribe párrafos completos. "
                             + "Incluye un subtítulo con ## solamente si hay un tema claramente nuevo. "
                             + "Diccionario de grafías (no son hechos): " + dictionary, raw, 1100);
-                    status.set("Revisión de fidelidad: sección " + (i + 1) + "/" + blocks.length());
+                    status.set("Revisión de fidelidad: sección " + (i + 1) + "/" + blocks.length() + " (" + (100 * i / blocks.length()) + "% de secciones revisadas)");
                     String previous = i > 0 ? drafts.optString(i - 1) : "";
                     if (previous.length() > 350) previous = previous.substring(previous.length() - 350);
                     result = editor.generate("Revisa la REDACCIÓN contra la FUENTE ORIGINAL. "
@@ -292,6 +295,7 @@ final class EditorialProject {
                 }
                 drafts.put(result);
                 save();
+                status.set("Redacción guardada (" + (100 * drafts.length() / blocks.length()) + "%)");
             }
             String full = join(drafts);
             state.put("full", full);
@@ -299,7 +303,7 @@ final class EditorialProject {
             save();
             if (!brief) return full;
             for (int i = briefs.length(); i < drafts.length(); i++) {
-                status.set("Preparando folleto: sección " + (i + 1) + "/" + drafts.length());
+                status.set("Folleto: sección " + (i + 1) + "/" + drafts.length() + " (" + (100 * i / drafts.length()) + "% de extractos)");
                 String value = drafts.optString(i);
                 briefs.put(value.trim().isEmpty() ? "" : editor.generate(
                         "Extrae las enseñanzas centrales y ejemplos esenciales en un párrafo breve de hasta 60 palabras. "

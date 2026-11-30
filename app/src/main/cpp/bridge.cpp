@@ -13,6 +13,13 @@ namespace {
 std::mutex model_mutex;
 whisper_context* context = nullptr;
 std::string loaded_path;
+struct ProgressData { JNIEnv* env; jobject callback; jmethodID method; };
+void report_progress(whisper_context*, whisper_state*, int value, void* opaque) {
+    auto* p = static_cast<ProgressData*>(opaque);
+    if (p && p->callback && p->method && !p->env->ExceptionCheck()) {
+        p->env->CallVoidMethod(p->callback, p->method, static_cast<jint>(value));
+    }
+}
 
 void release_model() {
     if (context) {
@@ -36,7 +43,7 @@ Java_com_clipstudio_local_WhisperEngine_releaseNative(JNIEnv*, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_clipstudio_local_WhisperEngine_transcribeNative(
-        JNIEnv* env, jclass, jstring path, jfloatArray pcm, jint threads) {
+        JNIEnv* env, jclass, jstring path, jfloatArray pcm, jint threads, jobject callback) {
     std::lock_guard<std::mutex> lock(model_mutex);
     if (!path || !pcm) return fail(env, "Modelo o audio inválido.");
     const char* raw_path = env->GetStringUTFChars(path, nullptr);
@@ -65,10 +72,22 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
     params.print_timestamps = false;
     params.no_context = true;
     params.token_timestamps = true;
+    ProgressData progress{env, callback, nullptr};
+    if (callback) {
+        jclass cls = env->GetObjectClass(callback);
+        progress.method = env->GetMethodID(cls, "onProgress", "(I)V");
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) return nullptr;
+        params.progress_callback = report_progress;
+        params.progress_callback_user_data = &progress;
+    }
     if (whisper_full(context, params, samples.data(), n) != 0) {
         release_model();
         return fail(env, "Whisper no pudo transcribir.");
     }
+    if (env->ExceptionCheck()) return nullptr;
+    report_progress(nullptr, nullptr, 100, &progress);
+    if (env->ExceptionCheck()) return nullptr;
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::fixed << std::setprecision(2);

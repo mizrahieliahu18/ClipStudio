@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
     private EditText start, end, caption, youtube;
     private Spinner style, color, model, font;
     private TextView status, overlay;
-    private ProgressBar progress;
+    private StudioUi.ProgressPanel progressPanel;
     private ScrollView scroll;
     private String activeUrl;
     private YouTubeEngine.Search searchResult;
@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
     // Keep the Activity and worker alive on rotation / size changes.
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
-        scroll.requestApplyInsets();
+        scroll.getRootView().requestApplyInsets();
     }
 
     private void buildUi() {
@@ -88,20 +88,17 @@ public class MainActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(16), dp(12), dp(16), dp(20));
-        layout.setBackgroundColor(Color.rgb(20, 24, 34));
+        layout.setBackgroundColor(StudioUi.BG);
         scroll.addView(layout);
-        setContentView(scroll);
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
-            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            return insets;
-        });
-        scroll.requestApplyInsets();
+        progressPanel = new StudioUi.ProgressPanel(this);
+        status = progressPanel.message;
+        StudioUi.shell(this, scroll, progressPanel);
+        progressPanel.show("Listo para editar");
         TextView title = new TextView(this);
         title.setText("ClipStudio");
         title.setTextSize(30);
         title.setTypeface(null, Typeface.BOLD);
-        title.setTextColor(0xffe9e9ff);
+        title.setTextColor(StudioUi.TEXT);
         layout.addView(title);
         label(layout, "Editor local · Sin suscripciones");
         button(layout, "Estudio editorial · Conferencia a Word", () -> {
@@ -114,7 +111,11 @@ public class MainActivity extends Activity {
         });
         button(layout, "Guardar proyecto", this::saveProject);
         button(layout, "Abrir proyectos guardados", this::openProjects);
-        label(layout, "YouTube (videos propios o autorizados)");
+        StudioUi.Workspace workspace = new StudioUi.Workspace(this);
+        layout.addView(workspace, new LinearLayout.LayoutParams(-1, -2));
+        layout = workspace.first;
+        StudioUi.heading(layout, "Importar video");
+        label(layout, "YouTube · videos propios o autorizados");
         youtube = new EditText(this);
         youtube.setSingleLine(true);
         youtube.setHint("https://youtu.be/...");
@@ -132,7 +133,9 @@ public class MainActivity extends Activity {
         button(layout, "Ver sugerencias anteriores", this::showSuggestions);
         button(layout, "Elegir video", this::chooseVideo);
 
+        StudioUi.heading(layout, "Vista previa");
         FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.BLACK);
         layout.addView(frame, new LinearLayout.LayoutParams(-1, dp(240)));
         player = new VideoView(this);
         frame.addView(player, new FrameLayout.LayoutParams(-1, -1));
@@ -181,7 +184,8 @@ public class MainActivity extends Activity {
         model = spinner(layout, new String[]{"Tiny q5_1 · rápido", "Base q5_1 · equilibrado", "Small q5_1 · mayor precisión"});
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model", 0));
         button(layout, "Transcribir solo este clip (Whisper)", this::transcribe);
-        label(layout, "Subtítulos del clip");
+        layout = workspace.second;
+        StudioUi.heading(layout, "Subtítulos y edición");
         label(layout, "Toca una frase para corregirla, ajustar tiempos o reproducirla.");
         caption = new EditText(this);
         caption.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -243,12 +247,6 @@ public class MainActivity extends Activity {
         button(layout, "Previsualizar fragmento", this::preview);
         button(layout, "Ver muestra vertical real", () -> render(true));
         button(layout, "Exportar MP4 vertical", () -> render(false));
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        progress.setVisibility(android.view.View.GONE);
-        layout.addView(progress);
-        status = new TextView(this);
-        layout.addView(status);
         refreshCaptions();
     }
 
@@ -259,12 +257,14 @@ public class MainActivity extends Activity {
     private void label(LinearLayout layout, String value) {
         TextView view = new TextView(this);
         view.setText(value);
-        view.setTextSize(16);
-        layout.addView(view);
+        view.setTextSize(14);
+        view.setTextColor(StudioUi.MUTED);
+        StudioUi.add(layout, view);
     }
 
     private void addControl(LinearLayout layout, android.view.View view) {
-        layout.addView(view);
+        StudioUi.decorate(view);
+        StudioUi.add(layout, view);
         controls.add(view);
     }
 
@@ -272,6 +272,8 @@ public class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(value);
         addControl(layout, button);
+        StudioUi.button(button, value.startsWith("Exportar") || value.startsWith("Buscar fragmentos")
+                || value.startsWith("Transcribir"));
         button.setOnClickListener(v -> {
             if (!working) action.run();
         });
@@ -303,13 +305,14 @@ public class MainActivity extends Activity {
 
     private void note(String message) {
         runOnUiThread(() -> {
-            if (!isDestroyed()) status.setText(message);
+            if (!isDestroyed()) progressPanel.show(message);
         });
     }
 
     private boolean begin() {
         if (working || isDestroyed()) return false;
         working = true;
+        progressPanel.busy(true);
         for (android.view.View control : controls) control.setEnabled(false);
         editor.setBusy(true);
         player.pause();
@@ -321,8 +324,8 @@ public class MainActivity extends Activity {
         working = false;
         for (android.view.View control : controls) control.setEnabled(true);
         editor.setBusy(false);
-        progress.setVisibility(android.view.View.GONE);
-        if (message != null) status.setText(message);
+        progressPanel.busy(false);
+        if (message != null) progressPanel.show(message);
     }
 
     private void task(Runnable work) {
@@ -361,11 +364,11 @@ public class MainActivity extends Activity {
                 player.seekTo(Math.max(0, Math.min(m.getDuration(), state.getInt("position", 0))));
             }
             refreshCaptions();
-            if (!working) status.setText("Video listo · " + (m.getDuration() / 1000) + " s");
+            if (!working) progressPanel.show("Video listo · " + (m.getDuration() / 1000) + " s");
         });
         player.setOnErrorListener((m, w, e) -> {
             ready = false;
-            status.setText("No se pudo reproducir el video");
+            progressPanel.show("No se pudo reproducir el video");
             return true;
         });
         player.setVideoURI(uri);
@@ -421,7 +424,7 @@ public class MainActivity extends Activity {
                     if (isDestroyed()) return;
                     activeUrl = url;
                     searchResult = result;
-                    status.setText(result.semantic ? "Búsqueda semántica terminada." : "Búsqueda por reglas/capítulos terminada.");
+                    progressPanel.show(result.semantic ? "Búsqueda semántica terminada." : "Búsqueda por reglas/capítulos terminada.");
                     showSuggestions();
                 });
             } catch (Exception e) {
@@ -574,7 +577,7 @@ public class MainActivity extends Activity {
                     caption.setText(text);
                     refreshCaptions();
                     autosave();
-                    status.setText(text.isEmpty() ? "No se detectaron palabras" : "Transcripción lista. Corrige el texto si es necesario.");
+                    progressPanel.show(text.isEmpty() ? "No se detectaron palabras" : "Transcripción lista. Corrige el texto si es necesario.");
                 });
             } catch (Throwable e) {
                 note("Whisper: " + e.getMessage());
@@ -687,9 +690,8 @@ public class MainActivity extends Activity {
         }
         if (!begin()) return;
         player.pause();
-        progress.setVisibility(android.view.View.VISIBLE);
-        progress.setIndeterminate(true);
-        status.setText("Preparando exportación…");
+        progressPanel.busy(true);
+        progressPanel.show("Preparando exportación…");
         final Uri uri = source;
         final double a = seconds(start);
         final double b = sample ? Math.min(seconds(end), a + 12) : seconds(end);
@@ -726,9 +728,7 @@ public class MainActivity extends Activity {
             exporter.start(uri, a, b, parsed, tint, mode, fontIndex, crop, sample, new ExportEngine.Listener() {
                 @Override public void progress(String message, int percent) {
                     if (isDestroyed()) return;
-                    status.setText(message);
-                    progress.setIndeterminate(percent < 0);
-                    if (percent >= 0) progress.setProgress(percent);
+                    progressPanel.show(message, percent);
                 }
                 @Override public void finished(String message) {
                     finish(message);

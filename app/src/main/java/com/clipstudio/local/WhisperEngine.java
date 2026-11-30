@@ -28,7 +28,19 @@ final class WhisperEngine {
         }
     }
 
-    private static native byte[] transcribeNative(String path, float[] pcm, int threads);
+    private static native byte[] transcribeNative(String path, float[] pcm, int threads, NativeProgress callback);
+    private static final class NativeProgress {
+        final YouTubeEngine.Status status;
+        RuntimeException error;
+        int previous = -1;
+        NativeProgress(YouTubeEngine.Status status) { this.status = status; }
+        public void onProgress(int value) {
+            if (error != null || value == previous) return;
+            previous = value;
+            try { status.set("Whisper: transcribiendo bloque (" + value + "%)"); }
+            catch (RuntimeException e) { error = e; }
+        }
+    }
     private static native void releaseNative();
     private static boolean loaded;
     private static String verifiedPath;
@@ -76,8 +88,10 @@ final class WhisperEngine {
             loadLibrary();
             int threads = Math.max(1, Runtime.getRuntime().availableProcessors());
             status.set("Whisper: transcribiendo fragmento (" + threads + " hilos)…");
-            return new String(transcribeNative(model.getAbsolutePath(), samples, threads),
-                    StandardCharsets.UTF_8).trim();
+            NativeProgress progress = new NativeProgress(status);
+            byte[] result = transcribeNative(model.getAbsolutePath(), samples, threads, progress);
+            if (progress.error != null) throw progress.error;
+            return new String(result, StandardCharsets.UTF_8).trim();
         } finally {
             pcm.delete();
             if (copied && input != null) input.delete();
@@ -143,7 +157,20 @@ final class WhisperEngine {
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(60000);
             try (InputStream in = connection.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
-                transfer(in, out);
+                long total = connection.getContentLengthLong(), received = 0;
+                int previous = -1, n;
+                byte[] buffer = new byte[131072];
+                while ((n = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, n);
+                    received += n;
+                    if (total > 0) {
+                        int percent = (int)Math.min(100, 100 * received / total);
+                        if (percent != previous) {
+                            status.set("Descargando Whisper " + m.name() + " (" + percent + "%)");
+                            previous = percent;
+                        }
+                    }
+                }
                 out.getFD().sync();
             }
             status.set("Verificando SHA-256 del archivo descargado…");

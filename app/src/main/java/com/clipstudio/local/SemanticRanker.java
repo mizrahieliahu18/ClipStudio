@@ -69,7 +69,7 @@ final class SemanticRanker implements AutoCloseable {
             for (YouTubeEngine.Suggestion c : pool) maxRule = Math.max(maxRule, c.score);
             for (int i = 0; i < pool.size(); i++) {
                 YouTubeEngine.Suggestion c = pool.get(i);
-                status.set("IA local: analizando contenido " + (i + 1) + "/" + pool.size());
+                status.set("IA local: analizando contenido " + (i + 1) + "/" + pool.size() + " (" + (100 * i / pool.size()) + "%)");
                 float[] vector = ranker.embed("passage: " + c.text);
                 double similarity = dot(target, vector);
                 // Favor semantic relevance with a small editorial completeness prior.
