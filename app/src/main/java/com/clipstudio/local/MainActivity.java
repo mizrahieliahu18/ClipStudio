@@ -111,6 +111,7 @@ public class MainActivity extends Activity {
         });
         button(layout, "Guardar proyecto", this::saveProject);
         button(layout, "Abrir proyectos guardados", this::openProjects);
+        button(layout, "Respaldar o transferir proyectos", this::backupMenu);
         StudioUi.Workspace workspace = new StudioUi.Workspace(this);
         layout.addView(workspace, new LinearLayout.LayoutParams(-1, -2));
         layout = workspace.first;
@@ -339,6 +340,25 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void backupMenu() {
+        new AlertDialog.Builder(this).setTitle("Copia de seguridad de ClipStudio")
+                .setItems(new String[]{"Crear copia ZIP", "Importar copia ZIP"}, (d,i) -> {
+                    if (i == 0) {
+                        autosave();
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.setType("application/zip");
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.putExtra(Intent.EXTRA_TITLE, "ClipStudio-copia-" + System.currentTimeMillis() + ".zip");
+                        startActivityForResult(intent, 81);
+                    } else {
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        intent.setType("application/zip");
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        startActivityForResult(intent, 82);
+                    }
+                }).setNegativeButton("Cancelar", null).show();
+    }
+
     private void chooseVideo() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("video/*");
@@ -377,6 +397,28 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if ((request == 81 || request == 82) && result == RESULT_OK && data != null && data.getData() != null) {
+            final Uri destination = data.getData();
+            task(() -> {
+                try {
+                    ProjectBackup.Summary summary;
+                    if (request == 81) {
+                        try (java.io.OutputStream out = getContentResolver().openOutputStream(destination)) {
+                            if (out == null) throw new java.io.IOException("No se pudo abrir destino.");
+                            summary = ProjectBackup.exportAll(this, out,
+                                    getPreferences(MODE_PRIVATE).getString("dictionary", ""), this::note);
+                        }
+                    } else {
+                        try (java.io.InputStream in = getContentResolver().openInputStream(destination)) {
+                            if (in == null) throw new java.io.IOException("No se pudo leer copia.");
+                            summary = ProjectBackup.importAll(this, in, this::note, getPreferences(MODE_PRIVATE));
+                        }
+                    }
+                    note((request == 81 ? "Copia guardada: " : "Copia incorporada: ") + summary.message());
+                } catch (Exception e) { note("Copia de seguridad: " + e.getMessage()); }
+            });
+            return;
+        }
         if (request == 73 && result == RESULT_OK && data != null) {
             String url = data.getStringExtra("clipUrl");
             if (url != null && !url.isEmpty()) {

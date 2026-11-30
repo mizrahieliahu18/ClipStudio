@@ -29,3 +29,6 @@ El MP4 se comprueba antes de publicar: pista y duración válidas, tamaño efect
 
 ## Validación ampliada
 Pruebas Android simuladas (Robolectric) de distribución, progreso y recuperación de proyectos, más comprobación del APK y librerías ARM64. No sustituyen inferencia nativa ni pruebas en Samsung. Procedimiento de firma: [docs/FIRMA_PERMANENTE.md](docs/FIRMA_PERMANENTE.md).
+
+## Respaldo y traslado
+El menú «Respaldar o transferir proyectos» crea/importa un ZIP con borradores, biblioteca editorial, diccionario y multimedia accesible; no incluye modelos de IA. La importación valida rutas y referencias, crea nuevos proyectos audiovisuales y omite conferencias ya existentes. Las fuentes no accesibles se informan. La copia contiene contenido privado en texto claro; guárdala en un lugar seguro. No es sincronización automática. Probar exportación e importación antes de una migración de firma.

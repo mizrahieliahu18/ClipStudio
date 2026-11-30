@@ -22,11 +22,7 @@ final class EditorialProject {
                      WhisperEngine.Model model, String dictionary) throws Exception {
         context = c.getApplicationContext();
         key = source;
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(
-                (source + "\n" + method + "\n" + model.name()).getBytes(StandardCharsets.UTF_8));
-        StringBuilder id = new StringBuilder();
-        for (byte b : digest) id.append(String.format(Locale.ROOT, "%02x", b & 255));
-        folder = new File(context.getFilesDir(), "editorial/" + id);
+        folder = new File(context.getFilesDir(), "editorial/" + projectId(source, method, model));
         if (!folder.exists() && !folder.mkdirs()) throw new IOException("No se pudo crear proyecto.");
         stateFile = new AtomicFile(new File(folder, "project.json"));
         if (stateFile.getBaseFile().exists()) {
@@ -44,6 +40,14 @@ final class EditorialProject {
             state.put("briefs", new JSONArray());
             save();
         }
+    }
+
+    static String projectId(String source, String method, WhisperEngine.Model model) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+                (source + "\n" + method + "\n" + model.name()).getBytes(StandardCharsets.UTF_8));
+        StringBuilder id = new StringBuilder();
+        for (byte b : digest) id.append(String.format(Locale.ROOT, "%02x", b & 255));
+        return id.toString();
     }
 
     synchronized void save() throws Exception {

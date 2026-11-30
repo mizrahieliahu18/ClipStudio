@@ -8,3 +8,5 @@ La clave privada debe pertenecer al propietario y permanecer fuera del repositor
 4. Conservar el certificado público y copia segura de la clave. No desinstalar una versión anterior sin respaldar sus proyectos.
 
 La clave aún no está configurada. No confundir debug con release permanente.
+
+La aplicación incorpora un respaldo ZIP de proyectos y fuentes disponibles. Antes de una eventual reinstalación, exportarlo y comprobar que se puede abrir e importar; no confiar en el respaldo hasta validar el resultado.
