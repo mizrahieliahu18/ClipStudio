@@ -53,7 +53,7 @@ final class EditorialModel implements AutoCloseable {
                 + "<|im_end|>\n"
                 + "<|im_start|>user\n" + instruction + "\n\nFUENTE:\n" + safe
                 + "\nFIN DE FUENTE\n/no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
-        byte[] bytes = generateNative(file.getAbsolutePath(), prompt.getBytes(StandardCharsets.UTF_8), threads, limit);
+        byte[] bytes = generateNative(file.getAbsolutePath(), prompt.getBytes(StandardCharsets.UTF_8), Math.min(threads, WhisperEngine.threadsNow()), limit);
         String result = new String(bytes, StandardCharsets.UTF_8).trim();
         if (result.isEmpty() || result.contains("<think>") || result.contains("<|im_")) {
             throw new IOException("Respuesta editorial inválida; vuelve a intentar.");

@@ -110,6 +110,12 @@ final class EditorialProject {
         long s = (long) seconds;
         return String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
     }
+    /** For progress text: 3:25 / 8:03 on short videos; hours appear only when the video has them. */
+    private static String shortTime(double x, double total) {
+        long s = Math.max(0, (long) x);
+        return total >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                             : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
 
     void transcribe(YouTubeEngine.Status status) throws Exception {
         if (state.optBoolean("transcribed")) return;
@@ -162,7 +168,7 @@ final class EditorialProject {
         while (a + .02 < duration) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
             double b = Math.min(duration, a + 90);
-            String prefix = "Transcripción " + time(a) + "/" + time(duration) + " · ";
+            String prefix = "Transcripción " + shortTime(a, duration) + " / " + shortTime(duration, duration) + " · ";
             final int done = (int)Math.floor(100 * a / duration);
             status.set(prefix + "(" + done + "% de audio completado)");
             final double blockStart = a, blockEnd = b;

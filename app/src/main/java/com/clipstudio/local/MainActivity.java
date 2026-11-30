@@ -177,10 +177,9 @@ public class MainActivity extends Activity {
         label(createPage,"Duración máxima por clip");
         clipDuration=spinner(createPage,new String[]{"15 segundos","30 segundos","45 segundos","60 segundos","90 segundos","120 segundos","180 segundos"});
         clipDuration.setSelection(3);
-        button(createPage,"Crear clips",this::generateAutomatic);
         LinearLayout moreOptions=page(createPage);moreOptions.setVisibility(android.view.View.GONE);
         final LinearLayout[] moreRowRef=new LinearLayout[1];
-        LinearLayout moreRow=StudioUi.row(this,"Más opciones","Tema, modo nocturno y edición manual",()->{
+        LinearLayout moreRow=StudioUi.row(this,"Más opciones","Tema, hacer todo solo y edición manual",()->{
             boolean show=moreOptions.getVisibility()!=android.view.View.VISIBLE;
             moreOptions.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.enter(moreOptions,true);
             android.view.View chevron=moreRowRef[0].getChildAt(1);chevron.animate().rotation(show?90:0).setDuration(200).setInterpolator(StudioUi.EASE_OUT).start();});
@@ -192,6 +191,7 @@ public class MainActivity extends Activity {
         batchTitle=new EditText(this);batchTitle.setSingleLine(true);batchTitle.setHint("Título para el Word (opcional)");addControl(moreOptions,batchTitle);batchTitle.setVisibility(android.view.View.GONE);
         batchMode.setOnCheckedChangeListener((v,checked)->{int visibility=checked?android.view.View.VISIBLE:android.view.View.GONE;batchBrief.setVisibility(visibility);batchTitle.setVisibility(visibility);});
         button(moreOptions,"Edición manual",()->{openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
+        button(createPage,"Crear clips",this::generateAutomatic);
 
         StudioUi.heading(resultsPage,"Tus clips");
         resultSummary=new TextView(this);resultSummary.setTextColor(StudioUi.MUTED);StudioUi.add(resultsPage,resultSummary);
@@ -842,7 +842,7 @@ public class MainActivity extends Activity {
 
     private String time(double x) {
         long s = (long)x;
-        return String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60);
+        return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 
     private void showSuggestions() {

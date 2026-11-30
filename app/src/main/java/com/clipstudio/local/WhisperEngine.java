@@ -28,6 +28,17 @@ final class WhisperEngine {
         }
     }
 
+    /**
+     * With the app on screen, 4 threads use the fast cores. In the background Samsung moves the
+     * app to 2-3 slow cores; more threads than cores make ggml's spin-waits stall almost to zero.
+     */
+    static int threadsNow() {
+        int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+        android.app.ActivityManager.RunningAppProcessInfo me = new android.app.ActivityManager.RunningAppProcessInfo();
+        android.app.ActivityManager.getMyMemoryState(me);
+        boolean visible = me.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE;
+        return Math.max(1, Math.min(visible ? 4 : 2, cores));
+    }
     private static native byte[] transcribeNative(String path, float[] pcm, int threads, NativeProgress callback);
     private static final class NativeProgress {
         final YouTubeEngine.Status status;
@@ -67,7 +78,7 @@ final class WhisperEngine {
         float[] samples = AudioDecoder.read(context, source, a, b, status);
         File model = verifiedModel(context, selected, status);
         loadLibrary();
-        int threads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors()));
+        int threads = threadsNow();
         status.set("Whisper: preparando transcripción…");
         NativeProgress progress = new NativeProgress(status);
         byte[] result = transcribeNative(model.getAbsolutePath(), samples, threads, progress);
