@@ -16,7 +16,12 @@ import org.json.*;
 public final class ProcessingService extends Service {
     static volatile boolean running=false;
     static final String START="start",PAUSE="pause";
-    private static final String CHANNEL="derashtudio_processing";
+    // Working: silent, minimized, no status-bar icon (Android requires it while we work in the background).
+    private static final String CHANNEL="derashtudio_working";
+    // Done: one normal notification when the result is ready.
+    private static final String DONE_CHANNEL="derashtudio_done";
+    private static final int DONE_NOTIFICATION=2;
+    private String lastStage="";
     private static final int NOTIFICATION=606;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -37,22 +42,42 @@ public final class ProcessingService extends Service {
     @Override public void onCreate(){
         super.onCreate();
         NotificationManager manager=getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Procesamiento de Derashtudio",NotificationManager.IMPORTANCE_LOW));
+        manager.deleteNotificationChannel("derashtudio_processing");
+        NotificationChannel working=new NotificationChannel(CHANNEL,"Trabajando en segundo plano",NotificationManager.IMPORTANCE_MIN);
+        working.setDescription("Aviso discreto mientras Derashtudio procesa. Puedes ocultarlo.");
+        working.setShowBadge(false);
+        manager.createNotificationChannel(working);
+        NotificationChannel done=new NotificationChannel(DONE_CHANNEL,"Listo",NotificationManager.IMPORTANCE_DEFAULT);
+        done.setDescription("Te avisa cuando tus clips o tu Word están listos.");
+        manager.createNotificationChannel(done);
     }
     private Notification notification(String message,boolean active){
         Intent open=new Intent(this,MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b=new Notification.Builder(this,CHANNEL).setContentTitle("Derashtudio")
-            .setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message))
-            .setSmallIcon(android.R.drawable.ic_menu_manage).setContentIntent(pi).setOnlyAlertOnce(true).setOngoing(active);
+        Notification.Builder b=new Notification.Builder(this,active?CHANNEL:DONE_CHANNEL)
+            .setContentTitle(active?"Derashtudio está trabajando":doneTitle(message))
+            .setContentText(active?stage(message):message)
+            .setSmallIcon(android.R.drawable.ic_menu_manage).setContentIntent(pi).setOnlyAlertOnce(active).setOngoing(active)
+            .setAutoCancel(!active).setShowWhen(!active);
         if(active){
-            Matcher m=percent.matcher(message);int value=-1;
-            while(m.find()){int v=Integer.parseInt(m.group(1));if(v<=100)value=v;}
-            b.setProgress(100,Math.max(0,value),value<0);
+            b.setCategory(Notification.CATEGORY_PROGRESS);
             PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,ProcessingService.class).setAction(PAUSE),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             b.addAction(new Notification.Action.Builder(null,"Pausar",stop).build());
         }
         return b.build();
+    }
+    /** "Redactando el Word · sección 2 de 6 (35%)" → "Redactando el Word": no numbers to watch. */
+    private static String stage(String message){
+        String m=message==null?"":message;
+        int cut=m.indexOf(" · ");if(cut<0)cut=m.indexOf(" (");if(cut<0)cut=m.indexOf(":");
+        String s=(cut>0?m.substring(0,cut):m).trim();
+        return s.isEmpty()?"Procesando":s;
+    }
+    private static String doneTitle(String message){
+        String m=message==null?"":message.toLowerCase(java.util.Locale.ROOT);
+        if(m.contains("paus"))return "Derashtudio en pausa";
+        if(m.contains("error")||m.contains("no se")||m.contains("falló"))return "Derashtudio se detuvo";
+        return "¡Listo!";
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&PAUSE.equals(intent.getAction())){pause=true;YouTubeEngine.stopDownloads();return START_NOT_STICKY;}
@@ -87,7 +112,8 @@ public final class ProcessingService extends Service {
         if(now-lastWrite<450&&!text.contains("100%"))return;
         lastWrite=now;
         try{job.update("running",text);}catch(Exception e){throw new IllegalStateException("No se pudo guardar el avance.",e);}
-        getSystemService(NotificationManager.class).notify(NOTIFICATION,notification(text,true));
+        String stage=stage(text);
+        if(!stage.equals(lastStage)){lastStage=stage;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification(text,true));}
     }
     private void execute(){
         String state="done",message="Procesamiento terminado.";
@@ -175,7 +201,9 @@ public final class ProcessingService extends Service {
             main.post(()->{
                 running=false;
                 stopForeground(STOP_FOREGROUND_REMOVE);
-                getSystemService(NotificationManager.class).notify(NOTIFICATION,notification(result,false));
+                NotificationManager nm=getSystemService(NotificationManager.class);
+                nm.cancel(NOTIFICATION);
+                nm.notify(DONE_NOTIFICATION,notification(result,false));
                 stopSelf();
             });
         }
