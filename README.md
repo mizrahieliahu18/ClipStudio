@@ -26,3 +26,6 @@ Diseño neutral oscuro, inspirado en editores de video minimalistas, sin identid
 
 ## Auditoría de estabilidad
 El MP4 se comprueba antes de publicar: pista y duración válidas, tamaño efectivo 1080 × 1920; codificación H.264/AAC. La importación rechaza sidecars y archivos incompletos. Las correcciones ortográficas de igual número de palabras conservan los tiempos originales cuando no se cambia el intervalo. El progreso de transcripción editorial indica porcentaje del audio completo. Las pruebas de código no sustituyen un ensayo real en Android.
+
+## Validación ampliada
+Pruebas Android simuladas (Robolectric) de distribución, progreso y recuperación de proyectos, más comprobación del APK y librerías ARM64. No sustituyen inferencia nativa ni pruebas en Samsung. Procedimiento de firma: [docs/FIRMA_PERMANENTE.md](docs/FIRMA_PERMANENTE.md).

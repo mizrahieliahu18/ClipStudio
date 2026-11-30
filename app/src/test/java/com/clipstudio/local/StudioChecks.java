@@ -1,0 +1,81 @@
+package com.clipstudio.local;
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
+public class StudioChecks {
+    @Test public void workspaceKeepsChildrenAcrossWidths() {
+        Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+        StudioUi.Workspace workspace = new StudioUi.Workspace(a);
+        TextView original = new TextView(a);
+        original.setText("Texto que no se debe perder");
+        workspace.first.addView(original);
+        a.setContentView(workspace);
+        layout(workspace, StudioUi.dp(a,400));
+        assertEquals(LinearLayout.VERTICAL, workspace.getOrientation());
+        layout(workspace, StudioUi.dp(a,900));
+        assertEquals(LinearLayout.HORIZONTAL, workspace.getOrientation());
+        layout(workspace, StudioUi.dp(a,400));
+        assertEquals(LinearLayout.VERTICAL, workspace.getOrientation());
+        assertSame(original, workspace.first.getChildAt(0));
+    }
+    private void layout(View v, int width) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST));
+        v.layout(0,0,width,v.getMeasuredHeight());
+    }
+    @Test public void progressUsesMeasuredNumbersOnly() {
+        Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+        StudioUi.ProgressPanel p = new StudioUi.ProgressPanel(a);
+        p.busy(true);
+        p.show("Preparando audio");
+        assertTrue(p.bar.isIndeterminate());
+        p.show("Whisper (37%)");
+        assertFalse(p.bar.isIndeterminate());
+        assertEquals(37,p.bar.getProgress());
+        p.show("Verificando archivo");
+        assertTrue(p.bar.isIndeterminate());
+        p.busy(false);
+        assertEquals(View.GONE,p.bar.getVisibility());
+    }
+    @Test public void clipDraftSurvivesReopen() throws Exception {
+        Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+        Bundle state = new Bundle();
+        state.putString("source","content://example/video/1");
+        state.putString("caption","0 | 3 | Torá");
+        state.putString("start","0");
+        state.putString("end","3");
+        state.putInt("font",2);
+        state.putBoolean("interrupted",true);
+        new DraftStore(a).save("test_recovery",state);
+        Bundle restored = new DraftStore(a).load("test_recovery");
+        assertEquals(state.getString("caption"),restored.getString("caption"));
+        assertEquals(state.getString("source"),restored.getString("source"));
+        assertEquals(2,restored.getInt("font"));
+        assertTrue(restored.getBoolean("interrupted"));
+    }
+    @Test public void editorialCheckpointPreservesSourceAndEditedText() throws Exception {
+        Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+        String source = "https://youtu.be/abcdefghijk";
+        EditorialProject p = new EditorialProject(a,source,true,"whisper",WhisperEngine.Model.BASE,"");
+        p.state.put("title","Conferencia");
+        p.state.put("full","Original generado");
+        p.state.put("fullEdited","Texto revisado");
+        p.save();
+        EditorialProject reopened = new EditorialProject(a,source,true,"whisper",WhisperEngine.Model.BASE,"");
+        assertEquals("Original generado",reopened.text("full"));
+        assertEquals("Texto revisado",reopened.text("fullEdited"));
+        assertEquals(source,reopened.key);
+        assertTrue(EditorialProject.library(a).stream().anyMatch(x -> x.key.equals(source)));
+    }
+}
