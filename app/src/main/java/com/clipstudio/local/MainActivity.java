@@ -45,6 +45,14 @@ public class MainActivity extends Activity {
     private boolean advanced;
     private boolean boundedPlayback;
     private Switch faceTracking;
+    private LinearLayout homePage, createPage, resultsPage, editPage, settingsPage;
+    private LinearLayout resultCards;
+    private TextView localName, resultSummary;
+    private Spinner clipCount, clipDuration;
+    private Uri automaticLocal;
+    private String openProjectName;
+    private String activeTitle = "", activeReason = "", activeGroup = "";
+    private List<String> generatedNames = new ArrayList<>();
     private Switch semanticSearch;
     private EditText semanticFocus;
     private final Runnable previewLoop = new Runnable() {
@@ -96,40 +104,66 @@ public class MainActivity extends Activity {
         StudioUi.shell(this, scroll, progressPanel);
         progressPanel.show("Listo para editar");
         layout.addView(StudioUi.wordmark(this, 34));
-        label(layout, "Editor local · Sin suscripciones");
-        button(layout, "Estudio editorial · Conferencia a Word", () -> {
-            autosave();
-            Intent intent = new Intent(this, EditorialActivity.class);
-            intent.putExtra("url", youtube.getText().toString());
-            intent.putExtra("dictionary", getPreferences(MODE_PRIVATE).getString("dictionary", ""));
-            if (source != null && "content".equals(source.getScheme())) intent.putExtra("local", source);
-            startActivityForResult(intent, 73);
-        });
-        button(layout, "Guardar proyecto", this::saveProject);
-        button(layout, "Abrir proyectos guardados", this::openProjects);
-        button(layout, "Respaldar o transferir proyectos", this::backupMenu);
-        StudioUi.Workspace workspace = new StudioUi.Workspace(this);
-        layout.addView(workspace, new LinearLayout.LayoutParams(-1, -2));
-        layout = workspace.first;
-        StudioUi.heading(layout, "Importar video");
-        label(layout, "YouTube · videos propios o autorizados");
-        youtube = new EditText(this);
-        youtube.setSingleLine(true);
-        youtube.setHint("https://youtu.be/...");
-        youtube.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        addControl(layout, youtube);
-        semanticSearch = new Switch(this);
-        semanticSearch.setText("IA semántica local (descarga inicial ~135 MB)");
-        semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic", true));
-        addControl(layout, semanticSearch);
-        semanticFocus = new EditText(this);
-        semanticFocus.setHint("Tema de interés (opcional)");
-        semanticFocus.setText(getPreferences(MODE_PRIVATE).getString("semanticFocus", ""));
-        addControl(layout, semanticFocus);
-        button(layout, "Buscar fragmentos de YouTube", this::findYouTube);
-        button(layout, "Ver sugerencias anteriores", this::showSuggestions);
-        button(layout, "Elegir video", this::chooseVideo);
+        LinearLayout nav=new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        for(String item:new String[]{"Inicio","Proyectos","Ajustes"}) {
+            Button b=new Button(this);b.setText(item);StudioUi.button(b,false);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),dp(8));nav.addView(b,lp);
+            controls.add(b);
+            b.setOnClickListener(v->{if(working)return;autosave();if(item.equals("Inicio"))showPage(homePage);else if(item.equals("Proyectos"))showLibrary();else showPage(settingsPage);});
+        }
+        layout.addView(nav);
+        homePage=page(layout);createPage=page(layout);resultsPage=page(layout);editPage=page(layout);settingsPage=page(layout);
+        StudioUi.heading(homePage,"¿Qué quieres crear?");
+        StudioUi.Workspace homeCards=new StudioUi.Workspace(this);
+        homePage.addView(homeCards,new LinearLayout.LayoutParams(-1,-2));
+        actionCard(homeCards.first,"Crear shorts con IA","Importa una conferencia. Elige cantidad y duración. Derashtudio prepara los clips.",true,()->showPage(createPage));
+        actionCard(homeCards.second,"Conferencia a Word","Convierte una clase en un documento editorial editable.",false,this::openEditorial);
+        button(homePage,"Continuar mi proyecto",()->{if(source!=null)showPage(editPage);else showLibrary();});
+        button(homePage,"Mis proyectos guardados",this::showLibrary);
 
+        StudioUi.heading(createPage,"Nuevo proyecto · Shorts");
+        label(createPage,"1 · Selecciona el video de tu dispositivo o pega un enlace de YouTube.");
+        button(createPage,"Elegir video del dispositivo",this::chooseAutomaticVideo);
+        localName=new TextView(this);localName.setTextColor(StudioUi.ACCENT);localName.setText("Ningún archivo local seleccionado");StudioUi.add(createPage,localName);
+        youtube=new EditText(this);youtube.setSingleLine(true);youtube.setHint("Enlace de YouTube");
+        youtube.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        addControl(createPage,youtube);
+        button(createPage,"Usar el enlace de YouTube",()->{automaticLocal=null;localName.setText("Origen: YouTube");});
+        StudioUi.heading(createPage,"2 · Personaliza los clips");
+        label(createPage,"Cantidad de clips");
+        clipCount=spinner(createPage,new String[]{"1","2","3","4","5","6","7","8","9","10"});
+        clipCount.setSelection(3);
+        label(createPage,"Duración máxima por clip");
+        clipDuration=spinner(createPage,new String[]{"15 segundos","30 segundos","45 segundos","60 segundos","90 segundos","120 segundos","180 segundos"});
+        clipDuration.setSelection(3);
+        semanticFocus=new EditText(this);semanticFocus.setHint("Tema de interés (opcional)");addControl(createPage,semanticFocus);
+        label(createPage,"Si hay subtítulos de YouTube, se aprovechan para analizar más rápido. En videos locales se analiza el audio. Se guardan los clips con subtítulos para revisar y exportar.");
+        button(createPage,"Generar clips automáticamente",this::generateAutomatic);
+        button(createPage,"Edición manual (opcional)",()->{openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
+        button(createPage,"Volver al inicio",()->showPage(homePage));
+
+        StudioUi.heading(resultsPage,"Tus clips");
+        resultSummary=new TextView(this);resultSummary.setTextColor(StudioUi.MUTED);StudioUi.add(resultsPage,resultSummary);
+        button(resultsPage,"Exportar todos los clips · Full HD",this::exportAll);
+        resultCards=page(resultsPage);
+        button(resultsPage,"Crear otro proyecto",()->showPage(createPage));
+
+        StudioUi.heading(settingsPage,"Ajustes");
+        semanticSearch=new Switch(this);semanticSearch.setText("Clasificación semántica local (primera descarga ~135 MB)");
+        semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic",true));addControl(settingsPage,semanticSearch);
+        label(settingsPage,"Modelo para subtítulos");
+        model=spinner(settingsPage,new String[]{"Tiny q5_1 · rápido","Base q5_1 · equilibrado","Small q5_1 · mayor precisión"});
+        model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",1));
+        button(settingsPage,"Diccionario de correcciones",this::editDictionary);
+        button(settingsPage,"Respaldar o transferir proyectos",this::backupMenu);
+        button(settingsPage,"Volver al inicio",()->showPage(homePage));
+
+        StudioUi.heading(editPage,"Editar clip");
+        button(editPage,"Volver a mis proyectos",()->{autosave();showLibrary();});
+        StudioUi.Workspace workspace=new StudioUi.Workspace(this);
+        editPage.addView(workspace,new LinearLayout.LayoutParams(-1,-2));
+        layout=workspace.first;
         StudioUi.heading(layout, "Vista previa");
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
@@ -143,6 +177,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         p.bottomMargin = dp(16);
         frame.addView(overlay, p);
+        overlay.setElevation(dp(4));overlay.setPadding(dp(8),0,dp(8),0);
         timeline = new SeekBar(this);
         timeline.setMax(1);
         addControl(layout, timeline);
@@ -177,10 +212,8 @@ public class MainActivity extends Activity {
         start = number(layout, "0", true);
         label(layout, "Fin (segundos)");
         end = number(layout, "60", true);
-        label(layout, "Modelo Whisper");
-        model = spinner(layout, new String[]{"Tiny q5_1 · rápido", "Base q5_1 · equilibrado", "Small q5_1 · mayor precisión"});
-        model.setSelection(getPreferences(MODE_PRIVATE).getInt("model", 0));
-        button(layout, "Transcribir solo este clip (Whisper)", this::transcribe);
+        button(layout, "Volver a generar subtítulos", this::transcribe);
+        button(layout, "Guardar cambios", this::saveProject);
         layout = workspace.second;
         StudioUi.heading(layout, "Subtítulos y edición");
         label(layout, "Toca una frase para corregirla, ajustar tiempos o reproducirla.");
@@ -245,8 +278,131 @@ public class MainActivity extends Activity {
         button(layout, "Ver muestra vertical real", () -> render(true));
         button(layout, "Exportar MP4 vertical", () -> render(false));
         refreshCaptions();
+        showPage(homePage);
     }
 
+    private LinearLayout page(LinearLayout parent) {
+        LinearLayout child=new LinearLayout(this);child.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(child,new LinearLayout.LayoutParams(-1,-2));return child;
+    }
+    private void showPage(LinearLayout target) {
+        for(LinearLayout p:new LinearLayout[]{homePage,createPage,resultsPage,editPage,settingsPage})
+            if(p!=null)p.setVisibility(p==target?android.view.View.VISIBLE:android.view.View.GONE);
+        if(target!=editPage&&player!=null)player.pause();
+        scroll.post(()->scroll.scrollTo(0,0));
+    }
+    private void actionCard(LinearLayout parent,String title,String subtitle,boolean primary,Runnable action) {
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18),dp(18),dp(18),dp(18));
+        card.setBackground(StudioUi.shape(this,primary?StudioUi.ACCENT:StudioUi.SURFACE,0,18));
+        TextView heading=new TextView(this);heading.setText(title+"  ›");heading.setTextSize(23);heading.setTypeface(null,Typeface.BOLD);
+        heading.setTextColor(primary?StudioUi.BG:StudioUi.TEXT);card.addView(heading);
+        TextView text=new TextView(this);text.setText(subtitle);text.setTextSize(15);text.setTextColor(primary?StudioUi.BG:StudioUi.MUTED);
+        text.setPadding(0,dp(10),0,dp(6));card.addView(text);
+        card.setFocusable(true);card.setClickable(true);controls.add(card);
+        card.setOnClickListener(v->{if(!working)action.run();});StudioUi.add(parent,card);
+    }
+    private void openEditorial() {
+        autosave();
+        Intent intent=new Intent(this,EditorialActivity.class);
+        intent.putExtra("url",youtube.getText().toString());
+        intent.putExtra("dictionary",getPreferences(MODE_PRIVATE).getString("dictionary",""));
+        if(automaticLocal!=null)intent.putExtra("local",automaticLocal);
+        startActivityForResult(intent,73);
+    }
+    private void chooseAutomaticVideo() {
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("video/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent,11);
+    }
+    private void generateAutomatic() {
+        final Uri uri=automaticLocal;
+        String entered=youtube.getText().toString().trim();
+        final String url;
+        if(uri==null) {
+            try{url=YouTubeEngine.checkUrl(entered);}
+            catch(Exception e){note("Elige un video o pega un enlace válido.");return;}
+        }else url="";
+        final int count=clipCount.getSelectedItemPosition()+1;
+        final int limit=new int[]{15,30,45,60,90,120,180}[clipDuration.getSelectedItemPosition()];
+        final String focus=semanticFocus.getText().toString();
+        final String rules=getPreferences(MODE_PRIVATE).getString("dictionary","");
+        final boolean ai=semanticSearch.isChecked();
+        final WhisperEngine.Model selected=WhisperEngine.Model.values()[model.getSelectedItemPosition()];
+        getPreferences(MODE_PRIVATE).edit().putInt("model",model.getSelectedItemPosition()).putBoolean("semantic",ai).apply();
+        final Bundle defaults=snapshot();
+        defaults.putInt("style",3);
+        defaults.putInt("color",0);
+        defaults.putInt("font",3);
+        defaults.putInt("faceTracking",0);
+        autosave();
+        task(()->{
+            try{
+                AutoClipEngine.Result r=AutoClipEngine.generate(this,uri,url,count,limit,focus,ai,selected,rules,defaults,drafts,this::note);
+                runOnUiThread(()->{
+                    if(isDestroyed())return;
+                    generatedNames=new ArrayList<>(r.names);
+                    showResults(r.names,r.summary());
+                    note(r.summary());
+                });
+            }catch(Exception|LinkageError e){
+                runOnUiThread(()->{if(!isDestroyed())new AlertDialog.Builder(this).setTitle("No se pudieron preparar los clips").setMessage(String.valueOf(e.getMessage())).setPositiveButton("Aceptar",null).show();});
+                note("Error: "+e.getMessage());
+            }
+        });
+    }
+    private void showLibrary(){
+        showResults(Arrays.asList(drafts.names()),"Proyectos guardados en este dispositivo");
+    }
+    private void showResults(List<String> names,String summary) {
+        resultCards.removeAllViews();generatedNames=new ArrayList<>(names);resultSummary.setText(summary);
+        if(names.isEmpty())label(resultCards,"Todavía no hay clips disponibles.");
+        int i=0;
+        for(String name:names) {
+            try{
+                Bundle state=drafts.load(name);if(state==null)continue;
+                double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
+                String title=state.getString("clipTitle","Clip "+(++i));
+                String subtitle=String.format(Locale.US,"%.1f segundos · %s",b-a,state.getString("clipReason","Proyecto guardado"));
+                String capText=state.getString("caption","");
+                try{
+                    List<Captions.Cue> cs=Captions.parse(capText,b-a);
+                    if(!cs.isEmpty())subtitle+="\n\n"+cs.get(0).text;
+                }catch(Exception ignored){}
+                actionCard(resultCards,title,subtitle,false,()->{
+                    autosave();openProjectName=name;restore(state);showPage(editPage);
+                });
+            }catch(Exception e){label(resultCards,"No se pudo abrir "+name);}
+        }
+        showPage(resultsPage);
+    }
+    private void exportAll() {
+        if(generatedNames.isEmpty()){note("No hay clips para exportar.");return;}
+        if(!begin())return;
+        List<String> names=new ArrayList<>(generatedNames);
+        exportNext(names,0,new ArrayList<>());
+    }
+    private void exportNext(List<String> names,int i,List<String> failures) {
+        if(isDestroyed())return;
+        if(i>=names.size()){
+            String summary=(names.size()-failures.size())+"/"+names.size()+" clips exportados a Galería / Derashtudio";
+            finish(summary);new AlertDialog.Builder(this).setTitle("Exportación terminada").setMessage(summary+(failures.isEmpty()?"":"\n"+String.join("\n",failures))).setPositiveButton("Aceptar",null).show();return;
+        }
+        try {
+            Bundle state=drafts.load(names.get(i));
+            if(state==null)throw new IllegalStateException("Proyecto no encontrado");
+            double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
+            List<Captions.Cue> cs=Captions.parse(state.getString("caption",""),b-a);
+            if(cs.isEmpty())throw new IllegalStateException("No hay subtítulos; vuelve a generarlos.");
+            int[] colors={Color.WHITE,Color.YELLOW,Color.GREEN,0xffe6c47d,0xff67d8ff,0xffff92bb};
+            int tint=colors[Math.max(0,Math.min(colors.length-1,state.getInt("color",0)))];
+            exporter.start(Uri.parse(state.getString("source")),a,b,cs,tint,state.getInt("style",3),state.getInt("font",3),null,false,new ExportEngine.Listener(){
+                public void progress(String text,int percent){if(!isDestroyed())progressPanel.show("Clip "+(i+1)+"/"+names.size()+" · "+text,percent);}
+                public void finished(String text){if(!text.startsWith("Guardado"))failures.add("Clip "+(i+1)+": "+text);exportNext(names,i+1,failures);}
+            });
+        }catch(Exception|LinkageError e){failures.add("Clip "+(i+1)+": "+e.getMessage());exportNext(names,i+1,failures);}
+    }
     private int dp(int n) {
         return Math.round(n * getResources().getDisplayMetrics().density);
     }
@@ -270,7 +426,7 @@ public class MainActivity extends Activity {
         button.setText(value);
         addControl(layout, button);
         StudioUi.button(button, value.startsWith("Exportar") || value.startsWith("Buscar fragmentos")
-                || value.startsWith("Transcribir"));
+                || value.startsWith("Transcribir") || value.startsWith("Generar"));
         button.setOnClickListener(v -> {
             if (!working) action.run();
         });
@@ -415,11 +571,20 @@ public class MainActivity extends Activity {
             });
             return;
         }
+        if(request==11&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+            automaticLocal=data.getData();
+            try{getContentResolver().takePersistableUriPermission(automaticLocal,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
+            String name=automaticLocal.getLastPathSegment();
+            try(android.database.Cursor cursor=getContentResolver().query(automaticLocal,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+                if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);
+            }catch(Exception ignored){}
+            localName.setText("Video seleccionado: "+name);youtube.setText("");showPage(createPage);return;
+        }
         if (request == 73 && result == RESULT_OK && data != null) {
             String url = data.getStringExtra("clipUrl");
             if (url != null && !url.isEmpty()) {
                 youtube.setText(url);
-                findYouTube();
+                automaticLocal=null;localName.setText("Origen: YouTube");showPage(createPage);
             }
             return;
         }
@@ -429,7 +594,7 @@ public class MainActivity extends Activity {
                         data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (SecurityException ignored) {}
             autosave();
-            loadSource(data.getData(), null);
+            openProjectName=null;activeTitle="";activeReason="";activeGroup="";loadSource(data.getData(), null);showPage(editPage);
         }
     }
 
@@ -610,7 +775,8 @@ public class MainActivity extends Activity {
         task(() -> {
             try {
                 String raw = WhisperEngine.transcribe(this, uri, a, b, selected, this::note);
-                String text = CaptionDictionary.apply(raw, rules, b - a);
+                String text = Captions.serialize(Captions.readable(Captions.parse(CaptionDictionary.apply(raw, rules, b - a),b-a)));
+                if(text.isEmpty())throw new IllegalStateException("No se detectaron palabras.");
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     caption.setText(text);
@@ -666,8 +832,9 @@ public class MainActivity extends Activity {
         if (!ready || source == null) { note("Primero abre un video."); return; }
         try {
             cues();
-            String name = "clip_" + System.currentTimeMillis();
+            String name = openProjectName != null ? openProjectName : "clip_" + System.currentTimeMillis();
             drafts.save(name, snapshot());
+            openProjectName=name;
             note("Proyecto guardado.");
         } catch (Exception e) { note("No se pudo guardar: " + e.getMessage()); }
     }
@@ -693,7 +860,7 @@ public class MainActivity extends Activity {
 
     private void autosave() {
         if (restoring || drafts == null || caption == null || (source != null && !ready)) return;
-        try { drafts.save("autosave", snapshot()); }
+        try { Bundle saved=snapshot();drafts.save("autosave",saved);if(openProjectName!=null)drafts.save(openProjectName,saved); }
         catch (Exception e) { android.util.Log.w("ClipStudio", "Autoguardado", e); }
     }
 
@@ -726,6 +893,9 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             note("Subtítulos: " + e.getMessage());
             return;
+        }
+        if (parsed.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("Faltan subtítulos").setMessage("Genera los subtítulos antes de previsualizar o exportar.").setPositiveButton("Generar", (d,w)->transcribe()).setNegativeButton("Cancelar",null).show();return;
         }
         if (!begin()) return;
         player.pause();
@@ -803,6 +973,7 @@ public class MainActivity extends Activity {
         out.putString("start", start.getText().toString());
         out.putString("end", end.getText().toString());
         out.putString("caption", caption.getText().toString());
+        out.putString("clipTitle",activeTitle);out.putString("clipReason",activeReason);out.putString("clipGroup",activeGroup);
         out.putString("youtube", youtube.getText().toString());
         out.putInt("color", color.getSelectedItemPosition());
         out.putInt("style", style.getSelectedItemPosition());
@@ -831,6 +1002,7 @@ public class MainActivity extends Activity {
 
     private void restore(Bundle state) {
         restoring = true;
+        activeTitle=state.getString("clipTitle","");activeReason=state.getString("clipReason","");activeGroup=state.getString("clipGroup","");
         searchResult = null;
         start.setText(state.getString("start", "0"));
         end.setText(state.getString("end", "60"));

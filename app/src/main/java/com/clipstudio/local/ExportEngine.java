@@ -61,6 +61,7 @@ final class ExportEngine {
 
     void start(Uri source, double start, double end, List<Captions.Cue> cues,
                int tint, int mode, int font, FaceCrop crop, boolean preview, Listener callback) throws Exception {
+        if(cues.isEmpty())throw new IllegalArgumentException("Faltan subtítulos.");
         listener = callback;
         canceled = false;
         output = new File(context.getCacheDir(), "clip-" + System.nanoTime() + ".mp4");
@@ -163,7 +164,7 @@ final class ExportEngine {
             ContentValues v = new ContentValues();
             v.put(MediaStore.Video.Media.DISPLAY_NAME, file.getName());
             v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
-            v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/ClipStudio");
+            v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Derashtudio");
             v.put(MediaStore.Video.Media.IS_PENDING, 1);
             dest = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
             if (dest == null) throw new IOException("No se pudo crear archivo");
@@ -180,7 +181,7 @@ final class ExportEngine {
                 throw new IOException("No se pudo publicar el video en Galería.");
             }
             file.delete();
-            finish("Guardado en Galería / ClipStudio");
+            finish("Guardado en Galería / Derashtudio");
         } catch (Exception e) {
             if (dest != null) context.getContentResolver().delete(dest, null, null);
             finish("Error al guardar: " + e.getMessage());

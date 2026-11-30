@@ -35,3 +35,6 @@ El menú «Respaldar o transferir proyectos» crea/importa un ZIP con borradores
 
 ## Identidad visual
 Nombre visible: Derashtudio. Dera y h en #E4E6E8; s y tudio en #79E3D5; fondo #101113. Icono adaptativo de Android y pantalla de arranque nativa. Se conserva el identificador de paquete com.clipstudio.local y los formatos de proyectos anteriores para mantener compatibilidad.
+
+## Derashtudio 0.5 — flujo automático
+Inicio, nuevo proyecto, resultados, edición y ajustes separados. El usuario elige video o URL, cantidad y duración máxima. Se reutilizan subtítulos de YouTube o se transcribe audio por bloques con puntos de recuperación; se buscan límites de frases y relevancia semántica. El algoritmo no garantiza viralidad ni completitud conceptual; puede entregar menos clips si no encuentra límites fiables. Los proyectos con subtítulos quedan guardados, y pueden exportarse juntos. Audio para Whisper mediante MediaExtractor/MediaCodec sin FFmpeg; progreso medible por etapa. El Word conserva el estudio existente. Pendientes pruebas físicas de audio, selección real, importación, exportación y redacción editorial.

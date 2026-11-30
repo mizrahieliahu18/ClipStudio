@@ -153,15 +153,15 @@ final class StudioUi {
             setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
             setBackgroundColor(SURFACE);
             message = new TextView(c);
-            message.setTextSize(13);
-            message.setTextColor(MUTED);
+            message.setTextSize(15);
+            message.setTextColor(TEXT);
             message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             addView(message, new LayoutParams(-1, -2));
             bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
             bar.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
-            LayoutParams p = new LayoutParams(-1, dp(c, 5));
+            LayoutParams p = new LayoutParams(-1, dp(c, 8));
             p.topMargin = dp(c, 6);
             addView(bar, p);
             bar.setVisibility(GONE);
@@ -181,7 +181,7 @@ final class StudioUi {
             show(text, percent);
         }
         void show(String text, int percent) {
-            message.setText(text);
+            message.setText(percent>=0 && !String.valueOf(text).contains("%")?text+" ("+Math.min(100,percent)+"%)":text);
             if (!busy) return;
             bar.setIndeterminate(percent < 0);
             if (percent >= 0) bar.setProgress(Math.min(100, percent));
