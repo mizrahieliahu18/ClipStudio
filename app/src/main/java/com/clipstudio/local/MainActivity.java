@@ -419,9 +419,23 @@ public class MainActivity extends Activity {
     }
     private void startProcessing(){
         ProcessingService.start(this);
-        askBatteryExemption();
+        if(!askBackgroundData())askBatteryExemption();
         if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},707);
+    }
+    /** Data Saver / "background data" off freezes downloads the moment you leave the app. */
+    private boolean askBackgroundData(){
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        if(cm==null||!cm.isActiveNetworkMetered())return false;
+        if(cm.getRestrictBackgroundStatus()!=android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED)return false;
+        new AlertDialog.Builder(this).setTitle("Descargar en segundo plano")
+            .setMessage("Tu teléfono no deja que Derashtudio use datos móviles cuando sales de la app, así que la descarga se detiene. Permite «datos en segundo plano» o conéctate a Wi-Fi.")
+            .setNegativeButton("Ahora no",(d,w)->askBatteryExemption())
+            .setPositiveButton("Permitir",(d,w)->{
+                try{startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS,Uri.parse("package:"+getPackageName())));}
+                catch(Exception e){try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}}
+            }).show();
+        return true;
     }
     /** Samsung and others pause long tasks of "optimized" apps; ask once to be left alone while processing. */
     private void askBatteryExemption(){
