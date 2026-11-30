@@ -100,6 +100,19 @@ public final class ProcessingService extends Service {
             boolean online=uri==null;
             WhisperEngine.Model model=WhisperEngine.Model.valueOf(d.optString("model","BASE"));
             boolean batch=kind.equals("batch");
+            if((kind.equals("clips")||batch)&&!d.optBoolean("clipsDone")){
+                Bundle defaults=new Bundle();
+                defaults.putInt("style",3);defaults.putInt("font",3);defaults.putInt("model",model.ordinal());
+                final JSONObject live=d;final ProcessingJob liveJob=job;
+                AutoClipEngine.partial=names->{try{live.put("clips",new JSONArray(names));liveJob.save();}catch(Exception ignored){}};
+                AutoClipEngine.Result r;
+                try{r=AutoClipEngine.generate(this,uri,url,d.optInt("count",4),d.optInt("limit",60),
+                    d.optString("focus"),d.optBoolean("semantic",true),d.optBoolean("deep",false),model,rules,defaults,new DraftStore(this),this::status,job.id);}
+                finally{AutoClipEngine.partial=null;}
+                check();d.put("clips",new JSONArray(r.names));d.put("clipsSummary",r.summary());
+                if(r.names.isEmpty())throw new IOException(r.summary());
+                d.put("clipsDone",true);job.save();message=r.summary();
+            }
             if((kind.equals("word")||batch)&&!d.optBoolean("wordDone")){
                 String method=d.optString("method","whisper");
                 if(method.equals("auto")||batch)method="whisper";
@@ -117,19 +130,6 @@ public final class ProcessingService extends Service {
                 }
                 d.put("editorialFolder",project.folder.getName());
                 d.put("wordDone",true);job.save();
-            }
-            if((kind.equals("clips")||batch)&&!d.optBoolean("clipsDone")){
-                Bundle defaults=new Bundle();
-                defaults.putInt("style",3);defaults.putInt("font",3);defaults.putInt("model",model.ordinal());
-                final JSONObject live=d;final ProcessingJob liveJob=job;
-                AutoClipEngine.partial=names->{try{live.put("clips",new JSONArray(names));liveJob.save();}catch(Exception ignored){}};
-                AutoClipEngine.Result r;
-                try{r=AutoClipEngine.generate(this,uri,url,d.optInt("count",4),d.optInt("limit",60),
-                    d.optString("focus"),d.optBoolean("semantic",true),d.optBoolean("deep",true),model,rules,defaults,new DraftStore(this),this::status,job.id);}
-                finally{AutoClipEngine.partial=null;}
-                check();d.put("clips",new JSONArray(r.names));d.put("clipsSummary",r.summary());
-                if(r.names.isEmpty())throw new IOException(r.summary());
-                d.put("clipsDone",true);job.save();message=r.summary();
             }
             if(batch||kind.equals("export")){
                 org.json.JSONObject published=d.optJSONObject("published");
