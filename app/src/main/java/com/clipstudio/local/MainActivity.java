@@ -214,6 +214,7 @@ public class MainActivity extends Activity {
         model=spinner(settingsPage,new String[]{"Tiny q5_1 · rápido","Base q5_1 · equilibrado","Small q5_1 · mayor precisión"});
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",1));
         button(settingsPage,"Administrar modelos y almacenamiento",this::manageModels);
+        button(settingsPage,"Mi estilo de redacción (Word)",this::editWritingStyle);
         button(settingsPage,"Diccionario de correcciones",this::editDictionary);
         button(settingsPage,"Respaldar o transferir proyectos",this::backupMenu);
 
@@ -1099,6 +1100,21 @@ public class MainActivity extends Activity {
         saveWizard();
         autosave();
         super.onStop();
+    }
+
+    private void editWritingStyle() {
+        EditText text = new EditText(this);
+        text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        text.setMinLines(8);
+        text.setText(WritingStyle.get(this));
+        StudioUi.field(text);
+        new AlertDialog.Builder(this).setTitle("Mi estilo de redacción")
+            .setMessage("Aprendido de tus documentos N.O. Se usa al redactar el Word. Puedes ajustarlo.")
+            .setView(text)
+            .setNeutralButton("Restablecer", (d, w) -> { WritingStyle.reset(this); note("Estilo restablecido"); })
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Guardar", (d, w) -> { WritingStyle.set(this, text.getText().toString()); note("Estilo guardado"); })
+            .show();
     }
 
     private void editDictionary() {

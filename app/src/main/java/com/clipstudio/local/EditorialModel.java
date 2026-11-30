@@ -31,10 +31,13 @@ final class EditorialModel implements AutoCloseable {
         System.loadLibrary("clipeditor");
         file = download(c,status,clips?CLIP_FILE:FILE,clips?CLIP_URL:URL,clips?CLIP_SHA:SHA,clips?1282439264L:2497280256L);
         threads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors()));
+        style = WritingStyle.get(c).replace("<|", "< |").replace("|>", "| >");
     }
 
+    private String style = "";
     String generate(String instruction, String source, int limit) throws Exception {
-        return generateWithRole(instruction,source,limit,"Eres un editor profesional de textos en español. Devuelve solo la redacción solicitada, sin explicación del proceso.");
+        return generateWithRole(instruction,source,limit,"Eres un editor profesional de textos en español. Devuelve solo la redacción solicitada, sin explicación del proceso. "
+                + "El estilo dicta la forma, nunca el contenido: cita solo lo que está en la fuente. " + style);
     }
     String evaluate(String instruction,String source,int limit)throws Exception {
         return generateWithRole(instruction,source,limit,"Eres un editor audiovisual que evalúa fragmentos. Devuelve únicamente el objeto JSON solicitado, sin markdown.");
