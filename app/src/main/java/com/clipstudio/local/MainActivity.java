@@ -177,14 +177,17 @@ public class MainActivity extends Activity {
         clipDuration.setSelection(3);
         button(createPage,"Crear clips",this::generateAutomatic);
         LinearLayout moreOptions=page(createPage);moreOptions.setVisibility(android.view.View.GONE);
+        final LinearLayout[] moreRowRef=new LinearLayout[1];
         LinearLayout moreRow=StudioUi.row(this,"Más opciones","Tema, modo nocturno y edición manual",()->{
             boolean show=moreOptions.getVisibility()!=android.view.View.VISIBLE;
-            moreOptions.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.enter(moreOptions,true);});
+            moreOptions.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.enter(moreOptions,true);
+            android.view.View chevron=moreRowRef[0].getChildAt(1);chevron.animate().rotation(show?90:0).setDuration(200).setInterpolator(StudioUi.EASE_OUT).start();});
+        moreRowRef[0]=moreRow;
         createPage.removeView(moreOptions);StudioUi.add(createPage,moreRow);createPage.addView(moreOptions);
         semanticFocus=new EditText(this);semanticFocus.setHint("Tema de interés (opcional)");addControl(moreOptions,semanticFocus);
-        batchMode=new Switch(this);batchMode.setText("Modo nocturno · exportar clips y Word automáticamente");addControl(moreOptions,batchMode);
-        batchBrief=new Switch(this);batchBrief.setText("Incluir folleto semanal");batchBrief.setVisibility(android.view.View.GONE);addControl(moreOptions,batchBrief);
-        batchTitle=new EditText(this);batchTitle.setSingleLine(true);batchTitle.setHint("Título de la conferencia (opcional)");addControl(moreOptions,batchTitle);batchTitle.setVisibility(android.view.View.GONE);
+        batchMode=new Switch(this);batchMode.setText("Hacer todo solo: clips, MP4 y Word");addControl(moreOptions,batchMode);label(moreOptions,"Para dejarlo procesando (por ejemplo, de noche): crea los clips, los exporta en MP4 y además genera el Word de la clase.");
+        batchBrief=new Switch(this);batchBrief.setText("Incluir también el folleto semanal (Word corto)");batchBrief.setVisibility(android.view.View.GONE);addControl(moreOptions,batchBrief);
+        batchTitle=new EditText(this);batchTitle.setSingleLine(true);batchTitle.setHint("Título para el Word (opcional)");addControl(moreOptions,batchTitle);batchTitle.setVisibility(android.view.View.GONE);
         batchMode.setOnCheckedChangeListener((v,checked)->{int visibility=checked?android.view.View.VISIBLE:android.view.View.GONE;batchBrief.setVisibility(visibility);batchTitle.setVisibility(visibility);});
         button(moreOptions,"Edición manual",()->{openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
 
@@ -565,7 +568,7 @@ public class MainActivity extends Activity {
         button.setText(value);
         addControl(layout, button);
         StudioUi.button(button, value.startsWith("Exportar") || value.startsWith("Buscar fragmentos")
-                || value.startsWith("Transcribir") || value.startsWith("Generar"));
+                || value.startsWith("Transcribir") || value.startsWith("Generar") || value.equals("Crear clips"));
         button.setOnClickListener(v -> {
             if (!working) action.run();
         });

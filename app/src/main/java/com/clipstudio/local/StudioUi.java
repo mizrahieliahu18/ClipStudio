@@ -263,9 +263,12 @@ final class StudioUi {
             addView(bar, p);
             bar.setVisibility(GONE);
         }
+        private final Runnable hide = () -> { if (!busy) setVisibility(GONE); };
         void busy(boolean active) {
             if(busy==active)return;
             busy = active;
+            removeCallbacks(hide);
+            if (active) setVisibility(VISIBLE); else postDelayed(hide, 4000);
             bar.setVisibility(active ? VISIBLE : GONE);
             if (active) { bar.setProgress(0); bar.setIndeterminate(true); }
         }
@@ -279,6 +282,9 @@ final class StudioUi {
             show(text, percent);
         }
         void show(String text, int percent) {
+            setVisibility(VISIBLE);
+            removeCallbacks(hide);
+            if (!busy) postDelayed(hide, 4000);
             message.setText(percent>=0 && !String.valueOf(text).contains("%")?text+" ("+Math.min(100,percent)+"%)":text);
             if (!busy) return;
             bar.setIndeterminate(percent < 0);
@@ -306,12 +312,18 @@ final class StudioUi {
             tab.setContentDescription(label);
             ImageView image = new ImageView(c);
             image.setImageResource(icon);
-            tab.addView(image, new LayoutParams(dp(c, 24), dp(c, 24)));
+            LayoutParams ip = new LayoutParams(dp(c, 24), dp(c, 24));
+            ip.gravity = Gravity.CENTER_HORIZONTAL;
+            tab.addView(image, ip);
             TextView text = new TextView(c);
             text.setText(label);
             text.setTextSize(12);
             text.setPadding(0, dp(c, 4), 0, 0);
-            tab.addView(text);
+            text.setGravity(Gravity.CENTER);
+            text.setSingleLine(true);
+            LayoutParams tp = new LayoutParams(-2, -2);
+            tp.gravity = Gravity.CENTER_HORIZONTAL;
+            tab.addView(text, tp);
             tab.setOnClickListener(v -> action.run());
             pressable(tab);
             addView(tab, new LayoutParams(0, -2, 1));
