@@ -253,13 +253,20 @@ final class YouTubeEngine  {
         init(c);
         File ready = new File(folder, "conference.audio");
         if (ready.isFile()) return ready;
+        try {
+            // The long transfer runs in our own foreground-service thread, not in the yt-dlp child
+            // process: some phones freeze that child while the app is in the background.
+            return directAudio(url, folder, ready, status);
+        } catch (java.util.concurrent.CancellationException e) {
+            throw e;
+        } catch (Exception e) {
+            android.util.Log.w("Derashtudio", "Descarga directa no disponible; se usa yt-dlp", e);
+        }
         YoutubeDLRequest request = new YoutubeDLRequest(checkUrl(url));
         request.addOption("--no-playlist");
-        // Whisper only needs 16 kHz mono: the smallest audio stream is enough and is 2-3x lighter.
-        request.addOption("-f", "worstaudio[ext=m4a]/worstaudio[acodec^=opus]/bestaudio[ext=m4a]/bestaudio/best");
-        // YouTube throttles long single connections; 10 MB chunks and parallel fragments avoid it.
+        request.addOption("-f", AUDIO_FORMAT);
         request.addOption("--http-chunk-size", "10M");
-        request.addOption("--continue"); // resume the .part file after a pause
+        request.addOption("--continue");
         request.addOption("--concurrent-fragments", "4");
         request.addOption("-o", new File(folder, "download.%(ext)s").getAbsolutePath());
         status.set("Descargando audio completo, sin video HD…");
@@ -269,6 +276,75 @@ final class YouTubeEngine  {
         });
         File file = mediaFile(folder, "download", false);
         if (!file.renameTo(ready)) throw new IOException("No se pudo guardar audio de la conferencia.");
+        return ready;
+    }
+
+    // Whisper only needs 16 kHz mono: the smallest audio stream is enough and is 2-3x lighter.
+    private static final String AUDIO_FORMAT = "worstaudio[ext=m4a]/worstaudio[acodec^=opus]/bestaudio[ext=m4a]/bestaudio";
+    private static final long CHUNK = 10L * 1024 * 1024; // YouTube does not throttle 10 MB ranges
+
+    private static String audioUrl(String url) throws Exception {
+        YoutubeDLRequest request = new YoutubeDLRequest(checkUrl(url));
+        request.addOption("--no-playlist");
+        request.addOption("-f", AUDIO_FORMAT);
+        request.addOption("-g");
+        String out = YoutubeDL.getInstance().execute(request, AUDIO_PROCESS, null).getOut();
+        for (String line : out.split("\\r?\\n")) if (line.trim().startsWith("https://")) return line.trim();
+        throw new IOException("yt-dlp no devolvió un enlace de audio.");
+    }
+
+    /** Resumable download in 10 MB ranges; the partial file survives pauses and app restarts. */
+    private static File directAudio(String url, File folder, File ready, Status status) throws Exception {
+        File part = new File(folder, "conference.audio.part");
+        status.set("Preparando descarga de audio…");
+        String media = audioUrl(url);
+        long total = -1;
+        int failures = 0;
+        while (true) {
+            long offset = part.length();
+            if (total > 0 && offset >= total) break;
+            java.net.HttpURLConnection http = (java.net.HttpURLConnection) new URL(media).openConnection();
+            http.setConnectTimeout(20000);
+            http.setReadTimeout(30000);
+            http.setRequestProperty("Range", "bytes=" + offset + "-" + (offset + CHUNK - 1));
+            try {
+                int code = http.getResponseCode();
+                if (code == 416 && offset > 0) break; // already complete
+                if (code == 403 || code == 410) { // signed link expired: ask yt-dlp for a fresh one
+                    if (++failures > 3) throw new IOException("YouTube rechazó la descarga (" + code + ").");
+                    media = audioUrl(url);
+                    continue;
+                }
+                if (code != 206 && code != 200) throw new IOException("Respuesta inesperada de YouTube: " + code);
+                String range = http.getHeaderField("Content-Range");
+                if (range != null && range.contains("/")) {
+                    try { total = Long.parseLong(range.substring(range.lastIndexOf('/') + 1).trim()); } catch (NumberFormatException ignored) { }
+                } else if (code == 200) {
+                    total = http.getContentLengthLong();
+                    if (offset > 0) { part.delete(); offset = 0; } // server ignored Range: restart cleanly
+                }
+                try (java.io.InputStream in = http.getInputStream();
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(part, offset > 0)) {
+                    byte[] buffer = new byte[65536];
+                    int n;
+                    long written = offset;
+                    while ((n = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, n);
+                        written += n;
+                        if (total > 0) status.set("Descargando audio (" + (100 * written / total) + "%)");
+                    }
+                    out.getFD().sync();
+                }
+                failures = 0;
+                if (code == 200 || total <= 0) break;
+            } catch (java.net.SocketTimeoutException timeout) {
+                if (++failures > 5) throw timeout; // keep the partial file; next attempt resumes
+            } finally {
+                http.disconnect();
+            }
+        }
+        if (part.length() == 0) throw new IOException("No se recibió audio.");
+        if (!part.renameTo(ready)) throw new IOException("No se pudo guardar audio de la conferencia.");
         return ready;
     }
 
