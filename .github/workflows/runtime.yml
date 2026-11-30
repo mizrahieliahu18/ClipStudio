@@ -9,7 +9,7 @@ jobs:
   actual-android:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[runtime]')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       DERASHTUDIO_TEST_ABI: x86_64
     steps:

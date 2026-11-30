@@ -12,7 +12,8 @@ DEST="$PWD/app/src/main/jniLibs/$ABI"
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-29 \
   -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release \
-  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
+  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+  $( [[ "$ABI" == x86_64 ]] && echo "-DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON" )
 "$CMAKE" --build "$BUILD" --target clipeditor --parallel 2
 mkdir -p "$DEST"
 cp "$BUILD/libclipeditor.so" "$DEST/libclipeditor.so"
