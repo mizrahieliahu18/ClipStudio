@@ -15,7 +15,7 @@ final class ClipSelector {
     }
     static boolean weakStart(String s) {
         return s.toLowerCase(Locale.ROOT).trim().matches(
-                "^(y|pero|porque|que|aunque|pues|además|también|entonces|sino|de|del|los|las|un|una|con|para|por|en|al)\\b.*")
+                "^(y|pero|porque|que|aunque|pues|además|también|entonces|sino|de|del)\\b.*")
                 || (!s.isEmpty() && Character.isLowerCase(s.codePointAt(0)));
     }
     static boolean weakEnd(String s) {

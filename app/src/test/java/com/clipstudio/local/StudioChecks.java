@@ -14,6 +14,12 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class StudioChecks {
+    @Test public void editorialEvaluationRejectsInvalidScore() throws Exception {
+        EditorialClipRanker.Evaluation e=EditorialClipRanker.parse("{\"score\":85,\"standalone\":true,\"title\":\"La enseñanza\",\"reason\":\"Idea completa\"}");
+        assertEquals(85,e.score);assertTrue(e.standalone);assertEquals("La enseñanza",e.title);
+        try { EditorialClipRanker.parse("{\"score\":101,\"standalone\":true,\"title\":\"X\",\"reason\":\"Y\"}");fail("score invalid"); }
+        catch(IllegalArgumentException expected){}
+    }
     @Test public void brandWordmarkUsesApprovedLettersAndColors() {
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
         TextView mark = StudioUi.wordmark(a, 34);

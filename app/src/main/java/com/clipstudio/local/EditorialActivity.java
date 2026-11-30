@@ -80,7 +80,7 @@ public final class EditorialActivity extends Activity {
                 .setPositiveButton("Redactar", (d, w) -> process(true)).show());
         button("Ajustes de transcripción",()->advancedPage.setVisibility(advancedPage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
         advancedPage=new LinearLayout(this);advancedPage.setOrientation(LinearLayout.VERTICAL);layout.addView(advancedPage);layout=advancedPage;
-        method=spinner(new String[]{"Whisper: transcribir audio completo","Usar subtítulos de YouTube","Automático: aprovechar subtítulos si están disponibles"});method.setSelection(2);
+        method=spinner(new String[]{"Whisper: transcribir audio completo","Usar subtítulos de YouTube","Automático: reutilizar transcripción o procesar audio"});method.setSelection(2);
         model=spinner(new String[]{"Tiny · rápido","Base · equilibrado","Small · precisión"});model.setSelection(1);
         button("Solo transcribir (sin redacción)",()->process(false));advancedPage.setVisibility(View.GONE);
         layout=documentPage;

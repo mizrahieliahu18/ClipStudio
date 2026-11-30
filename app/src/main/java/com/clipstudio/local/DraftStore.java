@@ -18,7 +18,7 @@ final class DraftStore {
     void save(String name, Bundle state) throws Exception {
         if (!name.matches("[a-zA-Z0-9_-]+")) throw new IllegalArgumentException("Nombre inválido");
         JSONObject json = new JSONObject();
-        for (String key : new String[]{"source", "start", "end", "caption", "youtube", "activeUrl", "clipTitle", "clipReason", "clipGroup"}) {
+        for (String key : new String[]{"source", "start", "end", "caption", "youtube", "activeUrl", "clipTitle", "clipReason", "clipGroup", "openProjectName"}) {
             String value = state.getString(key);
             if (value != null) json.put(key, value);
         }
@@ -59,7 +59,7 @@ final class DraftStore {
         if (!file.getBaseFile().exists()) return null;
         JSONObject json = new JSONObject(new String(file.readFully(), StandardCharsets.UTF_8));
         Bundle state = new Bundle();
-        for (String key : new String[]{"source", "start", "end", "caption", "youtube", "activeUrl", "clipTitle", "clipReason", "clipGroup"}) {
+        for (String key : new String[]{"source", "start", "end", "caption", "youtube", "activeUrl", "clipTitle", "clipReason", "clipGroup", "openProjectName"}) {
             if (json.has(key)) state.putString(key, json.getString(key));
         }
         for (String key : new String[]{"color", "style", "model", "position", "faceTracking", "font"}) {

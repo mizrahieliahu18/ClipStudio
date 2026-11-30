@@ -12,7 +12,7 @@ final class EditorialClipRanker {
     }
     static Evaluation parse(String response)throws Exception {
         String clean=response.trim();
-        if(clean.startsWith("\x60\x60\x60"))clean=clean.replaceFirst("^\\x60\\x60\\x60(?:json)?\\s*","").replaceFirst("\\s*\\x60\\x60\\x60$","");
+        if(clean.startsWith("```"))clean=clean.replaceFirst("^\\x60\\x60\\x60(?:json)?\\s*","").replaceFirst("\\s*\\x60\\x60\\x60$","");
         JSONObject value=new JSONObject(clean);
         int score=value.getInt("score");
         if(score<0||score>100)throw new IllegalArgumentException("Puntuación inválida");
@@ -36,7 +36,7 @@ final class EditorialClipRanker {
                 YouTubeEngine.Suggestion s=pool.get(i);
                 status.set("Evaluación editorial "+(i+1)+"/"+pool.size()+" ("+(100*i/pool.size())+"%)");
                 try{
-                    String response=editor.generate("Evalúa este fragmento como editor de shorts de enseñanzas de Torá. "
+                    String response=editor.evaluate("Evalúa este fragmento como editor de shorts de enseñanzas de Torá. "
                         +"Un fragmento aislado debe entenderse sin contexto anterior, tener inicio claro, desarrollo y una enseñanza o conclusión. "
                         +"No inventes nada ni corrijas el contenido. Evalúa de 0 a 100 la autonomía, interés y cierre. "
                         +"Devuelve exclusivamente JSON válido con campos score (entero), standalone (booleano), title (título breve basado en el fragmento), reason (una frase concreta). "

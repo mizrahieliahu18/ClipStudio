@@ -148,7 +148,7 @@ public class MainActivity extends Activity {
         clipDuration=spinner(createPage,new String[]{"15 segundos","30 segundos","45 segundos","60 segundos","90 segundos","120 segundos","180 segundos"});
         clipDuration.setSelection(3);
         semanticFocus=new EditText(this);semanticFocus.setHint("Tema de interés (opcional)");addControl(createPage,semanticFocus);
-        label(createPage,"Si hay subtítulos de YouTube, se aprovechan para analizar más rápido. En videos locales se analiza el audio. Se guardan los clips con subtítulos para revisar y exportar.");
+        label(createPage,"Si hay subtítulos de YouTube, se aprovechan para analizar más rápido. En videos locales se analiza el audio. La evaluación editorial profunda descarga una sola vez 2.5 GB (puedes elegir modo rápido en Ajustes). Los clips se guardan con subtítulos para revisar y exportar.");
         button(createPage,"Generar clips automáticamente",this::generateAutomatic);
         button(createPage,"Edición manual (opcional)",()->{openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
         button(createPage,"Volver al inicio",()->showPage(homePage));
@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
         semanticSearch=new Switch(this);semanticSearch.setText("Clasificación semántica local (primera descarga ~135 MB)");
         semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic",true));addControl(settingsPage,semanticSearch);
         editorialRanking=new Switch(this);editorialRanking.setText("Evaluación editorial profunda (modelo local de 2.5 GB, más lenta)");
-        editorialRanking.setChecked(getPreferences(MODE_PRIVATE).getBoolean("editorialRanking",false));addControl(settingsPage,editorialRanking);
+        editorialRanking.setChecked(getPreferences(MODE_PRIVATE).getBoolean("editorialRanking",true));addControl(settingsPage,editorialRanking);
         editorialRanking.setOnCheckedChangeListener((v,checked)->getPreferences(MODE_PRIVATE).edit().putBoolean("editorialRanking",checked).apply());
         label(settingsPage,"Modelo para subtítulos");
         model=spinner(settingsPage,new String[]{"Tiny q5_1 · rápido","Base q5_1 · equilibrado","Small q5_1 · mayor precisión"});
@@ -343,7 +343,7 @@ public class MainActivity extends Activity {
         final String focus=semanticFocus.getText().toString();
         final String rules=getPreferences(MODE_PRIVATE).getString("dictionary","");
         final boolean ai=semanticSearch.isChecked();
-        final boolean deep=editorialRanking.isChecked()||EditorialModel.isDownloaded(this);
+        final boolean deep=editorialRanking.isChecked();
         final WhisperEngine.Model selected=WhisperEngine.Model.values()[model.getSelectedItemPosition()];
         getPreferences(MODE_PRIVATE).edit().putInt("model",model.getSelectedItemPosition()).putBoolean("semantic",ai).apply();
         final Bundle defaults=snapshot();
@@ -374,11 +374,12 @@ public class MainActivity extends Activity {
         resultCards.removeAllViews();generatedNames=new ArrayList<>(names);resultSummary.setText(summary);
         if(names.isEmpty())label(resultCards,"Todavía no hay clips disponibles.");
         int i=0;
+        controls.removeIf(v->v.getParent()==null && v!=homePage && v!=editPage && v!=createPage && v!=resultsPage && v!=settingsPage);
         for(String name:names) {
             try{
                 Bundle state=drafts.load(name);if(state==null)continue;
                 double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
-                String title=state.getString("clipTitle","Clip "+(++i));
+                i++;String title=state.getString("clipTitle","");if(title.trim().isEmpty())title="Clip "+i;
                 String subtitle=String.format(Locale.US,"%.1f segundos · %s",b-a,state.getString("clipReason","Proyecto guardado"));
                 String capText=state.getString("caption","");
                 try{

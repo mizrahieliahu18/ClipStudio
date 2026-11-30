@@ -26,7 +26,8 @@ final class AutoClipEngine {
             timeline=EditorialProject.savedTimeline(c,url);
             if(timeline==null) {
                 status.set("Obteniendo subtítulos originales de YouTube…");
-                List<YouTubeEngine.Suggestion> speech=YouTubeEngine.editorialCaptions(c,url,status);
+                List<YouTubeEngine.Suggestion> speech=Collections.emptyList();
+                try{speech=YouTubeEngine.editorialCaptions(c,url,status);}catch(Exception e){status.set("No se pudieron obtener subtítulos. Se analizará el audio.");}
                 if(!speech.isEmpty()) {
                     double duration=0;
                     for(YouTubeEngine.Suggestion s:speech)duration=Math.max(duration,s.b);
@@ -89,7 +90,7 @@ final class AutoClipEngine {
                 List<Captions.Cue> captions=Captions.readable(Captions.parse(CaptionDictionary.apply(raw,rules,b-a),b-a));
                 if(captions.isEmpty())throw new IOException("No se detectaron subtítulos; no se guardó un clip vacío.");
                 Bundle state=new Bundle(defaults);
-                state.remove("suggestions");state.remove("activeUrl");
+                state.remove("suggestions");state.remove("activeUrl");state.remove("openProjectName");
                 state.putString("source",uri.toString());
                 state.putString("start",Double.toString(a));state.putString("end",Double.toString(b));
                 state.putString("caption",Captions.serialize(captions));
@@ -106,7 +107,7 @@ final class AutoClipEngine {
             }
             status.set("Preparados "+(i+1)+"/"+finalClips.size()+" ("+(100*(i+1)/finalClips.size())+"% de los candidatos procesados)");
         }
-        if(result.names.size()<count&&result.errors.isEmpty())result.errors.add("No se encontraron más momentos distintos con los límites solicitados.");
+        if(result.names.size()<count)result.errors.add("Solo se pudieron preparar "+result.names.size()+" de los "+count+" clips solicitados.");
         return result;
     }
 }
