@@ -91,8 +91,11 @@ Java_com_clipstudio_local_EditorialModel_generateNative(JNIEnv* env, jclass, jst
         }
         if (!report(0)) return nullptr;
     }
+    // Greedy + light repetition penalty: small models otherwise loop on the same sentence until the limit.
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>
-        sampler(llama_sampler_init_greedy(), llama_sampler_free);
+        sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(256, 1.15f, 0.0f, 0.0f));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
     std::string result;
     bool ended = false;
     for (int i = 0; i < max_output; i++) {
@@ -114,7 +117,12 @@ Java_com_clipstudio_local_EditorialModel_generateNative(JNIEnv* env, jclass, jst
         }
         if (i % 8 == 7 && !report(i + 1)) return nullptr;
     }
-    if (!ended) return fail(env, "La redacción alcanzó su límite; no se guardó una sección incompleta.");
+    if (!ended) {
+        // Keep what was written up to the last complete sentence instead of failing the whole section.
+        size_t cut = result.find_last_of(".!?");
+        if (cut == std::string::npos || cut < result.size() / 3) return fail(env, "La redacción no terminó la sección; vuelve a intentar.");
+        result.resize(cut + 1);
+    }
     jbyteArray bytes = env->NewByteArray(result.size());
     if (bytes) env->SetByteArrayRegion(bytes, 0, result.size(), reinterpret_cast<const jbyte*>(result.data()));
     return bytes;
