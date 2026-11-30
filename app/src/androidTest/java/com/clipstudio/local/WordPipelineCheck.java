@@ -75,7 +75,7 @@ public class WordPipelineCheck {
         DraftStore drafts = new DraftStore(c);
         android.os.Bundle s = new android.os.Bundle();
         s.putString("youtube", "https://youtu.be/AAAAAAAAAAA"); s.putString("start", "0"); s.putString("end", "10");
-        drafts.save("e2e-clip", s);
+        drafts.save("clip_e2e", s);
         ProjectFolders.Folder f = ProjectFolders.ensure(c, "https://www.youtube.com/watch?v=AAAAAAAAAAA", "Prueba");
         assertEquals(1, ProjectFolders.clips(drafts, f).size());
         ProjectFolders.delete(c, drafts, f);

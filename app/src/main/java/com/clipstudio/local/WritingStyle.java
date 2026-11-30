@@ -4,18 +4,14 @@ import android.content.Context;
 
 /** The author's own writing voice, learned from his "N.O." documents. Editable in Ajustes. */
 final class WritingStyle {
+    // Short and without examples on purpose: small models copy any example literally
+    // (tested on Android: they pasted "[Tehilim 126, 1]" and invented "daily life" stories).
     static final String DEFAULT =
-        "ESTILO DEL AUTOR: español formal, cálido y directo, como una charla de Torá escrita para el lector. "
-        + "Introduce cada idea con el Pasuk, Midrash o Guemará que aparezca en la fuente, entre comillas y con la referencia entre corchetes, "
-        + "por ejemplo [Tehilim 126, 1] o [Shabat 119B]; luego plantea la pregunta (¿Por qué...? ¿A qué alude...?) y respóndela paso a paso. "
-        + "Usa ejemplos de la vida diaria (la casa, los hijos, el trabajo, el teléfono) y los relatos de Gedolim que estén en la fuente "
-        + "(«Es conocido el relato del...», «Se cuenta sobre...»). "
-        + "Alterna párrafos medianos con frases breves de remate en su propio párrafo, preguntas retóricas y exclamaciones con ¡...!. "
-        + "Escribe en primera persona del plural (debemos, nuestra vida) y usa el tú para el consejo práctico. "
-        + "Mayúscula en los pronombres de Hashem (Él, Sus, Tu). Números con letra. "
-        + "Grafías: Hashem, Torá, Pasuk, Jajamim, Mitzvá, Mitzvot, Tehilim, Guemará, Mishná, Tefilá, Berajá, Teshubá, Yehudim, Mashíaj, "
-        + "Tzadikim, Perashá, Abrej, Bet Hamikdash, Yerushaláim, Lashón Hará, Rashi, Rambam, Zóhar, Gaón de Vilna (j para jet y jaf; b para bet suave). "
-        + "Solo al cerrar el documento completo: una conclusión práctica y una bendición como «¡Quiera Hashem que tengamos el mérito de...!».";
+        "ESTILO: español formal, cálido y claro, como una clase de Torá escrita para leer. "
+        + "Primera persona del plural. Mayúscula en los pronombres referidos a Hashem. "
+        + "Si la fuente cita un Pasuk, Midrash o Guemará, escríbelo entre comillas tal como se dijo. "
+        + "Si la fuente plantea una pregunta, plantéala y respóndela como lo hace la fuente. "
+        + "Párrafos claros; una idea importante puede cerrar con una frase breve en su propio párrafo.";
 
     private static final String PREFS = "writing", KEY = "style";
 

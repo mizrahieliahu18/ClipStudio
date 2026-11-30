@@ -95,6 +95,9 @@ Java_com_clipstudio_local_EditorialModel_generateNative(JNIEnv* env, jclass, jst
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>
         sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(llama_vocab_n_tokens(llama_model_get_vocab(model)), 256, 1.15f, 0.0f, 0.0f));
+    // DRY stops the paragraph loops small models fall into on long lectures.
+    static const char *breakers[] = {"\n", ".", ",", ":", "\""};
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_dry(llama_model_get_vocab(model), 0.8f, 1.75f, 2, -1, breakers, 5));
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
     std::string result;
     bool ended = false;

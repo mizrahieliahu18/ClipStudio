@@ -303,6 +303,8 @@ final class EditorialProject {
         android.content.SharedPreferences writing = context.getSharedPreferences("writing", Context.MODE_PRIVATE);
         // Light writer (Qwen 1.7B) by default: ~2.5x faster and far less battery than the 4B model.
         boolean fine = writing.getBoolean("fineWriter", false);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < drafts.length(); i++) DraftCleaner.clean(drafts.optString(i), drafts.optString(i), seen);
         try (EditorialModel editor = new EditorialModel(context, status, !fine)) {
             for (int i = drafts.length(); i < blocks.length(); i++) {
                 JSONObject block = blocks.getJSONObject(i);
@@ -319,10 +321,10 @@ final class EditorialProject {
                     result = editor.generate("Redacta este fragmento como sección de una conferencia escrita. "
                             + "Escríbelo como texto de libro en párrafos corridos: no copies la transcripción frase por frase, "
                             + "no incluyas tiempos ni marcas, corrige la gramática del habla oral. "
-                            + "Conserva argumentos, historias y ejemplos importantes, sin resumir en exceso. "
+                            + "Conserva los argumentos, historias y ejemplos QUE ESTÁN EN LA FUENTE, sin resumir en exceso y sin agregar nada. "
                             + "Elimina muletillas, no inventes introducción ni cierre. Escribe párrafos completos. "
                             + "Incluye un subtítulo con ## solamente si hay un tema claramente nuevo. "
-                            + "Diccionario de grafías (no son hechos): " + dictionary, raw, 1100);
+                            + "Diccionario de grafías (no son hechos): " + dictionary, raw, DraftCleaner.limit(raw));
                     if (strict) {
                     editor.onProgress(p -> status.set("Revisando fidelidad · sección " + (section + 1) + " de " + sections
                             + " (" + (100 * section + 50 + p / 2) / sections + "%)"), raw.length() / 4);
@@ -338,7 +340,7 @@ final class EditorialProject {
                             + "\n\nFUENTE ORIGINAL:\n" + raw + "\n\nREDACCIÓN A REVISAR:\n" + result, 1200);
                     }
                 }
-                drafts.put(clean(result));
+                drafts.put(DraftCleaner.clean(clean(result), raw, seen));
                 save();
                 status.set("Redactando el Word · sección " + (i + 1) + " de " + blocks.length() + " lista (" + (100 * drafts.length() / blocks.length()) + "%)");
             }
@@ -375,12 +377,12 @@ final class EditorialProject {
                     status.set("Integrando secciones del folleto…");
                     editor.onProgress(p -> status.set("Uniendo el folleto (" + p + "%)"), 500);
                     next.add(editor.generate("Integra estas enseñanzas en español editorial, en orden lógico. "
-                            + "Conserva los puntos centrales y evita repeticiones. No inventes citas. "
+                            + "Conserva los puntos centrales y evita repeticiones. No inventes citas, referencias ni ejemplos. "
                             + "Usa subtítulos ## cuando proceda.", source, 700));
                 }
                 level = next;
             }
-            String result = level.get(0);
+            String result = DraftCleaner.clean(clean(level.get(0)), join(drafts), new java.util.HashSet<>(), 6);
             state.put("brief", result);
             save();
             return result;
