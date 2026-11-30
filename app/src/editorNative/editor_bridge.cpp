@@ -46,7 +46,7 @@ Java_com_clipstudio_local_EditorialModel_generateNative(JNIEnv* env, jclass, jst
         release_model();
         auto p = llama_model_default_params();
         p.n_gpu_layers = 0;
-        p.use_mmap = true;
+        p.load_mode = LLAMA_LOAD_MODE_MMAP;
         model = llama_model_load_from_file(requested.c_str(), p);
         if (!model) return fail(env, "No se pudo cargar el modelo editorial");
         loaded = requested;
@@ -94,7 +94,7 @@ Java_com_clipstudio_local_EditorialModel_generateNative(JNIEnv* env, jclass, jst
     // Greedy + light repetition penalty: small models otherwise loop on the same sentence until the limit.
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>
         sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(256, 1.15f, 0.0f, 0.0f));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(llama_vocab_n_tokens(llama_model_get_vocab(model)), 256, 1.15f, 0.0f, 0.0f));
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
     std::string result;
     bool ended = false;
