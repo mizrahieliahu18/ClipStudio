@@ -57,6 +57,8 @@ public class MainActivity extends Activity {
     private Spinner clipCount, clipDuration;
     private Uri automaticLocal;
     private TextView jobStatus;
+    private StudioUi.TabBar tabBar;
+    private LinearLayout continueRow,jobRow;
     private String lastJobResult="";
     private Switch batchMode, batchBrief;
     private EditText batchTitle;
@@ -125,28 +127,30 @@ public class MainActivity extends Activity {
         StudioUi.black(this);
         progressPanel = new StudioUi.ProgressPanel(this);
         status = progressPanel.message;
-        StudioUi.shell(this, scroll, progressPanel);
+        tabBar = new StudioUi.TabBar(this);
+        StudioUi.shell(this, scroll, progressPanel, tabBar);
+        progressPanel.setOnClickListener(v -> { if (ProcessingService.running) jobMenu(); });
         progressPanel.show("Listo para editar");
         layout.addView(StudioUi.wordmark(this, 34));
-        LinearLayout nav=new LinearLayout(this);
-        nav.setOrientation(LinearLayout.HORIZONTAL);
-        for(String item:new String[]{"Inicio","Proyectos","Ajustes"}) {
-            Button b=new Button(this);b.setText(item);StudioUi.button(b,false);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),dp(8));nav.addView(b,lp);
-            controls.add(b);
-            b.setOnClickListener(v->{if(working)return;autosave();if(item.equals("Inicio"))showPage(homePage);else if(item.equals("Proyectos"))showLibrary();else showPage(settingsPage);});
+        String[] sections={"Inicio","Proyectos","Ajustes"};
+        int[] icons={R.drawable.ic_tab_home,R.drawable.ic_tab_projects,R.drawable.ic_tab_settings};
+        for(int n=0;n<sections.length;n++){
+            String item=sections[n];
+            android.view.View tab=tabBar.addTab(item,icons[n],()->{if(working)return;autosave();if(item.equals("Inicio"))showPage(homePage);else if(item.equals("Proyectos"))showLibrary();else showPage(settingsPage);});
+            controls.add(tab);
         }
-        layout.addView(nav);
         homePage=page(layout);createPage=page(layout);resultsPage=page(layout);editPage=page(layout);settingsPage=page(layout);
         StudioUi.heading(homePage,"¿Qué quieres crear?");
         StudioUi.Workspace homeCards=new StudioUi.Workspace(this);
         homePage.addView(homeCards,new LinearLayout.LayoutParams(-1,-2));
         actionCard(homeCards.first,"Crear shorts con IA","Importa una conferencia. Elige cantidad y duración. Derashtudio prepara los clips.",true,()->showPage(createPage));
         actionCard(homeCards.second,"Conferencia a Word","Convierte una clase en un documento editorial editable.",false,this::openEditorial);
-        jobStatus=new TextView(this);jobStatus.setTextColor(StudioUi.MUTED);StudioUi.add(homePage,jobStatus);
-        button(homePage,"Ver / reanudar tarea pendiente",this::jobMenu);
-        button(homePage,"Continuar mi proyecto",()->{if(source!=null)showPage(editPage);else showLibrary();});
-        button(homePage,"Mis proyectos guardados",this::showLibrary);
+        // Secondary actions appear only when they apply; the tab bar already covers "Proyectos".
+        continueRow=StudioUi.row(this,"Continuar edición",null,()->{if(!working&&source!=null)showPage(editPage);});
+        StudioUi.add(homePage,continueRow);continueRow.setVisibility(android.view.View.GONE);controls.add(continueRow);
+        jobRow=StudioUi.row(this,"Tarea pendiente",null,this::jobMenu);
+        StudioUi.add(homePage,jobRow);jobRow.setVisibility(android.view.View.GONE);
+        jobStatus=new TextView(this);
 
         StudioUi.heading(createPage,"Nuevo proyecto · Shorts");
         label(createPage,"1 · Selecciona el video de tu dispositivo o pega un enlace de YouTube.");
@@ -331,6 +335,9 @@ public class MainActivity extends Activity {
         for(LinearLayout p:order)
             if(p!=null)p.setVisibility(p==target?android.view.View.VISIBLE:android.view.View.GONE);
         if(changed&&target!=null)StudioUi.enter(target,from<0||to>=from);
+        if(tabBar!=null)tabBar.select(target==homePage||target==createPage?0:target==resultsPage?1:target==settingsPage?2:-1);
+        if(continueRow!=null){continueRow.setVisibility(source!=null&&target==homePage?android.view.View.VISIBLE:android.view.View.GONE);
+            StudioUi.rowDetail(continueRow,activeTitle==null||activeTitle.isEmpty()?"Último clip abierto":activeTitle);}
         if(target!=editPage&&player!=null)player.pause();
         if(target==editPage&&ready)loadWaveform();
         scroll.post(()->scroll.scrollTo(0,0));
@@ -397,8 +404,13 @@ public class MainActivity extends Activity {
     private void refreshJob(){
         if(isDestroyed()||jobStatus==null)return;
         ProcessingJob j=ProcessingJob.read(this);
-        if(j==null){jobStatus.setText("No hay tareas pendientes.");return;}
-        String state=j.data.optString("state"),message=j.data.optString("message");
+        String state=j==null?"":j.data.optString("state"),message=j==null?"":j.data.optString("message");
+        // While it runs, the top bar shows it (tap to pause). The row only appears when it needs a decision.
+        boolean needsAction=j!=null&&!ProcessingService.running&&j.pending();
+        jobRow.setVisibility(needsAction?android.view.View.VISIBLE:android.view.View.GONE);
+        if(needsAction)StudioUi.rowDetail(jobRow,message);
+        ((TextView)((LinearLayout)jobRow.getChildAt(0)).getChildAt(0)).setText(state.equals("error")?"Tarea detenida · toca para ver":"Tarea en pausa · toca para reanudar");
+        if(j==null)return;
         jobStatus.setText(message);
         if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.show(message);}
         else if(!working){progressPanel.busy(false);}

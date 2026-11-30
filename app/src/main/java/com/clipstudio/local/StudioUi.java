@@ -250,6 +250,8 @@ final class StudioUi {
             message.setTextSize(13);
             message.setTextColor(TEXT);
             message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            message.setMaxLines(2);
+            message.setEllipsize(android.text.TextUtils.TruncateAt.END);
             addView(message, new LayoutParams(-1, -2));
             bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);
@@ -282,6 +284,102 @@ final class StudioUi {
             bar.setIndeterminate(percent < 0);
             if (percent >= 0) bar.setProgress(Math.min(100, percent), motion());
         }
+    }
+
+    /** Bottom navigation: one place to move between sections, like a native app. */
+    static final class TabBar extends LinearLayout {
+        private final java.util.List<LinearLayout> tabs = new java.util.ArrayList<>();
+        TabBar(Context c) {
+            super(c);
+            setOrientation(HORIZONTAL);
+            setBackgroundColor(BG);
+            setPadding(dp(c, 8), dp(c, 4), dp(c, 8), dp(c, 4));
+        }
+        View addTab(String label, int icon, Runnable action) {
+            Context c = getContext();
+            LinearLayout tab = new LinearLayout(c);
+            tab.setOrientation(VERTICAL);
+            tab.setGravity(Gravity.CENTER);
+            tab.setMinimumHeight(dp(c, 56));
+            tab.setClickable(true);
+            tab.setFocusable(true);
+            tab.setContentDescription(label);
+            ImageView image = new ImageView(c);
+            image.setImageResource(icon);
+            tab.addView(image, new LayoutParams(dp(c, 24), dp(c, 24)));
+            TextView text = new TextView(c);
+            text.setText(label);
+            text.setTextSize(12);
+            text.setPadding(0, dp(c, 4), 0, 0);
+            tab.addView(text);
+            tab.setOnClickListener(v -> action.run());
+            pressable(tab);
+            addView(tab, new LayoutParams(0, -2, 1));
+            tabs.add(tab);
+            select(-1);
+            return tab;
+        }
+        void select(int index) {
+            for (int i = 0; i < tabs.size(); i++) {
+                int color = i == index ? ACCENT : MUTED;
+                LinearLayout tab = tabs.get(i);
+                ((ImageView) tab.getChildAt(0)).setImageTintList(ColorStateList.valueOf(color));
+                ((TextView) tab.getChildAt(1)).setTextColor(color);
+                tab.setSelected(i == index);
+            }
+        }
+    }
+
+    /** Compact tappable row: title, optional detail, chevron. For secondary actions. */
+    static LinearLayout row(Context c, String title, String detail, Runnable action) {
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(c, 16), dp(c, 14), dp(c, 12), dp(c, 14));
+        row.setMinimumHeight(dp(c, 64));
+        row.setBackground(shape(c, SURFACE, 0, 16));
+        LinearLayout texts = new LinearLayout(c);
+        texts.setOrientation(VERTICAL);
+        TextView t = new TextView(c);
+        t.setText(title);
+        t.setTextSize(16);
+        t.setTextColor(TEXT);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        texts.addView(t);
+        TextView d = new TextView(c);
+        d.setTextSize(13);
+        d.setTextColor(MUTED);
+        d.setMaxLines(2);
+        d.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        d.setPadding(0, dp(c, 2), 0, 0);
+        texts.addView(d);
+        row.addView(texts, new LayoutParams(0, -2, 1));
+        ImageView chevron = new ImageView(c);
+        chevron.setImageResource(R.drawable.ic_chevron);
+        chevron.setImageTintList(ColorStateList.valueOf(MUTED));
+        row.addView(chevron, new LayoutParams(dp(c, 20), dp(c, 20)));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> action.run());
+        pressable(row);
+        rowDetail(row, detail);
+        return row;
+    }
+    static void rowDetail(LinearLayout row, String detail) {
+        TextView d = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1);
+        d.setText(detail == null ? "" : detail);
+        d.setVisibility(detail == null || detail.isEmpty() ? GONE : VISIBLE);
+    }
+
+    static LinearLayout shell(android.app.Activity a, ScrollView scroll, ProgressPanel progress, View bottom) {
+        LinearLayout root = shell(a, scroll, progress);
+        if (bottom != null) {
+            View line = new View(a);
+            line.setBackgroundColor(BORDER);
+            root.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(a, 1) / 2)));
+            root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
+        }
+        return root;
     }
 
     static LinearLayout shell(android.app.Activity a, ScrollView scroll, ProgressPanel progress) {

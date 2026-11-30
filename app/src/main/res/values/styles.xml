@@ -10,6 +10,19 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:alertDialogTheme">@style/DerashtudioDialog</item>
+    </style>
+    <style name="DerashtudioDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_background</item>
+        <item name="android:colorBackground">#141414</item>
+        <item name="android:colorAccent">#5EF0DD</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#A3A3A3</item>
+        <item name="android:buttonBarButtonStyle">@style/DerashtudioDialogButton</item>
+    </style>
+    <style name="DerashtudioDialogButton" parent="android:Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
     </style>
     <style name="DerashtudioLaunchTheme" parent="ClipStudioTheme">
         <item name="android:windowBackground">@drawable/launch_background</item>
