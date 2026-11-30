@@ -31,7 +31,7 @@ final class EditorialClipRanker {
             if(!overlap)pool.add(s);
             if(pool.size()>=n)break;
         }
-        try(EditorialModel editor=new EditorialModel(c,status)){
+        try(EditorialModel editor=new EditorialModel(c,status,true)){
             for(int i=0;i<pool.size();i++){
                 YouTubeEngine.Suggestion s=pool.get(i);
                 status.set("Evaluación editorial "+(i+1)+"/"+pool.size()+" ("+(100*i/pool.size())+"%)");

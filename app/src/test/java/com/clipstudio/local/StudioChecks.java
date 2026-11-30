@@ -14,6 +14,30 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class StudioChecks {
+    @Test public void jobCheckpointSurvivesReadAndResumesWithoutOverwrite() throws Exception {
+        Activity a=Robolectric.buildActivity(Activity.class).setup().get();
+        org.json.JSONObject input=new org.json.JSONObject();
+        input.put("kind","batch");input.put("count",4);input.put("limit",60);
+        ProcessingJob j=ProcessingJob.create(a,input);
+        j.data.put("wordDone",true);
+        j.data.put("clips",new org.json.JSONArray(java.util.Arrays.asList("clip_123")));
+        j.update("paused","Pausado");
+        ProcessingJob recovered=ProcessingJob.read(a);
+        assertEquals(j.id,recovered.id);assertTrue(recovered.pending());
+        assertTrue(recovered.data.optBoolean("wordDone"));assertEquals("clip_123",recovered.clips().get(0));
+        try{ProcessingJob.create(a,new org.json.JSONObject());fail("Overwrote pending job");}catch(IllegalStateException expected){}
+        ProcessingJob.discard(a);
+        assertFalse(ProcessingJob.read(a).pending());
+    }
+    @Test public void modelCleanupCannotDeleteProjectFiles() throws Exception {
+        Activity a=Robolectric.buildActivity(Activity.class).setup().get();
+        java.io.File model=new java.io.File(a.getFilesDir(),"Qwen3-1.7B-Q4_K_M.gguf.part");
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(model)){out.write(new byte[100]);}
+        java.io.File protectedFile=new java.io.File(a.getFilesDir(),"project.json");
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(protectedFile)){out.write(1);}
+        assertEquals(100L,ModelStorage.remove(a,new java.io.File[]{model,protectedFile},new boolean[]{true,true}));
+        assertFalse(model.exists());assertTrue(protectedFile.exists());
+    }
     @Test public void editorialEvaluationRejectsInvalidScore() throws Exception {
         EditorialClipRanker.Evaluation e=EditorialClipRanker.parse("{\"score\":85,\"standalone\":true,\"title\":\"La enseñanza\",\"reason\":\"Idea completa\"}");
         assertEquals(85,e.score);assertTrue(e.standalone);assertEquals("La enseñanza",e.title);

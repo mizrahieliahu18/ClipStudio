@@ -12,6 +12,9 @@ final class EditorialModel implements AutoCloseable {
     private static final String FILE = "Qwen3-4B-Q4_K_M.gguf";
     private static final String URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/" + FILE;
     private static final String SHA = "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5";
+    private static final String CLIP_FILE="Qwen3-1.7B-Q4_K_M.gguf";
+    private static final String CLIP_URL="https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/"+CLIP_FILE;
+    private static final String CLIP_SHA="d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5";
     private static native byte[] generateNative(String path, byte[] prompt, int threads, int maxOutput);
     private static native void releaseNative();
     private final File file;
@@ -20,10 +23,13 @@ final class EditorialModel implements AutoCloseable {
     static boolean isDownloaded(Context c){return new File(c.getFilesDir(),FILE).isFile();}
 
     EditorialModel(Context c, YouTubeEngine.Status status) throws Exception {
+        this(c,status,false);
+    }
+    EditorialModel(Context c,YouTubeEngine.Status status,boolean clips)throws Exception {
         // Avoid keeping two large native models resident at once.
         WhisperEngine.release();
         System.loadLibrary("clipeditor");
-        file = download(c, status);
+        file = download(c,status,clips?CLIP_FILE:FILE,clips?CLIP_URL:URL,clips?CLIP_SHA:SHA,clips?1282439264L:2497280256L);
         threads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors()));
     }
 
@@ -54,27 +60,26 @@ final class EditorialModel implements AutoCloseable {
 
     @Override public void close() { releaseNative(); }
 
-    private static File download(Context c, YouTubeEngine.Status status) throws Exception {
-        File target = new File(c.getFilesDir(), FILE);
+    private static File download(Context c,YouTubeEngine.Status status,String filename,String url,String sha,long expectedSize)throws Exception {
+        File target = new File(c.getFilesDir(), filename);
         if (target.isFile()) {
             status.set("Verificando el modelo editorial…");
-            if (SHA.equals(hash(target))) return target;
+            if (sha.equals(hash(target))) return target;
             if (!target.delete()) throw new IOException("No se pudo retirar el modelo dañado.");
         }
-        File part = new File(c.getFilesDir(), FILE + ".part");
-        final long expectedSize = 2497280256L;
-        if (part.length() == expectedSize && SHA.equals(hash(part))) {
+        File part = new File(c.getFilesDir(), filename + ".part");
+        if (part.length() == expectedSize && sha.equals(hash(part))) {
             if (!part.renameTo(target)) throw new IOException("No se pudo guardar el modelo.");
             return target;
         }
         if (part.length() >= expectedSize && !part.delete()) throw new IOException("No se pudo retirar descarga dañada.");
         long existing = part.length();
-        if (c.getFilesDir().getUsableSpace() < Math.max(0, 2900000000L - existing)) {
-            throw new IOException("Libera espacio para el modelo editorial (aprox. 2.5 GB).");
+        if (c.getFilesDir().getUsableSpace() < Math.max(0, expectedSize + 200000000L - existing)) {
+            throw new IOException("Libera espacio para descargar el modelo de IA.");
         }
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(URL).openConnection();
+            connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(60000);
             if (existing > 0) connection.setRequestProperty("Range", "bytes=" + existing + "-");
@@ -95,7 +100,7 @@ final class EditorialModel implements AutoCloseable {
                     out.write(buf, 0, n);
                     received += n;
                     if (total > 0) {
-                        int p = (int)(100 * received / total);
+                        int p = (int)Math.min(100,100 * received / total);
                         if (p != last) { status.set("Descargando modelo editorial: " + p + "%"); last = p; }
                     }
                 }
@@ -103,7 +108,8 @@ final class EditorialModel implements AutoCloseable {
             }
         } finally { if (connection != null) connection.disconnect(); }
         status.set("Comprobando SHA-256 del modelo editorial…");
-        if (!SHA.equals(hash(part))) {
+        if (part.length()<expectedSize)throw new IOException("Descarga incompleta; se conservó el avance.");
+        if (part.length()!=expectedSize || !sha.equals(hash(part))) {
             part.delete();
             throw new IOException("Modelo incompleto o SHA-256 incorrecto.");
         }

@@ -32,10 +32,12 @@ final class ProcessingJob {
         ProcessingJob j=new ProcessingJob(c,options);j.save();return j;
     }
     boolean pending(){String s=data.optString("state");return s.equals("queued")||s.equals("running")||s.equals("paused")||s.equals("error");}
-    synchronized void save()throws IOException {
+    void save()throws IOException {
+        synchronized(ProcessingJob.class){
         FileOutputStream out=null;
         try{out=file.startWrite();out.write(data.toString().getBytes(StandardCharsets.UTF_8));file.finishWrite(out);}
         catch(IOException e){if(out!=null)file.failWrite(out);throw e;}
+        }
     }
     synchronized void update(String state,String message)throws Exception{
         data.put("state",state);data.put("message",message);save();

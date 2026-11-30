@@ -167,6 +167,7 @@ final class StudioUi {
             bar.setVisibility(GONE);
         }
         void busy(boolean active) {
+            if(busy==active)return;
             busy = active;
             bar.setVisibility(active ? VISIBLE : GONE);
             if (active) { bar.setProgress(0); bar.setIndeterminate(true); }

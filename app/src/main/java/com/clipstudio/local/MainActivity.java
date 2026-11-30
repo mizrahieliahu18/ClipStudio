@@ -155,7 +155,7 @@ public class MainActivity extends Activity {
         clipDuration=spinner(createPage,new String[]{"15 segundos","30 segundos","45 segundos","60 segundos","90 segundos","120 segundos","180 segundos"});
         clipDuration.setSelection(3);
         semanticFocus=new EditText(this);semanticFocus.setHint("Tema de interés (opcional)");addControl(createPage,semanticFocus);
-        label(createPage,"Si hay subtítulos de YouTube, se aprovechan para analizar más rápido. En videos locales se analiza el audio. La evaluación editorial profunda descarga una sola vez 2.5 GB (puedes elegir modo rápido en Ajustes). Los clips se guardan con subtítulos para revisar y exportar.");
+        label(createPage,"Si hay subtítulos de YouTube, se aprovechan para analizar más rápido. En videos locales se analiza el audio. La evaluación editorial descarga una sola vez 1.28 GB (puedes elegir modo rápido en Ajustes). Los clips se guardan con subtítulos para revisar y exportar.");
         batchMode=new Switch(this);batchMode.setText("Generar también Word completo (modo lote)");addControl(createPage,batchMode);
         batchBrief=new Switch(this);batchBrief.setText("Incluir folleto semanal");batchBrief.setVisibility(android.view.View.GONE);addControl(createPage,batchBrief);
         batchMode.setOnCheckedChangeListener((v,checked)->batchBrief.setVisibility(checked?android.view.View.VISIBLE:android.view.View.GONE));
@@ -172,12 +172,13 @@ public class MainActivity extends Activity {
         StudioUi.heading(settingsPage,"Ajustes");
         semanticSearch=new Switch(this);semanticSearch.setText("Clasificación semántica local (primera descarga ~135 MB)");
         semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic",true));addControl(settingsPage,semanticSearch);
-        editorialRanking=new Switch(this);editorialRanking.setText("Evaluación editorial profunda (modelo local de 2.5 GB, más lenta)");
+        editorialRanking=new Switch(this);editorialRanking.setText("Evaluación editorial con IA (modelo local de 1.28 GB)");
         editorialRanking.setChecked(getPreferences(MODE_PRIVATE).getBoolean("editorialRanking",true));addControl(settingsPage,editorialRanking);
         editorialRanking.setOnCheckedChangeListener((v,checked)->getPreferences(MODE_PRIVATE).edit().putBoolean("editorialRanking",checked).apply());
         label(settingsPage,"Modelo para subtítulos");
         model=spinner(settingsPage,new String[]{"Tiny q5_1 · rápido","Base q5_1 · equilibrado","Small q5_1 · mayor precisión"});
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",1));
+        button(settingsPage,"Administrar modelos y almacenamiento",this::manageModels);
         button(settingsPage,"Diccionario de correcciones",this::editDictionary);
         button(settingsPage,"Respaldar o transferir proyectos",this::backupMenu);
         button(settingsPage,"Volver al inicio",()->showPage(homePage));
@@ -369,9 +370,9 @@ public class MainActivity extends Activity {
         }catch(Exception e){note(e.getMessage());jobMenu();}
     }
     private void startProcessing(){
+        ProcessingService.start(this);
         if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},707);
-        ProcessingService.start(this);
     }
     private void refreshJob(){
         if(isDestroyed()||jobStatus==null)return;
@@ -387,6 +388,24 @@ public class MainActivity extends Activity {
             else if(!working)note(message);
         }
     }
+    private void manageModels(){
+        if(working||ProcessingService.running){note("Pausa el procesamiento antes de administrar los modelos.");return;}
+        File[] candidates=ModelStorage.files(this);
+        if(candidates.length==0){note("Todavía no hay modelos descargados.");return;}
+        String[] names=new String[candidates.length];boolean[] checked=new boolean[names.length];
+        for(int i=0;i<names.length;i++)names[i]=candidates[i].getName()+" · "+android.text.format.Formatter.formatFileSize(this,candidates[i].length());
+        new AlertDialog.Builder(this).setTitle("Modelos descargados")
+            .setMultiChoiceItems(names,checked,(d,i,value)->checked[i]=value)
+            .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar seleccionados",(d,w)->{
+                if(ProcessingService.running||working){note("Hay procesamiento activo.");return;}
+                new AlertDialog.Builder(this).setTitle("Liberar almacenamiento").setMessage("Se eliminarán únicamente los modelos seleccionados. Tus videos, Word y proyectos se conservarán. Se descargarán otra vez si los necesitas.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(x,y)->{
+                        if(ProcessingService.running||working)return;
+                        try{long freed=ModelStorage.remove(this,candidates,checked);note("Espacio liberado: "+android.text.format.Formatter.formatFileSize(this,freed));}
+                        catch(Exception|LinkageError e){note("Almacenamiento: "+e.getMessage());}
+                    }).show();
+            }).show();
+    }
     private void jobMenu(){
         ProcessingJob j=ProcessingJob.read(this);
         if(j==null){note("No hay una tarea pendiente.");return;}
@@ -396,6 +415,7 @@ public class MainActivity extends Activity {
         else if(j.pending())d.setPositiveButton("Reanudar",(x,w)->{try{startProcessing();}catch(Exception e){note(e.getMessage());}})
                 .setNegativeButton("Descartar",(x,w)->{try{ProcessingJob.discard(this);}catch(Exception e){note(e.getMessage());}});
         else if(!j.clips().isEmpty())d.setPositiveButton("Ver clips",(x,w)->showResults(j.clips(),message));
+        if(!ProcessingService.running&&!j.data.optString("editorialFolder").isEmpty()&&!j.pending())d.setNegativeButton("Abrir Word",(x,w)->{Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);});
         d.show();
     }
     private void showLibrary(){

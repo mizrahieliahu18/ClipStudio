@@ -99,6 +99,10 @@ public final class EditorialActivity extends Activity {
         button("Crear shorts de esta conferencia",this::sendToClips);
         showDocument(false);
         jobHandler.post(poll);
+        String completed=getIntent().getStringExtra("completedFolder");
+        if(completed!=null)for(EditorialProject p:EditorialProject.library(this))if(p.folder.getName().equals(completed)){
+            project=p;currentKey=p.key;selectedOutput="full";title.setText(p.text("title"));author.setText(p.text("author"));date.setText(p.text("date"));body.setText(editedText(p,"full"));showDocument(true);break;
+        }
         pauseButton = new Button(this);
         pauseButton.setText("Pausar y conservar avance");
         pauseButton.setVisibility(View.GONE);
@@ -231,9 +235,10 @@ public final class EditorialActivity extends Activity {
             options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
             options.put("author",speaker);options.put("date",when);
             ProcessingJob j=ProcessingJob.create(this,options);observedJob=j.id;
+            ProcessingService.start(this);
             if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
                 requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},708);
-            ProcessingService.start(this);busy(true);
+            busy(true);
         }catch(Exception e){note(e.getMessage());}
     }
     private void refreshBackground(){
