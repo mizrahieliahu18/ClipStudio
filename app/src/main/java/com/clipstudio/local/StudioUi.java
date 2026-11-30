@@ -333,13 +333,13 @@ final class StudioUi {
     /** Compact tappable row: title, optional detail, chevron. For secondary actions. */
     static LinearLayout row(Context c, String title, String detail, Runnable action) {
         LinearLayout row = new LinearLayout(c);
-        row.setOrientation(HORIZONTAL);
+        row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(c, 16), dp(c, 14), dp(c, 12), dp(c, 14));
         row.setMinimumHeight(dp(c, 64));
         row.setBackground(shape(c, SURFACE, 0, 16));
         LinearLayout texts = new LinearLayout(c);
-        texts.setOrientation(VERTICAL);
+        texts.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(c);
         t.setText(title);
         t.setTextSize(16);
@@ -353,11 +353,11 @@ final class StudioUi {
         d.setEllipsize(android.text.TextUtils.TruncateAt.END);
         d.setPadding(0, dp(c, 2), 0, 0);
         texts.addView(d);
-        row.addView(texts, new LayoutParams(0, -2, 1));
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
         ImageView chevron = new ImageView(c);
         chevron.setImageResource(R.drawable.ic_chevron);
         chevron.setImageTintList(ColorStateList.valueOf(MUTED));
-        row.addView(chevron, new LayoutParams(dp(c, 20), dp(c, 20)));
+        row.addView(chevron, new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(v -> action.run());
@@ -368,7 +368,7 @@ final class StudioUi {
     static void rowDetail(LinearLayout row, String detail) {
         TextView d = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1);
         d.setText(detail == null ? "" : detail);
-        d.setVisibility(detail == null || detail.isEmpty() ? GONE : VISIBLE);
+        d.setVisibility(detail == null || detail.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     static LinearLayout shell(android.app.Activity a, ScrollView scroll, ProgressPanel progress, View bottom) {

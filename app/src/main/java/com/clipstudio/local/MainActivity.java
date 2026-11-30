@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
         semanticSearch=new Switch(this);semanticSearch.setText("Clasificación semántica local (primera descarga ~135 MB)");
         semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic",true));addControl(settingsPage,semanticSearch);
         editorialRanking=new Switch(this);editorialRanking.setText("Evaluación editorial con IA (modelo local de 1.28 GB)");
-        editorialRanking.setChecked(getPreferences(MODE_PRIVATE).getBoolean("editorialRanking",true));addControl(settingsPage,editorialRanking);
+        editorialRanking.setChecked(getPreferences(MODE_PRIVATE).getBoolean("editorialRanking",false));addControl(settingsPage,editorialRanking);
         editorialRanking.setOnCheckedChangeListener((v,checked)->getPreferences(MODE_PRIVATE).edit().putBoolean("editorialRanking",checked).apply());
         label(settingsPage,"Modelo para subtítulos");
         model=spinner(settingsPage,new String[]{"Tiny q5_1 · rápido","Base q5_1 · equilibrado","Small q5_1 · mayor precisión"});

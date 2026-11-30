@@ -199,6 +199,7 @@ final class YouTubeEngine  {
         req.addOption("-f","bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/b[height<=720]");
         req.addOption("--merge-output-format","mp4");
         req.addOption("--force-keyframes-at-cuts");
+        req.addOption("--concurrent-fragments","4");
         req.addOption("--newline");
         req.addOption("--no-mtime");
         req.addOption("-o",new File(dir,"video.%(ext)s").getAbsolutePath());
@@ -247,7 +248,11 @@ final class YouTubeEngine  {
         if (ready.isFile()) return ready;
         YoutubeDLRequest request = new YoutubeDLRequest(checkUrl(url));
         request.addOption("--no-playlist");
-        request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best");
+        // Whisper only needs 16 kHz mono: the smallest audio stream is enough and is 2-3x lighter.
+        request.addOption("-f", "worstaudio[ext=m4a]/worstaudio[acodec^=opus]/bestaudio[ext=m4a]/bestaudio/best");
+        // YouTube throttles long single connections; 10 MB chunks and parallel fragments avoid it.
+        request.addOption("--http-chunk-size", "10M");
+        request.addOption("--concurrent-fragments", "4");
         request.addOption("-o", new File(folder, "download.%(ext)s").getAbsolutePath());
         status.set("Descargando audio completo, sin video HD…");
         YoutubeDL.getInstance().execute(request, null, (percent, eta, line) -> {
