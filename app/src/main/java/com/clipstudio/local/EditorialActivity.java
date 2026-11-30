@@ -22,6 +22,9 @@ public final class EditorialActivity extends Activity {
     private Uri local;
     private EditorialProject project;
     private boolean working, loading;
+    private String observedJob="";
+    private final Handler jobHandler=new Handler(Looper.getMainLooper());
+    private final Runnable poll=new Runnable(){public void run(){refreshBackground();jobHandler.postDelayed(this,1000);}};
     private final java.util.concurrent.atomic.AtomicBoolean pauseRequested = new java.util.concurrent.atomic.AtomicBoolean();
     private Button pauseButton;
     private final java.util.List<View> controls = new java.util.ArrayList<>();
@@ -95,6 +98,7 @@ public final class EditorialActivity extends Activity {
         button("Exportar transcripción original a Word", this::exportSource);
         button("Crear shorts de esta conferencia",this::sendToClips);
         showDocument(false);
+        jobHandler.post(poll);
         pauseButton = new Button(this);
         pauseButton.setText("Pausar y conservar avance");
         pauseButton.setVisibility(View.GONE);
@@ -183,6 +187,7 @@ public final class EditorialActivity extends Activity {
     }
     private void requestPause() {
         if (!working) return;
+        if(ProcessingService.running){ProcessingService.pause(this);pauseButton.setEnabled(false);note("Pausa solicitada; se guardará el avance.");return;}
         pauseRequested.set(true);
         pauseButton.setEnabled(false);
         note("Pausa solicitada: se conserva el avance al terminar la operación actual.");
@@ -218,60 +223,35 @@ public final class EditorialActivity extends Activity {
         final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
         final String kind = output.getSelectedItemPosition() == 1 ? "brief" : "full";
         final String heading = title.getText().toString(), speaker = author.getText().toString(), when = date.getText().toString();
-        saveEdit();
-        pauseRequested.set(false);
-        busy(true);
-        worker.execute(() -> {
-            EditorialProject checkpoint = null;
-            try {
-                String actualMode=mode;
-                if(mode.equals("auto")) {
-                    actualMode="whisper";
-                    for(EditorialProject existing:EditorialProject.library(this)) {
-                        if(existing.state.optBoolean("transcribed")&&existing.state.optBoolean("youtube")&&YouTubeEngine.sameVideo(source,existing.key)) {actualMode=existing.text("method");break;}
-                    }
-                }
-                EditorialProject p = new EditorialProject(this, source, youtube, actualMode, selected, dictionary);
-                checkpoint = p;
-                p.state.put("title", heading);
-                p.state.put("author", speaker);
-                p.state.put("date", when);
-                p.save();
-                p.transcribe(this::guardedStatus);
-                guardedStatus("Transcripción completa guardada.");
-                String generated = redact ? p.draft(kind.equals("brief"), this::guardedStatus) : p.text(kind);
-                p.state.put("title", heading);
-                p.state.put("author", speaker);
-                p.state.put("date", when);
-                p.save();
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    project = p;
-                    currentKey = source;
-                    selectedOutput = kind;
-                    body.setText(editedText(p, kind));
-                    showDocument(true);
-                    note(redact ? "Borrador listo para revisión editorial." : "Transcripción completa guardada. Puedes consultarla o redactar.");
-                });
-            } catch (java.util.concurrent.CancellationException e) {
-                note("Proceso pausado. Abre la conferencia en la biblioteca para continuar.");
-            } catch (Exception | LinkageError e) {
-                note("Proceso detenido: " + e.getMessage() + ". Puedes continuar con la misma fuente o desde la biblioteca.");
-            } finally {
-                final EditorialProject recovered = checkpoint;
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    if (recovered != null) {
-                        project = recovered;
-                        currentKey = recovered.key;
-                        selectedOutput = kind;
-                        body.setText(editedText(recovered, kind));
-                        if(recovered.state.optBoolean("transcribed"))showDocument(true);
-                    }
-                    busy(false);
-                });
+        try{
+            saveEdit();
+            org.json.JSONObject options=new org.json.JSONObject();
+            options.put("kind","word");options.put("url",youtube?source:"");options.put("local",youtube?"":source);
+            options.put("method",mode);options.put("model",selected.name());options.put("brief",kind.equals("brief"));
+            options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
+            options.put("author",speaker);options.put("date",when);
+            ProcessingJob j=ProcessingJob.create(this,options);observedJob=j.id;
+            if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},708);
+            ProcessingService.start(this);busy(true);
+        }catch(Exception e){note(e.getMessage());}
+    }
+    private void refreshBackground(){
+        if(isDestroyed())return;
+        ProcessingJob j=ProcessingJob.read(this);
+        if(j==null||!"word".equals(j.data.optString("kind")))return;
+        if(ProcessingService.running){
+            if(!working)busy(true);note(j.data.optString("message"));observedJob=j.id;return;
+        }
+        if(working)busy(false);
+        if(j.id.equals(observedJob)){
+            observedJob="";note(j.data.optString("message"));
+            String folder=j.data.optString("editorialFolder");
+            if(!folder.isEmpty())for(EditorialProject p:EditorialProject.library(this))if(p.folder.getName().equals(folder)){
+                project=p;currentKey=p.key;selectedOutput=j.data.optBoolean("brief")?"brief":"full";
+                body.setText(editedText(p,selectedOutput));showDocument(true);break;
             }
-        });
+        }
     }
     private String editedText(EditorialProject p, String kind) {
         String key = kind + "Edited";
@@ -449,9 +429,10 @@ public final class EditorialActivity extends Activity {
     }
     @Override protected void onStop() { saveEdit(); super.onStop(); }
     @Override public void onBackPressed() {
+        if (working&&ProcessingService.running) { finish(); return; }
         if (working) { requestPause(); return; }
         saveEdit();
         super.onBackPressed();
     }
-    @Override protected void onDestroy() { worker.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { jobHandler.removeCallbacks(poll);worker.shutdownNow(); super.onDestroy(); }
 }

@@ -30,8 +30,8 @@ android {
         ndk { abiFilters buildAbi }
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         externalNativeBuild { cmake { arguments '-DCMAKE_BUILD_TYPE=Release', '-DANDROID_STL=c++_shared' } }
-        versionCode 5
-        versionName '0.5'
+        versionCode 6
+        versionName '0.6-dev'
     }
     ndkVersion '28.2.13676358'
     externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }

@@ -50,6 +50,10 @@ public class MainActivity extends Activity {
     private TextView localName, resultSummary;
     private Spinner clipCount, clipDuration;
     private Uri automaticLocal;
+    private TextView jobStatus;
+    private String lastJobResult="";
+    private Switch batchMode, batchBrief;
+    private final Runnable jobPoll=new Runnable(){public void run(){refreshJob();handler.postDelayed(this,1000);}};
     private Switch editorialRanking;
     private LinearLayout activePage;
     private String openProjectName;
@@ -93,6 +97,7 @@ public class MainActivity extends Activity {
             if(screen==1)showPage(createPage);else if(screen==2)showPage(editPage);else if(screen==3)showLibrary();else if(screen==4)showPage(settingsPage);
         }
         handler.post(previewLoop);
+        handler.post(jobPoll);
         new Thread(() -> YouTubeEngine.updateDaily(getApplicationContext()), "yt-dlp-update").start();
     }
 
@@ -129,6 +134,8 @@ public class MainActivity extends Activity {
         homePage.addView(homeCards,new LinearLayout.LayoutParams(-1,-2));
         actionCard(homeCards.first,"Crear shorts con IA","Importa una conferencia. Elige cantidad y duración. Derashtudio prepara los clips.",true,()->showPage(createPage));
         actionCard(homeCards.second,"Conferencia a Word","Convierte una clase en un documento editorial editable.",false,this::openEditorial);
+        jobStatus=new TextView(this);jobStatus.setTextColor(StudioUi.MUTED);StudioUi.add(homePage,jobStatus);
+        button(homePage,"Ver / reanudar tarea pendiente",this::jobMenu);
         button(homePage,"Continuar mi proyecto",()->{if(source!=null)showPage(editPage);else showLibrary();});
         button(homePage,"Mis proyectos guardados",this::showLibrary);
 
@@ -149,6 +156,9 @@ public class MainActivity extends Activity {
         clipDuration.setSelection(3);
         semanticFocus=new EditText(this);semanticFocus.setHint("Tema de interés (opcional)");addControl(createPage,semanticFocus);
         label(createPage,"Si hay subtítulos de YouTube, se aprovechan para analizar más rápido. En videos locales se analiza el audio. La evaluación editorial profunda descarga una sola vez 2.5 GB (puedes elegir modo rápido en Ajustes). Los clips se guardan con subtítulos para revisar y exportar.");
+        batchMode=new Switch(this);batchMode.setText("Generar también Word completo (modo lote)");addControl(createPage,batchMode);
+        batchBrief=new Switch(this);batchBrief.setText("Incluir folleto semanal");batchBrief.setVisibility(android.view.View.GONE);addControl(createPage,batchBrief);
+        batchMode.setOnCheckedChangeListener((v,checked)->batchBrief.setVisibility(checked?android.view.View.VISIBLE:android.view.View.GONE));
         button(createPage,"Generar clips automáticamente",this::generateAutomatic);
         button(createPage,"Edición manual (opcional)",()->{openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
         button(createPage,"Volver al inicio",()->showPage(homePage));
@@ -317,6 +327,7 @@ public class MainActivity extends Activity {
         card.setOnClickListener(v->{if(!working)action.run();});StudioUi.add(parent,card);
     }
     private void openEditorial() {
+        if(ProcessingService.running){jobMenu();return;}
         autosave();
         Intent intent=new Intent(this,EditorialActivity.class);
         intent.putExtra("url",youtube.getText().toString());
@@ -346,26 +357,46 @@ public class MainActivity extends Activity {
         final boolean deep=editorialRanking.isChecked();
         final WhisperEngine.Model selected=WhisperEngine.Model.values()[model.getSelectedItemPosition()];
         getPreferences(MODE_PRIVATE).edit().putInt("model",model.getSelectedItemPosition()).putBoolean("semantic",ai).apply();
-        final Bundle defaults=snapshot();
-        defaults.putInt("style",3);
-        defaults.putInt("color",0);
-        defaults.putInt("font",3);
-        defaults.putInt("faceTracking",0);
-        autosave();
-        task(()->{
-            try{
-                AutoClipEngine.Result r=AutoClipEngine.generate(this,uri,url,count,limit,focus,ai,deep,selected,rules,defaults,drafts,this::note);
-                runOnUiThread(()->{
-                    if(isDestroyed())return;
-                    generatedNames=new ArrayList<>(r.names);
-                    showResults(r.names,r.summary());
-                    note(r.summary());
-                });
-            }catch(Exception|LinkageError e){
-                runOnUiThread(()->{if(!isDestroyed())new AlertDialog.Builder(this).setTitle("No se pudieron preparar los clips").setMessage(String.valueOf(e.getMessage())).setPositiveButton("Aceptar",null).show();});
-                note("Error: "+e.getMessage());
-            }
-        });
+        try{
+            org.json.JSONObject options=new org.json.JSONObject();
+            options.put("kind",batchMode.isChecked()?"batch":"clips");
+            options.put("brief",batchBrief.isChecked());options.put("redact",true);
+            options.put("local",uri==null?"":uri.toString());options.put("url",url);
+            options.put("count",count);options.put("limit",limit);options.put("focus",focus);
+            options.put("dictionary",rules);options.put("semantic",ai);options.put("deep",deep);
+            options.put("model",selected.name());
+            autosave();ProcessingJob.create(this,options);startProcessing();showPage(homePage);
+        }catch(Exception e){note(e.getMessage());jobMenu();}
+    }
+    private void startProcessing(){
+        if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},707);
+        ProcessingService.start(this);
+    }
+    private void refreshJob(){
+        if(isDestroyed()||jobStatus==null)return;
+        ProcessingJob j=ProcessingJob.read(this);
+        if(j==null){jobStatus.setText("No hay tareas pendientes.");return;}
+        String state=j.data.optString("state"),message=j.data.optString("message");
+        jobStatus.setText(message);
+        if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.show(message);}
+        else if(!working){progressPanel.busy(false);}
+        if(state.equals("done")&&!j.id.equals(lastJobResult)){
+            lastJobResult=j.id;
+            if(!j.clips().isEmpty()&&!working&&activePage==homePage)showResults(j.clips(),message);
+            else if(!working)note(message);
+        }
+    }
+    private void jobMenu(){
+        ProcessingJob j=ProcessingJob.read(this);
+        if(j==null){note("No hay una tarea pendiente.");return;}
+        String message=j.data.optString("message");
+        AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle("Procesamiento").setMessage(message).setNeutralButton("Cerrar",null);
+        if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->ProcessingService.pause(this));
+        else if(j.pending())d.setPositiveButton("Reanudar",(x,w)->{try{startProcessing();}catch(Exception e){note(e.getMessage());}})
+                .setNegativeButton("Descartar",(x,w)->{try{ProcessingJob.discard(this);}catch(Exception e){note(e.getMessage());}});
+        else if(!j.clips().isEmpty())d.setPositiveButton("Ver clips",(x,w)->showResults(j.clips(),message));
+        d.show();
     }
     private void showLibrary(){
         showResults(Arrays.asList(drafts.names()),"Proyectos guardados en este dispositivo");
@@ -481,6 +512,7 @@ public class MainActivity extends Activity {
 
     private boolean begin() {
         if (working || isDestroyed()) return false;
+        if(ProcessingService.running){note("Hay una conferencia procesándose. Pausa o espera a que termine.");return false;}
         working = true;
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         progressPanel.busy(true);
@@ -1066,6 +1098,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         handler.removeCallbacks(previewLoop);
+        handler.removeCallbacks(jobPoll);
         exporter.cancel();
         worker.shutdown();
         if (player != null) player.stopPlayback();
