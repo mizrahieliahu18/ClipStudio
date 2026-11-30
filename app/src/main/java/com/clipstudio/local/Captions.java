@@ -127,6 +127,15 @@ final class Captions {
         return Math.max(0, Math.min(count - 1, (int)(ratio * count)));
     }
 
+    /** Start time (seconds, clip-relative) of the active word; approximated when Whisper timings are missing. */
+    static double activeWordStart(Cue cue, double seconds) {
+        int active = activeWord(cue, seconds);
+        if (active < 0) return seconds;
+        int count = words(cue.text).length;
+        if (cue.wordStarts != null && cue.wordStarts.length == count) return cue.wordStarts[active];
+        return cue.start + (cue.end - cue.start) * active / count;
+    }
+
     static double[] editedWordStarts(Cue original, double start, double end, String text) {
         if (original == null || original.wordStarts == null) return null;
         if (Math.abs(start - original.start) > 0.0001 || Math.abs(end - original.end) > 0.0001) return null;

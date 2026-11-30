@@ -2,11 +2,11 @@
 <resources>
     <style name="ClipStudioTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#A9F0E8</item>
-        <item name="android:windowBackground">#101113</item>
-        <item name="android:colorBackground">#101113</item>
-        <item name="android:statusBarColor">#101113</item>
-        <item name="android:navigationBarColor">#101113</item>
+        <item name="android:colorAccent">#5EF0DD</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowSoftInputMode">adjustResize</item>

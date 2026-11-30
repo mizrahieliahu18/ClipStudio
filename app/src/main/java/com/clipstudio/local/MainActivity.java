@@ -122,6 +122,7 @@ public class MainActivity extends Activity {
         layout.setPadding(dp(16), dp(12), dp(16), dp(20));
         layout.setBackgroundColor(StudioUi.BG);
         scroll.addView(layout);
+        StudioUi.black(this);
         progressPanel = new StudioUi.ProgressPanel(this);
         status = progressPanel.message;
         StudioUi.shell(this, scroll, progressPanel);
@@ -323,9 +324,13 @@ public class MainActivity extends Activity {
         parent.addView(child,new LinearLayout.LayoutParams(-1,-2));return child;
     }
     private void showPage(LinearLayout target) {
+        LinearLayout[] order={homePage,createPage,resultsPage,editPage,settingsPage};
+        int from=Arrays.asList(order).indexOf(activePage),to=Arrays.asList(order).indexOf(target);
+        boolean changed=activePage!=target;
         activePage=target;
-        for(LinearLayout p:new LinearLayout[]{homePage,createPage,resultsPage,editPage,settingsPage})
+        for(LinearLayout p:order)
             if(p!=null)p.setVisibility(p==target?android.view.View.VISIBLE:android.view.View.GONE);
+        if(changed&&target!=null)StudioUi.enter(target,from<0||to>=from);
         if(target!=editPage&&player!=null)player.pause();
         if(target==editPage&&ready)loadWaveform();
         scroll.post(()->scroll.scrollTo(0,0));
@@ -333,13 +338,13 @@ public class MainActivity extends Activity {
     private void actionCard(LinearLayout parent,String title,String subtitle,boolean primary,Runnable action) {
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18),dp(18),dp(18),dp(18));
-        card.setBackground(StudioUi.shape(this,primary?StudioUi.ACCENT:StudioUi.SURFACE,0,18));
-        TextView heading=new TextView(this);heading.setText(title+"  ›");heading.setTextSize(23);heading.setTypeface(null,Typeface.BOLD);
-        heading.setTextColor(primary?StudioUi.BG:StudioUi.TEXT);card.addView(heading);
-        TextView text=new TextView(this);text.setText(subtitle);text.setTextSize(15);text.setTextColor(primary?StudioUi.BG:StudioUi.MUTED);
+        card.setBackground(StudioUi.shape(this,primary?StudioUi.ACCENT:StudioUi.SURFACE,0,16));
+        TextView heading=new TextView(this);heading.setText(title+"  ›");heading.setTextSize(21);heading.setTypeface(StudioUi.display(this));
+        heading.setTextColor(primary?StudioUi.ON_ACCENT:StudioUi.TEXT);card.addView(heading);
+        TextView text=new TextView(this);text.setText(subtitle);text.setTextSize(15);text.setTextColor(primary?StudioUi.ON_ACCENT:StudioUi.MUTED);
         text.setPadding(0,dp(10),0,dp(6));card.addView(text);
         card.setFocusable(true);card.setClickable(true);controls.add(card);
-        card.setOnClickListener(v->{if(!working)action.run();});StudioUi.add(parent,card);
+        card.setOnClickListener(v->{if(!working)action.run();});StudioUi.pressable(card);StudioUi.add(parent,card);
     }
     private void openEditorial() {
         if(ProcessingService.running){jobMenu();return;}
@@ -471,6 +476,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){label(resultCards,"No se pudo abrir "+name);}
         }
         showPage(resultsPage);
+        StudioUi.stagger(resultCards);
     }
     private void exportAll() {
         if(generatedNames.isEmpty()){note("No hay clips para exportar.");return;}
@@ -561,6 +567,8 @@ public class MainActivity extends Activity {
         editor.setBusy(false);
         progressPanel.busy(false);
         if (message != null) progressPanel.show(message);
+        if (message != null && message.matches("(?is).*(guardado|exportad|preparados|listo).*") && !message.toLowerCase(Locale.ROOT).startsWith("error"))
+            StudioUi.success(progressPanel);
         autosave();
     }
 

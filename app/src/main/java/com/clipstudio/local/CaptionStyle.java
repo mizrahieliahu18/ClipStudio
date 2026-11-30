@@ -8,6 +8,7 @@ import android.text.style.AbsoluteSizeSpan;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.CharacterStyle;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.text.style.UpdateAppearance;
@@ -36,10 +37,11 @@ final class CaptionStyle {
         if (result.length() == 0) return result;
         boolean karaoke = mode == KARAOKE || mode == POP;
         int primary = karaoke ? Color.WHITE : tint;
-        int highlight = tint == Color.WHITE ? 0xffffd54f : tint;
+        int highlight = tint == Color.WHITE ? StudioUi.ACCENT : tint;
         result.setSpan(new ForegroundColorSpan(primary), 0, result.length(), 0);
         String family = font == 1 ? "sans-serif-condensed" : font == 2 ? "serif" : font == 3 ? "sans-serif-black" : "sans-serif";
-        result.setSpan(new TypefaceSpan(family), 0, result.length(), 0);
+        Typeface montserrat = font == 3 ? StudioUi.blackIfLoaded() : null;
+        result.setSpan(montserrat != null ? new TypefaceSpan(montserrat) : new TypefaceSpan(family), 0, result.length(), 0);
         if (pixelSize > 0) result.setSpan(new AbsoluteSizeSpan(pixelSize), 0, result.length(), 0);
         if (mode == 1 || karaoke) result.setSpan(new StyleSpan(Typeface.BOLD), 0, result.length(), 0);
         if (mode == 2) result.setSpan(new BackgroundColorSpan(0xbb000000), 0, result.length(), 0);
@@ -51,6 +53,12 @@ final class CaptionStyle {
             while (matcher.find()) {
                 if (index++ == active) {
                     result.setSpan(new ForegroundColorSpan(highlight), matcher.start(), matcher.end(), 0);
+                    // Karaoke pop: 1 → 1.08 → 1 over the first 180 ms of the word.
+                    double t = (seconds - Captions.activeWordStart(cue, seconds)) / 0.18;
+                    if (t >= 0 && t < 1) {
+                        float scale = (float)(1 + 0.08 * Math.sin(Math.PI * t));
+                        result.setSpan(new RelativeSizeSpan(scale), matcher.start(), matcher.end(), 0);
+                    }
                     if (mode == POP) result.setSpan(new BackgroundColorSpan(0xcc151515),
                             matcher.start(), matcher.end(), 0);
                     break;

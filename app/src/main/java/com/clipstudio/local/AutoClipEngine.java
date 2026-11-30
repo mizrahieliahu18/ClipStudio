@@ -60,23 +60,36 @@ final class AutoClipEngine {
         Map<YouTubeEngine.Suggestion,EditorialClipRanker.Evaluation> evaluation=new HashMap<>();
         List<YouTubeEngine.Suggestion> finalClips=new ArrayList<>(selected.suggestions);
         String evaluationNote="";
+        Set<YouTubeEngine.Suggestion> lowConfidence=new HashSet<>();
         if(deep&&!finalClips.isEmpty()){
             try {
                 evaluation=EditorialClipRanker.evaluate(c,finalClips,count,status);
                 final Map<YouTubeEngine.Suggestion,EditorialClipRanker.Evaluation> ratings=evaluation;
-                finalClips.removeIf(s->!ratings.containsKey(s)||!ratings.get(s).standalone||ratings.get(s).score<55);
-                finalClips.sort((a,b)->Integer.compare(ratings.get(b).score,ratings.get(a).score));
+                List<YouTubeEngine.Suggestion> rated=new ArrayList<>(finalClips);
+                rated.removeIf(s->!ratings.containsKey(s));
+                rated.sort((a,b)->Integer.compare(ratings.get(b).score,ratings.get(a).score));
+                List<YouTubeEngine.Suggestion> approved=new ArrayList<>(rated);
+                approved.removeIf(s->!ratings.get(s).standalone||ratings.get(s).score<45);
+                if(approved.isEmpty()&&!rated.isEmpty()){
+                    // A small local model is strict with lecture excerpts; never discard every candidate.
+                    approved=new ArrayList<>(rated.subList(0,Math.min(count,rated.size())));
+                    for(YouTubeEngine.Suggestion s:approved)lowConfidence.add(s);
+                    evaluationNote="La IA no aprobó ningún fragmento ("+rated.size()+" evaluados); se entregan los mejores con baja confianza";
+                }else if(rated.isEmpty()){
+                    approved=finalClips;
+                }
+                finalClips=approved;
             }catch(java.util.concurrent.CancellationException e){throw e;}catch(Exception|LinkageError e){evaluationNote="Evaluación profunda no disponible: "+e.getMessage();status.set(evaluationNote);}
         }
         if(finalClips.size()>count)finalClips=new ArrayList<>(finalClips.subList(0,count));
-        if(finalClips.isEmpty())throw new IOException("No se encontraron fragmentos con límites de ideas fiables en la duración solicitada. Prueba una duración mayor.");
+        if(finalClips.isEmpty())throw new IOException("No se encontraron frases completas que quepan en "+limit+" s. Prueba una duración mayor.");
         org.json.JSONArray plan=new org.json.JSONArray();
         for(YouTubeEngine.Suggestion s:finalClips){
             EditorialClipRanker.Evaluation rating=evaluation.get(s);
             org.json.JSONObject entry=new org.json.JSONObject();
             entry.put("a",s.a);entry.put("b",s.b);
             entry.put("title",rating!=null&&!rating.title.isEmpty()?rating.title:ClipSelector.title(s.text));
-            entry.put("reason",rating!=null?rating.reason:selected.semantic?"Límites de frases y relevancia temática":"Límites de frases y pausas");
+            entry.put("reason",rating!=null?(lowConfidence.contains(s)?"Baja confianza · ":"")+rating.reason:selected.semantic?"Límites de frases y relevancia temática":"Límites de frases y pausas");
             plan.put(entry);
         }
         android.util.AtomicFile atomic=new android.util.AtomicFile(planFile);

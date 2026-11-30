@@ -13,14 +13,105 @@ import java.util.regex.Pattern;
 
 /** Shared, neutral studio design. Layout changes do not recreate the editor or player. */
 final class StudioUi {
-    static final int BG = 0xff101113;
-    static final int SURFACE = 0xff1d1f22;
-    static final int TEXT = 0xfff5f5f6;
-    static final int MUTED = 0xffaeb2b9;
-    static final int ACCENT = 0xffa9f0e8;
-    static final int BRAND_LIGHT = 0xffe4e6e8;
-    static final int BRAND_MINT = 0xff79e3d5;
-    static final int BORDER = 0xff34373c;
+    // Palette C · "Estudio Contraste": pure black, white text, one mint accent.
+    static final int BG = 0xff000000;
+    static final int SURFACE = 0xff141414;
+    static final int SURFACE_HI = 0xff1f1f1f;
+    static final int TEXT = 0xffffffff;
+    static final int MUTED = 0xffa3a3a3;
+    static final int ACCENT = 0xff5ef0dd;
+    static final int ACCENT_PRESSED = 0xff3fd6c2;
+    static final int ON_ACCENT = 0xff00201c;
+    static final int BRAND_LIGHT = 0xffffffff;
+    static final int BRAND_MINT = ACCENT;
+    static final int BORDER = 0xff262626;
+    static final int RADIUS = 14;
+
+    // Motion tokens (see design canvas, board 4).
+    static final android.view.animation.Interpolator EASE =
+            new android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f);
+    static final android.view.animation.Interpolator EASE_OUT =
+            new android.view.animation.DecelerateInterpolator();
+
+    private static Typeface display;
+    /** Montserrat (variable, bundled under OFL) at weight 800 for titles; system sans if unavailable. */
+    static synchronized Typeface display(Context c) {
+        if (display == null) {
+            try {
+                display = new Typeface.Builder(c.getApplicationContext().getAssets(), "fonts/Montserrat.ttf")
+                        .setFontVariationSettings("'wght' 800").build();
+            } catch (Exception e) { display = null; }
+            if (display == null) display = Typeface.create("sans-serif", Typeface.BOLD);
+        }
+        return display;
+    }
+    private static Typeface black;
+    /** Montserrat 900 for captions; null before the first Activity has loaded it. */
+    static synchronized Typeface black(Context c) {
+        if (black == null && c != null) {
+            try {
+                black = new Typeface.Builder(c.getApplicationContext().getAssets(), "fonts/Montserrat.ttf")
+                        .setFontVariationSettings("'wght' 900").build();
+            } catch (Exception e) { black = null; }
+        }
+        return black;
+    }
+    static Typeface blackIfLoaded() { synchronized (StudioUi.class) { return black; } }
+
+    /** Respects the system "remove animations" setting. */
+    static boolean motion() {
+        return android.animation.ValueAnimator.areAnimatorsEnabled();
+    }
+    /** Button press: scale 0.97 in 100 ms + light haptic. Never consumes the touch. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    static void pressable(View v) {
+        v.setOnTouchListener((view, e) -> {
+            if (!view.isEnabled()) return false;
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    if (motion()) view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(100).setInterpolator(EASE_OUT).start();
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(100).setInterpolator(EASE_OUT).start();
+                    break;
+                default: break;
+            }
+            return false;
+        });
+    }
+    /** Screen change: slide 24 dp + fade in 250 ms; backwards slides the other way. */
+    static void enter(View v, boolean forward) {
+        if (!motion()) { v.setAlpha(1f); v.setTranslationX(0f); return; }
+        v.animate().cancel();
+        v.setAlpha(0f);
+        v.setTranslationX(dp(v.getContext(), forward ? 24 : -24));
+        v.animate().alpha(1f).translationX(0f).setDuration(250).setInterpolator(EASE).start();
+    }
+    /** Cards arriving: 300 ms each, 60 ms apart, rising 8 dp. */
+    static void stagger(ViewGroup group) {
+        if (!motion()) return;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            child.animate().cancel();
+            child.setAlpha(0f);
+            child.setTranslationY(dp(child.getContext(), 8));
+            child.animate().alpha(1f).translationY(0f).setStartDelay(60L * i)
+                    .setDuration(300).setInterpolator(EASE_OUT).start();
+        }
+    }
+    /** Something finished well: short confirm vibration + a gentle pulse. */
+    static void success(View v) {
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
+        else v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        if (!motion()) return;
+        v.animate().cancel();
+        v.setScaleX(0.98f); v.setScaleY(0.98f);
+        v.animate().scaleX(1f).scaleY(1f).setDuration(400)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(2f)).start();
+    }
     static int dp(Context c, int n) {
         return Math.round(n * c.getResources().getDisplayMetrics().density);
     }
@@ -39,13 +130,16 @@ final class StudioUi {
         b.setMinimumHeight(dp(c, 48));
         b.setPadding(dp(c, 12), dp(c, 8), dp(c, 12), dp(c, 8));
         b.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}},
-                new int[]{0xff777a80, primary ? BG : TEXT}));
+                new int[]{0xff6b6b6b, primary ? ON_ACCENT : TEXT}));
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
-        bg.addState(new int[]{-android.R.attr.state_enabled}, shape(c, SURFACE, BORDER, 12));
-        bg.addState(new int[]{android.R.attr.state_pressed}, shape(c, primary ? 0xff85d5cb : 0xff32363a, 0, 12));
-        bg.addState(new int[]{}, shape(c, primary ? ACCENT : SURFACE, primary ? 0 : BORDER, 12));
+        bg.addState(new int[]{-android.R.attr.state_enabled}, shape(c, SURFACE, 0, RADIUS));
+        bg.addState(new int[]{android.R.attr.state_pressed}, shape(c, primary ? ACCENT_PRESSED : SURFACE_HI, 0, RADIUS));
+        bg.addState(new int[]{}, shape(c, primary ? ACCENT : SURFACE, primary ? 0 : BORDER, RADIUS));
         b.setBackground(bg);
         b.setElevation(0);
+        b.setStateListAnimator(null);
+        pressable(b);
     }
     static void field(EditText e) {
         Context c = e.getContext();
@@ -53,7 +147,7 @@ final class StudioUi {
         e.setHintTextColor(MUTED);
         e.setTextSize(15);
         e.setMinHeight(dp(c, 48));
-        e.setBackground(shape(c, SURFACE, BORDER, 10));
+        e.setBackground(shape(c, SURFACE, BORDER, RADIUS));
         e.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12));
     }
     static void decorate(View view) {
@@ -88,17 +182,17 @@ final class StudioUi {
         view.setTextColor(BRAND_LIGHT);
         view.setText(name);
         view.setTextSize(size);
-        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        view.setLetterSpacing(-0.035f);
+        view.setTypeface(display(c));
+        view.setLetterSpacing(-0.02f);
         view.setSingleLine(true);
         return view;
     }
     static void heading(LinearLayout parent, String text) {
         TextView t = new TextView(parent.getContext());
         t.setText(text);
-        t.setTextSize(19);
+        t.setTextSize(22);
         t.setTextColor(TEXT);
-        t.setTypeface(null, Typeface.BOLD);
+        t.setTypeface(display(parent.getContext()));
         t.setPadding(0, dp(parent.getContext(), 14), 0, dp(parent.getContext(), 4));
         add(parent, t);
     }
@@ -151,9 +245,9 @@ final class StudioUi {
             super(c);
             setOrientation(VERTICAL);
             setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
-            setBackgroundColor(SURFACE);
+            setBackgroundColor(BG);
             message = new TextView(c);
-            message.setTextSize(15);
+            message.setTextSize(13);
             message.setTextColor(TEXT);
             message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             addView(message, new LayoutParams(-1, -2));
@@ -161,7 +255,8 @@ final class StudioUi {
             bar.setMax(100);
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
             bar.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
-            LayoutParams p = new LayoutParams(-1, dp(c, 8));
+            bar.setProgressBackgroundTintList(ColorStateList.valueOf(BORDER));
+            LayoutParams p = new LayoutParams(-1, dp(c, 3));
             p.topMargin = dp(c, 6);
             addView(bar, p);
             bar.setVisibility(GONE);
@@ -185,7 +280,7 @@ final class StudioUi {
             message.setText(percent>=0 && !String.valueOf(text).contains("%")?text+" ("+Math.min(100,percent)+"%)":text);
             if (!busy) return;
             bar.setIndeterminate(percent < 0);
-            if (percent >= 0) bar.setProgress(Math.min(100, percent));
+            if (percent >= 0) bar.setProgress(Math.min(100, percent), motion());
         }
     }
 

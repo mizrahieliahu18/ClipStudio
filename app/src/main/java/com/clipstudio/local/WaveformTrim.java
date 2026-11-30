@@ -34,16 +34,16 @@ final class WaveformTrim extends View {
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);float w=getWidth(),h=getHeight();
-        paint.setColor(0xff202226);c.drawRoundRect(0,0,w,h,dp(10),dp(10),paint);
+        paint.setColor(StudioUi.SURFACE);c.drawRoundRect(0,0,w,h,dp(10),dp(10),paint);
         float a=Math.max(0,Math.min(w,x(start))),b=Math.max(0,Math.min(w,x(end)));
-        paint.setColor(0xff23423e);c.drawRect(a,dp(6),b,h-dp(22),paint);
+        paint.setColor(0x335ef0dd);c.drawRect(a,dp(6),b,h-dp(22),paint);
         if(peaks==null){paint.setColor(StudioUi.MUTED);paint.setTextSize(dp(12));paint.setTextAlign(Paint.Align.CENTER);c.drawText(empty,w/2,h/2,paint);}
         else{
             float mid=(h-dp(20))/2,scale=mid-dp(8);
             paint.setStrokeWidth(Math.max(dp(1),w/peaks.length*.72f));paint.setStrokeCap(Paint.Cap.ROUND);
             for(int i=0;i<peaks.length;i++){
                 float x=w*(i+.5f)/peaks.length,amp=Math.max(dp(1),scale*(float)Math.sqrt(peaks[i]));
-                paint.setColor(x>=a&&x<=b?StudioUi.BRAND_MINT:0xff64696e);c.drawLine(x,mid-amp,x,mid+amp,paint);
+                paint.setColor(x>=a&&x<=b?StudioUi.BRAND_MINT:0xff3a3a3a);c.drawLine(x,mid-amp,x,mid+amp,paint);
             }
             paint.setStrokeCap(Paint.Cap.BUTT);
         }

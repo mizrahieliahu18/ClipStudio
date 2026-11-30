@@ -26,6 +26,8 @@ public final class CaptionChecks {
         check(Captions.editedWordStarts(original, 0, 3, "hola Torá")[1] == 1.7, "same-count spelling edit preserves timings");
         check(Captions.editedWordStarts(original, 0, 3, "hola a todos") == null, "changed word count falls back");
         check(Captions.editedWordStarts(original, 0.2, 3, "hola mundo") == null, "changed interval falls back");
+        check(Captions.activeWordStart(list.get(0), 1.8) == 1.7, "active word start from timings");
+        check(Math.abs(Captions.activeWordStart(list.get(1), 5) - 4.5) < 1e-9, "active word start approximated");
         System.out.println("Caption and dictionary checks passed.");
     }
 }

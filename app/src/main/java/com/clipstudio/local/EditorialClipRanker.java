@@ -37,10 +37,11 @@ final class EditorialClipRanker {
                 status.set("Evaluación editorial "+(i+1)+"/"+pool.size()+" ("+(100*i/pool.size())+"%)");
                 try{
                     String response=editor.evaluate("Evalúa este fragmento como editor de shorts de enseñanzas de Torá. "
-                        +"Un fragmento aislado debe entenderse sin contexto anterior, tener inicio claro, desarrollo y una enseñanza o conclusión. "
-                        +"No inventes nada ni corrijas el contenido. Evalúa de 0 a 100 la autonomía, interés y cierre. "
-                        +"Devuelve exclusivamente JSON válido con campos score (entero), standalone (booleano), title (título breve basado en el fragmento), reason (una frase concreta). "
-                        +"Si comienza o termina a mitad de una idea, standalone=false.",s.text,220);
+                        +"Es un fragmento de una clase, así que es normal que dependa un poco del contexto. "
+                        +"Evalúa de 0 a 100 qué tan bien funciona como clip: una enseñanza clara, interés y un cierre aceptable. "
+                        +"Resta puntos (no descartes) si empieza o termina a mitad de frase. No inventes nada ni corrijas el contenido. "
+                        +"standalone=true si alguien que no vio la clase entiende la idea principal. "
+                        +"Devuelve exclusivamente JSON válido con campos score (entero), standalone (booleano), title (título breve basado en el fragmento), reason (una frase concreta).",s.text,220);
                     out.put(s,parse(response));
                 }catch(Exception e){android.util.Log.w("Derashtudio","Evaluación no válida",e);}
             }
