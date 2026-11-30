@@ -15,7 +15,15 @@ final class EditorialModel implements AutoCloseable {
     private static final String CLIP_FILE="Qwen3-1.7B-Q4_K_M.gguf";
     private static final String CLIP_URL="https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/"+CLIP_FILE;
     private static final String CLIP_SHA="d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5";
-    private static native byte[] generateNative(String path, byte[] prompt, int threads, int maxOutput);
+    /** Called from native code every few tokens; throwing (e.g. on pause) stops generation. */
+    interface Progress { void tick(int produced); }
+    private static native byte[] generateNative(String path, byte[] prompt, int threads, int maxOutput, Progress progress);
+    private Progress progress;
+    /** Reports 0-99 for the text being written now, estimated from the source length. */
+    void onProgress(java.util.function.IntConsumer percent, int expectedTokens) {
+        final int expected = Math.max(40, expectedTokens);
+        progress = produced -> percent.accept(Math.min(99, 100 * produced / expected));
+    }
     private static native void releaseNative();
     private final File file;
     private final int threads;
@@ -53,7 +61,7 @@ final class EditorialModel implements AutoCloseable {
                 + "<|im_end|>\n"
                 + "<|im_start|>user\n" + instruction + "\n\nFUENTE:\n" + safe
                 + "\nFIN DE FUENTE\n/no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
-        byte[] bytes = generateNative(file.getAbsolutePath(), prompt.getBytes(StandardCharsets.UTF_8), Math.min(threads, WhisperEngine.threadsNow()), limit);
+        byte[] bytes = generateNative(file.getAbsolutePath(), prompt.getBytes(StandardCharsets.UTF_8), Math.min(threads, WhisperEngine.threadsNow()), limit, progress);
         String result = new String(bytes, StandardCharsets.UTF_8).trim();
         if (result.isEmpty() || result.contains("<think>") || result.contains("<|im_")) {
             throw new IOException("Respuesta editorial inválida; vuelve a intentar.");

@@ -31,7 +31,7 @@ Java_com_clipstudio_local_EditorialModel_releaseNative(JNIEnv*, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_clipstudio_local_EditorialModel_generateNative(JNIEnv* env, jclass, jstring file,
-        jbyteArray prompt_bytes, jint threads, jint max_output) {
+        jbyteArray prompt_bytes, jint threads, jint max_output, jobject progress) {
     std::lock_guard<std::mutex> guard(lock);
     if (!file || !prompt_bytes) return fail(env, "Modelo o texto inválido");
     const char* path = env->GetStringUTFChars(file, nullptr);
@@ -60,6 +60,18 @@ Java_com_clipstudio_local_EditorialModel_generateNative(JNIEnv* env, jclass, jst
     if (count <= 0 || count + max_output + 8 > 4096) {
         return fail(env, "La sección supera el contexto editorial; divídela.");
     }
+    // Progress + cooperative pause: Java's tick() may throw (pause); we stop at once and return.
+    jmethodID tick = nullptr;
+    if (progress) {
+        jclass cls = env->GetObjectClass(progress);
+        tick = env->GetMethodID(cls, "tick", "(I)V");
+        if (!tick || env->ExceptionCheck()) return nullptr;
+    }
+    auto report = [&](int produced) -> bool {
+        if (!tick) return true;
+        env->CallVoidMethod(progress, tick, static_cast<jint>(produced));
+        return !env->ExceptionCheck();
+    };
     std::vector<llama_token> tokens(count);
     if (llama_tokenize(vocab, prompt.data(), prompt.size(), tokens.data(), count, false, true) != count) {
         return fail(env, "No se pudo tokenizar el texto.");
@@ -77,6 +89,7 @@ Java_com_clipstudio_local_EditorialModel_generateNative(JNIEnv* env, jclass, jst
         if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + i, n)) != 0) {
             return fail(env, "Error al procesar la sección.");
         }
+        if (!report(0)) return nullptr;
     }
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>
         sampler(llama_sampler_init_greedy(), llama_sampler_free);
@@ -99,6 +112,7 @@ Java_com_clipstudio_local_EditorialModel_generateNative(JNIEnv* env, jclass, jst
         if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0) {
             return fail(env, "Error durante la redacción.");
         }
+        if (i % 8 == 7 && !report(i + 1)) return nullptr;
     }
     if (!ended) return fail(env, "La redacción alcanzó su límite; no se guardó una sección incompleta.");
     jbyteArray bytes = env->NewByteArray(result.size());

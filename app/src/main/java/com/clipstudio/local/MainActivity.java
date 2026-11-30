@@ -215,6 +215,9 @@ public class MainActivity extends Activity {
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",1));
         button(settingsPage,"Administrar modelos y almacenamiento",this::manageModels);
         button(settingsPage,"Mi estilo de redacción (Word)",this::editWritingStyle);
+        Switch strict=new Switch(this);strict.setText("Revisión extra de fidelidad en el Word (tarda el doble)");
+        strict.setChecked(getSharedPreferences("writing",MODE_PRIVATE).getBoolean("strict",false));addControl(settingsPage,strict);
+        strict.setOnCheckedChangeListener((v,checked)->getSharedPreferences("writing",MODE_PRIVATE).edit().putBoolean("strict",checked).apply());
         button(settingsPage,"Diccionario de correcciones",this::editDictionary);
         button(settingsPage,"Respaldar o transferir proyectos",this::backupMenu);
 
