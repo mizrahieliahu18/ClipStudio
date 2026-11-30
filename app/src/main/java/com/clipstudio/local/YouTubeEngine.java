@@ -206,7 +206,7 @@ final class YouTubeEngine  {
         status.set("Descargando solo el intervalo solicitado…");
         boolean completed = false;
         try {
-            YoutubeDL.getInstance().execute(req, null, (percent, eta, line) -> {
+            YoutubeDL.getInstance().execute(req, CLIP_PROCESS, (percent, eta, line) -> {
                 if (percent >= 0 && percent <= 100) status.set("Descargando video (" + Math.round(percent) + "%)");
                 else if(line!=null){java.util.regex.Matcher time=java.util.regex.Pattern.compile("time=(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)").matcher(line);if(time.find()){double done=3600*Double.parseDouble(time.group(1))+60*Double.parseDouble(time.group(2))+Double.parseDouble(time.group(3));status.set("Procesando intervalo ("+(int)Math.min(99,100*done/(b-a))+"%)");}}
                 return kotlin.Unit.INSTANCE;
@@ -242,6 +242,13 @@ final class YouTubeEngine  {
         throw new IOException(video ? "No se recibió un video reproducible." : "No se recibió audio reproducible.");
     }
 
+    private static final String AUDIO_PROCESS = "derashtudio-audio", CLIP_PROCESS = "derashtudio-clip";
+    /** Pausing must stop yt-dlp itself; otherwise it keeps writing and the next run starts over. */
+    static void stopDownloads() {
+        try { YoutubeDL.getInstance().destroyProcessById(AUDIO_PROCESS); } catch (Throwable ignored) { }
+        try { YoutubeDL.getInstance().destroyProcessById(CLIP_PROCESS); } catch (Throwable ignored) { }
+    }
+
     static synchronized File editorialAudio(Context c, String url, File folder, Status status) throws Exception {
         init(c);
         File ready = new File(folder, "conference.audio");
@@ -252,10 +259,11 @@ final class YouTubeEngine  {
         request.addOption("-f", "worstaudio[ext=m4a]/worstaudio[acodec^=opus]/bestaudio[ext=m4a]/bestaudio/best");
         // YouTube throttles long single connections; 10 MB chunks and parallel fragments avoid it.
         request.addOption("--http-chunk-size", "10M");
+        request.addOption("--continue"); // resume the .part file after a pause
         request.addOption("--concurrent-fragments", "4");
         request.addOption("-o", new File(folder, "download.%(ext)s").getAbsolutePath());
         status.set("Descargando audio completo, sin video HD…");
-        YoutubeDL.getInstance().execute(request, null, (percent, eta, line) -> {
+        YoutubeDL.getInstance().execute(request, AUDIO_PROCESS, (percent, eta, line) -> {
             if (percent >= 0 && percent <= 100) status.set("Descargando audio (" + Math.round(percent) + "%)");
             return kotlin.Unit.INSTANCE;
         });

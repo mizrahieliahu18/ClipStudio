@@ -58,7 +58,9 @@ public class MainActivity extends Activity {
     private Uri automaticLocal;
     private TextView jobStatus;
     private StudioUi.TabBar tabBar;
-    private LinearLayout continueRow,jobRow;
+    private LinearLayout continueRow,jobRow,readyRow;
+    private CaptionStudio captionStudio;
+    private int shownPartial;
     private String lastJobResult="";
     private Switch batchMode, batchBrief;
     private EditText batchTitle;
@@ -148,6 +150,8 @@ public class MainActivity extends Activity {
         // Secondary actions appear only when they apply; the tab bar already covers "Proyectos".
         continueRow=StudioUi.row(this,"Continuar edición",null,()->{if(!working&&source!=null)showPage(editPage);});
         StudioUi.add(homePage,continueRow);continueRow.setVisibility(android.view.View.GONE);controls.add(continueRow);
+        readyRow=StudioUi.row(this,"Clips listos",null,()->{ProcessingJob j=ProcessingJob.read(this);if(j!=null&&!j.clips().isEmpty())showResults(j.clips(),"Se siguen preparando los demás. Ya puedes elegir el estilo.");});
+        StudioUi.add(homePage,readyRow);readyRow.setVisibility(android.view.View.GONE);
         jobRow=StudioUi.row(this,"Tarea pendiente",null,this::jobMenu);
         StudioUi.add(homePage,jobRow);jobRow.setVisibility(android.view.View.GONE);
         jobStatus=new TextView(this);
@@ -159,7 +163,11 @@ public class MainActivity extends Activity {
         youtube=new EditText(this);youtube.setSingleLine(true);youtube.setHint("Enlace de YouTube");
         youtube.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         addControl(createPage,youtube);
-        button(createPage,"Usar el enlace de YouTube",()->{automaticLocal=null;localName.setText("Origen: YouTube");});
+        youtube.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence t,int a,int b,int c){}
+            public void onTextChanged(CharSequence t,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable e){if(e.toString().trim().length()>0&&automaticLocal!=null){automaticLocal=null;localName.setText("Origen: YouTube");}}
+        });
         StudioUi.heading(createPage,"2 · Personaliza los clips");
         label(createPage,"Cantidad de clips");
         clipCount=spinner(createPage,new String[]{"1","2","3","4","5","6","7","8","9","10"});
@@ -167,18 +175,26 @@ public class MainActivity extends Activity {
         label(createPage,"Duración máxima por clip");
         clipDuration=spinner(createPage,new String[]{"15 segundos","30 segundos","45 segundos","60 segundos","90 segundos","120 segundos","180 segundos"});
         clipDuration.setSelection(3);
-        semanticFocus=new EditText(this);semanticFocus.setHint("Tema de interés (opcional)");addControl(createPage,semanticFocus);
-        label(createPage,"Si hay subtítulos de YouTube, se aprovechan para analizar más rápido. En videos locales se analiza el audio. La evaluación editorial descarga una sola vez 1.28 GB (puedes elegir modo rápido en Ajustes). Los clips se guardan con subtítulos para revisar y exportar.");
-        batchMode=new Switch(this);batchMode.setText("Modo nocturno · exportar clips y Word automáticamente");addControl(createPage,batchMode);
-        batchBrief=new Switch(this);batchBrief.setText("Incluir folleto semanal");batchBrief.setVisibility(android.view.View.GONE);addControl(createPage,batchBrief);
-        batchTitle=new EditText(this);batchTitle.setSingleLine(true);batchTitle.setHint("Título de la conferencia (opcional)");addControl(createPage,batchTitle);batchTitle.setVisibility(android.view.View.GONE);
+        button(createPage,"Crear clips",this::generateAutomatic);
+        LinearLayout moreOptions=page(createPage);moreOptions.setVisibility(android.view.View.GONE);
+        LinearLayout moreRow=StudioUi.row(this,"Más opciones","Tema, modo nocturno y edición manual",()->{
+            boolean show=moreOptions.getVisibility()!=android.view.View.VISIBLE;
+            moreOptions.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.enter(moreOptions,true);});
+        createPage.removeView(moreOptions);StudioUi.add(createPage,moreRow);createPage.addView(moreOptions);
+        semanticFocus=new EditText(this);semanticFocus.setHint("Tema de interés (opcional)");addControl(moreOptions,semanticFocus);
+        batchMode=new Switch(this);batchMode.setText("Modo nocturno · exportar clips y Word automáticamente");addControl(moreOptions,batchMode);
+        batchBrief=new Switch(this);batchBrief.setText("Incluir folleto semanal");batchBrief.setVisibility(android.view.View.GONE);addControl(moreOptions,batchBrief);
+        batchTitle=new EditText(this);batchTitle.setSingleLine(true);batchTitle.setHint("Título de la conferencia (opcional)");addControl(moreOptions,batchTitle);batchTitle.setVisibility(android.view.View.GONE);
         batchMode.setOnCheckedChangeListener((v,checked)->{int visibility=checked?android.view.View.VISIBLE:android.view.View.GONE;batchBrief.setVisibility(visibility);batchTitle.setVisibility(visibility);});
-        button(createPage,"Generar clips automáticamente",this::generateAutomatic);
-        button(createPage,"Edición manual (opcional)",()->{openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
-        button(createPage,"Volver al inicio",()->showPage(homePage));
+        button(moreOptions,"Edición manual",()->{openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
 
         StudioUi.heading(resultsPage,"Tus clips");
         resultSummary=new TextView(this);resultSummary.setTextColor(StudioUi.MUTED);StudioUi.add(resultsPage,resultSummary);
+        captionStudio=new CaptionStudio(this,new CaptionStudio.Store(){
+            public Bundle load(String name)throws Exception{return drafts.load(name);}
+            public void save(String name,Bundle state)throws Exception{drafts.save(name,state);}
+        });
+        StudioUi.add(resultsPage,captionStudio);captionStudio.setVisibility(android.view.View.GONE);
         button(resultsPage,"Exportar todos los clips · Full HD",this::exportAll);
         resultCards=page(resultsPage);
         button(resultsPage,"Crear otro proyecto",()->showPage(createPage));
@@ -195,7 +211,6 @@ public class MainActivity extends Activity {
         button(settingsPage,"Administrar modelos y almacenamiento",this::manageModels);
         button(settingsPage,"Diccionario de correcciones",this::editDictionary);
         button(settingsPage,"Respaldar o transferir proyectos",this::backupMenu);
-        button(settingsPage,"Volver al inicio",()->showPage(homePage));
 
         StudioUi.heading(editPage,"Editar clip");
         button(editPage,"Volver a mis proyectos",()->{autosave();showLibrary();});
@@ -339,6 +354,7 @@ public class MainActivity extends Activity {
         if(continueRow!=null){continueRow.setVisibility(source!=null&&target==homePage?android.view.View.VISIBLE:android.view.View.GONE);
             StudioUi.rowDetail(continueRow,activeTitle==null||activeTitle.isEmpty()?"Último clip abierto":activeTitle);}
         if(target!=editPage&&player!=null)player.pause();
+        if(target!=resultsPage&&captionStudio!=null)captionStudio.stop();
         if(target==editPage&&ready)loadWaveform();
         scroll.post(()->scroll.scrollTo(0,0));
     }
@@ -426,6 +442,14 @@ public class MainActivity extends Activity {
         jobRow.setVisibility(needsAction?android.view.View.VISIBLE:android.view.View.GONE);
         if(needsAction)StudioUi.rowDetail(jobRow,message);
         ((TextView)((LinearLayout)jobRow.getChildAt(0)).getChildAt(0)).setText(state.equals("error")?"Tarea detenida · toca para ver":"Tarea en pausa · toca para reanudar");
+        int partial=j==null?0:j.clips().size();
+        boolean showReady=j!=null&&ProcessingService.running&&partial>0;
+        readyRow.setVisibility(showReady&&activePage==homePage?android.view.View.VISIBLE:android.view.View.GONE);
+        if(showReady){
+            ((TextView)((LinearLayout)readyRow.getChildAt(0)).getChildAt(0)).setText(partial+(partial==1?" clip listo":" clips listos"));
+            StudioUi.rowDetail(readyRow,"Toca para verlos y elegir el estilo mientras se preparan los demás");
+            if(partial!=shownPartial&&activePage==resultsPage&&!working){shownPartial=partial;resultCards.removeAllViews();showResults(j.clips(),"Se siguen preparando los demás. Ya puedes elegir el estilo.");}
+        }
         if(j==null)return;
         jobStatus.setText(message);
         if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.show(message);progressPanel.message.append(" · toca para pausar");}
@@ -505,6 +529,8 @@ public class MainActivity extends Activity {
         }
         showPage(resultsPage);
         StudioUi.stagger(resultCards);
+        boolean generated=!summary.startsWith("Proyectos guardados")&&!names.isEmpty();
+        captionStudio.setVisibility(generated&&captionStudio.bind(names)?android.view.View.VISIBLE:android.view.View.GONE);
     }
     private void exportAll() {
         if(generatedNames.isEmpty()){note("No hay clips para exportar.");return;}

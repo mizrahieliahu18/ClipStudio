@@ -55,7 +55,7 @@ public final class ProcessingService extends Service {
         return b.build();
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        if(intent!=null&&PAUSE.equals(intent.getAction())){pause=true;return START_NOT_STICKY;}
+        if(intent!=null&&PAUSE.equals(intent.getAction())){pause=true;YouTubeEngine.stopDownloads();return START_NOT_STICKY;}
         if(running)return START_NOT_STICKY;
         job=ProcessingJob.read(this);
         if(job==null||!job.pending()){
@@ -119,8 +119,12 @@ public final class ProcessingService extends Service {
             if((kind.equals("clips")||batch)&&!d.optBoolean("clipsDone")){
                 Bundle defaults=new Bundle();
                 defaults.putInt("style",3);defaults.putInt("font",3);defaults.putInt("model",model.ordinal());
-                AutoClipEngine.Result r=AutoClipEngine.generate(this,uri,url,d.optInt("count",4),d.optInt("limit",60),
-                    d.optString("focus"),d.optBoolean("semantic",true),d.optBoolean("deep",true),model,rules,defaults,new DraftStore(this),this::status,job.id);
+                final JSONObject live=d;final ProcessingJob liveJob=job;
+                AutoClipEngine.partial=names->{try{live.put("clips",new JSONArray(names));liveJob.save();}catch(Exception ignored){}};
+                AutoClipEngine.Result r;
+                try{r=AutoClipEngine.generate(this,uri,url,d.optInt("count",4),d.optInt("limit",60),
+                    d.optString("focus"),d.optBoolean("semantic",true),d.optBoolean("deep",true),model,rules,defaults,new DraftStore(this),this::status,job.id);}
+                finally{AutoClipEngine.partial=null;}
                 check();d.put("clips",new JSONArray(r.names));d.put("clipsSummary",r.summary());
                 if(r.names.isEmpty())throw new IOException(r.summary());
                 d.put("clipsDone",true);job.save();message=r.summary();
@@ -180,5 +184,5 @@ public final class ProcessingService extends Service {
         try{if(job!=null)job.update("paused","Android limitó el tiempo de procesamiento. Reanuda desde Inicio.");}catch(Exception ignored){}
         releaseWake();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
-    @Override public void onDestroy(){pause=true;releaseWake();worker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){pause=true;YouTubeEngine.stopDownloads();releaseWake();worker.shutdownNow();super.onDestroy();}
 }

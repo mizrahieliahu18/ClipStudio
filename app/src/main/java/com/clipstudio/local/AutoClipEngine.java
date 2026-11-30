@@ -9,6 +9,8 @@ import java.util.*;
 
 /** Source -> complete speech timeline -> ranked, distinct moments -> captioned project drafts. */
 final class AutoClipEngine {
+    /** Receives the clip list each time one more clip is ready, so the UI can show it right away. */
+    static volatile java.util.function.Consumer<List<String>> partial;
     static final class Result {
         final List<String> names=new ArrayList<>();
         final List<String> errors=new ArrayList<>();
@@ -137,6 +139,7 @@ final class AutoClipEngine {
                 state.putString("clipGroup",jobId);state.putString("youtube",online?url:"");
                 state.putInt("position",(int)(a*1000));state.putBoolean("interrupted",false);
                 store.save(name,state);result.names.add(name);
+                java.util.function.Consumer<List<String>> listener=partial;if(listener!=null)listener.accept(new ArrayList<>(result.names));
             }catch(java.util.concurrent.CancellationException e){throw e;}
             catch(Exception|LinkageError e){result.errors.add("Clip "+(i+1)+": "+e.getMessage());}
             status.set("Preparados "+(i+1)+"/"+plan.length()+" ("+(100*(i+1)/plan.length())+"% de candidatos procesados)");
