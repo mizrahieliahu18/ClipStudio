@@ -54,6 +54,7 @@ public final class EditorialActivity extends Activity {
         LinearLayout root=layout;
         setupPage=new LinearLayout(this);setupPage.setOrientation(LinearLayout.VERTICAL);root.addView(setupPage);
         documentPage=new LinearLayout(this);documentPage.setOrientation(LinearLayout.VERTICAL);root.addView(documentPage);
+        buildProgressCard(root);
         layout=setupPage;
         small("Nombre del proyecto");
         title = field("", getIntent().getStringExtra("title") == null ? "" : getIntent().getStringExtra("title"), false);
@@ -293,18 +294,84 @@ public final class EditorialActivity extends Activity {
             ProjectFolders.ensure(this,source,heading);
             ProcessingJob j=ProcessingJob.create(this,options);observedJob=j.id;
             ProcessingService.start(this);
+            j.data.put("message","Preparando…");showCard(j,true);
             if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
                 requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},708);
-            busy(true);
         }catch(Exception e){note(e.getMessage());}
     }
+    // ---------- one clear card while the class is processed in the background ----------
+    private LinearLayout progressCard,cardButtons;private TextView cardTitle,cardStage,cardPercent,cardEta;private ProgressBar cardBar;
+    private void buildProgressCard(LinearLayout root){
+        progressCard=new LinearLayout(this);progressCard.setOrientation(LinearLayout.VERTICAL);
+        progressCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,22));
+        int p=StudioUi.dp(this,20);progressCard.setPadding(p,p,p,p);
+        cardTitle=new TextView(this);cardTitle.setTextSize(20);cardTitle.setTextColor(StudioUi.TEXT);cardTitle.setTypeface(StudioUi.display(this));progressCard.addView(cardTitle);
+        cardStage=new TextView(this);cardStage.setTextSize(14);cardStage.setTextColor(StudioUi.MUTED);cardStage.setPadding(0,StudioUi.dp(this,6),0,0);progressCard.addView(cardStage);
+        LinearLayout nums=new LinearLayout(this);nums.setGravity(android.view.Gravity.BOTTOM);nums.setPadding(0,StudioUi.dp(this,22),0,StudioUi.dp(this,10));
+        cardPercent=new TextView(this);cardPercent.setTextSize(40);cardPercent.setTextColor(StudioUi.TEXT);cardPercent.setTypeface(StudioUi.display(this));
+        nums.addView(cardPercent,new LinearLayout.LayoutParams(0,-2,1));
+        cardEta=new TextView(this);cardEta.setTextSize(14);cardEta.setTextColor(StudioUi.MUTED);cardEta.setPadding(0,0,0,StudioUi.dp(this,8));nums.addView(cardEta);
+        progressCard.addView(nums);
+        cardBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);cardBar.setMax(100);
+        cardBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff3a3a3a));
+        progressCard.addView(cardBar,new LinearLayout.LayoutParams(-1,StudioUi.dp(this,6)));
+        cardButtons=new LinearLayout(this);cardButtons.setPadding(0,StudioUi.dp(this,22),0,0);progressCard.addView(cardButtons);
+        TextView hint=new TextView(this);hint.setTextSize(13);hint.setTextColor(StudioUi.MUTED);hint.setPadding(0,StudioUi.dp(this,14),0,0);
+        hint.setText("Puedes salir de la app: sigue trabajando y te avisa al terminar.");progressCard.addView(hint);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=StudioUi.dp(this,16);
+        root.addView(progressCard,lp);progressCard.setVisibility(View.GONE);
+    }
+    private TextView cardButton(String text,boolean primary,Runnable action){
+        TextView b=new TextView(this);b.setText(text);b.setTextSize(16);b.setGravity(android.view.Gravity.CENTER);
+        b.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        b.setTextColor(primary?StudioUi.ON_ACCENT:StudioUi.TEXT);b.setBackground(StudioUi.shape(this,primary?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,26));
+        b.setOnClickListener(v->action.run());StudioUi.pressable(b);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,StudioUi.dp(this,52),1);if(cardButtons.getChildCount()>0)lp.leftMargin=StudioUi.dp(this,10);
+        cardButtons.addView(b,lp);return b;
+    }
+    private String cardMode="";
+    private void showCard(ProcessingJob j,boolean running){
+        setupPage.setVisibility(View.GONE);documentPage.setVisibility(View.GONE);progressCard.setVisibility(View.VISIBLE);
+        progressPanel.setVisibility(View.GONE);
+        String msg=j.data.optString("message"),low=msg.toLowerCase(java.util.Locale.ROOT);
+        int pct=j.data.optInt("overallPercent",-1);
+        String title=!running?"En pausa":low.contains("folleto")?"Preparando el folleto":low.contains("redact")?"Redactando el Word"
+            :low.contains("escuchando")||low.contains("transcrib")?"Escuchando la clase":low.contains("descarg")?"Descargando el audio":"Preparando…";
+        cardTitle.setText(title);
+        cardStage.setText(running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():"Lo avanzado está guardado. Reanuda cuando quieras.");
+        cardPercent.setText(pct>=0?pct+"%":"…");
+        cardEta.setText(running?j.data.optString("eta",""):"");
+        cardBar.setIndeterminate(pct<0&&running);
+        if(pct>=0)cardBar.setProgress(pct);
+        cardBar.setProgressTintList(android.content.res.ColorStateList.valueOf(running?StudioUi.ACCENT:StudioUi.MUTED));
+        String mode=running?"run":"pause";
+        if(!mode.equals(cardMode)){
+            cardMode=mode;cardButtons.removeAllViews();
+            if(running){
+                cardButton("Pausar",false,()->{ProcessingService.pause(this);cardTitle.setText("Pausando…");cardEta.setText("");
+                    cardBar.setProgressTintList(android.content.res.ColorStateList.valueOf(StudioUi.MUTED));});
+                cardButton("Ir al inicio",true,this::finish);
+            }else{
+                cardButton("Descartar",false,()->new Sheet(this).setTitle("¿Descartar esta tarea?").setMessage("Se detiene por completo. Lo ya transcrito se queda guardado en el proyecto.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Descartar",(d,w)->{try{ProcessingJob.discard(this);}catch(Exception e){note(e.getMessage());}hideCard();}).show());
+                cardButton("Reanudar",true,()->{ProcessingService.start(this);cardTitle.setText("Reanudando…");});
+            }
+        }
+    }
+    private void hideCard(){
+        if(progressCard==null||progressCard.getVisibility()!=View.VISIBLE)return;
+        progressCard.setVisibility(View.GONE);cardMode="";progressPanel.setVisibility(View.VISIBLE);
+        showDocument(project!=null&&documentPage.getVisibility()==View.VISIBLE);
+        if(project==null)setupPage.setVisibility(View.VISIBLE);
+    }
+
     private void refreshBackground(){
         if(isDestroyed())return;
         ProcessingJob j=ProcessingJob.read(this);
-        if(j==null||!"word".equals(j.data.optString("kind")))return;
-        if(ProcessingService.running){
-            if(!working)busy(true);note(j.data.optString("message"));observedJob=j.id;return;
-        }
+        if(j==null||!"word".equals(j.data.optString("kind"))){hideCard();return;}
+        if(ProcessingService.running){showCard(j,true);observedJob=j.id;return;}
+        if(j.pending()&&"paused".equals(j.data.optString("state"))){showCard(j,false);return;}
+        hideCard();
         if(working)busy(false);
         if(j.id.equals(observedJob)){
             observedJob="";note(j.data.optString("message"));
