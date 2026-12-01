@@ -64,6 +64,14 @@ final class PodcastSource {
         Matcher slug = Pattern.compile("/podcast/([^/]+)/id\\d+").matcher(url);
         String fromSlug = slug.find() ? slug.group(1).replace('-', ' ') : null;
         log("apple title=" + title + " slug=" + fromSlug);
+        // The episode page usually carries the audio address itself.
+        Matcher asset = Pattern.compile("\\\\?\"(?:assetUrl|streamUrl)\\\\?\"\\s*:\\s*\\\\?\"(https?:[^\"\\\\]+)").matcher(page);
+        if (asset.find()) {
+            Episode e = new Episode(); e.audio = asset.group(1).replace("\\u0026", "&").replace("\\/", "/");
+            e.title = title != null ? title.replaceAll("\\s[-–|]\\s*Apple Podcasts.*$", "").trim() : fromSlug;
+            log("apple asset=" + e.audio);
+            return e;
+        }
         if (title == null) { Matcher t = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL).matcher(page); if (t.find()) title = android.text.Html.fromHtml(t.group(1), 0).toString(); }
         JSONArray r = itunes("https://itunes.apple.com/lookup?id=" + show);
         log("apple show lookup=" + r.length() + (r.length() > 0 ? " feed=" + r.getJSONObject(0).optString("feedUrl") : ""));
@@ -79,6 +87,10 @@ final class PodcastSource {
                 if (found != null) { found.show = r.getJSONObject(0).optString("collectionName"); return found; }
             }
         }
+        // Last: the public episode search, like for Spotify.
+        String name = title != null ? title.split("\\s[|–]\\s")[0].trim() : fromSlug;
+        Episode found = search(name, r.length() > 0 ? r.getJSONObject(0).optString("collectionName") : null);
+        if (found != null) return found;
         throw new IOException("No encontré el audio de ese episodio en Apple Podcasts.");
     }
 
@@ -94,15 +106,8 @@ final class PodcastSource {
             if (m.find()) show = m.group(1).trim();
         }
         if (title == null) throw new IOException("Spotify no mostró el nombre del episodio. Revisa el enlace.");
-        // Episode search in the public directory.
-        JSONArray r = itunes("https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=50&term=" + enc(title));
-        JSONObject best = null; int bestScore = 0;
-        for (int i = 0; i < r.length(); i++) {
-            JSONObject o = r.getJSONObject(i);
-            int score = similar(o.optString("trackName"), title) * 2 + (show == null ? 0 : similar(o.optString("collectionName"), show));
-            if (score > bestScore && !o.optString("episodeUrl").isEmpty()) { best = o; bestScore = score; }
-        }
-        if (best != null && similar(best.optString("trackName"), title) >= 2) return episode(best);
+        Episode direct = search(title, show);
+        if (direct != null) return direct;
         // The show's feed, matched by title.
         if (show != null) {
             JSONArray shows = itunes("https://itunes.apple.com/search?media=podcast&entity=podcast&limit=10&term=" + enc(show));
@@ -114,6 +119,20 @@ final class PodcastSource {
             }
         }
         throw new IOException("Este episodio parece exclusivo de Spotify: no tiene audio público. Prueba con el enlace de YouTube o de Apple Podcasts, o con el archivo.");
+    }
+
+    /** Episode search in Apple's public directory by title (and show, when known). */
+    private static Episode search(String title, String show) throws Exception {
+        if (title == null || title.isEmpty()) return null;
+        JSONArray r = itunes("https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=50&term=" + enc(title));
+        JSONObject best = null; int bestScore = 0;
+        for (int i = 0; i < r.length(); i++) {
+            JSONObject o = r.getJSONObject(i);
+            int score = similar(o.optString("trackName"), title) * 2 + (show == null ? 0 : similar(o.optString("collectionName"), show));
+            if (score > bestScore && !o.optString("episodeUrl").isEmpty()) { best = o; bestScore = score; }
+        }
+        log("search '" + title + "': " + r.length() + " results, best=" + (best == null ? "none" : best.optString("trackName")));
+        return best != null && similar(best.optString("trackName"), title) >= 2 ? episode(best) : null;
     }
 
     private static void log(String m) { android.util.Log.i("DerashtudioDiag", m); }
