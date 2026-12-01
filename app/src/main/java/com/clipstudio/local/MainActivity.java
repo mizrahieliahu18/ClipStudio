@@ -236,7 +236,7 @@ public class MainActivity extends Activity {
         LinearLayout subs=StudioUi.section(settingsPage,"Subtítulos","Cómo se convierte lo que se dice en texto.");
         StudioUi.choice(subs,"Calidad de la transcripción","Precisa entiende mejor el español y los nombres hebreos. Rápida sirve para pruebas.",
             new String[]{"Rápida","Normal","Precisa"},model.getSelectedItemPosition(),i->{model.setSelection(i);getPreferences(MODE_PRIVATE).edit().putInt("model",i).apply();});
-        StudioUi.item(subs,"Diccionario de palabras","Más de 300 términos de tus documentos ya incluidos. Agrega los tuyos.",this::editDictionary);
+        StudioUi.item(subs,"Diccionario de palabras","Más de 300 términos de Torá ya incluidos. Agrega los tuyos.",this::editDictionary);
 
         LinearLayout clipsGroup=StudioUi.section(settingsPage,"Clips","Cómo se eligen los mejores momentos de la clase.");
         semanticSearch=new Switch(this);semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic",true));
@@ -247,13 +247,10 @@ public class MainActivity extends Activity {
         StudioUi.toggle(clipsGroup,"Revisión con IA","Una IA revisa que cada clip se entienda solo. Más lento; descarga 1.3 GB.",editorialRanking);
 
         LinearLayout word=StudioUi.section(settingsPage,"Word y folleto","Cómo se redacta la clase escrita.");
-        StudioUi.item(word,"Mi estilo de redacción","Aprendido de tus documentos N.O. Puedes ajustarlo.",this::editWritingStyle);
+        StudioUi.item(word,"Estilo de redacción","Cómo escribe el Word. Puedes ajustarlo a tu manera.",this::editWritingStyle);
         Switch fine=new Switch(this);fine.setChecked(writing.getBoolean("fineWriter",false));
         fine.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("fineWriter",checked).apply());
         StudioUi.toggle(word,"Redacción fina","Usa la IA grande: redacta mejor, pero tarda más y gasta más batería.",fine);
-        Switch charger=new Switch(this);charger.setChecked(writing.getBoolean("needsCharger",true));
-        charger.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("needsCharger",checked).apply());
-        StudioUi.toggle(word,"Solo con el cargador","Redacta únicamente mientras el teléfono está cargando.",charger);
         Switch strict=new Switch(this);strict.setChecked(writing.getBoolean("strict",false));
         strict.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("strict",checked).apply());
         StudioUi.toggle(word,"Doble revisión","Compara cada parte con lo que se dijo para no perder nada. Tarda el doble.",strict);
@@ -591,11 +588,16 @@ public class MainActivity extends Activity {
             ProjectFolders.Folder f=list.get(i);
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
             android.widget.ImageView cover=coverView(f,16,9);card.addView(cover);
+            LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);
             TextView name=new TextView(this);name.setText(f.name);name.setTextSize(15);name.setTextColor(StudioUi.TEXT);name.setMaxLines(2);
-            name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,StudioUi.dp(this,8),0,0);card.addView(name);
-            TextView meta=new TextView(this);meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);meta.setText(folderSummary(f));card.addView(meta);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,StudioUi.dp(this,8),0,0);texts.addView(name);
+            TextView meta=new TextView(this);meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);meta.setText(folderSummary(f));texts.addView(meta);
+            info.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+            info.addView(dots(()->folderMenu(f,true)));
+            card.addView(info);
             card.setClickable(true);card.setOnClickListener(v->{if(!working)showFolder(f);});StudioUi.pressable(card);
-            card.setOnLongClickListener(v->{if(!working)confirmDeleteFolder(f);return true;});
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);
             if(i%2==0)cp.rightMargin=StudioUi.dp(this,8);else cp.leftMargin=StudioUi.dp(this,8);
             row.addView(card,cp);
@@ -628,10 +630,12 @@ public class MainActivity extends Activity {
     private void showFolder(ProjectFolders.Folder f){
         currentFolder=f;folderPage.removeAllViews();
         folderPage.addView(coverView(f,16,9));
+        LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setPadding(0,StudioUi.dp(this,14),0,StudioUi.dp(this,16));
         TextView name=new TextView(this);name.setText(f.name);name.setTextSize(24);name.setTextColor(StudioUi.TEXT);name.setTypeface(StudioUi.display(this));
-        name.setPadding(0,StudioUi.dp(this,14),0,StudioUi.dp(this,2));folderPage.addView(name);
-        TextView rename=new TextView(this);rename.setText("Cambiar nombre");rename.setTextSize(14);rename.setTextColor(StudioUi.ACCENT);
-        rename.setPadding(0,0,0,StudioUi.dp(this,16));rename.setOnClickListener(v->renameFolder(f));folderPage.addView(rename);
+        header.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+        header.addView(dots(()->folderMenu(f,false)));
+        folderPage.addView(header);
 
         List<String> clips=ProjectFolders.clips(drafts,f);
         LinearLayout clipList=new LinearLayout(this);clipList.setOrientation(LinearLayout.VERTICAL);clipList.setVisibility(android.view.View.GONE);
@@ -647,9 +651,6 @@ public class MainActivity extends Activity {
 
         documentRow(f,"full","Word","Documento completo de la clase");
         documentRow(f,"brief","Folleto","Versión corta para imprimir");
-        TextView remove=new TextView(this);remove.setText("Eliminar proyecto");remove.setTextSize(15);remove.setTextColor(0xffff6b6b);
-        remove.setGravity(android.view.Gravity.CENTER);remove.setMinHeight(StudioUi.dp(this,52));remove.setPadding(0,StudioUi.dp(this,24),0,0);
-        remove.setOnClickListener(v->{if(!working)confirmDeleteFolder(f);});folderPage.addView(remove);
         showPage(folderPage);
     }
 
@@ -670,9 +671,12 @@ public class MainActivity extends Activity {
             String first="";try{List<Captions.Cue> cs=Captions.parse(state.getString("caption",""),b-a);if(!cs.isEmpty())first=cs.get(0).text;}catch(Exception ignored){}
             TextView d=new TextView(this);d.setText(Math.round(b-a)+" s"+(first.isEmpty()?"":" · "+first));d.setTextSize(13);d.setTextColor(StudioUi.MUTED);d.setMaxLines(2);d.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(d);
             item.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
-            item.setClickable(true);item.setOnClickListener(v->{if(working)return;autosave();openProjectName=clip;restore(state);showPage(editPage);});StudioUi.pressable(item);
+            Runnable open=()->{if(working)return;autosave();openProjectName=clip;restore(state);showPage(editPage);};
             final ProjectFolders.Folder owner=currentFolder;
-            item.setOnLongClickListener(v->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);return true;});
+            item.addView(dots(null));
+            android.view.View clipDots=item.getChildAt(item.getChildCount()-1);
+            clipDots.setOnClickListener(v->menu(v,new String[]{"Editar","Eliminar"},new Runnable[]{open,()->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);}}));
+            item.setClickable(true);item.setOnClickListener(v->open.run());StudioUi.pressable(item);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=StudioUi.dp(this,8);list.addView(item,p);
         }catch(Exception ignored){}
     }
@@ -689,6 +693,40 @@ public class MainActivity extends Activity {
             else{if(ProjectFolders.youtubeId(f.source)!=null)intent.putExtra("url",f.source);intent.putExtra("title",f.name);intent.putExtra("output",output);}
             startActivity(intent);
         }));
+    }
+
+    /** Three-dot button: 44dp tap target, quiet until pressed. */
+    private TextView dots(Runnable action){
+        TextView d=new TextView(this);d.setText("⋮");d.setTextSize(22);d.setTextColor(StudioUi.MUTED);
+        d.setGravity(android.view.Gravity.CENTER);d.setContentDescription("Más opciones");
+        d.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(this,40),StudioUi.dp(this,44)));
+        d.setBackground(StudioUi.shape(this,0x00000000,0,22));d.setClickable(true);
+        if(action!=null)d.setOnClickListener(v->{if(!working){menuAnchor=v;action.run();}});
+        StudioUi.pressable(d);
+        return d;
+    }
+
+    private android.view.View menuAnchor;
+    /** Dark popup anchored to the dots; the last destructive item is painted red. */
+    private void menu(android.view.View anchor,String[] labels,Runnable[] actions){
+        android.widget.PopupMenu m=new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this,android.R.style.Theme_DeviceDefault),anchor,android.view.Gravity.END);
+        for(int i=0;i<labels.length;i++){
+            CharSequence label=labels[i];
+            if(labels[i].startsWith("Eliminar")){android.text.SpannableString red=new android.text.SpannableString(labels[i]);
+                red.setSpan(new android.text.style.ForegroundColorSpan(0xffff6b6b),0,red.length(),0);label=red;}
+            m.getMenu().add(0,i,i,label);
+        }
+        m.setOnMenuItemClickListener(item->{actions[item.getItemId()].run();return true;});
+        m.show();
+    }
+
+    private void folderMenu(ProjectFolders.Folder f,boolean fromList){
+        java.util.List<String> labels=new java.util.ArrayList<>();java.util.List<Runnable> actions=new java.util.ArrayList<>();
+        if(fromList){labels.add("Abrir");actions.add(()->showFolder(f));}
+        labels.add("Cambiar nombre");actions.add(()->renameFolder(f));
+        labels.add("Crear más clips");actions.add(()->startClipsFor(f));
+        labels.add("Eliminar proyecto");actions.add(()->confirmDeleteFolder(f));
+        menu(menuAnchor,labels.toArray(new String[0]),actions.toArray(new Runnable[0]));
     }
 
     private void confirmDeleteFolder(ProjectFolders.Folder f){
@@ -714,7 +752,7 @@ public class MainActivity extends Activity {
         EditText text=new EditText(this);text.setSingleLine(true);text.setText(f.name);StudioUi.field(text);
         new AlertDialog.Builder(this).setTitle("Nombre del proyecto").setView(text).setNegativeButton("Cancelar",null)
             .setPositiveButton("Guardar",(d,w)->{String v=text.getText().toString().trim();if(v.isEmpty())return;
-                try{ProjectFolders.rename(this,f.id,v);f.name=v;showFolder(f);}catch(Exception e){note("No se pudo cambiar el nombre.");}}).show();
+                try{ProjectFolders.rename(this,f.id,v);f.name=v;if(currentFolder==null)showFolders();else showFolder(f);}catch(Exception e){note("No se pudo cambiar el nombre.");}}).show();
     }
 
     private void startClipsFor(ProjectFolders.Folder f){
@@ -1308,7 +1346,7 @@ public class MainActivity extends Activity {
         text.setText(WritingStyle.get(this));
         StudioUi.field(text);
         new AlertDialog.Builder(this).setTitle("Mi estilo de redacción")
-            .setMessage("Aprendido de tus documentos N.O. Se usa al redactar el Word. Puedes ajustarlo.")
+            .setMessage("Se usa al redactar el Word. Escríbelo a tu manera o deja el estilo base.")
             .setView(text)
             .setNeutralButton("Restablecer", (d, w) -> { WritingStyle.reset(this); note("Estilo restablecido"); })
             .setNegativeButton("Cancelar", null)

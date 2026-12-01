@@ -2,7 +2,7 @@ package com.clipstudio.local;
 
 import android.content.Context;
 
-/** The author's own writing voice, learned from his "N.O." documents. Editable in Ajustes. */
+/** Base editorial voice for Torah classes. Each user can replace it in Ajustes. */
 final class WritingStyle {
     // Short and without examples on purpose: small models copy any example literally
     // (tested on Android: they pasted "[Tehilim 126, 1]" and invented "daily life" stories).

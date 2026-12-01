@@ -9,8 +9,8 @@ import java.util.regex.Pattern;
 final class CaptionDictionary {
     /** Starting corrections for Torah terms Whisper often mishears; the user can edit them in Ajustes. */
     /**
-     * Built from the author's own Google Docs (N.O. / Netibé Or, about 1.2 million characters):
-     * how Whisper tends to hear each term → how the author writes it. Always applied first;
+     * Common Spanish spellings of Torah terms: how Whisper tends to hear each term → the
+     * standard Sephardic-Spanish spelling. Always applied first;
      * the user's own dictionary (Ajustes) is applied after, so it wins.
      */
     static final String DEFAULT_RULES = String.join("\n",

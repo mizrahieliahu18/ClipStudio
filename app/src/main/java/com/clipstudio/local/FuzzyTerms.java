@@ -7,7 +7,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Catches spelling variants of the author's terms (Itzhak, Yitzchak → Itzjak) by comparing a
+ * Catches spelling variants of Torah terms (Itzhak, Yitzchak → Itzjak) by comparing a
  * phonetic key: accents removed, h/ch→j, c/q→k, tz/z→s, v/f→b, doubled letters merged.
  * Built from his own documents; keys that collide with a common Spanish word were excluded.
  */

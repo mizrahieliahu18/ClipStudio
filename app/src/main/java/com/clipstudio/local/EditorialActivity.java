@@ -63,7 +63,7 @@ public final class EditorialActivity extends Activity {
         button("Biblioteca de conferencias", this::openLibrary);
         StudioUi.heading(layout,"2 · Datos del documento");
         title = field("Nombre del proyecto (título de la conferencia)", getIntent().getStringExtra("title") == null ? "" : getIntent().getStringExtra("title"), false);
-        author = field("Conferencista", "Rav Shaul A. Maleh", false);
+        author = field("Conferencista (opcional)", getSharedPreferences("writing", MODE_PRIVATE).getString("lastAuthor", ""), false);
         date = field("Fecha (opcional)", "", false);
         output = spinner(new String[]{"Documento completo", "Folleto semanal"});
         if ("brief".equals(getIntent().getStringExtra("output"))) output.setSelection(1);
@@ -235,6 +235,7 @@ public final class EditorialActivity extends Activity {
             options.put("kind","word");options.put("url",youtube?source:"");options.put("local",youtube?"":source);
             options.put("method",mode);options.put("model",selected.name());options.put("brief",kind.equals("brief"));
             options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
+            getSharedPreferences("writing", MODE_PRIVATE).edit().putString("lastAuthor", speaker.trim()).apply();
             options.put("author",speaker);options.put("date",when);
             ProjectFolders.ensure(this,source,heading);
             ProcessingJob j=ProcessingJob.create(this,options);observedJob=j.id;

@@ -282,12 +282,6 @@ final class EditorialProject {
         return new Timeline(state.optDouble("duration",0),cues);
     }
 
-    private boolean charging() {
-        android.content.Intent battery = context.registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
-        int plugged = battery == null ? 0 : battery.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0);
-        return plugged != 0;
-    }
-
     String draft(boolean brief, YouTubeEngine.Status status) throws Exception {
         if (!state.optBoolean("transcribed")) throw new IllegalStateException("Primero termina la transcripción.");
         String cached = text(brief ? "brief" : "full");
@@ -309,8 +303,6 @@ final class EditorialProject {
             for (int i = drafts.length(); i < blocks.length(); i++) {
                 JSONObject block = blocks.getJSONObject(i);
                 String raw = prose(block.optString("raw"));
-                if (writing.getBoolean("needsCharger", true) && !charging())
-                    throw new java.io.IOException("Conecta el cargador para seguir redactando el Word. Lo ya redactado está guardado.");
                 final int section = i, sections = blocks.length();
                 final boolean strict = context.getSharedPreferences("writing", Context.MODE_PRIVATE).getBoolean("strict", false);
                 status.set("Redactando el Word · sección " + (i + 1) + " de " + sections);

@@ -146,7 +146,7 @@ public final class ProcessingService extends Service {
                 WhisperEngine.Model speech=model;
                 EditorialProject project=new EditorialProject(this,online?url:local,online,method,speech,rules);
                 project.state.put("title",d.optString("title","Conferencia"));
-                project.state.put("author",d.optString("author","Rav Shaul A. Maleh"));
+                project.state.put("author",d.optString("author",""));
                 project.state.put("date",d.optString("date"));project.save();
                 project.transcribe(this::status);
                 check();
