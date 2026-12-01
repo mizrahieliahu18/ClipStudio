@@ -13,8 +13,9 @@ public class DiagChecks {
     @Test public void podcastLinksResolve() {
         try {
             org.json.JSONArray r = new org.json.JSONObject(new java.util.Scanner(new java.net.URL(
-                    "https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=1&term=parasha").openStream(), "UTF-8").useDelimiter("\\A").next()).getJSONArray("results");
-            org.json.JSONObject o = r.getJSONObject(0);
+                    "https://itunes.apple.com/lookup?id=1652046044&entity=podcastEpisode&limit=3").openStream(), "UTF-8").useDelimiter("\\A").next()).getJSONArray("results");
+            org.json.JSONObject o = r.getJSONObject(r.length() - 1);
+            Log.i(TAG, "apple lookup results: " + r.length());
             String apple = "https://podcasts.apple.com/us/podcast/x/id" + o.optLong("collectionId") + "?i=" + o.optLong("trackId");
             PodcastSource.Episode e = PodcastSource.resolve(apple);
             Log.i(TAG, "apple: " + e.title + " · " + e.show + " · " + e.audio);
