@@ -222,11 +222,11 @@ public class MainActivity extends Activity {
         android.graphics.drawable.Drawable link=getDrawable(R.drawable.ic_link).mutate();link.setTint(StudioUi.ACCENT);link.setBounds(0,0,dp(20),dp(20));
         youtube.setCompoundDrawablesRelative(link,null,null,null);youtube.setCompoundDrawablePadding(dp(12));
         videoCard.addView(youtube,new LinearLayout.LayoutParams(-1,dp(58)));controls.add(youtube);
-        LinearLayout or=new LinearLayout(this);or.setGravity(Gravity.CENTER_VERTICAL);or.setPadding(dp(16),0,dp(16),0);
-        android.view.View l1=new android.view.View(this);l1.setBackgroundColor(StudioUi.BORDER);or.addView(l1,new LinearLayout.LayoutParams(0,1,1));
-        TextView o=new TextView(this);o.setText("o");o.setTextSize(12);o.setTextColor(StudioUi.MUTED);o.setPadding(dp(10),0,dp(10),0);or.addView(o);
-        android.view.View l2=new android.view.View(this);l2.setBackgroundColor(StudioUi.BORDER);or.addView(l2,new LinearLayout.LayoutParams(0,1,1));
-        videoCard.addView(or,new LinearLayout.LayoutParams(-1,dp(20)));
+        LinearLayout orRow=new LinearLayout(this);orRow.setGravity(Gravity.CENTER_VERTICAL);orRow.setPadding(dp(16),0,dp(16),0);
+        android.view.View l1=new android.view.View(this);l1.setBackgroundColor(StudioUi.BORDER);orRow.addView(l1,new LinearLayout.LayoutParams(0,1,1));
+        TextView o=new TextView(this);o.setText("o");o.setTextSize(12);o.setTextColor(StudioUi.MUTED);o.setPadding(dp(10),0,dp(10),0);orRow.addView(o);
+        android.view.View l2=new android.view.View(this);l2.setBackgroundColor(StudioUi.BORDER);orRow.addView(l2,new LinearLayout.LayoutParams(0,1,1));
+        videoCard.addView(orRow,new LinearLayout.LayoutParams(-1,dp(20)));
         LinearLayout phone=new LinearLayout(this);phone.setGravity(Gravity.CENTER_VERTICAL);phone.setPadding(dp(16),dp(12),dp(14),dp(14));phone.setMinimumHeight(dp(64));
         android.widget.ImageView pi=new android.widget.ImageView(this);pi.setImageResource(R.drawable.ic_clip);
         pi.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.ACCENT));
