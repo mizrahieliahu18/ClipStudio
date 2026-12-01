@@ -67,10 +67,10 @@ final class PodcastSource {
         // The episode page usually carries the audio address itself.
         Matcher asset = Pattern.compile("\\\\?\"(?:assetUrl|streamUrl)\\\\?\"\\s*:\\s*\\\\?\"(https?:[^\"\\\\]+)").matcher(page);
         if (asset.find()) {
-            Episode e = new Episode(); e.audio = asset.group(1).replace("\\u0026", "&").replace("\\/", "/");
-            e.title = title != null ? title.replaceAll("\\s[-–|]\\s*Apple Podcasts.*$", "").trim() : fromSlug;
-            log("apple asset=" + e.audio);
-            return e;
+            Episode ae = new Episode(); ae.audio = asset.group(1).replace("\\u0026", "&").replace("\\/", "/");
+            ae.title = title != null ? title.replaceAll("\\s[-–|]\\s*Apple Podcasts.*$", "").trim() : fromSlug;
+            log("apple asset=" + ae.audio);
+            return ae;
         }
         if (title == null) { Matcher t = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL).matcher(page); if (t.find()) title = android.text.Html.fromHtml(t.group(1), 0).toString(); }
         JSONArray r = itunes("https://itunes.apple.com/lookup?id=" + show);
