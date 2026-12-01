@@ -76,6 +76,22 @@ final class ProjectFolders {
         catch (Exception e) { f.failWrite(out); throw e; }
     }
 
+    /** Sync: both devices changed their folders; keep every project from both (same id keeps this device's name). */
+    static synchronized void mergeFrom(Context c, File incoming) throws Exception {
+        List<Folder> mine = read(c);
+        JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(incoming.toPath()), StandardCharsets.UTF_8));
+        java.util.Set<String> ids = new java.util.HashSet<>(), keys = new java.util.HashSet<>();
+        for (Folder f : mine) { ids.add(f.id); keys.add(f.key()); }
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            Folder x = new Folder();
+            x.id = o.getString("id"); x.name = o.getString("name"); x.source = o.getString("source"); x.created = o.optLong("created");
+            if (ids.contains(x.id) || keys.contains(x.key())) continue;
+            mine.add(x);
+        }
+        write(c, mine);
+    }
+
     /** Creates the folder for this source, or renames it if it exists. */
     static synchronized Folder ensure(Context c, String source, String name) throws Exception {
         List<Folder> list = read(c);

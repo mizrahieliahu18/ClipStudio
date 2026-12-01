@@ -73,7 +73,8 @@ public class MainActivity extends Activity {
     private Uri automaticLocal;
     private TextView jobStatus;
     private StudioUi.TabBar tabBar;
-    private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow;
+    private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow,syncRow,syncOffRow;
+    private long lastQuietSync;
     private TextView pendingLabel,recentLabel;
     private String folderQuery="";
     private CaptionStudio captionStudio;
@@ -271,6 +272,14 @@ public class MainActivity extends Activity {
         strict.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("strict",checked).apply());
         StudioUi.toggle(word,"Doble revisión","Compara cada parte con lo que se dijo para no perder nada. Tarda el doble.",strict);
 
+        LinearLayout sync=StudioUi.section(settingsPage,"Sincronización","Tus proyectos iguales en el teléfono y la tablet.");
+        StudioUi.item(sync,"Google Drive","…",this::syncTapped);
+        syncRow=(LinearLayout)sync.getChildAt(sync.getChildCount()-1);
+        StudioUi.item(sync,"Desconectar","Deja de sincronizar en este aparato. No borra nada.",()->{
+            new Sheet(this).setTitle("¿Desconectar Google Drive?").setMessage("Tus proyectos se quedan en este aparato y en Drive. Solo dejan de sincronizarse aquí.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Desconectar",(d,w)->{DriveSync.disable(this);paintSync(null);}).show();});
+        syncOffRow=(LinearLayout)sync.getChildAt(sync.getChildCount()-1);
+        paintSync(null);
         LinearLayout storage=StudioUi.section(settingsPage,"Almacenamiento",null);
         StudioUi.item(storage,"Modelos descargados","Ve cuánto ocupa cada IA y borra las que no uses.",this::manageModels);
         StudioUi.item(storage,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",this::backupMenu);
@@ -595,7 +604,7 @@ public class MainActivity extends Activity {
             else progressPanel.show(message);}
         else if(!working){progressPanel.busy(false);}
         if(state.equals("done")&&!j.id.equals(lastJobResult)){
-            lastJobResult=j.id;
+            lastJobResult=j.id;quietSync(true);
             if(!j.clips().isEmpty()&&!working&&activePage==homePage)showResults(j.clips(),message);
             else if(!working)note(message);
         }
@@ -1071,8 +1080,49 @@ public class MainActivity extends Activity {
         player.setVideoURI(uri);
     }
 
+    // ---------- sync ----------
+    private void syncTapped(){
+        if(working)return;
+        paintSync("Sincronizando…");
+        DriveSync.connect(this,true,this::syncDone);
+    }
+    private void syncDone(boolean ok,String message){
+        if(isDestroyed())return;
+        paintSync(ok?null:message);
+        if(ok&&!message.startsWith("Todo")){
+            if(activePage==homePage)refreshRecent();
+            else if(activePage==foldersPage)showFolders();
+            else if(activePage==folderPage&&currentFolder!=null)showFolder(currentFolder);
+        }
+        if(activePage==settingsPage)note(message);
+    }
+    private void paintSync(String override){
+        if(syncRow==null)return;
+        boolean on=DriveSync.enabled(this);
+        long last=DriveSync.prefs(this).getLong("last",0);
+        String detail=override!=null?override:!on?"Desactivado · toca para conectar tu cuenta"
+            :last==0?"Conectado · toca para sincronizar":"Conectado · "+ago(last)+" · toca para sincronizar ahora";
+        LinearLayout texts=(LinearLayout)syncRow.getChildAt(0);
+        if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(detail);
+        syncOffRow.setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);
+        android.view.View divider=syncOffRow.getParent()instanceof LinearLayout?((LinearLayout)syncOffRow.getParent()).getChildAt(((LinearLayout)syncOffRow.getParent()).indexOfChild(syncOffRow)-1):null;
+        if(divider!=null&&!(divider instanceof LinearLayout))divider.setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);
+    }
+    private static String ago(long when){
+        long m=(System.currentTimeMillis()-when)/60000;
+        return m<1?"al día":m<60?"hace "+m+" min":m<1440?"hace "+(m/60)+" h":"hace "+(m/1440)+" d";
+    }
+    private void quietSync(boolean force){
+        long now=System.currentTimeMillis();
+        if(!force&&now-lastQuietSync<120000)return;
+        lastQuietSync=now;
+        DriveSync.quiet(this,this::syncDone);
+    }
+    @Override protected void onResume(){super.onResume();quietSync(false);}
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==DriveSync.REQUEST){if(result==RESULT_OK)DriveSync.onResult(this,data,this::syncDone);else paintSync(null);return;}
         if ((request == 81 || request == 82) && result == RESULT_OK && data != null && data.getData() != null) {
             final Uri destination = data.getData();
             task(() -> {
@@ -1424,6 +1474,7 @@ public class MainActivity extends Activity {
     @Override protected void onStop() {
         saveWizard();
         autosave();
+        quietSync(true);
         super.onStop();
     }
 
