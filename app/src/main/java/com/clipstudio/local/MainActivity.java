@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
         homePage.addView(homeTitle);
         homePage.addView(heroCard(),new LinearLayout.LayoutParams(-1,-2));
         // Quick actions: small, equal, quiet.
-        LinearLayout quick=new LinearLayout(this);quick.setPadding(0,dp(12),0,0);
+        LinearLayout quick=new LinearLayout(this);quick.setPadding(0,dp(12),0,0);quick.setBaselineAligned(false);
         quick.addView(quickAction(R.drawable.ic_clip,"Solo clips",()->{if(batchMode!=null)batchMode.setChecked(false);showPage(createPage);}),quickParams(0));
         quick.addView(quickAction(R.drawable.ic_doc,"Solo Word",this::openEditorial),quickParams(1));
         quick.addView(quickAction(R.drawable.ic_tab_projects,"Proyectos",this::showFolders),quickParams(2));
@@ -492,14 +492,18 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(dp(24));hero.setBackground(bg);hero.setClipToOutline(true);
         // What the app does: the class (sound) becomes a clip and a written page.
         HeroArt art=new HeroArt(this);
+        // Narrow phones or big system text: smaller drawing so it never covers the title.
+        float widthDp=getResources().getConfiguration().screenWidthDp,font=getResources().getConfiguration().fontScale;
+        boolean compact=widthDp<380||font>1.15f;
         FrameLayout.LayoutParams ap=new FrameLayout.LayoutParams(dp(150),dp(130),Gravity.END|Gravity.TOP);
+        art.setScaleX(compact?0.75f:1f);art.setScaleY(compact?0.75f:1f);art.setPivotX(dp(150));art.setPivotY(0);
         ap.topMargin=dp(20);ap.rightMargin=dp(6);hero.addView(art,ap);
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20),dp(22),dp(20),dp(20));
         TextView kicker=new TextView(this);kicker.setText("NUEVO PROYECTO");kicker.setTextSize(11);kicker.setLetterSpacing(0.12f);
         kicker.setTextColor(StudioUi.ACCENT);kicker.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));content.addView(kicker);
         TextView t=new TextView(this);t.setText("De una clase\na clips y Word");t.setTextSize(24);t.setTextColor(StudioUi.TEXT);
-        t.setTypeface(StudioUi.display(this));t.setPadding(0,dp(8),0,0);t.setLineSpacing(0,1.05f);content.addView(t);
+        t.setTypeface(StudioUi.display(this));t.setPadding(0,dp(8),dp(compact?100:130),0);t.setLineSpacing(0,1.05f);content.addView(t);
         TextView d=new TextView(this);d.setText("Pega un enlace o elige un video.\nTodo se procesa en tu teléfono.");
         d.setTextSize(14);d.setTextColor(StudioUi.MUTED);d.setPadding(0,dp(8),dp(120),dp(18));content.addView(d);
         TextView go=new TextView(this);go.setText("Empezar  →");go.setTextSize(16);go.setGravity(Gravity.CENTER);
@@ -512,13 +516,15 @@ public class MainActivity extends Activity {
         return hero;
     }
     private LinearLayout.LayoutParams quickParams(int i){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(76),1);if(i>0)p.leftMargin=dp(10);return p;}
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(10);return p;}
     private android.view.View quickAction(int icon,String label,Runnable action){
         LinearLayout b=new LinearLayout(this);b.setOrientation(LinearLayout.VERTICAL);b.setGravity(Gravity.CENTER);
         b.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));
         android.widget.ImageView i=new android.widget.ImageView(this);i.setImageResource(icon);
         i.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.TEXT));b.addView(i,new LinearLayout.LayoutParams(dp(22),dp(22)));
-        TextView t=new TextView(this);t.setText(label);t.setTextSize(13);t.setTextColor(StudioUi.TEXT);t.setPadding(0,dp(6),0,0);b.addView(t);
+        TextView t=new TextView(this);t.setText(label);t.setTextSize(13);t.setTextColor(StudioUi.TEXT);t.setPadding(dp(4),dp(6),dp(4),0);
+        t.setGravity(Gravity.CENTER);t.setMaxLines(2);b.addView(t,new LinearLayout.LayoutParams(-1,-2));
+        b.setPadding(0,dp(12),0,dp(12));b.setMinimumHeight(dp(84));
         b.setClickable(true);b.setContentDescription(label);b.setOnClickListener(v->{if(!working)action.run();});
         StudioUi.pressable(b);controls.add(b);return b;
     }

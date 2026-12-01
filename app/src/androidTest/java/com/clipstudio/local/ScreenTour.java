@@ -21,7 +21,8 @@ public class ScreenTour {
 
     @Test public void tour() throws Exception {
         Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        out = new File(c.getExternalFilesDir(null), "screens");
+        String label = InstrumentationRegistry.getArguments().getString("label", "telefono");
+        out = new File(new File(c.getExternalFilesDir(null), "screens"), label);
         out.mkdirs();
         seed(c);
         try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
@@ -58,7 +59,10 @@ public class ScreenTour {
         }
         // The app (and its files) is uninstalled after the test: copy the shots where adb can pull them.
         android.os.ParcelFileDescriptor pfd = InstrumentationRegistry.getInstrumentation().getUiAutomation()
-                .executeShellCommand("cp -r " + out.getAbsolutePath() + " /data/local/tmp/");
+                .executeShellCommand("mkdir -p /data/local/tmp/screens");
+        try (InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd)) { while (in.read() >= 0) { } }
+        pfd = InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                .executeShellCommand("cp -r " + out.getAbsolutePath() + " /data/local/tmp/screens/");
         try (InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd)) { while (in.read() >= 0) { } }
     }
 

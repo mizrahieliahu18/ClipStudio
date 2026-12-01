@@ -54,7 +54,22 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 6144 -memory 6144 -cores 4
-          script: adb shell settings put global hide_error_dialogs 1; adb shell settings put global anr_show_background 0; sleep 60; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS; gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour; mkdir -p screens; adb pull /data/local/tmp/screens screens || true; ls -R screens
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            sleep 60
+            gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour -Pandroid.testInstrumentationRunnerArguments.label=telefono || true
+            adb shell wm density 480
+            adb shell settings put system font_scale 1.3
+            gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour -Pandroid.testInstrumentationRunnerArguments.label=telefono-chico-letra-grande || true
+            adb shell settings put system font_scale 1.0
+            adb shell wm size 2560x1600
+            adb shell wm density 320
+            gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour -Pandroid.testInstrumentationRunnerArguments.label=tablet-horizontal || true
+            adb shell wm size 1600x2560
+            gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour -Pandroid.testInstrumentationRunnerArguments.label=tablet-vertical || true
+            mkdir -p screens
+            adb pull /data/local/tmp/screens/. screens/ || true
+            ls -R screens
       - name: Publish screenshots to the screens branch
         if: always()
         run: |
