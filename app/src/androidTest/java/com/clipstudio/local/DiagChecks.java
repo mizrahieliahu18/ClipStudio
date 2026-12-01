@@ -12,11 +12,10 @@ import org.junit.Test;
 public class DiagChecks {
     @Test public void podcastLinksResolve() {
         try {
-            org.json.JSONArray r = new org.json.JSONObject(new java.util.Scanner(new java.net.URL(
-                    "https://itunes.apple.com/lookup?id=1652046044&entity=podcastEpisode&limit=3").openStream(), "UTF-8").useDelimiter("\\A").next()).getJSONArray("results");
-            org.json.JSONObject o = r.getJSONObject(r.length() - 1);
-            Log.i(TAG, "apple lookup results: " + r.length());
-            String apple = "https://podcasts.apple.com/us/podcast/x/id" + o.optLong("collectionId") + "?i=" + o.optLong("trackId");
+            String showPage = new java.util.Scanner(new java.net.URL("https://podcasts.apple.com/us/podcast/the-parasha-with-rabbi-dweck/id1652046044").openStream(), "UTF-8").useDelimiter("\\A").next();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("https://podcasts\\.apple\\.com/[^\"]*\\?i=\\d+").matcher(showPage);
+            String apple = m.find() ? m.group() : "https://podcasts.apple.com/us/podcast/x/id1652046044?i=1";
+            Log.i(TAG, "apple link: " + apple);
             PodcastSource.Episode e = PodcastSource.resolve(apple);
             Log.i(TAG, "apple: " + e.title + " · " + e.show + " · " + e.audio);
         } catch (Exception e) { Log.i(TAG, "apple failed: " + e); }

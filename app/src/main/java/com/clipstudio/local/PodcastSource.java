@@ -57,11 +57,17 @@ final class PodcastSource {
             }
         }
         // 3) Older episodes: the show's own feed, matched by the episode's title on the page.
-        String title = meta(get(url), "og:title");
+        String page = get(url);
+        String title = meta(page, "og:title");
+        if (title == null) { Matcher t = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL).matcher(page); if (t.find()) title = android.text.Html.fromHtml(t.group(1), 0).toString(); }
         JSONArray r = itunes("https://itunes.apple.com/lookup?id=" + show);
         if (r.length() > 0 && title != null) {
-            Episode found = fromFeed(r.getJSONObject(0).optString("feedUrl"), title);
-            if (found != null) { found.show = r.getJSONObject(0).optString("collectionName"); return found; }
+            // Page titles look like "Episode – Show – Apple Podcasts": try the whole title and its first part.
+            String first = title.split("\\s[-–|]\\s")[0].trim();
+            for (String candidate : new String[]{title.replaceAll("\\s[-–|]\\s*Apple Podcasts.*$", "").trim(), first}) {
+                Episode found = fromFeed(r.getJSONObject(0).optString("feedUrl"), candidate);
+                if (found != null) { found.show = r.getJSONObject(0).optString("collectionName"); return found; }
+            }
         }
         throw new IOException("No encontré el audio de ese episodio en Apple Podcasts.");
     }
