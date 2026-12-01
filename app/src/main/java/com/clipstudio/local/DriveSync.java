@@ -246,7 +246,8 @@ final class DriveSync {
     private void exportPrefs() throws Exception {
         JSONObject p = new JSONObject();
         p.put("dictionary", c.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getString("dictionary", ""));
-        p.put("style", c.getSharedPreferences("writing", Context.MODE_PRIVATE).getString("style", ""));
+        p.put("ownStyle", WritingStyle.own(c));
+        p.put("useOwn", WritingStyle.usesOwn(c));
         p.put("colors", new JSONObject(c.getSharedPreferences("colors", Context.MODE_PRIVATE).getAll()).toString());
         File f = new File(root, PREFS_FILE);
         String text = p.toString();
@@ -259,9 +260,7 @@ final class DriveSync {
             if (!f.isFile()) return;
             JSONObject p = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
             c.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit().putString("dictionary", p.optString("dictionary")).apply();
-            SharedPreferences.Editor w = c.getSharedPreferences("writing", Context.MODE_PRIVATE).edit();
-            if (p.optString("style").isEmpty()) w.remove("style"); else w.putString("style", p.optString("style"));
-            w.apply();
+            if (p.has("ownStyle")) WritingStyle.setOwn(c, p.optBoolean("useOwn"), p.optString("ownStyle"));
             JSONObject colors = new JSONObject(p.optString("colors", "{}"));
             SharedPreferences.Editor e = c.getSharedPreferences("colors", Context.MODE_PRIVATE).edit();
             for (String k : keys(colors)) {

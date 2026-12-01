@@ -333,7 +333,8 @@ public class MainActivity extends Activity {
         // The AI review is now chosen per project in "Quién elige los momentos".
 
         LinearLayout word=StudioUi.section(settingsPage,"Word y folleto","Cómo se redacta la clase escrita.");
-        StudioUi.item(word,"Estilo de redacción","Cómo escribe el Word. Puedes ajustarlo a tu manera.",this::editWritingStyle);
+        StudioUi.item(word,"Estilo de redacción","…",this::editWritingStyle);
+        styleRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);paintStyleRow();
         StudioUi.item(word,"Redacción con Gemini","…",this::editGemini);
         geminiRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);paintGemini();
         Switch fine=new Switch(this);fine.setChecked(writing.getBoolean("fineWriter",false));
@@ -1961,19 +1962,56 @@ public class MainActivity extends Activity {
         super.onStop();
     }
 
+    /** By default the app's base style is used (hidden). A switch lets each person write in their own style. */
     private void editWritingStyle() {
-        EditText text = new EditText(this);
-        text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        text.setMinLines(8);
-        text.setText(WritingStyle.get(this));
-        StudioUi.field(text);
-        new Sheet(this).setTitle("Mi estilo de redacción")
-            .setMessage("Se usa al redactar el Word. Escríbelo a tu manera o deja el estilo base.")
-            .setView(text)
-            .setNeutralButton("Restablecer", (d, w) -> { WritingStyle.reset(this); note("Estilo restablecido"); })
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Guardar", (d, w) -> { WritingStyle.set(this, text.getText().toString()); note("Estilo guardado"); })
-            .show();
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,18));
+        Switch own=new Switch(this);own.setChecked(WritingStyle.usesOwn(this));
+        StudioUi.toggle(card,"Redactar con mi propio estilo","Apagado: se usa el estilo de la app, claro, ordenado y fiel a la clase.",own);
+        if(card.getChildCount()>0&&!(card.getChildAt(0)instanceof LinearLayout))card.getChildAt(0).setVisibility(android.view.View.GONE);
+        form.addView(card,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout mine=new LinearLayout(this);mine.setOrientation(LinearLayout.VERTICAL);
+        TextView l=new TextView(this);l.setText("Mi estilo");l.setTextSize(13);l.setTextColor(StudioUi.MUTED);l.setPadding(dp(4),dp(18),0,dp(8));mine.addView(l);
+        EditText text=new EditText(this);text.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        text.setMinLines(6);text.setGravity(Gravity.TOP);text.setText(WritingStyle.own(this));
+        text.setHint("Cómo quieres que escriba: tono, si habla de «nosotros» o «yo», cómo citar, largo de los párrafos…");
+        StudioUi.field(text);mine.addView(text);
+        TextView help=new TextView(this);help.setTextSize(13);help.setTextColor(StudioUi.MUTED);help.setPadding(dp(4),dp(10),0,0);help.setLineSpacing(0,1.2f);
+        help.setText("¿No sabes cómo describirlo? Escribe unas ideas sueltas y toca «Mejorar con IA»: Gemini las convierte en instrucciones claras.");
+        mine.addView(help);
+        TextView improve=new TextView(this);improve.setText("✦  Mejorar con IA");improve.setTextSize(15);improve.setGravity(Gravity.CENTER);
+        improve.setTextColor(StudioUi.ACCENT);improve.setBackground(StudioUi.shape(this,0x00000000,StudioUi.ACCENT,24));
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(48));ip.topMargin=dp(12);mine.addView(improve,ip);StudioUi.pressable(improve);
+        improve.setOnClickListener(v->{
+            String notes=text.getText().toString().trim();
+            if(notes.length()<5){help.setTextColor(Sheet.DANGER);help.setText("Escribe primero algunas ideas de cómo quieres que escriba.");return;}
+            String key=GeminiWriter.key(this);
+            if(key.isEmpty()){help.setTextColor(Sheet.DANGER);help.setText("Para esto necesitas tu clave de Gemini (Ajustes → Redacción con Gemini).");return;}
+            help.setTextColor(StudioUi.MUTED);help.setText("Mejorando con Gemini…");improve.setEnabled(false);
+            new Thread(()->{String out=null,err=null;try{out=GeminiWriter.improveStyle(key,notes);}catch(Exception e){err=e.getMessage();}
+                final String o=out,er=err;runOnUiThread(()->{improve.setEnabled(true);
+                    if(o!=null){text.setText(o);help.setTextColor(StudioUi.ACCENT);help.setText("Listo. Revísalo y ajústalo si quieres.");}
+                    else{help.setTextColor(Sheet.DANGER);help.setText(er==null?"No se pudo mejorar.":er);}});},"style").start();
+        });
+        form.addView(mine);
+        Runnable paint=()->{boolean on=own.isChecked();mine.setAlpha(on?1f:0.35f);text.setEnabled(on);improve.setEnabled(on);
+            mine.setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);};
+        own.setOnCheckedChangeListener((b,c)->{paint.run();if(c)text.requestFocus();});
+        paint.run();
+        Sheet sheet=new Sheet(this);sheet.setTitle("Estilo de redacción");
+        sheet.setView(form).setNegativeButton("Cancelar",null).setPositiveManual("Guardar",()->{
+            String t=text.getText().toString().trim();
+            if(own.isChecked()&&t.isEmpty()){help.setTextColor(Sheet.DANGER);help.setText("Escribe tu estilo o apaga el switch para usar el de la app.");return;}
+            WritingStyle.setOwn(this,own.isChecked(),t);paintStyleRow();sheet.dismiss();
+            note(own.isChecked()?"Tu estilo quedó guardado.":"Se usará el estilo de la app.");
+        });
+        sheet.show();
+    }
+    private LinearLayout styleRow;
+    private void paintStyleRow(){
+        if(styleRow==null)return;LinearLayout t=(LinearLayout)styleRow.getChildAt(0);
+        if(t.getChildCount()>1)((TextView)t.getChildAt(1)).setText(WritingStyle.usesOwn(this)?"Tu propio estilo":"Estilo de la app · toca para usar el tuyo");
     }
 
     /** Two clear boxes (how it is heard / how it is written) and the saved list below. */

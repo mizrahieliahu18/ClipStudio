@@ -78,6 +78,13 @@ final class GeminiWriter {
         return new JSONArray(text.substring(a, b + 1));
     }
 
+    /** Turns a few loose notes ("tuteo, párrafos cortos…") into clear style instructions for the writer. */
+    static String improveStyle(String key, String notes) throws Exception {
+        return generate(key, "Una persona quiere que una IA redacte sus clases de Torá en su propio estilo. Estas son sus notas:\n\n"
+                + notes + "\n\nConviértelas en instrucciones de estilo claras y breves (máximo 8 líneas), en segunda persona, "
+                + "para que una IA escriba así. No agregues ejemplos concretos, citas ni fuentes. Responde solo con las instrucciones.");
+    }
+
     /** Validates the key instantly by listing models (no text generation, so no waiting on the model). */
     static void check(String key) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1").openConnection();
