@@ -104,6 +104,9 @@ public class ScreenTour {
     }
 
     private void shot(String name) throws Exception {
+        // Emulator-only "System UI isn't responding" popups would cover the screen.
+        InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS").close();
+        pause(400);
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
         Bitmap b = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
         if (b == null) return;

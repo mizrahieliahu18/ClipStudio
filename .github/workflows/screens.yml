@@ -54,7 +54,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 6144 -memory 6144 -cores 4
-          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour; mkdir -p screens; adb pull /data/local/tmp/screens screens || true; ls -R screens
+          script: adb shell settings put global hide_error_dialogs 1; adb shell settings put global anr_show_background 0; sleep 60; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS; gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour; mkdir -p screens; adb pull /data/local/tmp/screens screens || true; ls -R screens
       - name: Publish screenshots to the screens branch
         if: always()
         run: |
