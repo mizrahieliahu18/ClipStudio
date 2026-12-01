@@ -19,7 +19,7 @@ public class DiagChecks {
             PodcastSource.Episode e = PodcastSource.resolve(apple);
             Log.i(TAG, "apple: " + e.title + " · " + e.show + " · " + e.audio);
         } catch (Exception e) { Log.i(TAG, "apple failed: " + e); }
-        for (String sp : new String[]{"https://open.spotify.com/episode/7makk4oTQel546B0PZlDM5"}) {
+        for (String sp : new String[]{"https://open.spotify.com/episode/2WxjXKNXllLVr9p1enQIc8?si=71de5d3ff961455d","https://open.spotify.com/episode/1tq3lm5Cr5T4T4YHMhecXK"}) {
             try { PodcastSource.Episode e = PodcastSource.resolve(sp); Log.i(TAG, "spotify: " + e.title + " · " + e.show + " · " + e.audio); }
             catch (Exception e) { Log.i(TAG, "spotify failed: " + e.getMessage()); }
         }
