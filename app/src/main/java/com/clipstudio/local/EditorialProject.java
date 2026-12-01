@@ -290,6 +290,30 @@ final class EditorialProject {
             state.put("full", ""); state.put("brief", ""); save(); cached = "";
         }
         if (!cached.trim().isEmpty()) return cached;
+        // Optional: the user's own Gemini key writes the whole class at once (book quality).
+        String geminiKey = GeminiWriter.key(context);
+        if (!geminiKey.isEmpty() && GeminiWriter.online(context)) {
+            try {
+                String full = text("full");
+                if (full.trim().isEmpty()) {
+                    StringBuilder all = new StringBuilder();
+                    JSONArray bl = state.getJSONArray("blocks");
+                    for (int i = 0; i < bl.length(); i++) all.append(prose(bl.getJSONObject(i).optString("raw"))).append("\n\n");
+                    status.set("Redactando el Word con Gemini…");
+                    full = clean(GeminiWriter.full(geminiKey, all.toString(), state.optString("dictionary"),
+                            WritingStyle.get(context), state.optString("title")));
+                    state.put("full", full); state.put("writer", "gemini"); save();
+                }
+                if (!brief) return full;
+                status.set("Preparando el folleto con Gemini…");
+                String b = clean(GeminiWriter.brief(geminiKey, full));
+                state.put("brief", b); save();
+                return b;
+            } catch (java.util.concurrent.CancellationException e) { throw e; }
+            catch (Exception e) {
+                status.set("Gemini no disponible (" + e.getMessage() + "). Se redacta en el teléfono…");
+            }
+        }
         JSONArray blocks = state.getJSONArray("blocks");
         JSONArray drafts = state.getJSONArray("drafts");
         JSONArray briefs = state.getJSONArray("briefs");

@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
     private StudioUi.TabBar tabBar;
     private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow,syncRow,syncOffRow;
     private long lastQuietSync;
+    private LinearLayout geminiRow;
     private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton;
     private FrameLayout previewFrame;private LinearLayout previewPane;private boolean previewFloating;
     private LinearLayout statsRow;
@@ -207,19 +208,47 @@ public class MainActivity extends Activity {
         jobStatus=new TextView(this);
 
         StudioUi.heading(createPage,"Nuevo proyecto");
-        label(createPage,"Nombre del proyecto");
+        createLabel("Nombre del proyecto");
         projectName=new EditText(this);projectName.setSingleLine(true);projectName.setHint("Por ejemplo: Parashat Toledot 5787");
         projectName.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);addControl(createPage,projectName);
-        label(createPage,"Video: elige uno del teléfono o pega un enlace de YouTube.");
-        button(createPage,"Elegir video del dispositivo",this::chooseAutomaticVideo);
-        localName=new TextView(this);localName.setTextColor(StudioUi.ACCENT);localName.setText("Ningún archivo local seleccionado");StudioUi.add(createPage,localName);
-        youtube=new EditText(this);youtube.setSingleLine(true);youtube.setHint("Enlace de YouTube");
+        createLabel("Video de la clase");
+        // One card, two ways in: paste a YouTube link, or pick a video from the phone.
+        LinearLayout videoCard=new LinearLayout(this);videoCard.setOrientation(LinearLayout.VERTICAL);
+        videoCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,StudioUi.RADIUS));
+        youtube=new EditText(this);youtube.setSingleLine(true);youtube.setHint("Pega el enlace de YouTube");
         youtube.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        addControl(createPage,youtube);
+        youtube.setTextSize(16);youtube.setTextColor(StudioUi.TEXT);youtube.setHintTextColor(StudioUi.MUTED);youtube.setBackground(null);
+        youtube.setPadding(dp(16),0,dp(16),0);
+        android.graphics.drawable.Drawable link=getDrawable(R.drawable.ic_link).mutate();link.setTint(StudioUi.ACCENT);link.setBounds(0,0,dp(20),dp(20));
+        youtube.setCompoundDrawablesRelative(link,null,null,null);youtube.setCompoundDrawablePadding(dp(12));
+        videoCard.addView(youtube,new LinearLayout.LayoutParams(-1,dp(58)));controls.add(youtube);
+        LinearLayout or=new LinearLayout(this);or.setGravity(Gravity.CENTER_VERTICAL);or.setPadding(dp(16),0,dp(16),0);
+        android.view.View l1=new android.view.View(this);l1.setBackgroundColor(StudioUi.BORDER);or.addView(l1,new LinearLayout.LayoutParams(0,1,1));
+        TextView o=new TextView(this);o.setText("o");o.setTextSize(12);o.setTextColor(StudioUi.MUTED);o.setPadding(dp(10),0,dp(10),0);or.addView(o);
+        android.view.View l2=new android.view.View(this);l2.setBackgroundColor(StudioUi.BORDER);or.addView(l2,new LinearLayout.LayoutParams(0,1,1));
+        videoCard.addView(or,new LinearLayout.LayoutParams(-1,dp(20)));
+        LinearLayout phone=new LinearLayout(this);phone.setGravity(Gravity.CENTER_VERTICAL);phone.setPadding(dp(16),dp(12),dp(14),dp(14));phone.setMinimumHeight(dp(64));
+        android.widget.ImageView pi=new android.widget.ImageView(this);pi.setImageResource(R.drawable.ic_clip);
+        pi.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.ACCENT));
+        phone.addView(pi,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        LinearLayout pt=new LinearLayout(this);pt.setOrientation(LinearLayout.VERTICAL);pt.setPadding(dp(12),0,0,0);
+        TextView ptTitle=new TextView(this);ptTitle.setText("Elegir del teléfono");ptTitle.setTextSize(16);ptTitle.setTextColor(StudioUi.TEXT);pt.addView(ptTitle);
+        localName=new TextView(this);localName.setTextSize(13);localName.setTextColor(StudioUi.MUTED);localName.setText("Ningún video elegido");pt.addView(localName);
+        localName.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence t,int a,int b,int c){}
+            public void onTextChanged(CharSequence t,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable e){String v=e.toString();localName.setTextColor(v.startsWith("Ningún")||v.startsWith("Origen")?StudioUi.MUTED:StudioUi.ACCENT);}
+        });
+        phone.addView(pt,new LinearLayout.LayoutParams(0,-2,1));
+        android.widget.ImageView chev=new android.widget.ImageView(this);chev.setImageResource(R.drawable.ic_chevron);
+        chev.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.MUTED));phone.addView(chev,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        phone.setClickable(true);phone.setOnClickListener(v->{if(!working)chooseAutomaticVideo();});StudioUi.pressable(phone);controls.add(phone);
+        videoCard.addView(phone,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams vcp=new LinearLayout.LayoutParams(-1,-2);vcp.bottomMargin=dp(8);createPage.addView(videoCard,vcp);
         youtube.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence t,int a,int b,int c){}
             public void onTextChanged(CharSequence t,int a,int b,int c){}
-            public void afterTextChanged(android.text.Editable e){if(e.toString().trim().length()>0&&automaticLocal!=null){automaticLocal=null;localName.setText("Origen: YouTube");}}
+            public void afterTextChanged(android.text.Editable e){if(e.toString().trim().length()>0&&automaticLocal!=null){automaticLocal=null;localName.setText("Ningún video elegido");}}
         });
         // Hidden spinners keep the saved positions; the visible control is a row of pills.
         clipCount=spinner(createPage,new String[]{"1","2","3","4","5","6","7","8","9","10"});
@@ -280,6 +309,8 @@ public class MainActivity extends Activity {
 
         LinearLayout word=StudioUi.section(settingsPage,"Word y folleto","Cómo se redacta la clase escrita.");
         StudioUi.item(word,"Estilo de redacción","Cómo escribe el Word. Puedes ajustarlo a tu manera.",this::editWritingStyle);
+        StudioUi.item(word,"Redacción con Gemini","…",this::editGemini);
+        geminiRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);paintGemini();
         Switch fine=new Switch(this);fine.setChecked(writing.getBoolean("fineWriter",false));
         fine.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("fineWriter",checked).apply());
         StudioUi.toggle(word,"Redacción fina","Usa la IA grande: redacta mejor, pero tarda más y gasta más batería.",fine);
@@ -537,6 +568,11 @@ public class MainActivity extends Activity {
         TextView n=new TextView(this);n.setText(number);n.setTextSize(24);n.setTextColor(StudioUi.TEXT);n.setTypeface(StudioUi.display(this));s.addView(n);
         TextView l=new TextView(this);l.setText(label);l.setTextSize(12);l.setTextColor(StudioUi.MUTED);s.addView(l);
         return s;
+    }
+
+    private void createLabel(String text){
+        TextView t=new TextView(this);t.setText(text);t.setTextSize(13);t.setTextColor(StudioUi.MUTED);
+        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setPadding(dp(4),dp(16),0,dp(8));createPage.addView(t);
     }
 
     private LinearLayout.LayoutParams tileParams(boolean left){
@@ -1251,6 +1287,44 @@ public class MainActivity extends Activity {
             return true;
         });
         player.setVideoURI(uri);
+    }
+
+    // ---------- Gemini (optional) ----------
+    private void paintGemini(){
+        if(geminiRow==null)return;
+        LinearLayout texts=(LinearLayout)geminiRow.getChildAt(0);
+        if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(GeminiWriter.key(this).isEmpty()
+            ?"Opcional · calidad tipo NotebookLM con internet":"Activada · con internet el Word lo escribe Gemini");
+    }
+    private void editGemini(){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        EditText key=dictionaryField(form,"Tu clave de Gemini","Pega aquí la clave");
+        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setText(GeminiWriter.key(this));
+        TextView how=new TextView(this);how.setTextSize(13);how.setTextColor(StudioUi.MUTED);how.setPadding(dp(4),dp(14),0,0);how.setLineSpacing(0,1.2f);
+        how.setText("Cómo obtenerla (gratis, 2 min): entra a aistudio.google.com con tu cuenta de Google → «Get API key» → «Create API key» → cópiala y pégala aquí.\n\n"
+            +"Sin internet, o si se acaba el uso gratuito, la app usa sola la IA del teléfono. La clave se guarda solo en este aparato. "
+            +"El texto de la clase pasa por Google para redactarlo.");
+        form.addView(how);
+        Sheet sheet=new Sheet(this);sheet.setTitle("Redacción con Gemini");
+        sheet.setMessage("El Word sale como en NotebookLM: completo, ordenado y con estructura de libro.").setView(form)
+            .setNegativeButton(GeminiWriter.key(this).isEmpty()?"Cancelar":"Quitar clave",(d,w)->{if(!GeminiWriter.key(this).isEmpty()){GeminiWriter.setKey(this,"");paintGemini();note("Gemini desactivado.");}})
+            .setPositiveManual("Guardar",()->{
+                String k=key.getText().toString().trim();
+                if(k.length()<20){key.setError("La clave es más larga. Cópiala completa.");return;}
+                key.setError(null);note("Probando la clave…");
+                new Thread(()->{
+                    String error=null;
+                    try{GeminiWriter.check(k);}catch(Exception e){error=e.getMessage();}
+                    final String err=error;
+                    runOnUiThread(()->{
+                        if(err!=null&&!err.contains("gratuito")){key.setError(err);return;}
+                        GeminiWriter.setKey(this,k);paintGemini();sheet.dismiss();
+                        note(err==null?"Gemini activado. Tus próximos Word se redactan con Gemini.":"Clave guardada. "+err);
+                    });
+                }).start();
+            });
+        sheet.show();
     }
 
     // ---------- sync ----------
