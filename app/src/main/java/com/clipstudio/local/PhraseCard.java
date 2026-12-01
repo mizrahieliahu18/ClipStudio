@@ -103,9 +103,18 @@ final class PhraseCard extends LinearLayout {
     }
 
     /** Called by the preview loop with the clip-relative playback time. */
+    private int pinned = -1;
+
     void follow(double seconds) {
         if (text.hasFocus()) return; // never replace what the user is typing
         List<Captions.Cue> cues = safeRead();
+        // After an arrow tap the video lands on the nearest keyframe, often a little before the
+        // phrase. Keep the chosen phrase until playback really moves away from it.
+        if (pinned >= 0 && pinned < cues.size()) {
+            Captions.Cue p = cues.get(pinned);
+            if (seconds >= p.start - 1.5 && seconds <= p.end + 0.05) { show(cues, pinned); return; }
+            pinned = -1;
+        }
         int found = -1;
         for (int i = 0; i < cues.size(); i++) if (seconds >= cues.get(i).start - 0.05) found = i;
         show(cues, found);
@@ -149,8 +158,9 @@ final class PhraseCard extends LinearLayout {
         List<Captions.Cue> cues = safeRead();
         if (cues.isEmpty()) return;
         int next = Math.max(0, Math.min(cues.size() - 1, index + step));
+        pinned = next;
         show(cues, next);
-        host.seek(cues.get(next).start);
+        host.seek(cues.get(next).start + 0.05);
         host.pause();
     }
 

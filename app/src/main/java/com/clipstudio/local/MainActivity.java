@@ -75,7 +75,8 @@ public class MainActivity extends Activity {
     private StudioUi.TabBar tabBar;
     private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow,syncRow,syncOffRow;
     private long lastQuietSync;
-    private TextView pendingLabel,recentLabel;
+    private TextView pendingLabel,recentLabel,playButton,statsLabel;
+    private LinearLayout statsRow;
     private String folderQuery="";
     private CaptionStudio captionStudio;
     private int shownPartial;
@@ -100,7 +101,8 @@ public class MainActivity extends Activity {
                 }
                 if (!seeking) timeline.setProgress(position);
                 if(waveform!=null)waveform.position(position/1000.0);
-                playTime.setText(time(position / 1000.0) + " / " + time(player.getDuration() / 1000.0));
+                playTime.setText(time(Math.max(0,position / 1000.0-seconds(start))) + " / " + time(Math.max(0,seconds(end)-seconds(start))));
+                if(playButton!=null)playButton.setText(player.isPlaying()?"❚❚":"▶");
                 updateOverlay(position);
                 if (phraseCard != null) phraseCard.follow(position / 1000.0 - seconds(start));
             }
@@ -163,12 +165,19 @@ public class MainActivity extends Activity {
             controls.add(tab);
         }
         homePage=page(layout);createPage=page(layout);resultsPage=page(layout);editPage=page(layout);settingsPage=page(layout);foldersPage=page(layout);folderPage=page(layout);
-        StudioUi.heading(homePage,"¿Qué quieres crear?");
-        // Two equal tiles: accent only in the icon, so nothing shouts.
-        LinearLayout tiles=new LinearLayout(this);tiles.setOrientation(LinearLayout.HORIZONTAL);
-        tiles.addView(homeTile(R.drawable.ic_clip,"Clips","Shorts con subtítulos",()->showPage(createPage)),tileParams(true));
-        tiles.addView(homeTile(R.drawable.ic_doc,"Word","La clase escrita",this::openEditorial),tileParams(false));
-        homePage.addView(tiles,new LinearLayout.LayoutParams(-1,-2));
+        int hour=java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        TextView greet=new TextView(this);greet.setText(hour<12?"Buenos días":hour<19?"Buenas tardes":"Buenas noches");
+        greet.setTextSize(15);greet.setTextColor(StudioUi.MUTED);greet.setPadding(dp(2),dp(8),0,0);homePage.addView(greet);
+        TextView homeTitle=new TextView(this);homeTitle.setText("¿Qué preparamos hoy?");homeTitle.setTextSize(30);
+        homeTitle.setTextColor(StudioUi.TEXT);homeTitle.setTypeface(StudioUi.display(this));homeTitle.setPadding(0,dp(2),0,dp(20));
+        homePage.addView(homeTitle);
+        homePage.addView(heroCard(),new LinearLayout.LayoutParams(-1,-2));
+        // Quick actions: small, equal, quiet.
+        LinearLayout quick=new LinearLayout(this);quick.setPadding(0,dp(12),0,0);
+        quick.addView(quickAction(R.drawable.ic_clip,"Solo clips",()->{if(batchMode!=null)batchMode.setChecked(false);showPage(createPage);}),quickParams(0));
+        quick.addView(quickAction(R.drawable.ic_doc,"Solo Word",this::openEditorial),quickParams(1));
+        quick.addView(quickAction(R.drawable.ic_tab_projects,"Proyectos",this::showFolders),quickParams(2));
+        homePage.addView(quick,new LinearLayout.LayoutParams(-1,-2));
         // "Pendiente": one quiet group that only appears when something waits for you.
         pendingLabel=homeLabel("Pendiente");homePage.addView(pendingLabel);
         pendingCard=new LinearLayout(this);pendingCard.setOrientation(LinearLayout.VERTICAL);
@@ -179,6 +188,8 @@ public class MainActivity extends Activity {
         continueRow=StudioUi.row(this,"Seguir editando",null,()->{if(!working&&source!=null)showPage(editPage);});
         for(LinearLayout r:new LinearLayout[]{jobRow,readyRow,continueRow}){r.setBackground(null);r.setVisibility(android.view.View.GONE);pendingCard.addView(r);}
         controls.add(continueRow);
+        statsLabel=homeLabel("Tu biblioteca");homePage.addView(statsLabel);
+        statsRow=new LinearLayout(this);homePage.addView(statsRow,new LinearLayout.LayoutParams(-1,-2));
         // Recent projects with their covers.
         LinearLayout recentHead=new LinearLayout(this);recentHead.setGravity(Gravity.BOTTOM);
         recentLabel=homeLabel("Recientes");recentHead.addView(recentLabel,new LinearLayout.LayoutParams(0,-2,1));
@@ -284,12 +295,18 @@ public class MainActivity extends Activity {
         StudioUi.item(storage,"Modelos descargados","Ve cuánto ocupa cada IA y borra las que no uses.",this::manageModels);
         StudioUi.item(storage,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",this::backupMenu);
 
-        StudioUi.heading(editPage,"Editar clip");
-        button(editPage,"Volver al proyecto",()->{autosave();if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
+        TextView back=new TextView(this);back.setText("‹  Proyecto");back.setTextSize(15);back.setTextColor(StudioUi.ACCENT);
+        back.setMinHeight(dp(44));back.setGravity(Gravity.CENTER_VERTICAL);back.setPadding(0,dp(4),dp(16),0);
+        back.setOnClickListener(v->{if(working)return;autosave();if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
+        editPage.addView(back,new LinearLayout.LayoutParams(-2,-2));
+        LinearLayout editHead=new LinearLayout(this);editHead.setGravity(Gravity.CENTER_VERTICAL);
+        TextView editTitle=new TextView(this);editTitle.setText("Editar clip");editTitle.setTextSize(28);editTitle.setTextColor(StudioUi.TEXT);editTitle.setTypeface(StudioUi.display(this));
+        editHead.addView(editTitle,new LinearLayout.LayoutParams(0,-2,1));
+        editHead.addView(dots(this::editMenu));
+        LinearLayout.LayoutParams ehp=new LinearLayout.LayoutParams(-1,-2);ehp.bottomMargin=dp(14);editPage.addView(editHead,ehp);
         StudioUi.Workspace workspace=new StudioUi.Workspace(this);
         editPage.addView(workspace,new LinearLayout.LayoutParams(-1,-2));
         layout=workspace.first;
-        StudioUi.heading(layout, "Vista previa");
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
         int previewHeight=Math.max(dp(300),Math.min(dp(520),(int)(getResources().getDisplayMetrics().heightPixels*.52f)));
@@ -324,23 +341,39 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        playTime = new TextView(this);
-        layout.addView(playTime);
-        button(layout, "Reproducir / Pausar", () -> {
-            if (!ready) return;
+        // Transport: clip time on the left, one round play button in the middle.
+        LinearLayout transport=new LinearLayout(this);transport.setGravity(Gravity.CENTER_VERTICAL);
+        transport.setPadding(0,dp(12),0,dp(4));
+        playTime = new TextView(this);playTime.setTextSize(13);playTime.setTextColor(StudioUi.MUTED);
+        playTime.setFontFeatureSettings("tnum");
+        transport.addView(playTime,new LinearLayout.LayoutParams(0,-2,1));
+        playButton=new TextView(this);playButton.setText("▶");playButton.setTextSize(20);playButton.setGravity(Gravity.CENTER);
+        playButton.setTextColor(StudioUi.ON_ACCENT);playButton.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,28));
+        playButton.setContentDescription("Reproducir o pausar");
+        playButton.setOnClickListener(v->{
+            if (!ready||working) return;
             boundedPlayback = true;
             if (player.isPlaying()) player.pause(); else {if(player.getCurrentPosition()<seconds(start)*1000||player.getCurrentPosition()>=seconds(end)*1000)player.seekTo((int)(seconds(start)*1000));player.start();}
+            playButton.setText(player.isPlaying()?"❚❚":"▶");
         });
-        label(layout,"Arrastra los extremos turquesa para recortar. Toca la onda para buscar un punto.");
-        button(layout,"Guardar cambios",this::saveProject);
-        button(layout,"Exportar MP4 vertical",()->render(false));
-        button(layout,"Compartir último MP4",this::shareLastExport);
+        StudioUi.pressable(playButton);controls.add(playButton);
+        transport.addView(playButton,new LinearLayout.LayoutParams(dp(56),dp(56)));
+        transport.addView(new android.view.View(this),new LinearLayout.LayoutParams(0,1,1));
+        layout.addView(transport,new LinearLayout.LayoutParams(-1,-2));
+        TextView hint=new TextView(this);hint.setText("Arrastra los extremos para recortar · toca la onda para ir a un punto");
+        hint.setTextSize(12);hint.setTextColor(StudioUi.MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(6),0,dp(18));
+        layout.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+        TextView export=new TextView(this);export.setText("Exportar MP4");export.setTextSize(17);export.setGravity(Gravity.CENTER);
+        export.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        export.setTextColor(StudioUi.ON_ACCENT);export.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,28));
+        export.setOnClickListener(v->{if(!working)render(false);});StudioUi.pressable(export);controls.add(export);
+        layout.addView(export,new LinearLayout.LayoutParams(-1,dp(56)));
+        TextView share=new TextView(this);share.setText("Compartir el último MP4");share.setTextSize(15);share.setGravity(Gravity.CENTER);
+        share.setTextColor(StudioUi.TEXT);share.setMinHeight(dp(48));share.setOnClickListener(v->{if(!working)shareLastExport();});
+        LinearLayout.LayoutParams shp=new LinearLayout.LayoutParams(-1,-2);shp.topMargin=dp(4);layout.addView(share,shp);
         LinearLayout trimOptions=page(layout);trimOptions.setVisibility(android.view.View.GONE);
-        button(layout,"Opciones de recorte y audio",()->trimOptions.setVisibility(trimOptions.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
         label(trimOptions,"Inicio (segundos)");start=number(trimOptions,"0",true);
         label(trimOptions,"Fin (segundos)");end=number(trimOptions,"60",true);
-        button(trimOptions,"Volver a generar subtítulos",this::transcribe);
-        button(trimOptions,"Actualizar onda",this::loadWaveform);
         layout = workspace.second;
         StudioUi.heading(layout, "Subtítulos");
         label(layout, "Reproduce el video: aquí aparece la frase que se escucha. Toca el texto para corregirlo.");
@@ -403,14 +436,20 @@ public class MainActivity extends Activity {
         colorRow=new CaptionColors.Row(this,v->{if(working)return;captionColor=v;if(player!=null)updateOverlay(player.getCurrentPosition());autosave();});
         layout.addView(colorRow);
         LinearLayout advancedStyle=page(layout);advancedStyle.setVisibility(android.view.View.GONE);
-        button(layout,"Personalizar estilo",()->advancedStyle.setVisibility(advancedStyle.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+        LinearLayout styleCard=new LinearLayout(this);styleCard.setOrientation(LinearLayout.VERTICAL);
+        styleCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));
+        LinearLayout.LayoutParams scp=new LinearLayout.LayoutParams(-1,-2);scp.topMargin=dp(16);
+        layout.addView(styleCard,scp);
+        StudioUi.item(styleCard,"Tipografía y estilo","Letra, tipo de resaltado y encuadre",()->{advancedStyle.setVisibility(advancedStyle.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE);if(advancedStyle.getVisibility()==android.view.View.VISIBLE)StudioUi.enter(advancedStyle,true);});
+        StudioUi.item(styleCard,"Ver muestra real","Unos segundos en calidad final, tal como se exporta",()->{if(!working)render(true);});
+        if(styleCard.getChildCount()>0&&!(styleCard.getChildAt(0)instanceof LinearLayout))styleCard.getChildAt(0).setVisibility(android.view.View.GONE);
+        layout.removeView(advancedStyle);layout.addView(advancedStyle);
         color=spinner(advancedStyle,new String[]{"Blanco","Amarillo","Verde","Dorado","Celeste","Rosa"});color.setVisibility(android.view.View.GONE);
         label(advancedStyle,"Tipografía");font=spinner(advancedStyle,new String[]{"Sans serif","Condensada","Serif","Extra gruesa"});
         label(advancedStyle,"Estilo");style=spinner(advancedStyle,new String[]{"Clásico","Negrita","Bloque oscuro","Karaoke · palabra destacada","Pop · palabra en bloque"});
         style.setSelection(3);font.setSelection(3);
         style.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int index,long id){presets.highlight(index);if(ready)updateOverlay(player.getCurrentPosition());}public void onNothingSelected(android.widget.AdapterView<?> parent){}});
         faceTracking=new Switch(this);faceTracking.setText("Encuadre de rostro (experimental; comprueba muestra real)");addControl(advancedStyle,faceTracking);
-        button(layout,"Ver muestra vertical real",()->render(true));
         refreshCaptions();
         showPage(homePage);
     }
@@ -436,6 +475,57 @@ public class MainActivity extends Activity {
         if(target==editPage&&ready)loadWaveform();
         scroll.post(()->scroll.scrollTo(0,0));
     }
+    /** The one big invitation: soft teal glow, three clip frames, one clear button. */
+    private android.view.View heroCard(){
+        FrameLayout hero=new FrameLayout(this);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff113a36,0xff141414,0xff141414});
+        bg.setCornerRadius(dp(24));hero.setBackground(bg);hero.setClipToOutline(true);
+        // Decorative clip frames on the right.
+        int[][] frames={{dp(64),dp(112),dp(22),-8},{dp(70),dp(124),dp(74),4},{dp(60),dp(106),dp(132),12}};
+        for(int[] f:frames){
+            android.view.View v=new android.view.View(this);
+            android.graphics.drawable.GradientDrawable d=StudioUi.shape(this,0x14ffffff,0x665ef0dd,14);v.setBackground(d);
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(f[0],f[1],Gravity.END|Gravity.TOP);
+            lp.topMargin=dp(22)+(f[3]>0?dp(10):0);lp.rightMargin=f[2]-dp(30);v.setRotation(f[3]);v.setAlpha(0.9f);
+            hero.addView(v,lp);
+        }
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20),dp(22),dp(20),dp(20));
+        TextView kicker=new TextView(this);kicker.setText("NUEVO PROYECTO");kicker.setTextSize(11);kicker.setLetterSpacing(0.12f);
+        kicker.setTextColor(StudioUi.ACCENT);kicker.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));content.addView(kicker);
+        TextView t=new TextView(this);t.setText("De una clase\na clips y Word");t.setTextSize(24);t.setTextColor(StudioUi.TEXT);
+        t.setTypeface(StudioUi.display(this));t.setPadding(0,dp(8),0,0);t.setLineSpacing(0,1.05f);content.addView(t);
+        TextView d=new TextView(this);d.setText("Pega un enlace o elige un video.\nTodo se procesa en tu teléfono.");
+        d.setTextSize(14);d.setTextColor(StudioUi.MUTED);d.setPadding(0,dp(8),dp(96),dp(18));content.addView(d);
+        TextView go=new TextView(this);go.setText("Empezar  →");go.setTextSize(16);go.setGravity(Gravity.CENTER);
+        go.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        go.setTextColor(StudioUi.ON_ACCENT);go.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,24));go.setPadding(dp(22),0,dp(22),0);
+        content.addView(go,new LinearLayout.LayoutParams(-2,dp(48)));
+        hero.addView(content,new FrameLayout.LayoutParams(-1,-2));
+        hero.setClickable(true);hero.setOnClickListener(v->{if(!working){if(batchMode!=null)batchMode.setChecked(true);showPage(createPage);}});
+        StudioUi.pressable(hero);controls.add(hero);
+        return hero;
+    }
+    private LinearLayout.LayoutParams quickParams(int i){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(76),1);if(i>0)p.leftMargin=dp(10);return p;}
+    private android.view.View quickAction(int icon,String label,Runnable action){
+        LinearLayout b=new LinearLayout(this);b.setOrientation(LinearLayout.VERTICAL);b.setGravity(Gravity.CENTER);
+        b.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));
+        android.widget.ImageView i=new android.widget.ImageView(this);i.setImageResource(icon);
+        i.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.TEXT));b.addView(i,new LinearLayout.LayoutParams(dp(22),dp(22)));
+        TextView t=new TextView(this);t.setText(label);t.setTextSize(13);t.setTextColor(StudioUi.TEXT);t.setPadding(0,dp(6),0,0);b.addView(t);
+        b.setClickable(true);b.setContentDescription(label);b.setOnClickListener(v->{if(!working)action.run();});
+        StudioUi.pressable(b);controls.add(b);return b;
+    }
+    private android.view.View stat(String number,String label){
+        LinearLayout s=new LinearLayout(this);s.setOrientation(LinearLayout.VERTICAL);s.setPadding(dp(16),dp(14),dp(12),dp(14));
+        s.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));
+        TextView n=new TextView(this);n.setText(number);n.setTextSize(24);n.setTextColor(StudioUi.TEXT);n.setTypeface(StudioUi.display(this));s.addView(n);
+        TextView l=new TextView(this);l.setText(label);l.setTextSize(12);l.setTextColor(StudioUi.MUTED);s.addView(l);
+        return s;
+    }
+
     private LinearLayout.LayoutParams tileParams(boolean left){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(left)p.rightMargin=dp(6);else p.leftMargin=dp(6);return p;}
     private TextView homeLabel(String text){
@@ -472,12 +562,21 @@ public class MainActivity extends Activity {
         List<ProjectFolders.Folder> list=ProjectFolders.all(this,drafts);
         boolean any=!list.isEmpty();
         recentHeadRow.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
+        statsRow.removeAllViews();
+        int clipsTotal=drafts.names().length,docs=0;
+        for(ProjectFolders.Folder f:list){EditorialProject full=ProjectFolders.document(this,f,"full");if(full!=null&&!full.text("full").trim().isEmpty())docs++;}
+        String[][] stats={{String.valueOf(list.size()),list.size()==1?"proyecto":"proyectos"},{String.valueOf(clipsTotal),clipsTotal==1?"clip":"clips"},{String.valueOf(docs),docs==1?"documento":"documentos"}};
+        for(int i=0;i<3;i++){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(10);statsRow.addView(stat(stats[i][0],stats[i][1]),p);}
+        statsLabel.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);statsRow.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
         for(int i=0;i<Math.min(6,list.size());i++){
             ProjectFolders.Folder f=list.get(i);
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
             card.addView(coverView(f,16,9),new LinearLayout.LayoutParams(dp(176),-2));
             TextView n=new TextView(this);n.setText(f.name);n.setTextSize(14);n.setTextColor(StudioUi.TEXT);n.setMaxLines(1);
-            n.setEllipsize(android.text.TextUtils.TruncateAt.END);n.setPadding(0,dp(8),0,0);card.addView(n,new LinearLayout.LayoutParams(dp(176),-2));
+            n.setEllipsize(android.text.TextUtils.TruncateAt.END);n.setPadding(0,dp(8),0,0);n.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            card.addView(n,new LinearLayout.LayoutParams(dp(176),-2));
+            TextView meta=new TextView(this);meta.setText(folderSummary(f));meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);
+            card.addView(meta,new LinearLayout.LayoutParams(dp(176),-2));
             card.setClickable(true);card.setOnClickListener(v->{if(!working)showFolder(f);});StudioUi.pressable(card);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);if(i>0)p.leftMargin=dp(12);recentStrip.addView(card,p);
         }
@@ -823,6 +922,28 @@ public class MainActivity extends Activity {
         labels.add("Crear más clips");actions.add(()->startClipsFor(f));
         labels.add("Eliminar proyecto");actions.add(()->confirmDeleteFolder(f));
         menu(menuAnchor,labels.toArray(new String[0]),actions.toArray(new Runnable[0]));
+    }
+
+    private void editMenu(){
+        menu(menuAnchor,new String[]{"Guardar ahora","Inicio y fin exactos","Volver a generar subtítulos","Actualizar onda","Compartir el último MP4"},
+            new Runnable[]{this::saveProject,this::exactTrim,this::transcribe,this::loadWaveform,this::shareLastExport});
+    }
+    /** Exact start/end in seconds, for the rare case the waveform is not precise enough. */
+    private void exactTrim(){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        EditText a=dictionaryField(form,"Inicio (segundos)","0");a.setText(start.getText());
+        a.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText b=dictionaryField(form,"Fin (segundos)","60");b.setText(end.getText());
+        b.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        Sheet sheet=new Sheet(this);sheet.setTitle("Inicio y fin exactos");
+        sheet.setMessage("En segundos del video original.").setView(form).setNegativeButton("Cancelar",null)
+            .setPositiveManual("Aplicar",()->{
+                try{double x=Double.parseDouble(a.getText().toString().trim()),y=Double.parseDouble(b.getText().toString().trim());
+                    if(x<0||y<=x)throw new IllegalArgumentException();
+                    start.setText(a.getText().toString().trim());end.setText(b.getText().toString().trim());autosave();sheet.dismiss();}
+                catch(Exception e){b.setError("El fin debe ser mayor que el inicio");}
+            });
+        sheet.show();
     }
 
     private void confirmDeleteFolder(ProjectFolders.Folder f){
