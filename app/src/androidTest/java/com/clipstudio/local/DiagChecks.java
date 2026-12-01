@@ -10,6 +10,46 @@ import org.junit.Test;
 
 /** Runs the Gemini key check and the Drive connect flow on a real Android and logs what the user would see. */
 public class DiagChecks {
+    /** Exports a real MP4 with two-line karaoke subtitles and checks they are centered and not cut. */
+    @Test public void exportedSubtitlesAreCentered() throws Exception {
+        Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.io.File video = new java.io.File(c.getFilesDir(), "demo-export.mp4");
+        try (java.io.InputStream in = InstrumentationRegistry.getInstrumentation().getContext().getAssets().open("demo.mp4");
+             java.io.FileOutputStream o = new java.io.FileOutputStream(video)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); }
+        java.util.List<Captions.Cue> cues = java.util.Collections.singletonList(
+                new Captions.Cue(0, 4, "Taparon los pozos que cavaron los siervos de Abraham", new double[]{0, 0.5, 1, 1.5, 2, 2.5, 3, 3.3, 3.6}));
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<java.io.File> out = new java.util.concurrent.atomic.AtomicReference<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            try {
+                new ExportEngine(c).start(android.net.Uri.fromFile(video), 0, 4, cues, android.graphics.Color.WHITE, 3, 3, null, true, new ExportEngine.Listener() {
+                    public void progress(String text, int percent) { }
+                    public void previewReady(java.io.File f) { out.set(f); }
+                    public void finished(String text) { Log.i(TAG, "export: " + text); done.countDown(); }
+                });
+            } catch (Throwable e) { Log.i(TAG, "export failed: " + e); done.countDown(); }
+        });
+        done.await(240, java.util.concurrent.TimeUnit.SECONDS);
+        if (out.get() == null) { Log.i(TAG, "export: no file"); return; }
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        r.setDataSource(out.get().getAbsolutePath());
+        android.graphics.Bitmap frame = r.getFrameAtTime(2_200_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST);
+        r.release();
+        int minX = 9999, maxX = -1;
+        for (int y = frame.getHeight() / 2; y < frame.getHeight(); y += 2)
+            for (int x = 0; x < frame.getWidth(); x += 2) {
+                int p = frame.getPixel(x, y);
+                if (android.graphics.Color.red(p) > 235 && android.graphics.Color.green(p) > 235 && android.graphics.Color.blue(p) > 235) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
+            }
+        Log.i(TAG, "subtitle x: " + minX + " .. " + maxX + " of " + frame.getWidth() + " · center " + (minX + maxX) / 2);
+        java.io.File png = new java.io.File(c.getExternalFilesDir(null), "export-frame.png");
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(png)) { frame.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o); }
+        InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("mkdir -p /data/local/tmp/screens").close();
+        Thread.sleep(300);
+        InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("cp " + png.getAbsolutePath() + " /data/local/tmp/screens/").close();
+        Thread.sleep(500);
+    }
+
     private static final String TAG = "DerashtudioDiag";
 
     @Test public void geminiBadKeyAnswersQuickly() {

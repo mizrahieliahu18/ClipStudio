@@ -63,7 +63,8 @@ jobs:
           script: |
             adb shell settings put global hide_error_dialogs 1
             sleep 60
-            if [ "${{ github.event.inputs.diag }}" = "si" ]; then gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.DiagChecks; adb logcat -d -s DerashtudioDiag:I; exit 0; fi
+            if [ "${{ github.event.inputs.diag }}" = "si" ]; then gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.DiagChecks; adb logcat -d -s DerashtudioDiag:I; mkdir -p screens; adb pull /data/local/tmp/screens/. screens/ || true; fi
+            if [ "${{ github.event.inputs.diag }}" = "si" ]; then exit 0; fi
             gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour -Pandroid.testInstrumentationRunnerArguments.label=telefono || true
             adb shell wm density 480
             adb shell settings put system font_scale 1.3
