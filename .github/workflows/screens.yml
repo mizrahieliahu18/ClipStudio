@@ -54,7 +54,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 6144 -memory 6144 -cores 4
-          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour; mkdir -p screens; adb pull /sdcard/Android/data/com.clipstudio.local/files/screens screens || true; ls -R screens
+          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour; mkdir -p screens; adb pull /data/local/tmp/screens screens || true; ls -R screens
       - uses: actions/upload-artifact@v4
         if: always()
         with:

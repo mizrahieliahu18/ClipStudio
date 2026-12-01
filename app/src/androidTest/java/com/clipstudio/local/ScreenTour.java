@@ -56,6 +56,10 @@ public class ScreenTour {
             scroll(s, 1400); pause(500); shot("10-ajustes-abajo");
             call(s, "editDictionary"); pause(1200); shot("11-diccionario");
         }
+        // The app (and its files) is uninstalled after the test: copy the shots where adb can pull them.
+        android.os.ParcelFileDescriptor pfd = InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                .executeShellCommand("cp -r " + out.getAbsolutePath() + " /data/local/tmp/");
+        try (InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd)) { while (in.read() >= 0) { } }
     }
 
     private void seed(Context c) throws Exception {
