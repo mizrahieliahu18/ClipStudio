@@ -151,6 +151,8 @@ public class MainActivity extends Activity {
         layout.setPadding(dp(16), dp(12), dp(16), dp(20));
         layout.setBackgroundColor(StudioUi.BG);
         scroll.addView(layout);
+        // On tablets the content keeps a comfortable reading width, centered, instead of stretching.
+        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)applyContentWidth();});
         StudioUi.black(this);
         progressPanel = new StudioUi.ProgressPanel(this);
         status = progressPanel.message;
@@ -482,6 +484,7 @@ public class MainActivity extends Activity {
         if(target!=resultsPage&&captionStudio!=null)captionStudio.stop();
         if(target==editPage&&ready)loadWaveform();
         scroll.post(()->scroll.scrollTo(0,0));
+        applyContentWidth();
         floatPreview();
     }
     /** The one big invitation: soft teal glow, three clip frames, one clear button. */
@@ -788,8 +791,10 @@ public class MainActivity extends Activity {
         if(list.isEmpty()){TextView none=new TextView(this);none.setText("Ningún proyecto se llama así.");none.setTextColor(StudioUi.MUTED);
             none.setTextSize(15);none.setPadding(dp(4),dp(12),0,0);grid.addView(none);return;}
         LinearLayout row=null;
+        // Columns follow the real width: 2 on phones, 3-4 on tablets.
+        int cols=Math.max(2,Math.min(4,(int)(contentWidthDp()/230)));
         for(int i=0;i<list.size();i++){
-            if(i%2==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+            if(i%cols==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(this,16);grid.addView(row,rp);}
             ProjectFolders.Folder f=list.get(i);
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
@@ -805,10 +810,10 @@ public class MainActivity extends Activity {
             card.addView(info);
             card.setClickable(true);card.setOnClickListener(v->{if(!working)showFolder(f);});StudioUi.pressable(card);
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);
-            if(i%2==0)cp.rightMargin=StudioUi.dp(this,8);else cp.leftMargin=StudioUi.dp(this,8);
+            if(i%cols>0)cp.leftMargin=StudioUi.dp(this,16);
             row.addView(card,cp);
         }
-        if(row!=null&&row.getChildCount()==1){android.view.View spacer=new android.view.View(this);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,1,1);sp.leftMargin=StudioUi.dp(this,8);row.addView(spacer,sp);}
+        while(row!=null&&row.getChildCount()<cols){android.view.View spacer=new android.view.View(this);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,1,1);sp.leftMargin=StudioUi.dp(this,16);row.addView(spacer,sp);}
     }
 
     private android.widget.ImageView coverView(ProjectFolders.Folder f,int w,int h){
@@ -932,6 +937,19 @@ public class MainActivity extends Activity {
         labels.add("Crear más clips");actions.add(()->startClipsFor(f));
         labels.add("Eliminar proyecto");actions.add(()->confirmDeleteFolder(f));
         menu(menuAnchor,labels.toArray(new String[0]),actions.toArray(new Runnable[0]));
+    }
+
+    private void applyContentWidth(){
+        if(scroll==null||scroll.getWidth()==0)return;
+        android.view.View content=scroll.getChildAt(0);
+        int max=dp(activePage==editPage?1100:760);
+        int side=Math.max(dp(16),(scroll.getWidth()-max)/2);
+        if(content.getPaddingLeft()!=side)content.setPadding(side,content.getPaddingTop(),side,content.getPaddingBottom());
+    }
+    private float contentWidthDp(){
+        int w=scroll==null||scroll.getWidth()==0?getResources().getDisplayMetrics().widthPixels:scroll.getWidth();
+        int side=Math.max(dp(16),(w-dp(760))/2);
+        return (w-2*side)/getResources().getDisplayMetrics().density;
     }
 
     /** While you scroll down to edit phrases and style, the video stays visible as a small floating preview. */

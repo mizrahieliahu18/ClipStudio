@@ -75,7 +75,9 @@ final class Sheet extends Dialog {
         Window w = getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            // Phones: full width. Tablets: a centered sheet of comfortable width.
+            int screen = c.getResources().getDisplayMetrics().widthPixels;
+            w.setLayout(Math.min(screen, StudioUi.dp(c, 600)), ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.BOTTOM);
             w.setDimAmount(0.65f);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
