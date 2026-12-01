@@ -57,10 +57,20 @@ final class PodcastSource {
             }
         }
         // 3) Older episodes: the show's own feed, matched by the episode's title on the page.
-        String page = get(url);
+        String page = "";
+        try { page = get(url); } catch (Exception ignored) { }
         String title = meta(page, "og:title");
+        // The link itself carries the episode name: /podcast/who-is-israels-twin-haftarat-vayishlah-2026/id…
+        Matcher slug = Pattern.compile("/podcast/([^/]+)/id\\d+").matcher(url);
+        String fromSlug = slug.find() ? slug.group(1).replace('-', ' ') : null;
+        log("apple title=" + title + " slug=" + fromSlug);
         if (title == null) { Matcher t = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL).matcher(page); if (t.find()) title = android.text.Html.fromHtml(t.group(1), 0).toString(); }
         JSONArray r = itunes("https://itunes.apple.com/lookup?id=" + show);
+        log("apple show lookup=" + r.length() + (r.length() > 0 ? " feed=" + r.getJSONObject(0).optString("feedUrl") : ""));
+        if (r.length() > 0 && fromSlug != null) {
+            Episode found = fromFeed(r.getJSONObject(0).optString("feedUrl"), fromSlug);
+            if (found != null) { found.show = r.getJSONObject(0).optString("collectionName"); return found; }
+        }
         if (r.length() > 0 && title != null) {
             // Page titles look like "Episode – Show – Apple Podcasts": try the whole title and its first part.
             String first = title.split("\\s[-–|]\\s")[0].trim();
@@ -106,6 +116,8 @@ final class PodcastSource {
         throw new IOException("Este episodio parece exclusivo de Spotify: no tiene audio público. Prueba con el enlace de YouTube o de Apple Podcasts, o con el archivo.");
     }
 
+    private static void log(String m) { android.util.Log.i("DerashtudioDiag", m); }
+
     private static Episode episode(JSONObject o) {
         Episode e = new Episode();
         e.title = o.optString("trackName"); e.show = o.optString("collectionName"); e.audio = o.optString("episodeUrl");
@@ -128,8 +140,9 @@ final class PodcastSource {
                 int score = similar(name, title);
                 if (score > bestScore) { best = new Episode(); best.title = name; best.audio = a.group(1).replace("&amp;", "&"); bestScore = score; }
             }
+            log("feed match for '" + title + "': " + (best == null ? "none" : best.title));
             return best;
-        } catch (Exception e) { return null; }
+        } catch (Exception e) { log("feed failed: " + e); return null; }
     }
 
     /** Where the episode's audio is kept: fixed per link, so the project and its folder always match. */
