@@ -79,7 +79,8 @@ public class MainActivity extends Activity {
     private long lastQuietSync;
     private LinearLayout geminiRow;
     private boolean testingKey;
-    private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton;
+    private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon;
+    private EditText startBox,endBox;
     private FrameLayout previewFrame;private LinearLayout previewPane;private boolean previewFloating;
     private LinearLayout statsRow;
     private String folderQuery="";
@@ -108,6 +109,9 @@ public class MainActivity extends Activity {
                 if(waveform!=null)waveform.position(position/1000.0);
                 playTime.setText(time(Math.max(0,position / 1000.0-seconds(start))) + " / " + time(Math.max(0,seconds(end)-seconds(start))));
                 if(playButton!=null)playButton.setText(player.isPlaying()?"❚❚":"▶");
+                if(playIcon!=null)playIcon.setVisibility(player.isPlaying()?android.view.View.GONE:android.view.View.VISIBLE);
+                if(startBox!=null&&!startBox.hasFocus())startBox.setText(clockFine(seconds(start)));
+                if(endBox!=null&&!endBox.hasFocus())endBox.setText(clockFine(seconds(end)));
                 updateOverlay(position);
                 if (phraseCard != null) phraseCard.follow(position / 1000.0 - seconds(start));
             }
@@ -116,8 +120,10 @@ public class MainActivity extends Activity {
     };
 
     @Override public void onCreate(Bundle state) {
+        // No Samsung Pass / autofill popups on our text boxes: they are not logins.
         setTheme(R.style.ClipStudioTheme);
         super.onCreate(state);
+        getWindow().getDecorView().setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         exporter = new ExportEngine(this);
         drafts = new DraftStore(this);
         buildUi();
@@ -162,7 +168,10 @@ public class MainActivity extends Activity {
         status = progressPanel.message;
         tabBar = new StudioUi.TabBar(this);
         StudioUi.shell(this, scroll, progressPanel, tabBar);
-        progressPanel.setOnClickListener(v -> { ProcessingJob pj = ProcessingJob.read(this); if (ProcessingService.running || (pj != null && pj.pending())) jobMenu(); });
+        progressPanel.setOnClickListener(v -> {
+            if (working) { new Sheet(this).setTitle("¿Cancelar?").setMessage("Se detiene lo que se está haciendo en esta pantalla. Lo guardado no se pierde.")
+                    .setNegativeButton("Seguir esperando", null).setPositiveButton("Cancelar", (d, w) -> cancelTask()).show(); return; }
+            ProcessingJob pj = ProcessingJob.read(this); if (ProcessingService.running || (pj != null && pj.pending())) jobMenu(); });
         progressPanel.show("Listo para editar");
         layout.addView(StudioUi.wordmark(this, 34));
         String[] sections={"Inicio","Proyectos","Ajustes"};
@@ -406,12 +415,21 @@ public class MainActivity extends Activity {
             boundedPlayback = true;
             if (player.isPlaying()) player.pause(); else {if(player.getCurrentPosition()<seconds(start)*1000||player.getCurrentPosition()>=seconds(end)*1000)player.seekTo((int)(seconds(start)*1000));player.start();}
             playButton.setText(player.isPlaying()?"❚❚":"▶");
+            if(playIcon!=null)playIcon.setVisibility(player.isPlaying()?android.view.View.GONE:android.view.View.VISIBLE);
         });
-        StudioUi.pressable(playButton);controls.add(playButton);
-        transport.addView(playButton,new LinearLayout.LayoutParams(dp(56),dp(56)));
-        transport.addView(new android.view.View(this),new LinearLayout.LayoutParams(0,1,1));
+        // Play/pause = tap the video itself. The button stays only as the action behind the tap.
+        playButton.setVisibility(android.view.View.GONE);controls.add(playButton);
+        transport.removeView(playTime);
+        startBox=trimBox("Inicio");endBox=trimBox("Fin");
+        transport.addView((android.view.View)startBox.getParent(),new LinearLayout.LayoutParams(0,-2,1));
+        playTime.setGravity(Gravity.CENTER);transport.addView(playTime,new LinearLayout.LayoutParams(0,-2,1));
+        transport.addView((android.view.View)endBox.getParent(),new LinearLayout.LayoutParams(0,-2,1));
         layout.addView(transport,new LinearLayout.LayoutParams(-1,-2));
-        TextView hint=new TextView(this);hint.setText("Arrastra los extremos para recortar · toca la onda para ir a un punto");
+        playIcon=new TextView(this);playIcon.setText("▶");playIcon.setTextSize(26);playIcon.setGravity(Gravity.CENTER);playIcon.setTextColor(Color.WHITE);
+        playIcon.setBackground(StudioUi.shape(this,0x88000000,0,36));playIcon.setPadding(dp(4),0,0,0);
+        frame.addView(playIcon,new FrameLayout.LayoutParams(dp(72),dp(72),Gravity.CENTER));
+        frame.setOnClickListener(v->playButton.performClick());
+        TextView hint=new TextView(this);hint.setText("Toca el video para reproducir o pausar · arrastra los extremos de la onda para recortar");
         hint.setTextSize(12);hint.setTextColor(StudioUi.MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(6),0,dp(18));
         layout.addView(hint,new LinearLayout.LayoutParams(-1,-2));
         TextView export=new TextView(this);export.setText("Exportar MP4");export.setTextSize(17);export.setGravity(Gravity.CENTER);
@@ -1167,6 +1185,40 @@ public class MainActivity extends Activity {
         previewFrame.setTranslationY(scroll.getScrollY()-top+dp(10));
     }
 
+    /** Small editable box under the wave: "Inicio 22:28.4". Accepts m:ss, m:ss.s or seconds. */
+    private EditText trimBox(String label){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView l=new TextView(this);l.setText(label);l.setTextSize(11);l.setTextColor(StudioUi.MUTED);l.setGravity(Gravity.CENTER);box.addView(l);
+        EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(StudioUi.TEXT);e.setGravity(Gravity.CENTER);
+        e.setFontFeatureSettings("tnum");e.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,12));
+        e.setPadding(dp(6),dp(8),dp(6),dp(8));e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        Runnable apply=()->{
+            double v=parseClock(e.getText().toString());
+            if(v<0){e.setText(clockFine(label.equals("Inicio")?seconds(start):seconds(end)));return;}
+            double a=seconds(start),b=seconds(end);
+            if(label.equals("Inicio")){if(v>=b){note("El inicio debe ser antes del fin.");return;}start.setText(String.format(java.util.Locale.US,"%.2f",v));}
+            else{if(v<=a){note("El fin debe ser después del inicio.");return;}end.setText(String.format(java.util.Locale.US,"%.2f",v));}
+            autosave();
+        };
+        e.setOnEditorActionListener((v,id,ev)->{apply.run();e.clearFocus();
+            ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(),0);return true;});
+        e.setOnFocusChangeListener((v,f)->{if(!f)apply.run();});
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);p.leftMargin=dp(4);p.rightMargin=dp(4);box.addView(e,p);
+        controls.add(e);
+        return e;
+    }
+    private static String clockFine(double s){
+        if(s<0)s=0;int m=(int)(s/60);double r=s-m*60;
+        return String.format(java.util.Locale.US,"%d:%04.1f",m,r);
+    }
+    private static double parseClock(String t){
+        try{t=t.trim().replace(',','.');if(t.isEmpty())return -1;
+            if(t.contains(":")){String[] p=t.split(":");double v=0;for(String x:p)v=v*60+Double.parseDouble(x.trim());return v;}
+            return Double.parseDouble(t);}catch(Exception e){return -1;}
+    }
+
     private void editMenu(){
         menu(menuAnchor,new String[]{"Guardar ahora","Inicio y fin exactos","Volver a generar subtítulos","Actualizar onda","Compartir el último MP4"},
             new Runnable[]{this::saveProject,this::exactTrim,this::transcribe,this::loadWaveform,this::shareLastExport});
@@ -1342,15 +1394,23 @@ public class MainActivity extends Activity {
         autosave();
     }
 
+    private int taskGen;private volatile boolean taskCancelled;
     private void task(Runnable work) {
         if (!begin()) return;
+        final int gen=++taskGen;taskCancelled=false;
         worker.execute(() -> {
             try {
                 work.run();
             } finally {
-                runOnUiThread(() -> finish(null));
+                runOnUiThread(() -> {if(gen==taskGen&&!taskCancelled)finish(null);});
             }
         });
+    }
+    /** Lets the user leave a long local task (e.g. regenerating subtitles): its result is dropped. */
+    private void cancelTask(){
+        if(!working)return;
+        taskCancelled=true;taskGen++;
+        finish("Cancelado. Puedes seguir usando la app.");
     }
 
     private void backupMenu() {
@@ -1536,6 +1596,12 @@ public class MainActivity extends Activity {
         DriveSync.quiet(this,this::syncDone);
     }
     @Override protected void onResume(){super.onResume();quietSync(false);}
+    @Override protected void onPause(){
+        super.onPause();
+        // Leaving the app (or turning off the screen) stops the sound.
+        try{if(player!=null)player.pause();}catch(Exception ignored){}
+        try{if(captionStudio!=null)captionStudio.stop();}catch(Exception ignored){}
+    }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -1771,7 +1837,7 @@ public class MainActivity extends Activity {
                 String text = Captions.serialize(Captions.readable(Captions.parse(CaptionDictionary.apply(raw, rules, b - a),b-a)));
                 if(text.isEmpty())throw new IllegalStateException("No se detectaron palabras.");
                 runOnUiThread(() -> {
-                    if (isDestroyed()) return;
+                    if (isDestroyed()||taskCancelled) return;
                     caption.setText(text);
                     refreshCaptions();
                     autosave();

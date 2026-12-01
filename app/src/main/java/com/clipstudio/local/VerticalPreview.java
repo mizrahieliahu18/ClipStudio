@@ -56,7 +56,8 @@ final class VerticalPreview extends TextureView implements TextureView.SurfaceTe
     boolean isPlaying(){try{return prepared&&player!=null&&player.isPlaying();}catch(Exception e){return false;}}
     int getDuration(){try{return prepared?player.getDuration():0;}catch(Exception e){return 0;}}
     int getCurrentPosition(){try{return prepared?player.getCurrentPosition():position;}catch(Exception e){return position;}}
-    void seekTo(int value){position=Math.max(0,value);if(prepared)try{player.seekTo(position);}catch(Exception ignored){}}
+    // SEEK_CLOSEST: land on the exact frame (the default jumps to the previous keyframe, seconds earlier).
+    void seekTo(int value){position=Math.max(0,value);if(prepared)try{player.seekTo((long)position,MediaPlayer.SEEK_CLOSEST);}catch(Exception ignored){}}
     void start(){if(prepared)try{player.start();}catch(Exception ignored){}}
     void pause(){if(isPlaying())player.pause();}
     public void onSurfaceTextureAvailable(SurfaceTexture t,int w,int h){open();}

@@ -50,8 +50,7 @@ final class WaveformTrim extends View {
         paint.setColor(StudioUi.BRAND_MINT);paint.setStrokeWidth(dp(2));c.drawRect(a,dp(4),b,dp(7),paint);c.drawRect(a,h-dp(23),b,h-dp(20),paint);
         for(float edge:new float[]{a,b}){c.drawRoundRect(edge-dp(6),dp(4),edge+dp(6),h-dp(20),dp(3),dp(3),paint);paint.setColor(StudioUi.BG);c.drawRect(edge-dp(1),h*.32f,edge+dp(1),h*.58f,paint);paint.setColor(StudioUi.BRAND_MINT);}
         float cursor=x(play);if(cursor>=0&&cursor<=w){paint.setColor(Color.WHITE);paint.setStrokeWidth(dp(2));c.drawLine(cursor,0,cursor,h-dp(17),paint);}
-        paint.setColor(StudioUi.MUTED);paint.setTextSize(dp(11));paint.setTextAlign(Paint.Align.LEFT);c.drawText(clock(left),dp(5),h-dp(5),paint);
-        paint.setTextAlign(Paint.Align.RIGHT);c.drawText(clock(right),w-dp(5),h-dp(5),paint);
+        // Start/end are shown and edited in the boxes under the wave.
     }
     private String clock(double n){long s=(long)n;return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
     @Override public boolean onTouchEvent(android.view.MotionEvent e){

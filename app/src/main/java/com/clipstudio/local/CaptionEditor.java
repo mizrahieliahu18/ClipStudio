@@ -120,14 +120,14 @@ final class CaptionEditor extends LinearLayout {
         if (index < 0 && position >= duration) position = Math.max(0, duration - 1);
         LinearLayout form = new LinearLayout(getContext());
         form.setOrientation(VERTICAL);
-        form.setPadding(24, 8, 24, 8);
         EditText text = new EditText(getContext());
+        StudioUi.field(text);
         text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         text.setHint("Texto de la frase");
         if (original != null) text.setText(original.text);
         form.addView(text);
-        EditText a = timeField(form, "Inicio relativo al clip", original == null ? position : original.start);
-        EditText b = timeField(form, "Fin relativo al clip", original == null
+        EditText a = timeField(form, "Empieza en (segundos del clip)", original == null ? position : original.start);
+        EditText b = timeField(form, "Termina en (segundos del clip)", original == null
                 ? Math.min(duration, position + 3) : original.end);
         LinearLayout marks = new LinearLayout(getContext());
         form.addView(marks);
@@ -161,11 +161,14 @@ final class CaptionEditor extends LinearLayout {
     private EditText timeField(LinearLayout form, String title, double value) {
         TextView label = new TextView(getContext());
         label.setText(title);
+        label.setTextSize(13); label.setTextColor(StudioUi.MUTED); label.setPadding(StudioUi.dp(getContext(), 4), StudioUi.dp(getContext(), 12), 0, StudioUi.dp(getContext(), 6));
         form.addView(label);
         EditText e = new EditText(getContext());
         e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         e.setText(String.format(Locale.US, "%.2f", value));
-        form.addView(e);
+        StudioUi.field(e);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = StudioUi.dp(getContext(), 4);
+        form.addView(e, p);
         return e;
     }
 

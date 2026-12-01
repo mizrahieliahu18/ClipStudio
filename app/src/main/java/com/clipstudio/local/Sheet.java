@@ -82,6 +82,7 @@ final class Sheet extends Dialog {
             w.setDimAmount(0.65f);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            w.getDecorView().setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         }
         if (StudioUi.motion()) {
             panel.setTranslationY(StudioUi.dp(c, 400));

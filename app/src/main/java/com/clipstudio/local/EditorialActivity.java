@@ -34,6 +34,7 @@ public final class EditorialActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().getDecorView().setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         dictionary = getIntent().getStringExtra("dictionary");
         if (dictionary == null) dictionary = "";
         ScrollView scroll = new ScrollView(this);
@@ -49,24 +50,59 @@ public final class EditorialActivity extends Activity {
         StudioUi.shell(this, scroll, progressPanel);
         progressPanel.show("Selecciona una conferencia.");
         layout.addView(StudioUi.wordmark(this, 30));
-        label("Estudio editorial", 24);
-        label("Redacción de conferencias · Word editable", 16);
+        label("Clase escrita", 24);
         LinearLayout root=layout;
         setupPage=new LinearLayout(this);setupPage.setOrientation(LinearLayout.VERTICAL);root.addView(setupPage);
         documentPage=new LinearLayout(this);documentPage.setOrientation(LinearLayout.VERTICAL);root.addView(documentPage);
         layout=setupPage;
-        StudioUi.heading(layout, "1 · Elige tu conferencia");
-        link = field("Enlace de YouTube de la conferencia completa", getIntent().getStringExtra("url"), false);
+        small("Nombre del proyecto");
+        title = field("", getIntent().getStringExtra("title") == null ? "" : getIntent().getStringExtra("title"), false);
+        small("Video o audio de la clase");
+        // Same card as "Nuevo proyecto": paste a YouTube link, or pick a file from the phone.
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, StudioUi.RADIUS));
+        link = new EditText(this); link.setSingleLine(true); link.setHint("Pega el enlace de YouTube");
+        link.setText(getIntent().getStringExtra("url") == null ? "" : getIntent().getStringExtra("url"));
+        link.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        link.setTextSize(16); link.setTextColor(StudioUi.TEXT); link.setHintTextColor(StudioUi.MUTED); link.setBackground(null);
+        link.setPadding(StudioUi.dp(this, 16), 0, StudioUi.dp(this, 16), 0);
+        card.addView(link, new LinearLayout.LayoutParams(-1, StudioUi.dp(this, 58))); controls.add(link);
+        View line = new View(this); line.setBackgroundColor(StudioUi.BORDER); card.addView(line, new LinearLayout.LayoutParams(-1, 1));
+        LinearLayout pick = new LinearLayout(this); pick.setOrientation(LinearLayout.VERTICAL);
+        pick.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 12), StudioUi.dp(this, 16), StudioUi.dp(this, 14));
+        TextView pickTitle = new TextView(this); pickTitle.setText("Elegir del teléfono  ›"); pickTitle.setTextSize(16); pickTitle.setTextColor(StudioUi.TEXT); pick.addView(pickTitle);
         local = getIntent().getParcelableExtra("local");
-        sourceLabel = label(local == null ? "O selecciona un archivo de audio/video" : "Archivo local seleccionado", 14);
-        button("Elegir conferencia local", this::chooseLocal);
-        button("Biblioteca de conferencias", this::openLibrary);
-        StudioUi.heading(layout,"2 · Datos del documento");
-        title = field("Nombre del proyecto (título de la conferencia)", getIntent().getStringExtra("title") == null ? "" : getIntent().getStringExtra("title"), false);
-        author = field("Conferencista (opcional)", getSharedPreferences("writing", MODE_PRIVATE).getString("lastAuthor", ""), false);
-        date = field("Fecha (opcional)", "", false);
-        output = spinner(new String[]{"Documento completo", "Folleto semanal"});
+        sourceLabel = new TextView(this); sourceLabel.setTextSize(13); sourceLabel.setTextColor(local == null ? StudioUi.MUTED : StudioUi.ACCENT);
+        sourceLabel.setText(local == null ? "Ningún archivo elegido" : "Archivo local seleccionado"); pick.addView(sourceLabel);
+        pick.setClickable(true); pick.setOnClickListener(v -> { if (!working) chooseLocal(); }); StudioUi.pressable(pick); controls.add(pick);
+        card.addView(pick);
+        StudioUi.add(layout, card);
+        TextView library = new TextView(this); library.setText("Ver clases ya transcritas"); library.setTextSize(14); library.setTextColor(StudioUi.ACCENT);
+        library.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 10), 0, 0); library.setOnClickListener(v -> { if (!working) openLibrary(); });
+        layout.addView(library);
+
+        LinearLayout choices = new LinearLayout(this); choices.setOrientation(LinearLayout.VERTICAL);
+        choices.setBackground(StudioUi.shape(this, StudioUi.SURFACE, 0, 18)); choices.setClipToOutline(true);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.topMargin = StudioUi.dp(this, 22); layout.addView(choices, cp);
+        output = new StudioUi.Picker(this, null, new String[]{"Documento completo", "Folleto semanal"}); layout.addView(output); controls.add(output);
         if ("brief".equals(getIntent().getStringExtra("output"))) output.setSelection(1);
+        java.util.function.IntConsumer outputPills = StudioUi.choice(choices, "Qué quieres", "El documento completo de la clase, o el folleto corto.",
+                new String[]{"Documento completo", "Folleto"}, output.getSelectedItemPosition(), i -> {
+                    output.setSelection(i);
+                    AdapterView.OnItemSelectedListener l = output.getOnItemSelectedListener(); if (l != null) l.onItemSelected(output, null, i, i);
+                });
+        // Who writes it: required before generating.
+        StudioUi.choice(choices, "Quién redacta", "Gemini: como NotebookLM, con internet. IA del teléfono: sin internet, más sencilla.",
+                new String[]{"Gemini", "IA del teléfono"}, -1, i -> {
+                    writerChoice = i == 0 ? "gemini" : "phone";
+                    if (i == 0 && GeminiWriter.key(this).isEmpty()) note("Para usar Gemini, pon tu clave en Ajustes → Redacción con Gemini. Sin clave se usará la IA del teléfono.");
+                    paintGenerate();
+                });
+        if (choices.getChildCount() > 0 && !(choices.getChildAt(0) instanceof LinearLayout)) choices.getChildAt(0).setVisibility(View.GONE);
+
+        small("Más datos (opcional)");
+        author = field("Conferencista", getSharedPreferences("writing", MODE_PRIVATE).getString("lastAuthor", ""), false);
+        date = field("Fecha", "", false);
         output.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
                 if (loading || working || body == null) return;
@@ -76,17 +112,27 @@ public final class EditorialActivity extends Activity {
             }
             public void onNothingSelected(AdapterView<?> p) {}
         });
-        button("Generar documento con IA", () -> new Sheet(this)
-                .setTitle("Redacción editorial local")
-                .setMessage("La primera vez descarga un modelo de 2.7 GB. Procesamiento local, sin API de pago. "
-                        + "Revisa citas, términos y enseñanzas antes de publicar.")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Redactar", (d, w) -> process(true)).show());
-        button("Ajustes de transcripción",()->advancedPage.setVisibility(advancedPage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-        advancedPage=new LinearLayout(this);advancedPage.setOrientation(LinearLayout.VERTICAL);layout.addView(advancedPage);layout=advancedPage;
+        TextView adv = new TextView(this); adv.setText("Ajustes de transcripción  ›"); adv.setTextSize(14); adv.setTextColor(StudioUi.MUTED);
+        adv.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 18), 0, StudioUi.dp(this, 6)); layout.addView(adv);
+        advancedPage=new LinearLayout(this);advancedPage.setOrientation(LinearLayout.VERTICAL);layout.addView(advancedPage);
+        adv.setOnClickListener(v -> advancedPage.setVisibility(advancedPage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        LinearLayout setup=layout;layout=advancedPage;
         method=spinner(new String[]{"Whisper: transcribir audio completo","Usar subtítulos de YouTube","Automático: reutilizar transcripción o procesar audio"});method.setSelection(2);
         model=spinner(new String[]{"Tiny · rápido","Base · equilibrado","Small · precisión (recomendado)"});model.setSelection(2);
         button("Solo transcribir (sin redacción)",()->process(false));advancedPage.setVisibility(View.GONE);
+        layout=setup;
+        // Generate is always last.
+        generate = new TextView(this); generate.setText("Generar documento"); generate.setTextSize(17); generate.setGravity(android.view.Gravity.CENTER);
+        generate.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        generate.setTextColor(StudioUi.ON_ACCENT); generate.setBackground(StudioUi.shape(this, StudioUi.ACCENT, 0, 28));
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, StudioUi.dp(this, 56)); gp.topMargin = StudioUi.dp(this, 24);
+        layout.addView(generate, gp); StudioUi.pressable(generate);
+        generate.setOnClickListener(v -> {
+            if (working) return;
+            if (writerChoice == null) { note("Elige quién redacta: Gemini o la IA del teléfono."); return; }
+            process(true);
+        });
+        paintGenerate();
         layout=documentPage;
         StudioUi.heading(layout, "3 · Revisa tu documento");
         button("Volver a datos de la conferencia",()->{saveEdit();showDocument(false);});
@@ -140,6 +186,14 @@ public final class EditorialActivity extends Activity {
     private void showDocument(boolean visible){
         setupPage.setVisibility(visible?View.GONE:View.VISIBLE);documentPage.setVisibility(visible?View.VISIBLE:View.GONE);
         editorialScroll.post(()->editorialScroll.scrollTo(0,0));
+    }
+    private String writerChoice;
+    private TextView generate;
+    private void paintGenerate() { if (generate != null) generate.setAlpha(writerChoice == null ? 0.4f : 1f); }
+    private void small(String text) {
+        TextView t = new TextView(this); t.setText(text); t.setTextSize(13); t.setTextColor(StudioUi.MUTED);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 18), 0, StudioUi.dp(this, 8)); layout.addView(t);
     }
     private TextView label(String text, int size) {
         TextView t = new TextView(this);
@@ -235,7 +289,7 @@ public final class EditorialActivity extends Activity {
             options.put("method",mode);options.put("model",selected.name());options.put("brief",kind.equals("brief"));
             options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
             getSharedPreferences("writing", MODE_PRIVATE).edit().putString("lastAuthor", speaker.trim()).apply();
-            options.put("author",speaker);options.put("date",when);
+            options.put("author",speaker);options.put("date",when);options.put("writer",writerChoice==null?"gemini":writerChoice);
             ProjectFolders.ensure(this,source,heading);
             ProcessingJob j=ProcessingJob.create(this,options);observedJob=j.id;
             ProcessingService.start(this);

@@ -292,7 +292,7 @@ final class EditorialProject {
         if (!cached.trim().isEmpty()) return cached;
         // Optional: the user's own Gemini key writes the whole class at once (book quality).
         String geminiKey = GeminiWriter.key(context);
-        if (!geminiKey.isEmpty() && GeminiWriter.online(context)) {
+        if (!geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context)) {
             try {
                 String full = text("full");
                 if (full.trim().isEmpty()) {
