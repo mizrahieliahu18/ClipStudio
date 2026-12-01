@@ -1,0 +1,63 @@
+name: Screens
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DERASHTUDIO_TEST_ABI: x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4.0.3
+        with:
+          packages: 'platform-tools'
+      - name: Reserve disk for Android emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk/27* /usr/local/share/boost /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h
+      - name: SDK and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+      - name: Demo video
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+          mkdir -p app/src/androidTest/assets
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "gradients=s=1280x720:c0=0x2b4a3e:c1=0xc9a46b:c2=0x3a2a1e:speed=0.02:duration=70" \
+            -f lavfi -i "sine=frequency=180:beep_factor=6:duration=70" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest app/src/androidTest/assets/demo.mp4
+      - name: Build editorial engine for the emulator
+        run: EDITOR_ABI=x86_64 bash scripts/build-editor-native.sh
+      - name: Build x86 instrumentation package
+        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest
+      - name: Enable emulator hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual Android audio, Whisper and video subtitle checks
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 6144 -memory 6144 -cores 4
+          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour; mkdir -p screens; adb pull /sdcard/Android/data/com.clipstudio.local/files/screens screens || true; ls -R screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: screens/
+          if-no-files-found: warn
