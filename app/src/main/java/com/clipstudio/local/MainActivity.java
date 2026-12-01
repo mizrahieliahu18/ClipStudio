@@ -73,7 +73,9 @@ public class MainActivity extends Activity {
     private Uri automaticLocal;
     private TextView jobStatus;
     private StudioUi.TabBar tabBar;
-    private LinearLayout continueRow,jobRow,readyRow;
+    private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow;
+    private TextView pendingLabel,recentLabel;
+    private String folderQuery="";
     private CaptionStudio captionStudio;
     private int shownPartial;
     private String lastJobResult="";
@@ -161,17 +163,31 @@ public class MainActivity extends Activity {
         }
         homePage=page(layout);createPage=page(layout);resultsPage=page(layout);editPage=page(layout);settingsPage=page(layout);foldersPage=page(layout);folderPage=page(layout);
         StudioUi.heading(homePage,"¿Qué quieres crear?");
-        StudioUi.Workspace homeCards=new StudioUi.Workspace(this);
-        homePage.addView(homeCards,new LinearLayout.LayoutParams(-1,-2));
-        actionCard(homeCards.first,"Crear shorts con IA","Importa una conferencia. Elige cantidad y duración. Derashtudio prepara los clips.",true,()->showPage(createPage));
-        actionCard(homeCards.second,"Conferencia a Word","Convierte una clase en un documento editorial editable.",false,this::openEditorial);
-        // Secondary actions appear only when they apply; the tab bar already covers "Proyectos".
-        continueRow=StudioUi.row(this,"Continuar edición",null,()->{if(!working&&source!=null)showPage(editPage);});
-        StudioUi.add(homePage,continueRow);continueRow.setVisibility(android.view.View.GONE);controls.add(continueRow);
+        // Two equal tiles: accent only in the icon, so nothing shouts.
+        LinearLayout tiles=new LinearLayout(this);tiles.setOrientation(LinearLayout.HORIZONTAL);
+        tiles.addView(homeTile(R.drawable.ic_clip,"Clips","Shorts con subtítulos",()->showPage(createPage)),tileParams(true));
+        tiles.addView(homeTile(R.drawable.ic_doc,"Word","La clase escrita",this::openEditorial),tileParams(false));
+        homePage.addView(tiles,new LinearLayout.LayoutParams(-1,-2));
+        // "Pendiente": one quiet group that only appears when something waits for you.
+        pendingLabel=homeLabel("Pendiente");homePage.addView(pendingLabel);
+        pendingCard=new LinearLayout(this);pendingCard.setOrientation(LinearLayout.VERTICAL);
+        pendingCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));pendingCard.setClipToOutline(true);
+        homePage.addView(pendingCard,new LinearLayout.LayoutParams(-1,-2));
+        jobRow=StudioUi.row(this,"En pausa",null,this::jobMenu);
         readyRow=StudioUi.row(this,"Clips listos",null,()->{ProcessingJob j=ProcessingJob.read(this);if(j!=null&&!j.clips().isEmpty())showResults(j.clips(),"Se siguen preparando los demás. Ya puedes elegir el estilo.");});
-        StudioUi.add(homePage,readyRow);readyRow.setVisibility(android.view.View.GONE);
-        jobRow=StudioUi.row(this,"Tarea pendiente",null,this::jobMenu);
-        StudioUi.add(homePage,jobRow);jobRow.setVisibility(android.view.View.GONE);
+        continueRow=StudioUi.row(this,"Seguir editando",null,()->{if(!working&&source!=null)showPage(editPage);});
+        for(LinearLayout r:new LinearLayout[]{jobRow,readyRow,continueRow}){r.setBackground(null);r.setVisibility(android.view.View.GONE);pendingCard.addView(r);}
+        controls.add(continueRow);
+        // Recent projects with their covers.
+        LinearLayout recentHead=new LinearLayout(this);recentHead.setGravity(Gravity.BOTTOM);
+        recentLabel=homeLabel("Recientes");recentHead.addView(recentLabel,new LinearLayout.LayoutParams(0,-2,1));
+        TextView all=new TextView(this);all.setText("Ver todos");all.setTextSize(14);all.setTextColor(StudioUi.ACCENT);
+        all.setPadding(dp(8),dp(28),dp(4),dp(10));all.setOnClickListener(v->{if(!working)showFolders();});recentHead.addView(all);
+        recentHeadRow=recentHead;homePage.addView(recentHead,new LinearLayout.LayoutParams(-1,-2));
+        recentStrip=new LinearLayout(this);recentStrip.setOrientation(LinearLayout.HORIZONTAL);
+        android.widget.HorizontalScrollView recentScroll=new android.widget.HorizontalScrollView(this);
+        recentScroll.setHorizontalScrollBarEnabled(false);recentScroll.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
+        recentScroll.addView(recentStrip);homePage.addView(recentScroll,new LinearLayout.LayoutParams(-1,-2));
         jobStatus=new TextView(this);
 
         StudioUi.heading(createPage,"Nuevo proyecto");
@@ -404,12 +420,60 @@ public class MainActivity extends Activity {
         if(changed&&target!=null)StudioUi.enter(target,from<0||to>=from);
         if(tabBar!=null)tabBar.select(target==homePage||target==createPage?0:target==resultsPage||target==foldersPage||target==folderPage||target==editPage?1:target==settingsPage?2:-1);
         if(continueRow!=null){continueRow.setVisibility(source!=null&&target==homePage?android.view.View.VISIBLE:android.view.View.GONE);
-            StudioUi.rowDetail(continueRow,activeTitle==null||activeTitle.isEmpty()?"Último clip abierto":activeTitle);}
+            StudioUi.rowDetail(continueRow,activeTitle==null||activeTitle.isEmpty()?"Último clip abierto":activeTitle);refreshPending();}
+        if(target==homePage)refreshRecent();
         if(target!=editPage&&player!=null)player.pause();
         if(target!=resultsPage&&captionStudio!=null)captionStudio.stop();
         if(target==editPage&&ready)loadWaveform();
         scroll.post(()->scroll.scrollTo(0,0));
     }
+    private LinearLayout.LayoutParams tileParams(boolean left){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(left)p.rightMargin=dp(6);else p.leftMargin=dp(6);return p;}
+    private TextView homeLabel(String text){
+        TextView t=new TextView(this);t.setText(text);t.setTextSize(13);t.setTextColor(StudioUi.MUTED);
+        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setLetterSpacing(0.04f);
+        t.setPadding(dp(4),dp(28),0,dp(10));return t;}
+    private LinearLayout homeTile(int icon,String title,String subtitle,Runnable action){
+        LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(16),dp(16),dp(16),dp(18));tile.setMinimumHeight(dp(140));
+        tile.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,20));
+        android.widget.ImageView i=new android.widget.ImageView(this);i.setImageResource(icon);
+        i.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.ACCENT));
+        i.setBackground(StudioUi.shape(this,0x1a5ef0dd,0,14));i.setPadding(dp(10),dp(10),dp(10),dp(10));
+        tile.addView(i,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        android.view.View gap=new android.view.View(this);tile.addView(gap,new LinearLayout.LayoutParams(1,0,1));
+        TextView t=new TextView(this);t.setText(title);t.setTextSize(20);t.setTextColor(StudioUi.TEXT);t.setTypeface(StudioUi.display(this));
+        t.setPadding(0,dp(22),0,0);tile.addView(t);
+        TextView d=new TextView(this);d.setText(subtitle);d.setTextSize(13);d.setTextColor(StudioUi.MUTED);d.setPadding(0,dp(2),0,0);tile.addView(d);
+        tile.setClickable(true);tile.setFocusable(true);tile.setContentDescription(title+", "+subtitle);
+        tile.setOnClickListener(v->{if(!working)action.run();});StudioUi.pressable(tile);controls.add(tile);
+        return tile;
+    }
+    /** Shows the "Pendiente" group only with what is visible, with dividers between rows. */
+    private void refreshPending(){
+        if(pendingCard==null)return;
+        boolean any=false;android.view.View previous=null;
+        for(int i=0;i<pendingCard.getChildCount();i++){android.view.View r=pendingCard.getChildAt(i);if(r.getVisibility()==android.view.View.VISIBLE)any=true;}
+        pendingLabel.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
+        pendingCard.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
+    }
+    private void refreshRecent(){
+        if(recentStrip==null)return;
+        recentStrip.removeAllViews();
+        List<ProjectFolders.Folder> list=ProjectFolders.all(this,drafts);
+        boolean any=!list.isEmpty();
+        recentHeadRow.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
+        for(int i=0;i<Math.min(6,list.size());i++){
+            ProjectFolders.Folder f=list.get(i);
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+            card.addView(coverView(f,16,9),new LinearLayout.LayoutParams(dp(176),-2));
+            TextView n=new TextView(this);n.setText(f.name);n.setTextSize(14);n.setTextColor(StudioUi.TEXT);n.setMaxLines(1);
+            n.setEllipsize(android.text.TextUtils.TruncateAt.END);n.setPadding(0,dp(8),0,0);card.addView(n,new LinearLayout.LayoutParams(dp(176),-2));
+            card.setClickable(true);card.setOnClickListener(v->{if(!working)showFolder(f);});StudioUi.pressable(card);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);if(i>0)p.leftMargin=dp(12);recentStrip.addView(card,p);
+        }
+    }
+
     private void actionCard(LinearLayout parent,String title,String subtitle,boolean primary,Runnable action) {
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18),dp(18),dp(18),dp(18));
@@ -509,14 +573,16 @@ public class MainActivity extends Activity {
         // While it runs, the top bar shows it (tap to pause). The row only appears when it needs a decision.
         boolean needsAction=j!=null&&!ProcessingService.running&&j.pending();
         jobRow.setVisibility(needsAction?android.view.View.VISIBLE:android.view.View.GONE);
-        if(needsAction)StudioUi.rowDetail(jobRow,message);
-        ((TextView)((LinearLayout)jobRow.getChildAt(0)).getChildAt(0)).setText(state.equals("error")?"Tarea detenida · toca para ver":"Tarea en pausa · toca para reanudar");
+        String jobName=j==null?"":j.data.optString("title",j.data.optString("projectName",""));
+        if(needsAction)StudioUi.rowDetail(jobRow,(jobName.isEmpty()?"":jobName+" · ")+(state.equals("error")?"Toca para ver qué pasó":"Toca para reanudar"));
+        ((TextView)((LinearLayout)jobRow.getChildAt(0)).getChildAt(0)).setText(state.equals("error")?"Se detuvo una tarea":"Tarea en pausa");
         int partial=j==null?0:j.clips().size();
         boolean showReady=j!=null&&ProcessingService.running&&partial>0;
         readyRow.setVisibility(showReady&&activePage==homePage?android.view.View.VISIBLE:android.view.View.GONE);
+        refreshPending();
         if(showReady){
             ((TextView)((LinearLayout)readyRow.getChildAt(0)).getChildAt(0)).setText(partial+(partial==1?" clip listo":" clips listos"));
-            StudioUi.rowDetail(readyRow,"Toca para verlos y elegir el estilo mientras se preparan los demás");
+            StudioUi.rowDetail(readyRow,"Puedes verlos mientras se preparan los demás");
             if(partial!=shownPartial&&activePage==resultsPage&&!working){shownPartial=partial;resultCards.removeAllViews();showResults(j.clips(),"Se siguen preparando los demás. Ya puedes elegir el estilo.");}
         }
         if(j==null)return;
@@ -580,12 +646,29 @@ public class MainActivity extends Activity {
     private void showLibrary(){ showFolders(); }
 
     /** Projects tab: one card per video, with its cover, name and what it contains. */
+    private LinearLayout folderGrid;
     private void showFolders(){
-        foldersPage.removeAllViews();currentFolder=null;
+        foldersPage.removeAllViews();currentFolder=null;folderGrid=null;
         StudioUi.heading(foldersPage,"Proyectos");
         List<ProjectFolders.Folder> list=ProjectFolders.all(this,drafts);
-        if(list.isEmpty())label(foldersPage,"Todavía no hay proyectos. Crea uno desde Inicio.");
-        LinearLayout grid=new LinearLayout(this);grid.setOrientation(LinearLayout.VERTICAL);foldersPage.addView(grid);
+        if(list.isEmpty()){label(foldersPage,"Todavía no hay proyectos. Crea uno desde Inicio.");showPage(foldersPage);return;}
+        if(list.size()>2){
+            EditText search=StudioUi.search(this,"Buscar proyecto",q->{folderQuery=q;fillFolders(list);});
+            search.setText(folderQuery);
+            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.bottomMargin=dp(16);foldersPage.addView(search,sp);
+        }
+        folderGrid=new LinearLayout(this);folderGrid.setOrientation(LinearLayout.VERTICAL);foldersPage.addView(folderGrid);
+        fillFolders(list);
+        showPage(foldersPage);StudioUi.stagger(folderGrid);
+    }
+
+    private void fillFolders(List<ProjectFolders.Folder> all){
+        LinearLayout grid=folderGrid;if(grid==null)return;grid.removeAllViews();
+        String q=StudioUi.fold(folderQuery).trim();
+        List<ProjectFolders.Folder> list=new ArrayList<>();
+        for(ProjectFolders.Folder f:all)if(q.isEmpty()||StudioUi.fold(f.name).contains(q))list.add(f);
+        if(list.isEmpty()){TextView none=new TextView(this);none.setText("Ningún proyecto se llama así.");none.setTextColor(StudioUi.MUTED);
+            none.setTextSize(15);none.setPadding(dp(4),dp(12),0,0);grid.addView(none);return;}
         LinearLayout row=null;
         for(int i=0;i<list.size();i++){
             if(i%2==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
@@ -608,7 +691,6 @@ public class MainActivity extends Activity {
             row.addView(card,cp);
         }
         if(row!=null&&row.getChildCount()==1){android.view.View spacer=new android.view.View(this);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,1,1);sp.leftMargin=StudioUi.dp(this,8);row.addView(spacer,sp);}
-        showPage(foldersPage);StudioUi.stagger(grid);
     }
 
     private android.widget.ImageView coverView(ProjectFolders.Folder f,int w,int h){
@@ -1375,16 +1457,23 @@ public class MainActivity extends Activity {
         add.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));StudioUi.pressable(add);
         LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,dp(52));ap.topMargin=dp(14);form.addView(add,ap);
         TextView count=new TextView(this);count.setTextSize(13);count.setTextColor(StudioUi.ACCENT);count.setPadding(0,dp(24),0,dp(8));form.addView(count);
+        String[] query={""};
+        Runnable[] refresh=new Runnable[1];
+        EditText find=StudioUi.search(this,"Buscar en tu diccionario",q->{query[0]=q;if(refresh[0]!=null)refresh[0].run();});
+        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.bottomMargin=dp(10);form.addView(find,fp);
         LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);form.addView(list);
         TextView foot=new TextView(this);foot.setTextSize(13);foot.setTextColor(StudioUi.MUTED);foot.setPadding(0,dp(14),0,0);
         foot.setText("Más de 300 términos de Torá ya vienen incluidos. Tus correcciones se aplican también a los clips que ya tienes.");form.addView(foot);
-        Runnable[] refresh=new Runnable[1];
         Runnable persist=()->{List<String> lines=new ArrayList<>();for(String[] r:rules)lines.add(r[0]+" = "+r[1]);prefs.edit().putString("dictionary",String.join("\n",lines)).apply();};
         refresh[0]=()->{
             list.removeAllViews();
             count.setText(rules.isEmpty()?"Todavía no agregas correcciones":"Tus correcciones · "+rules.size());
+            find.setVisibility(rules.size()>3?android.view.View.VISIBLE:android.view.View.GONE);
+            String q=StudioUi.fold(query[0]).trim();int shown=0;
             for(int i=rules.size()-1;i>=0;i--){
                 String[] r=rules.get(i);
+                if(!q.isEmpty()&&!StudioUi.fold(r[0]).contains(q)&&!StudioUi.fold(r[1]).contains(q))continue;
+                shown++;
                 LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,16));row.setPadding(dp(16),dp(10),dp(6),dp(10));
                 LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);
@@ -1399,6 +1488,8 @@ public class MainActivity extends Activity {
                 row.addView(remove,new LinearLayout.LayoutParams(dp(44),dp(44)));
                 LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);list.addView(row,rp);
             }
+            if(shown==0&&!q.isEmpty()){TextView none=new TextView(this);none.setText("No hay ninguna corrección con «"+query[0].trim()+"».");
+                none.setTextColor(StudioUi.MUTED);none.setTextSize(14);none.setPadding(dp(4),dp(6),0,0);list.addView(none);}
         };
         add.setOnClickListener(v->{
             String f=heard.getText().toString().trim().replace("=",""),t=written.getText().toString().trim().replace("=","");

@@ -538,6 +538,38 @@ final class StudioUi {
         sw.setShowText(false);
     }
 
+    /** Rounded search field with a magnifier; calls back on every change (accent-insensitive callers). */
+    static EditText search(Context c, String hint, java.util.function.Consumer<String> changed) {
+        EditText e = new EditText(c);
+        e.setSingleLine(true);
+        e.setHint(hint);
+        e.setTextSize(16);
+        e.setTextColor(TEXT);
+        e.setHintTextColor(MUTED);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        e.setBackground(shape(c, SURFACE, 0, 24));
+        e.setPadding(dp(c, 14), 0, dp(c, 14), 0);
+        e.setMinHeight(dp(c, 48));
+        android.graphics.drawable.Drawable icon = c.getDrawable(R.drawable.ic_search).mutate();
+        icon.setTint(MUTED);
+        icon.setBounds(0, 0, dp(c, 20), dp(c, 20));
+        e.setCompoundDrawablesRelative(icon, null, null, null);
+        e.setCompoundDrawablePadding(dp(c, 10));
+        e.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence t, int a, int b, int d) { }
+            public void onTextChanged(CharSequence t, int a, int b, int d) { }
+            public void afterTextChanged(android.text.Editable t) { changed.accept(t.toString()); }
+        });
+        return e;
+    }
+
+    /** Lowercase without accents, for searching "Itzjak" with "itzjak" or "Pesaj" with "pésaj". */
+    static String fold(String s) {
+        return java.text.Normalizer.normalize(s == null ? "" : s.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{Mn}+", "");
+    }
+
     /** Tappable item that opens something: title, explanation, chevron. */
     static void item(LinearLayout card, String title, String detail, Runnable action) {
         Context c = card.getContext();
