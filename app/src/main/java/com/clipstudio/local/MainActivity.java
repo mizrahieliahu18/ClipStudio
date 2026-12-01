@@ -1299,7 +1299,7 @@ public class MainActivity extends Activity {
     private void editGemini(){
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
         EditText key=dictionaryField(form,"Tu clave de Gemini","Pega aquí la clave");
-        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setTypeface(Typeface.DEFAULT);
         key.setText(GeminiWriter.key(this));
         TextView how=new TextView(this);how.setTextSize(13);how.setTextColor(StudioUi.MUTED);how.setPadding(dp(4),dp(14),0,0);how.setLineSpacing(0,1.2f);
         how.setText("Cómo obtenerla (gratis, 2 min): entra a aistudio.google.com con tu cuenta de Google → «Get API key» → «Create API key» → cópiala y pégala aquí.\n\n"
