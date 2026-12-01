@@ -107,9 +107,9 @@ final class JobProgress {
     static String eta(int minutes) {
         if (minutes < 0) return "calculando tiempo";
         if (minutes < 2) return "falta 1 min";
-        if (minutes < 60) return "faltan ~" + minutes + " min";
+        if (minutes < 60) return "faltan unos " + minutes + " min";
         int h = minutes / 60, m = minutes % 60;
-        return "faltan ~" + h + " h" + (m >= 5 ? " " + (m / 5 * 5) + " min" : "");
+        return (h == 1 ? "falta 1 h" : "faltan " + h + " h") + (m >= 5 ? " " + (m / 5 * 5) + " min" : "");
     }
 
     double fraction() { return best; }

@@ -87,7 +87,7 @@ public final class ProcessingService extends Service {
         job=ProcessingJob.read(this);
         boolean restarted=intent==null;
         if(job==null||!job.pending()||(restarted&&"paused".equals(job.data.optString("state")))){
-            startForeground(NOTIFICATION,notification("No hay tareas pendientes.",true));stopSelf();return START_NOT_STICKY;
+            startForeground(NOTIFICATION,notification("No hay tareas pendientes.",true));stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return START_NOT_STICKY;
         }
         pause=false;timeout=false;running=true;
         try{
@@ -208,14 +208,15 @@ public final class ProcessingService extends Service {
         finally{
             if(timeout){state="paused";message="Android limitó el tiempo de procesamiento. Abre Derashtudio para reanudar.";}
             try{job.update(state,message);}catch(Exception ignored){}
-            final String result=message;
+            final String result=message,finalState=state;
             releaseWake();
             main.post(()->{
                 running=false;
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 NotificationManager nm=getSystemService(NotificationManager.class);
                 nm.cancel(NOTIFICATION);
-                nm.notify(DONE_NOTIFICATION,notification(result,false));
+                // A pause you asked for needs no notification; only results and real stops do.
+                if(!(finalState.equals("paused")&&!timeout))nm.notify(DONE_NOTIFICATION,notification(result,false));
                 stopSelf();
             });
         }

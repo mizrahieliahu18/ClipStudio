@@ -80,14 +80,19 @@ final class ExportEngine {
         else effects.add(Presentation.createForWidthAndHeight(OUTPUT_WIDTH, OUTPUT_HEIGHT,
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
         if (!cues.isEmpty()) {
-            TextOverlay dynamic = new TextOverlay() {
-                @Override public SpannableString getText(long us) {
-                    SpannableString result = CaptionStyle.render(cues, us / 1000000.0,
-                            tint, mode, CAPTION_FONT_SIZE, font);
-                    if (result.length() > 0) return result;
-                    SpannableString invisible = new SpannableString(" ");
-                    invisible.setSpan(new ForegroundColorSpan(Color.TRANSPARENT), 0, 1, 0);
-                    return invisible;
+            // Drawn by us at the full frame width and centered, exactly like the preview.
+            // (Media3's TextOverlay measured the spans differently and shifted lines off the left edge.)
+            androidx.media3.effect.BitmapOverlay dynamic = new androidx.media3.effect.BitmapOverlay() {
+                private String lastKey;
+                private android.graphics.Bitmap last;
+                @Override public android.graphics.Bitmap getBitmap(long us) {
+                    SpannableString text = CaptionStyle.render(cues, us / 1000000.0, tint, mode, CAPTION_FONT_SIZE, font);
+                    Captions.Cue now = Captions.current(cues, us / 1000000.0);
+                    String key = text.toString() + "|" + (now == null ? -1 : Captions.activeWord(now, us / 1000000.0));
+                    if (last != null && key.equals(lastKey)) return last;
+                    lastKey = key;
+                    last = CaptionBitmap.draw(text, OUTPUT_WIDTH, CAPTION_FONT_SIZE);
+                    return last;
                 }
                 @Override public OverlaySettings getOverlaySettings(long us) {
                     return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.65f).build();

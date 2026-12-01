@@ -30,7 +30,7 @@ public class JobProgressChecks {
         p.update("Escuchando la clase · 29 min de 58 min (50%)", 10 * 60_000);
         int m = p.minutesLeft(10 * 60_000);
         assertTrue("minutes " + m, m > 15 && m < 60);
-        assertEquals("faltan ~1 h 10 min", JobProgress.eta(70));
+        assertEquals("falta 1 h 10 min", JobProgress.eta(70));
         assertEquals("calculando tiempo", JobProgress.eta(-1));
     }
 }

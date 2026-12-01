@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
         status = progressPanel.message;
         tabBar = new StudioUi.TabBar(this);
         StudioUi.shell(this, scroll, progressPanel, tabBar);
-        progressPanel.setOnClickListener(v -> { if (ProcessingService.running) jobMenu(); });
+        progressPanel.setOnClickListener(v -> { ProcessingJob pj = ProcessingJob.read(this); if (ProcessingService.running || (pj != null && pj.pending())) jobMenu(); });
         progressPanel.show("Listo para editar");
         layout.addView(StudioUi.wordmark(this, 34));
         String[] sections={"Inicio","Proyectos","Ajustes"};
@@ -210,7 +210,7 @@ public class MainActivity extends Activity {
 
         StudioUi.heading(createPage,"Nuevo proyecto");
         createLabel("Nombre del proyecto");
-        projectName=new EditText(this);projectName.setSingleLine(true);projectName.setHint("Por ejemplo: Parashat Toledot 5787");
+        projectName=new EditText(this);projectName.setSingleLine(true);projectName.setHint("");
         projectName.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);addControl(createPage,projectName);
         createLabel("Video de la clase");
         // One card, two ways in: paste a YouTube link, or pick a video from the phone.
@@ -249,7 +249,13 @@ public class MainActivity extends Activity {
         youtube.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence t,int a,int b,int c){}
             public void onTextChanged(CharSequence t,int a,int b,int c){}
-            public void afterTextChanged(android.text.Editable e){if(e.toString().trim().length()>0&&automaticLocal!=null){automaticLocal=null;localName.setText("Ningún video elegido");}}
+            public void afterTextChanged(android.text.Editable e){if(e.toString().trim().length()>0&&automaticLocal!=null){automaticLocal=null;localName.setText("Ningún video elegido");}
+                fetchYoutubeTitle(e.toString());}
+        });
+        projectName.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence t,int a,int b,int c){}
+            public void onTextChanged(CharSequence t,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable e){if(!settingName)autoNamed=false;}
         });
         // Hidden spinners keep the saved positions; the visible control is a row of pills.
         clipCount=spinner(createPage,new String[]{"1","2","3","4","5","6","7","8","9","10"});
@@ -298,7 +304,7 @@ public class MainActivity extends Activity {
         LinearLayout subs=StudioUi.section(settingsPage,"Subtítulos","Cómo se convierte lo que se dice en texto.");
         StudioUi.choice(subs,"Calidad de la transcripción","Precisa entiende mejor el español y los nombres hebreos. Rápida sirve para pruebas.",
             new String[]{"Rápida","Normal","Precisa"},model.getSelectedItemPosition(),i->{model.setSelection(i);getPreferences(MODE_PRIVATE).edit().putInt("model",i).apply();});
-        StudioUi.item(subs,"Diccionario de palabras","Más de 300 términos de Torá ya incluidos. Agrega los tuyos.",this::editDictionary);
+        StudioUi.item(subs,"Diccionario de palabras","Enséñale cómo se escriben tus palabras.",this::editDictionary);
 
         LinearLayout clipsGroup=StudioUi.section(settingsPage,"Clips","Cómo se eligen los mejores momentos de la clase.");
         semanticSearch=new Switch(this);semanticSearch.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic",true));
@@ -475,14 +481,16 @@ public class MainActivity extends Activity {
         styleCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));
         LinearLayout.LayoutParams scp=new LinearLayout.LayoutParams(-1,-2);scp.topMargin=dp(16);
         layout.addView(styleCard,scp);
-        StudioUi.item(styleCard,"Tipografía y estilo","Letra, tipo de resaltado y encuadre",()->{advancedStyle.setVisibility(advancedStyle.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE);if(advancedStyle.getVisibility()==android.view.View.VISIBLE)StudioUi.enter(advancedStyle,true);});
         StudioUi.item(styleCard,"Ver muestra real","Unos segundos en calidad final, tal como se exporta",()->{if(!working)render(true);});
+        StudioUi.item(styleCard,"Tipografía y encuadre","Tipo de letra y seguimiento de rostro",()->{advancedStyle.setVisibility(advancedStyle.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE);if(advancedStyle.getVisibility()==android.view.View.VISIBLE)StudioUi.enter(advancedStyle,true);});
         if(styleCard.getChildCount()>0&&!(styleCard.getChildAt(0)instanceof LinearLayout))styleCard.getChildAt(0).setVisibility(android.view.View.GONE);
         layout.removeView(advancedStyle);layout.addView(advancedStyle);
         color=spinner(advancedStyle,new String[]{"Blanco","Amarillo","Verde","Dorado","Celeste","Rosa"});color.setVisibility(android.view.View.GONE);
         label(advancedStyle,"Tipografía");font=spinner(advancedStyle,new String[]{"Sans serif","Condensada","Serif","Extra gruesa"});
-        label(advancedStyle,"Estilo");style=spinner(advancedStyle,new String[]{"Clásico","Negrita","Bloque oscuro","Karaoke · palabra destacada","Pop · palabra en bloque"});
-        style.setSelection(3);font.setSelection(3);
+        int styleLabel=advancedStyle.getChildCount();
+        label(advancedStyle,"Estilo");advancedStyle.getChildAt(styleLabel).setVisibility(android.view.View.GONE); // the presets above already choose the style
+        style=spinner(advancedStyle,new String[]{"Clásico","Negrita","Bloque oscuro","Karaoke · palabra destacada","Pop · palabra en bloque"});
+        style.setSelection(3);font.setSelection(3);style.setVisibility(android.view.View.GONE);
         style.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int index,long id){presets.highlight(index);if(ready)updateOverlay(player.getCurrentPosition());}public void onNothingSelected(android.widget.AdapterView<?> parent){}});
         faceTracking=new Switch(this);faceTracking.setText("Encuadre de rostro (experimental; comprueba muestra real)");addControl(advancedStyle,faceTracking);
         // Export goes last, after all the editing, full width.
@@ -501,6 +509,8 @@ public class MainActivity extends Activity {
         parent.addView(child,new LinearLayout.LayoutParams(-1,-2));return child;
     }
     private void showPage(LinearLayout target) {
+        if(activePage==createPage&&target!=createPage&&!skipDraftAsk&&!working&&createDirty()){
+            askDraft(()->{skipDraftAsk=true;showPage(target);skipDraftAsk=false;});return;}
         LinearLayout[] order={homePage,createPage,foldersPage,folderPage,resultsPage,editPage,settingsPage};
         int from=Arrays.asList(order).indexOf(activePage),to=Arrays.asList(order).indexOf(target);
         boolean changed=activePage!=target;
@@ -569,6 +579,63 @@ public class MainActivity extends Activity {
         TextView n=new TextView(this);n.setText(number);n.setTextSize(24);n.setTextColor(StudioUi.TEXT);n.setTypeface(StudioUi.display(this));s.addView(n);
         TextView l=new TextView(this);l.setText(label);l.setTextSize(12);l.setTextColor(StudioUi.MUTED);s.addView(l);
         return s;
+    }
+
+    // ---------- Nuevo proyecto: name from YouTube, drafts ----------
+    private boolean settingName,autoNamed,skipDraftAsk;private String editingDraftId,titleFor;
+    /** With a YouTube link and no name typed by hand, the project takes the video's exact title. */
+    private void fetchYoutubeTitle(String url){
+        String id=ProjectFolders.youtubeId(url==null?"":url.trim());
+        if(id==null||id.equals(titleFor))return;
+        if(projectName.getText().toString().trim().length()>0&&!autoNamed)return;
+        titleFor=id;
+        new Thread(()->{
+            String title=CreateDrafts.youtubeTitle(url);
+            if(title==null)return;
+            runOnUiThread(()->{
+                if(isDestroyed()||!id.equals(ProjectFolders.youtubeId(youtube.getText().toString().trim())))return;
+                if(projectName.getText().toString().trim().length()>0&&!autoNamed)return;
+                settingName=true;projectName.setText(title);projectName.setSelection(title.length());settingName=false;autoNamed=true;
+            });
+        },"yt-title").start();
+    }
+    private boolean createDirty(){
+        return projectName!=null&&(projectName.getText().toString().trim().length()>0||youtube.getText().toString().trim().length()>0||automaticLocal!=null);
+    }
+    private void clearCreateForm(){
+        settingName=true;projectName.setText("");settingName=false;autoNamed=false;titleFor=null;
+        youtube.setText("");automaticLocal=null;localName.setText("Ningún video elegido");
+        semanticFocus.setText("");batchTitle.setText("");editingDraftId=null;saveWizard();
+    }
+    private void saveCreateDraft(){
+        try{
+            org.json.JSONObject d=new org.json.JSONObject();
+            d.put("id",editingDraftId!=null?editingDraftId:String.valueOf(System.currentTimeMillis()));
+            d.put("created",System.currentTimeMillis());
+            d.put("name",projectName.getText().toString().trim());d.put("youtube",youtube.getText().toString().trim());
+            d.put("local",automaticLocal==null?"":automaticLocal.toString());
+            d.put("count",clipCount.getSelectedItemPosition());d.put("duration",clipDuration.getSelectedItemPosition());
+            d.put("focus",semanticFocus.getText().toString());d.put("batch",batchMode.isChecked());d.put("brief",batchBrief.isChecked());
+            CreateDrafts.save(this,d);
+        }catch(Exception ignored){}
+    }
+    private void openCreateDraft(org.json.JSONObject d){
+        clearCreateForm();
+        editingDraftId=d.optString("id");
+        settingName=true;projectName.setText(d.optString("name"));settingName=false;
+        youtube.setText(d.optString("youtube"));
+        if(!d.optString("local").isEmpty()){automaticLocal=Uri.parse(d.optString("local"));localName.setText("Video del borrador");}
+        clipCount.setSelection(d.optInt("count",3));clipDuration.setSelection(d.optInt("duration",3));syncPills();
+        semanticFocus.setText(d.optString("focus"));batchMode.setChecked(d.optBoolean("batch"));batchBrief.setChecked(d.optBoolean("brief"));
+        skipDraftAsk=true;showPage(createPage);skipDraftAsk=false;
+    }
+    /** Leaving "Nuevo proyecto" with something written: keep it as a draft or discard it. */
+    private void askDraft(Runnable go){
+        new Sheet(this).setTitle("¿Guardar como borrador?")
+            .setMessage("Lo que escribiste se guarda en Proyectos para terminarlo después.")
+            .setNegativeButton("Descartar",(d,w)->{CreateDrafts.delete(this,editingDraftId);clearCreateForm();go.run();})
+            .setPositiveButton("Guardar borrador",(d,w)->{saveCreateDraft();clearCreateForm();note("Borrador guardado en Proyectos.");go.run();})
+            .setNeutralButton("Seguir editando",null).show();
     }
 
     private void createLabel(String text){
@@ -686,7 +753,8 @@ public class MainActivity extends Activity {
             options.put("count",count);options.put("limit",limit);options.put("focus",focus);
             options.put("dictionary",rules);options.put("semantic",ai);options.put("deep",deep);
             options.put("model",selected.name());
-            autosave();ProcessingJob.create(this,options);startProcessing();showPage(homePage);
+            autosave();ProcessingJob.create(this,options);startProcessing();
+            CreateDrafts.delete(this,editingDraftId);clearCreateForm();showPage(homePage);
         }catch(Exception e){note(e.getMessage());jobMenu();}
     }
     private void startProcessing(){
@@ -751,6 +819,9 @@ public class MainActivity extends Activity {
                 String stage=message.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim();
                 progressPanel.show(pct+"% · "+j.data.optString("eta","calculando tiempo")+"\n"+stage,pct);}
             else progressPanel.show(message);}
+        else if(!working&&j.pending()&&state.equals("paused")){
+            int pct=j.data.optInt("overallPercent",-1);
+            progressPanel.paused("En pausa"+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar",Math.max(0,pct));}
         else if(!working){progressPanel.busy(false);}
         if(state.equals("done")&&!j.id.equals(lastJobResult)){
             lastJobResult=j.id;quietSync(true);
@@ -793,7 +864,7 @@ public class MainActivity extends Activity {
         if(j==null){note("No hay una tarea pendiente.");return;}
         String message=j.data.optString("message");
         Sheet d=new Sheet(this).setTitle("Procesamiento").setMessage(message).setNeutralButton("Cerrar",null);
-        if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->ProcessingService.pause(this));
+        if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->{ProcessingService.pause(this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());});
         else if(j.pending())d.setPositiveButton("Reanudar",(x,w)->{try{startProcessing();}catch(Exception e){note(e.getMessage());}})
                 .setNegativeButton("Descartar",(x,w)->{try{ProcessingJob.discard(this);}catch(Exception e){note(e.getMessage());}});
         else if(!j.clips().isEmpty())d.setPositiveButton("Ver clips",(x,w)->showResults(j.clips(),message));
@@ -807,9 +878,26 @@ public class MainActivity extends Activity {
     private LinearLayout folderGrid;
     private void showFolders(){
         foldersPage.removeAllViews();currentFolder=null;folderGrid=null;
-        StudioUi.heading(foldersPage,"Proyectos");
+        LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ht=new TextView(this);ht.setText("Proyectos");ht.setTextSize(24);ht.setTextColor(StudioUi.TEXT);ht.setTypeface(StudioUi.display(this));
+        head.addView(ht,new LinearLayout.LayoutParams(0,-2,1));
+        TextView plus=new TextView(this);plus.setText("+");plus.setTextSize(24);plus.setGravity(Gravity.CENTER);plus.setTextColor(StudioUi.ON_ACCENT);
+        plus.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,22));plus.setContentDescription("Nuevo proyecto");plus.setIncludeFontPadding(false);
+        plus.setOnClickListener(v->{if(!working)showPage(createPage);});StudioUi.pressable(plus);
+        head.addView(plus,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(8);hp.bottomMargin=dp(14);foldersPage.addView(head,hp);
+        List<org.json.JSONObject> drafts2=CreateDrafts.all(this);
         List<ProjectFolders.Folder> list=ProjectFolders.all(this,drafts);
-        if(list.isEmpty()){label(foldersPage,"Todavía no hay proyectos. Crea uno desde Inicio.");showPage(foldersPage);return;}
+        if(list.isEmpty()&&drafts2.isEmpty()){label(foldersPage,"Todavía no hay proyectos. Toca + para crear uno.");showPage(foldersPage);return;}
+        if(!drafts2.isEmpty()){
+            TextView dl=homeLabel("Borradores");dl.setPadding(dp(4),0,0,dp(10));foldersPage.addView(dl);
+            android.widget.HorizontalScrollView hs=new android.widget.HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout strip=new LinearLayout(this);hs.addView(strip);
+            for(int i=0;i<drafts2.size();i++){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);if(i>0)p.leftMargin=dp(12);strip.addView(draftCard(drafts2.get(i)),p);}
+            LinearLayout.LayoutParams hsp=new LinearLayout.LayoutParams(-1,-2);hsp.bottomMargin=dp(22);foldersPage.addView(hs,hsp);
+            if(!list.isEmpty()){TextView pl=homeLabel("Proyectos");pl.setPadding(dp(4),0,0,dp(10));foldersPage.addView(pl);}
+        }
+        if(list.isEmpty()){showPage(foldersPage);return;}
         if(list.size()>2){
             EditText search=StudioUi.search(this,"Buscar proyecto",q->{folderQuery=q;fillFolders(list);});
             search.setText(folderQuery);
@@ -851,6 +939,33 @@ public class MainActivity extends Activity {
             row.addView(card,cp);
         }
         while(row!=null&&row.getChildCount()<cols){android.view.View spacer=new android.view.View(this);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,1,1);sp.leftMargin=StudioUi.dp(this,16);row.addView(spacer,sp);}
+    }
+
+    /** Grey cover with "Borrador" written on it; the video's thumbnail, if any, shows through in grey. */
+    private android.view.View draftCard(org.json.JSONObject d){
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout cover=new FrameLayout(this);cover.setBackground(StudioUi.shape(this,0xff2a2a2a,0,14));cover.setClipToOutline(true);
+        String yt=d.optString("youtube");
+        if(ProjectFolders.youtubeId(yt)!=null){
+            android.widget.ImageView img=new android.widget.ImageView(this);img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            android.graphics.ColorMatrix gray=new android.graphics.ColorMatrix();gray.setSaturation(0);
+            img.setColorFilter(new android.graphics.ColorMatrixColorFilter(gray));img.setAlpha(0.35f);
+            ProjectFolders.Folder tmp=new ProjectFolders.Folder();tmp.source=yt;tmp.name="";tmp.id="";
+            Thumbs.into(img,()->ProjectFolders.cover(getApplicationContext(),tmp));
+            cover.addView(img,new FrameLayout.LayoutParams(-1,-1));
+        }
+        TextView tag=new TextView(this);tag.setText("BORRADOR");tag.setTextSize(13);tag.setLetterSpacing(0.15f);tag.setTextColor(0xffd0d0d0);
+        tag.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        cover.addView(tag,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        card.addView(cover,new LinearLayout.LayoutParams(dp(176),dp(99)));
+        LinearLayout info=new LinearLayout(this);
+        TextView n=new TextView(this);String name=d.optString("name");n.setText(name.isEmpty()?"Sin nombre":name);n.setTextSize(14);
+        n.setTextColor(StudioUi.TEXT);n.setMaxLines(1);n.setEllipsize(android.text.TextUtils.TruncateAt.END);n.setPadding(0,dp(8),0,0);
+        info.addView(n,new LinearLayout.LayoutParams(0,-2,1));
+        info.addView(dots(()->menu(menuAnchor,new String[]{"Continuar","Eliminar borrador"},new Runnable[]{()->openCreateDraft(d),()->{CreateDrafts.delete(this,d.optString("id"));showFolders();}})));
+        card.addView(info,new LinearLayout.LayoutParams(dp(176),-2));
+        card.setClickable(true);card.setOnClickListener(v->{if(!working)openCreateDraft(d);});StudioUi.pressable(card);
+        return card;
     }
 
     private android.widget.ImageView coverView(ProjectFolders.Folder f,int w,int h){
@@ -987,6 +1102,23 @@ public class MainActivity extends Activity {
         int w=scroll==null||scroll.getWidth()==0?getResources().getDisplayMetrics().widthPixels:scroll.getWidth();
         int side=Math.max(dp(16),(w-dp(760))/2);
         return (w-2*side)/getResources().getDisplayMetrics().density;
+    }
+
+    /** The floating mini video sits outside its parent's bounds, so its taps are caught here: tap = play/pause. */
+    private boolean miniTouch;
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
+        if(previewFloating&&previewFrame!=null){
+            int[] at=new int[2];previewFrame.getLocationOnScreen(at);
+            float w=previewFrame.getWidth()*previewFrame.getScaleX(),h=previewFrame.getHeight()*previewFrame.getScaleY();
+            boolean inside=e.getRawX()>=at[0]&&e.getRawX()<=at[0]+w&&e.getRawY()>=at[1]&&e.getRawY()<=at[1]+h;
+            if(e.getActionMasked()==android.view.MotionEvent.ACTION_DOWN)miniTouch=inside;
+            if(miniTouch){
+                if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP&&inside&&playButton!=null)playButton.performClick();
+                if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP||e.getActionMasked()==android.view.MotionEvent.ACTION_CANCEL)miniTouch=false;
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(e);
     }
 
     /** While you scroll down to edit phrases and style, the video stays visible as a small floating preview. */
@@ -1777,7 +1909,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.bottomMargin=dp(10);form.addView(find,fp);
         LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);form.addView(list);
         TextView foot=new TextView(this);foot.setTextSize(13);foot.setTextColor(StudioUi.MUTED);foot.setPadding(0,dp(14),0,0);
-        foot.setText("Más de 300 términos de Torá ya vienen incluidos. Tus correcciones se aplican también a los clips que ya tienes.");form.addView(foot);
+        foot.setText("Tus correcciones se aplican también a los clips que ya tienes.");form.addView(foot);
         Runnable persist=()->{List<String> lines=new ArrayList<>();for(String[] r:rules)lines.add(r[0]+" = "+r[1]);prefs.edit().putString("dictionary",String.join("\n",lines)).apply();};
         refresh[0]=()->{
             list.removeAllViews();

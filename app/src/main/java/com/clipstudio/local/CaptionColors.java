@@ -102,9 +102,19 @@ final class CaptionColors {
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.OVAL);
             d.setColor(value);
-            d.setStroke(StudioUi.dp(c, on ? 3 : 1), on ? StudioUi.ACCENT : 0xff3a3a3a);
+            d.setStroke(StudioUi.dp(c, 1), 0xff3a3a3a);
             dot.setBackground(d);
-            hit.addView(dot, new FrameLayout.LayoutParams(StudioUi.dp(c, 32), StudioUi.dp(c, 32), Gravity.CENTER));
+            if (on) {
+                // A white ring with a black gap: visible on every color, turquoise included.
+                View ring = new View(c);
+                GradientDrawable r = new GradientDrawable();
+                r.setShape(GradientDrawable.OVAL);
+                r.setColor(0x00000000);
+                r.setStroke(StudioUi.dp(c, 2), Color.WHITE);
+                ring.setBackground(r);
+                hit.addView(ring, new FrameLayout.LayoutParams(StudioUi.dp(c, 40), StudioUi.dp(c, 40), Gravity.CENTER));
+            }
+            hit.addView(dot, new FrameLayout.LayoutParams(StudioUi.dp(c, on ? 28 : 32), StudioUi.dp(c, on ? 28 : 32), Gravity.CENTER));
             hit.setOnClickListener(v -> { selected = value; rebuild(); listener.picked(value); });
             StudioUi.pressable(hit);
             hit.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(c, 48), StudioUi.dp(c, 48)));

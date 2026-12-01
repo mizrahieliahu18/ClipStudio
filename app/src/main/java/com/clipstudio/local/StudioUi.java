@@ -258,8 +258,8 @@ final class StudioUi {
             bar.setMax(100);
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
             bar.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
-            bar.setProgressBackgroundTintList(ColorStateList.valueOf(BORDER));
-            LayoutParams p = new LayoutParams(-1, dp(c, 3));
+            bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xff3a3a3a)); // visible track on black
+            LayoutParams p = new LayoutParams(-1, dp(c, 4));
             p.topMargin = dp(c, 6);
             addView(bar, p);
             bar.setVisibility(GONE);
@@ -282,7 +282,19 @@ final class StudioUi {
             }
             show(text, percent);
         }
+        /** Paused job: stays on screen, grey bar frozen at its percent, until resumed or discarded. */
+        void paused(String text, int percent) {
+            busy = false;
+            removeCallbacks(hide);
+            setVisibility(VISIBLE);
+            message.setText(text);
+            bar.setVisibility(VISIBLE);
+            bar.setIndeterminate(false);
+            bar.setProgressTintList(ColorStateList.valueOf(MUTED));
+            bar.setProgress(Math.max(0, Math.min(100, percent)));
+        }
         void show(String text, int percent) {
+            bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
             setVisibility(VISIBLE);
             removeCallbacks(hide);
             if (!busy) postDelayed(hide, 4000);

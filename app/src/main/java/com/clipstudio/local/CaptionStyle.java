@@ -41,8 +41,9 @@ final class CaptionStyle {
         SpannableString result = new SpannableString(wrapped);
         if (result.length() == 0) return result;
         boolean karaoke = mode == KARAOKE || mode == POP;
+        // The color the user picks is the color they get: white stays white (no hidden turquoise).
         int primary = karaoke ? Color.WHITE : tint;
-        int highlight = tint == Color.WHITE ? StudioUi.ACCENT : tint;
+        int highlight = tint;
         result.setSpan(new ForegroundColorSpan(primary), 0, result.length(), 0);
         String family = font == 1 ? "sans-serif-condensed" : font == 2 ? "serif" : font == 3 ? "sans-serif-black" : "sans-serif";
         Typeface montserrat = font == 3 ? StudioUi.blackIfLoaded() : null;
