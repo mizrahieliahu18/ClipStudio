@@ -133,9 +133,9 @@ final class CaptionEditor extends LinearLayout {
         form.addView(marks);
         action(marks, "Inicio aquí", () -> a.setText(String.format(Locale.US, "%.2f", host.position())));
         action(marks, "Fin aquí", () -> b.setText(String.format(Locale.US, "%.2f", host.position())));
-        AlertDialog dialog = new AlertDialog.Builder(getContext()).setTitle(index < 0 ? "Nueva frase" : "Editar frase")
-                .setView(form).setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null).create();
-        dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
+        Sheet dialog = new Sheet(getContext());
+        dialog.setTitle(index < 0 ? "Nueva frase" : "Editar frase");
+        dialog.setView(form).setNegativeButton("Cancelar", null).setPositiveManual("Guardar", () -> {
             try {
                 double start = parse(a), end = parse(b);
                 String value = text.getText().toString().trim().replaceAll("\\s+", " ");
@@ -154,7 +154,7 @@ final class CaptionEditor extends LinearLayout {
             } catch (Exception e) {
                 text.setError(e.getMessage() == null ? "Datos incorrectos" : e.getMessage());
             }
-        }));
+        });
         dialog.show();
     }
 
@@ -171,7 +171,7 @@ final class CaptionEditor extends LinearLayout {
 
     private void menu(int index) {
         if (busy) return;
-        new AlertDialog.Builder(getContext()).setTitle("Frase")
+        new Sheet(getContext()).setTitle("Frase")
                 .setItems(new String[]{"Marcar inicio aquí", "Marcar fin aquí", "Dividir aquí",
                         "Unir con la siguiente", "Eliminar"}, (d, selection) -> {
                     try {

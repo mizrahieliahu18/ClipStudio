@@ -28,6 +28,11 @@ final class CaptionStyle {
         }
     }
 
+    /** Preview text at exactly the export proportion (64 px on 1080), so lines break the same. */
+    static int previewPx(android.view.View v) {
+        return v.getWidth() > 0 ? Math.round(v.getWidth() * 64f / 1080f) : 0;
+    }
+
     static SpannableString render(List<Captions.Cue> cues, double seconds,
                                   int tint, int mode, int pixelSize, int font) {
         Captions.Cue cue = Captions.current(cues, seconds);
@@ -52,13 +57,8 @@ final class CaptionStyle {
             int index = 0;
             while (matcher.find()) {
                 if (index++ == active) {
+                    // Color only: changing the word's size moved the line breaks (tested on device).
                     result.setSpan(new ForegroundColorSpan(highlight), matcher.start(), matcher.end(), 0);
-                    // Karaoke pop: 1 → 1.08 → 1 over the first 180 ms of the word.
-                    double t = (seconds - Captions.activeWordStart(cue, seconds)) / 0.18;
-                    if (t >= 0 && t < 1) {
-                        float scale = (float)(1 + 0.08 * Math.sin(Math.PI * t));
-                        result.setSpan(new RelativeSizeSpan(scale), matcher.start(), matcher.end(), 0);
-                    }
                     if (mode == POP) result.setSpan(new BackgroundColorSpan(0xcc151515),
                             matcher.start(), matcher.end(), 0);
                     break;

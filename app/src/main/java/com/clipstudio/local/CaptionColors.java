@@ -141,10 +141,10 @@ final class CaptionColors {
                     if (v != null) d.setColor(v);
                 }
             });
-            AlertDialog dialog = new AlertDialog.Builder(c).setTitle("Color por código")
+            Sheet dialog = new Sheet(c);
+            dialog.setTitle("Color por código")
                     .setMessage("Escribe un código como #FFFFFF (blanco) o #1E1E1E. Se guarda en tus colores.")
-                    .setView(form).setNegativeButton("Cancelar", null).setPositiveButton("Usar color", null).create();
-            dialog.setOnShowListener(x -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
+                    .setView(form).setNegativeButton("Cancelar", null).setPositiveManual("Usar color", () -> {
                 Integer v = parse(code.getText().toString());
                 if (v == null) { code.setError("Usa 6 caracteres, por ejemplo #FFD700"); return; }
                 save(c, v);
@@ -152,7 +152,7 @@ final class CaptionColors {
                 rebuild();
                 listener.picked(v);
                 dialog.dismiss();
-            }));
+            });
             dialog.show();
         }
     }

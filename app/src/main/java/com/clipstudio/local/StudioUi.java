@@ -155,6 +155,7 @@ final class StudioUi {
         else if (view instanceof EditText) field((EditText)view);
         else if (view instanceof Switch) {
             ((Switch)view).setTextColor(TEXT);
+            styleSwitch((Switch) view);
             view.setMinimumHeight(dp(view.getContext(), 48));
         }
         else if (view instanceof Spinner) {
@@ -452,10 +453,89 @@ final class StudioUi {
         row.setPadding(dp(c, 16), dp(c, 12), dp(c, 12), dp(c, 12));
         row.addView(texts(c, title, detail), new LinearLayout.LayoutParams(0, -2, 1));
         toggle.setText("");
+        if (toggle instanceof android.widget.Switch) styleSwitch((android.widget.Switch) toggle);
         if (toggle.getParent() != null) ((ViewGroup) toggle.getParent()).removeView(toggle);
         row.addView(toggle, new LinearLayout.LayoutParams(-2, -2));
         row.setOnClickListener(v -> toggle.toggle());
         card.addView(row);
+    }
+
+    /**
+     * A select that looks like the rest of the app: a field with the current value and a chevron,
+     * opening a Sheet. The hidden Spinner keeps the old API (positions, listeners) working.
+     */
+    static final class Picker extends android.widget.Spinner {
+        final TextView selector;
+        private final String[] options;
+        Picker(Context c, String title, String[] options) {
+            super(c);
+            this.options = options;
+            setAdapter(new android.widget.ArrayAdapter<>(c, android.R.layout.simple_spinner_dropdown_item, options));
+            selector = new TextView(c);
+            selector.setTextSize(16);
+            selector.setTextColor(TEXT);
+            selector.setGravity(Gravity.CENTER_VERTICAL);
+            selector.setMinHeight(dp(c, 54));
+            selector.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
+            selector.setBackground(shape(c, SURFACE, BORDER, RADIUS));
+            selector.setCompoundDrawablePadding(dp(c, 8));
+            selector.setClickable(true);
+            selector.setOnClickListener(v -> {
+                if (!isEnabled()) return;
+                new Sheet(c).setTitle(title == null ? "Elige una opción" : title).setItems(options, (d, i) -> {
+                    setSelection(i);
+                    OnItemSelectedListener l = getOnItemSelectedListener();
+                    if (l != null) l.onItemSelected(this, null, i, i);
+                }).show();
+            });
+            pressable(selector);
+            super.setVisibility(GONE);
+            paint(0);
+        }
+        private void paint(int p) {
+            if (selector == null || p < 0 || p >= options.length) return;
+            android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(options[p]);
+            selector.setText(b);
+            selector.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, chevron(getContext()), null);
+        }
+        @Override public void setSelection(int position) { super.setSelection(position); paint(position); }
+        @Override public void setSelection(int position, boolean animate) { super.setSelection(position, animate); paint(position); }
+        @Override public void setVisibility(int v) { super.setVisibility(GONE); if (selector != null) selector.setVisibility(v); }
+        @Override public void setEnabled(boolean e) { super.setEnabled(e); if (selector != null) selector.setAlpha(e ? 1f : 0.45f); }
+    }
+    private static android.graphics.drawable.Drawable chevron(Context c) {
+        android.graphics.drawable.Drawable d = new android.graphics.drawable.Drawable() {
+            final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(android.graphics.Canvas canvas) {
+                p.setColor(MUTED); p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(dp(c, 2));
+                p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                android.graphics.Rect r = getBounds(); float cx = r.exactCenterX(), cy = r.exactCenterY(), k = dp(c, 4);
+                canvas.drawLine(cx - k, cy - k / 2f, cx, cy + k / 2f, p); canvas.drawLine(cx, cy + k / 2f, cx + k, cy - k / 2f, p);
+            }
+            @Override public void setAlpha(int a) { }
+            @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+        d.setBounds(0, 0, dp(c, 20), dp(c, 20));
+        return d;
+    }
+
+    /** Switch drawn in the app's own style: pill track, round thumb, accent when on. */
+    static void styleSwitch(android.widget.Switch sw) {
+        Context c = sw.getContext();
+        android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable();
+        GradientDrawable on = shape(c, ACCENT, 0, 16); on.setSize(dp(c, 52), dp(c, 32));
+        GradientDrawable off = shape(c, 0xff333333, 0, 16); off.setSize(dp(c, 52), dp(c, 32));
+        track.addState(new int[]{android.R.attr.state_checked}, on); track.addState(new int[]{}, off);
+        android.graphics.drawable.StateListDrawable thumb = new android.graphics.drawable.StateListDrawable();
+        GradientDrawable tOn = new GradientDrawable(); tOn.setShape(GradientDrawable.OVAL); tOn.setColor(ON_ACCENT);
+        tOn.setSize(dp(c, 32), dp(c, 32)); tOn.setStroke(dp(c, 4), ACCENT);
+        GradientDrawable tOff = new GradientDrawable(); tOff.setShape(GradientDrawable.OVAL); tOff.setColor(0xffd4d4d4);
+        tOff.setSize(dp(c, 32), dp(c, 32)); tOff.setStroke(dp(c, 4), 0xff333333);
+        thumb.addState(new int[]{android.R.attr.state_checked}, tOn); thumb.addState(new int[]{}, tOff);
+        sw.setTrackDrawable(track); sw.setThumbDrawable(thumb);
+        sw.setTrackTintList(null); sw.setThumbTintList(null);
+        sw.setShowText(false);
     }
 
     /** Tappable item that opens something: title, explanation, chevron. */

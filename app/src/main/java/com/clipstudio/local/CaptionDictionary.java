@@ -344,7 +344,8 @@ final class CaptionDictionary {
     /** Same corrections for plain text (the Word transcript). */
     static String applyText(String text, String rules) {
         String all = DEFAULT_RULES + "\n" + (rules == null ? "" : rules);
-        String out = FuzzyTerms.apply(text);
+        // The user's own corrections go first too, so a phonetic guess never hides them.
+        String out = FuzzyTerms.apply(rules == null || rules.trim().isEmpty() ? text : applyText2(text, rules));
         for (String line : all.split("\\r?\\n")) {
             int index = line.indexOf("=");
             if (index < 1) continue;
@@ -356,8 +357,22 @@ final class CaptionDictionary {
         return out;
     }
 
+    private static String applyText2(String text, String rules) {
+        String out = text;
+        for (String line : rules.split("\\r?\\n")) {
+            int index = line.indexOf("=");
+            if (index < 1) continue;
+            String from = line.substring(0, index).trim(), to = line.substring(index + 1).trim();
+            if (from.isEmpty() || to.isEmpty()) continue;
+            out = Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}])" + Pattern.quote(from) + "(?![\\p{L}\\p{M}\\p{N}])",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(out).replaceAll(Matcher.quoteReplacement(to));
+        }
+        return out;
+    }
+
     static String apply(String transcript, String rules, double duration) {
-        rules = DEFAULT_RULES + "\n" + (rules == null ? "" : rules);
+        final String user = rules == null ? "" : rules;
+        rules = DEFAULT_RULES + "\n" + user;
         List<Pattern> patterns = new ArrayList<>();
         List<String> replacements = new ArrayList<>();
         for (String line : rules.split("\\r?\\n")) {
@@ -373,6 +388,7 @@ final class CaptionDictionary {
         List<Captions.Cue> result = new ArrayList<>();
         for (Captions.Cue cue : Captions.parse(transcript, duration)) {
             String text = cue.text;
+            if (!user.trim().isEmpty()) text = applyText2(text, user);
             text = FuzzyTerms.apply(text);
             for (int i = 0; i < patterns.size(); i++) text = patterns.get(i).matcher(text).replaceAll(replacements.get(i));
             double[] times = Captions.words(cue.text).length == Captions.words(text).length

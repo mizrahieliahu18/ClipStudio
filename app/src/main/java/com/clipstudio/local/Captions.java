@@ -194,7 +194,7 @@ final class Captions {
         StringBuilder out = new StringBuilder();
         int n = 0;
         for (String word : words(text)) {
-            if (n > 0 && n + 1 + word.length() > 23) {
+            if (n > 0 && n + 1 + word.length() > 22) {
                 out.append('\n');
                 n = 0;
             }

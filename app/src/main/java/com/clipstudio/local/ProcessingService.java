@@ -22,6 +22,8 @@ public final class ProcessingService extends Service {
     private static final String DONE_CHANNEL="derashtudio_done";
     private static final int DONE_NOTIFICATION=2;
     private String lastStage="";
+    private JobProgress overall;
+    private String lastEta="";
     private static final int NOTIFICATION=606;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -56,7 +58,7 @@ public final class ProcessingService extends Service {
         PendingIntent pi=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=new Notification.Builder(this,active?CHANNEL:DONE_CHANNEL)
             .setContentTitle(active?"Derashtudio está trabajando":doneTitle(message))
-            .setContentText(active?stage(message):message)
+            .setContentText(active?stage(message)+(overall==null?"":" · "+(int)Math.floor(overall.fraction()*100)+"% · "+JobProgress.eta(overall.minutesLeft(SystemClock.elapsedRealtime()))):message)
             .setSmallIcon(android.R.drawable.ic_menu_manage).setContentIntent(pi).setOnlyAlertOnce(active).setOngoing(active)
             .setAutoCancel(!active).setShowWhen(!active);
         if(active){
@@ -111,9 +113,14 @@ public final class ProcessingService extends Service {
         long now=SystemClock.elapsedRealtime();
         if(now-lastWrite<450&&!text.contains("100%"))return;
         lastWrite=now;
+        String eta="";
+        if(overall!=null){
+            int pct=overall.update(text,now);eta=JobProgress.eta(overall.minutesLeft(now));
+            try{job.data.put("overall",overall.fraction());job.data.put("eta",eta);job.data.put("overallPercent",pct);}catch(Exception ignored){}
+        }
         try{job.update("running",text);}catch(Exception e){throw new IllegalStateException("No se pudo guardar el avance.",e);}
         String stage=stage(text);
-        if(!stage.equals(lastStage)){lastStage=stage;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification(text,true));}
+        if(!stage.equals(lastStage)||!eta.equals(lastEta)){lastStage=stage;lastEta=eta;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification(text,true));}
     }
     private void execute(){
         String state="done",message="Procesamiento terminado.";
@@ -126,6 +133,10 @@ public final class ProcessingService extends Service {
             boolean online=uri==null;
             WhisperEngine.Model model=WhisperEngine.Model.valueOf(d.optString("model","BASE"));
             boolean batch=kind.equals("batch");
+            boolean doClips=(kind.equals("clips")||batch)&&!d.optBoolean("clipsDone"),doWord=(kind.equals("word")||batch)&&!d.optBoolean("wordDone");
+            overall=new JobProgress(kind.equals("clips")||batch,kind.equals("word")||batch,d.optBoolean("brief"),batch||kind.equals("export"),online);
+            overall.restore(d.optDouble("overall",0));
+            if(!doClips)overall.wordPart();
             if((kind.equals("clips")||batch)&&!d.optBoolean("clipsDone")){
                 Bundle defaults=new Bundle();
                 defaults.putInt("style",3);defaults.putInt("font",3);defaults.putInt("model",model.ordinal());
@@ -140,6 +151,7 @@ public final class ProcessingService extends Service {
                 d.put("clipsDone",true);job.save();message=r.summary();
             }
             if((kind.equals("word")||batch)&&!d.optBoolean("wordDone")){
+                overall.wordPart();
                 String method=d.optString("method","whisper");
                 if(method.equals("auto")||batch)method="whisper";
                 if(method.equals("captions")&&!online)method="whisper";

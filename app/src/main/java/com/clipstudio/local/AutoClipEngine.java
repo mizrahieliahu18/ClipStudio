@@ -46,7 +46,7 @@ final class AutoClipEngine {
         }
         if(timeline==null||timeline.cues.isEmpty()) {
             status.set("Analizando audio completo. El tiempo depende de la conferencia.");
-            EditorialProject source=new EditorialProject(c,online?url:local.toString(),online,"whisper",WhisperEngine.Model.BASE,rules);
+            EditorialProject source=new EditorialProject(c,online?url:local.toString(),online,"whisper",model,rules); // same model as the Word, so it is transcribed only once
             source.transcribe(status);
             timeline=source.timeline();
         }

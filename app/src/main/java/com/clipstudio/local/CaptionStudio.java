@@ -53,7 +53,7 @@ final class CaptionStudio extends LinearLayout {
                 double len = Math.max(1, end - start);
                 t = ((android.os.SystemClock.uptimeMillis() - fakeClock) / 1000.0) % len;
             }
-            overlay.setText(CaptionStyle.render(cues, t, color, style, 0, font));
+            overlay.setText(CaptionStyle.render(cues, t, color, style, CaptionStyle.previewPx(overlay), font));
             handler.postDelayed(this, 60);
         }
     };
@@ -85,7 +85,7 @@ final class CaptionStudio extends LinearLayout {
         overlay = new TextView(c);
         overlay.setGravity(Gravity.CENTER);
         overlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
-        overlay.setPadding(StudioUi.dp(c, 14), 0, StudioUi.dp(c, 14), 0);
+        overlay.setPadding(0, 0, 0, 0);
         FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         op.bottomMargin = StudioUi.dp(c, 64); // stays clear of the Reels/TikTok button zone
         frame.addView(overlay, op);

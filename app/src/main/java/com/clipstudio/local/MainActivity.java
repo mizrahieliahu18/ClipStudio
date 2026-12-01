@@ -280,7 +280,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         p.bottomMargin = previewHeight*12/100;
         frame.addView(overlay, p);
-        overlay.setElevation(dp(4));overlay.setPadding(dp(8),0,dp(8),0);
+        overlay.setElevation(dp(4));overlay.setPadding(0,0,0,0);
         timeline = new SeekBar(this);
         timeline.setMax(1);
         addControl(layout, timeline);timeline.setVisibility(android.view.View.GONE);
@@ -478,7 +478,7 @@ public class MainActivity extends Activity {
         android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
         if(cm==null||!cm.isActiveNetworkMetered())return false;
         if(cm.getRestrictBackgroundStatus()!=android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED)return false;
-        new AlertDialog.Builder(this).setTitle("Descargar en segundo plano")
+        new Sheet(this).setTitle("Descargar en segundo plano")
             .setMessage("Tu teléfono no deja que Derashtudio use datos móviles cuando sales de la app, así que la descarga se detiene. Permite «datos en segundo plano» o conéctate a Wi-Fi.")
             .setNegativeButton("Ahora no",(d,w)->askBatteryExemption())
             .setPositiveButton("Permitir",(d,w)->{
@@ -494,7 +494,7 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
         if(prefs.getBoolean("batteryAsked",false))return;
         prefs.edit().putBoolean("batteryAsked",true).apply();
-        new AlertDialog.Builder(this).setTitle("Trabajar en segundo plano")
+        new Sheet(this).setTitle("Trabajar en segundo plano")
             .setMessage("Para que el procesamiento siga con la pantalla apagada o mientras usas otras apps, permite que Derashtudio no tenga restricciones de batería. Solo consume batería mientras procesa.")
             .setNegativeButton("Ahora no",null)
             .setPositiveButton("Permitir",(d,w)->{
@@ -521,7 +521,12 @@ public class MainActivity extends Activity {
         }
         if(j==null)return;
         jobStatus.setText(message);
-        if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.show(message);progressPanel.message.append(" · toca para pausar");}
+        if(ProcessingService.running&&!working){progressPanel.busy(true);
+            // One number for the whole project (never goes back) + time left; the stage text loses its own percent.
+            if(j.data.has("overallPercent")){int pct=j.data.optInt("overallPercent");
+                String stage=message.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim();
+                progressPanel.show(pct+"% · "+j.data.optString("eta","calculando tiempo")+"\n"+stage,pct);}
+            else progressPanel.show(message);}
         else if(!working){progressPanel.busy(false);}
         if(state.equals("done")&&!j.id.equals(lastJobResult)){
             lastJobResult=j.id;
@@ -535,11 +540,11 @@ public class MainActivity extends Activity {
         if(candidates.length==0){note("Todavía no hay modelos descargados.");return;}
         String[] names=new String[candidates.length];boolean[] checked=new boolean[names.length];
         for(int i=0;i<names.length;i++)names[i]=candidates[i].getName()+" · "+android.text.format.Formatter.formatFileSize(this,candidates[i].length());
-        new AlertDialog.Builder(this).setTitle("Modelos descargados")
+        new Sheet(this).setTitle("Modelos descargados")
             .setMultiChoiceItems(names,checked,(d,i,value)->checked[i]=value)
             .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar seleccionados",(d,w)->{
                 if(ProcessingService.running||working){note("Hay procesamiento activo.");return;}
-                new AlertDialog.Builder(this).setTitle("Liberar almacenamiento").setMessage("Se eliminarán únicamente los modelos seleccionados. Tus videos, Word y proyectos se conservarán. Se descargarán otra vez si los necesitas.")
+                new Sheet(this).setTitle("Liberar almacenamiento").setMessage("Se eliminarán únicamente los modelos seleccionados. Tus videos, Word y proyectos se conservarán. Se descargarán otra vez si los necesitas.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(x,y)->{
                         if(ProcessingService.running||working)return;
                         try{long freed=ModelStorage.remove(this,candidates,checked);note("Espacio liberado: "+android.text.format.Formatter.formatFileSize(this,freed));}
@@ -553,7 +558,7 @@ public class MainActivity extends Activity {
         List<String> keys=new ArrayList<>();java.util.Iterator<String> iterator=items.keys();while(iterator.hasNext())keys.add(iterator.next());
         String[] labels=new String[keys.size()];
         for(int i=0;i<labels.length;i++){String k=keys.get(i);labels[i]=k.equals("full")?"Documento Word":k.equals("brief")?"Folleto Word":"Video "+(job.clips().indexOf(k)+1);}
-        new AlertDialog.Builder(this).setTitle("Compartir archivo").setItems(labels,(d,index)->{
+        new Sheet(this).setTitle("Compartir archivo").setItems(labels,(d,index)->{
             String k=keys.get(index);Uri uri=Uri.parse(items.optString(k));
             Intent send=new Intent(Intent.ACTION_SEND);send.setType(k.startsWith("clip_")?"video/mp4":"application/vnd.openxmlformats-officedocument.wordprocessingml.document");
             send.putExtra(Intent.EXTRA_STREAM,uri);send.setClipData(android.content.ClipData.newRawUri("Derashtudio",uri));send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(send,"Compartir"));
@@ -563,7 +568,7 @@ public class MainActivity extends Activity {
         ProcessingJob j=ProcessingJob.read(this);
         if(j==null){note("No hay una tarea pendiente.");return;}
         String message=j.data.optString("message");
-        AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle("Procesamiento").setMessage(message).setNeutralButton("Cerrar",null);
+        Sheet d=new Sheet(this).setTitle("Procesamiento").setMessage(message).setNeutralButton("Cerrar",null);
         if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->ProcessingService.pause(this));
         else if(j.pending())d.setPositiveButton("Reanudar",(x,w)->{try{startProcessing();}catch(Exception e){note(e.getMessage());}})
                 .setNegativeButton("Descartar",(x,w)->{try{ProcessingJob.discard(this);}catch(Exception e){note(e.getMessage());}});
@@ -731,7 +736,7 @@ public class MainActivity extends Activity {
 
     private void confirmDeleteFolder(ProjectFolders.Folder f){
         int clips=ProjectFolders.clips(drafts,f).size();
-        new AlertDialog.Builder(this).setTitle("¿Eliminar «"+f.name+"»?")
+        new Sheet(this).setTitle("¿Eliminar «"+f.name+"»?")
             .setMessage("Se borran "+(clips==1?"1 clip":clips+" clips")+", el Word, el folleto y la transcripción de este video. Los MP4 que ya exportaste a la galería se quedan.")
             .setNegativeButton("Cancelar",null)
             .setPositiveButton("Eliminar",(d,w)->{
@@ -741,7 +746,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmDeleteClip(String clip,ProjectFolders.Folder f){
-        new AlertDialog.Builder(this).setTitle("¿Eliminar este clip?")
+        new Sheet(this).setTitle("¿Eliminar este clip?")
             .setMessage("Se borra el clip y sus subtítulos. Si ya lo exportaste, el MP4 de la galería se queda.")
             .setNegativeButton("Cancelar",null)
             .setPositiveButton("Eliminar",(d,w)->{drafts.delete(clip);ProjectFolders.thumbFile(this,"clip-"+clip).delete();
@@ -750,7 +755,7 @@ public class MainActivity extends Activity {
 
     private void renameFolder(ProjectFolders.Folder f){
         EditText text=new EditText(this);text.setSingleLine(true);text.setText(f.name);StudioUi.field(text);
-        new AlertDialog.Builder(this).setTitle("Nombre del proyecto").setView(text).setNegativeButton("Cancelar",null)
+        new Sheet(this).setTitle("Nombre del proyecto").setView(text).setNegativeButton("Cancelar",null)
             .setPositiveButton("Guardar",(d,w)->{String v=text.getText().toString().trim();if(v.isEmpty())return;
                 try{ProjectFolders.rename(this,f.id,v);f.name=v;if(currentFolder==null)showFolders();else showFolder(f);}catch(Exception e){note("No se pudo cambiar el nombre.");}}).show();
     }
@@ -836,9 +841,10 @@ public class MainActivity extends Activity {
     }
 
     private Spinner spinner(LinearLayout layout, String[] options) {
-        Spinner s = new Spinner(this);
-        s.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options));
-        addControl(layout, s);
+        StudioUi.Picker s = new StudioUi.Picker(this, null, options);
+        addControl(layout, s.selector);
+        layout.addView(s);
+        controls.add(s);
         return s;
     }
 
@@ -893,7 +899,7 @@ public class MainActivity extends Activity {
     }
 
     private void backupMenu() {
-        new AlertDialog.Builder(this).setTitle("Copia de seguridad de Derashtudio")
+        new Sheet(this).setTitle("Copia de seguridad de Derashtudio")
                 .setItems(new String[]{"Crear copia ZIP", "Importar copia ZIP"}, (d,i) -> {
                     if (i == 0) {
                         autosave();
@@ -944,7 +950,7 @@ public class MainActivity extends Activity {
         start.setText(String.format(Locale.US,"%.3f",a));end.setText(String.format(Locale.US,"%.3f",b));
         caption.setText(Captions.serialize(adjusted));adjustingTrim=false;
         refreshCaptions();waveform.interval(a,b);player.seekTo((int)(a*1000));autosave();
-        if(extendsRange){note("Ampliaste el intervalo. Genera nuevamente los subtítulos.");new AlertDialog.Builder(this).setTitle("Actualizar subtítulos").setMessage("El nuevo intervalo contiene audio que no estaba transcrito. ¿Generar subtítulos ahora?").setPositiveButton("Generar",(d,w)->transcribe()).setNegativeButton("Después",null).show();}
+        if(extendsRange){note("Ampliaste el intervalo. Genera nuevamente los subtítulos.");new Sheet(this).setTitle("Actualizar subtítulos").setMessage("El nuevo intervalo contiene audio que no estaba transcrito. ¿Generar subtítulos ahora?").setPositiveButton("Generar",(d,w)->transcribe()).setNegativeButton("Después",null).show();}
     }
     private void shareLastExport(){
         if(lastExportUri==null&&openProjectName!=null){try{Bundle state=drafts.load(openProjectName);String uri=state==null?"":state.getString("exportUri","");if(!uri.isEmpty())lastExportUri=Uri.parse(uri);}catch(Exception ignored){}}
@@ -1094,7 +1100,7 @@ public class MainActivity extends Activity {
         }
         items[list.size()] = "Elegir intervalo manual";
         if (!list.isEmpty()) items[list.size() + 1] = "Preparar todos los clips y transcribir";
-        new AlertDialog.Builder(this)
+        new Sheet(this)
                 .setTitle(list.isEmpty() ? "No hay subtítulos/capítulos utilizables" : searchResult.semantic ? "Fragmentos sugeridos por IA local" : "Fragmentos sugeridos por reglas de texto")
                 .setItems(items, (d, i) -> {
                     if (working) return;
@@ -1111,7 +1117,7 @@ public class MainActivity extends Activity {
         EditText a = number(layout, "0", false);
         label(layout, "Fin en segundos");
         EditText b = number(layout, String.valueOf(Math.min(60, searchResult.duration)), false);
-        new AlertDialog.Builder(this).setTitle("Duración: " + time(searchResult.duration))
+        new Sheet(this).setTitle("Duración: " + time(searchResult.duration))
                 .setView(layout).setNegativeButton("Cancelar", null)
                 .setPositiveButton("Descargar", (d, w) -> {
                     double aa = seconds(a);
@@ -1190,7 +1196,7 @@ public class MainActivity extends Activity {
                     draftsSaveQuietly(initial);
                 }
                 note(summary);
-                new AlertDialog.Builder(this).setTitle("Preparación de clips").setMessage(summary)
+                new Sheet(this).setTitle("Preparación de clips").setMessage(summary)
                         .setPositiveButton("Aceptar", null).show();
             });
         });
@@ -1261,7 +1267,7 @@ public class MainActivity extends Activity {
         if (style == null || color == null) return;
         int mode = style.getSelectedItemPosition();
         overlay.setText(CaptionStyle.render(previewCues, position / 1000.0 - seconds(start),
-                chosenColor(), mode, 0, font.getSelectedItemPosition()));
+                chosenColor(), mode, CaptionStyle.previewPx(overlay), font.getSelectedItemPosition()));
         overlay.setBackgroundColor(Color.TRANSPARENT);
     }
 
@@ -1284,7 +1290,7 @@ public class MainActivity extends Activity {
             long timestamp = Long.parseLong(names[i].substring(5));
             labels[i] = java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(timestamp));
         }
-        new AlertDialog.Builder(this).setTitle("Proyectos guardados").setItems(labels, (d, i) -> {
+        new Sheet(this).setTitle("Proyectos guardados").setItems(labels, (d, i) -> {
             try {
                 Bundle state = drafts.load(names[i]);
                 if (state != null) {
@@ -1345,7 +1351,7 @@ public class MainActivity extends Activity {
         text.setMinLines(8);
         text.setText(WritingStyle.get(this));
         StudioUi.field(text);
-        new AlertDialog.Builder(this).setTitle("Mi estilo de redacción")
+        new Sheet(this).setTitle("Mi estilo de redacción")
             .setMessage("Se usa al redactar el Word. Escríbelo a tu manera o deja el estilo base.")
             .setView(text)
             .setNeutralButton("Restablecer", (d, w) -> { WritingStyle.reset(this); note("Estilo restablecido"); })
@@ -1354,20 +1360,87 @@ public class MainActivity extends Activity {
             .show();
     }
 
+    /** Two clear boxes (how it is heard / how it is written) and the saved list below. */
     private void editDictionary() {
-        EditText text = new EditText(this);
-        text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        text.setMinLines(5);
-        text.setHint("palabra incorrecta = palabra correcta");
-        text.setText(getPreferences(MODE_PRIVATE).getString("dictionary", ""));
-        new AlertDialog.Builder(this).setTitle("Diccionario personal")
-                .setMessage("Una corrección por línea: original = corrección. Se aplica después de Whisper.")
-                .setView(text).setNegativeButton("Cancelar", null)
-                .setPositiveButton("Guardar", (dialog, which) -> {
-                    getPreferences(MODE_PRIVATE).edit().putString("dictionary",
-                            text.getText().toString()).apply();
-                    note("Diccionario guardado para futuras transcripciones.");
-                }).show();
+        android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        List<String[]> rules=new ArrayList<>();
+        for(String line:prefs.getString("dictionary","").split("\\r?\\n")){int i=line.indexOf('=');
+            if(i>0&&!line.substring(i+1).trim().isEmpty())rules.add(new String[]{line.substring(0,i).trim(),line.substring(i+1).trim()});}
+        final String before=prefs.getString("dictionary","");
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        EditText heard=dictionaryField(form,"Se escucha así","Ej.: atzlaja");
+        EditText written=dictionaryField(form,"Se escribe así","Ej.: Hatzlajá");
+        TextView add=new TextView(this);add.setText("Agregar corrección");add.setTextSize(16);add.setGravity(Gravity.CENTER);
+        add.setTextColor(StudioUi.ON_ACCENT);add.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,26));
+        add.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));StudioUi.pressable(add);
+        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,dp(52));ap.topMargin=dp(14);form.addView(add,ap);
+        TextView count=new TextView(this);count.setTextSize(13);count.setTextColor(StudioUi.ACCENT);count.setPadding(0,dp(24),0,dp(8));form.addView(count);
+        LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);form.addView(list);
+        TextView foot=new TextView(this);foot.setTextSize(13);foot.setTextColor(StudioUi.MUTED);foot.setPadding(0,dp(14),0,0);
+        foot.setText("Más de 300 términos de Torá ya vienen incluidos. Tus correcciones se aplican también a los clips que ya tienes.");form.addView(foot);
+        Runnable[] refresh=new Runnable[1];
+        Runnable persist=()->{List<String> lines=new ArrayList<>();for(String[] r:rules)lines.add(r[0]+" = "+r[1]);prefs.edit().putString("dictionary",String.join("\n",lines)).apply();};
+        refresh[0]=()->{
+            list.removeAllViews();
+            count.setText(rules.isEmpty()?"Todavía no agregas correcciones":"Tus correcciones · "+rules.size());
+            for(int i=rules.size()-1;i>=0;i--){
+                String[] r=rules.get(i);
+                LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,16));row.setPadding(dp(16),dp(10),dp(6),dp(10));
+                LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);
+                TextView from=new TextView(this);from.setText(r[0]);from.setTextSize(13);from.setTextColor(StudioUi.MUTED);
+                from.setPaintFlags(from.getPaintFlags()|android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);texts.addView(from);
+                TextView to=new TextView(this);to.setText(r[1]);to.setTextSize(17);to.setTextColor(StudioUi.TEXT);
+                to.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));texts.addView(to);
+                row.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+                TextView remove=new TextView(this);remove.setText("✕");remove.setTextSize(16);remove.setTextColor(StudioUi.MUTED);
+                remove.setGravity(Gravity.CENTER);remove.setContentDescription("Quitar "+r[1]);StudioUi.pressable(remove);
+                remove.setOnClickListener(v->{rules.remove(r);persist.run();refresh[0].run();});
+                row.addView(remove,new LinearLayout.LayoutParams(dp(44),dp(44)));
+                LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);list.addView(row,rp);
+            }
+        };
+        add.setOnClickListener(v->{
+            String f=heard.getText().toString().trim().replace("=",""),t=written.getText().toString().trim().replace("=","");
+            if(f.isEmpty()){heard.setError("Escribe cómo se escucha");return;}
+            if(t.isEmpty()){written.setError("Escribe cómo se escribe");return;}
+            rules.removeIf(r->r[0].equalsIgnoreCase(f));rules.add(new String[]{f,t});persist.run();
+            heard.setText("");written.setText("");heard.requestFocus();refresh[0].run();StudioUi.success(list);
+        });
+        refresh[0].run();
+        Sheet sheet=new Sheet(this);
+        sheet.setTitle("Diccionario");
+        sheet.setMessage("Si los subtítulos escriben mal una palabra, enséñale cómo va.")
+            .setView(form).setPositiveButton("Listo",null);
+        sheet.setOnDismissListener(d->{if(!prefs.getString("dictionary","").equals(before))applyDictionaryToClips();});
+        sheet.show();
+    }
+
+    private EditText dictionaryField(LinearLayout form,String label,String hint){
+        TextView l=new TextView(this);l.setText(label);l.setTextSize(13);l.setTextColor(StudioUi.MUTED);
+        l.setPadding(dp(4),form.getChildCount()==0?0:dp(12),0,dp(6));form.addView(l);
+        EditText e=new EditText(this);e.setSingleLine(true);e.setHint(hint);StudioUi.field(e);e.setTextSize(17);
+        e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        form.addView(e,new LinearLayout.LayoutParams(-1,dp(54)));
+        return e;
+    }
+
+    /** Fixes words in the clips that already exist, not only in future transcriptions. */
+    private void applyDictionaryToClips(){
+        String rules=getPreferences(MODE_PRIVATE).getString("dictionary","");
+        int fixed=0;
+        for(String name:drafts.names()){
+            try{Bundle st=drafts.load(name);if(st==null)continue;String cap=st.getString("caption","");if(cap.trim().isEmpty())continue;
+                double len=Double.parseDouble(st.getString("end","0"))-Double.parseDouble(st.getString("start","0"));
+                String out=CaptionDictionary.apply(cap,rules,Math.max(0.1,len));
+                if(!out.equals(cap)){st.putString("caption",out);drafts.save(name,st);fixed++;}
+            }catch(Exception ignored){}
+        }
+        try{String cap=caption.getText().toString();
+            if(!cap.trim().isEmpty()){double len=seconds(end)-seconds(start);String out=CaptionDictionary.apply(cap,rules,Math.max(0.1,len));
+                if(!out.equals(cap)){caption.setText(out);fixed++;}}
+        }catch(Exception ignored){}
+        note(fixed==0?"Diccionario guardado.":"Diccionario guardado · se corrigieron "+(fixed==1?"1 clip":fixed+" clips")+".");
     }
 
     private void render(boolean sample) {
@@ -1380,7 +1453,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (parsed.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("Faltan subtítulos").setMessage("Genera los subtítulos antes de previsualizar o exportar.").setPositiveButton("Generar", (d,w)->transcribe()).setNegativeButton("Cancelar",null).show();return;
+            new Sheet(this).setTitle("Faltan subtítulos").setMessage("Genera los subtítulos antes de previsualizar o exportar.").setPositiveButton("Generar", (d,w)->transcribe()).setNegativeButton("Cancelar",null).show();return;
         }
         if (!begin()) return;
         player.pause();
@@ -1436,9 +1509,9 @@ public class MainActivity extends Activity {
                     LinearLayout box = new LinearLayout(MainActivity.this);
                     box.setGravity(Gravity.CENTER);
                     box.addView(video, new LinearLayout.LayoutParams(dp(240), dp(420)));
-                    AlertDialog dialog = new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Muestra real · 1080 × 1920")
-                            .setView(box).setPositiveButton("Cerrar", null).create();
+                    Sheet dialog = new Sheet(MainActivity.this);
+                    dialog.setTitle("Muestra real · 1080 × 1920")
+                            .setView(box).setPositiveButton("Cerrar", null);
                     dialog.setOnDismissListener(d -> { video.stopPlayback(); file.delete(); });
                     dialog.show();
                 }

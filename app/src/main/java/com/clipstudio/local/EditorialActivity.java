@@ -76,7 +76,7 @@ public final class EditorialActivity extends Activity {
             }
             public void onNothingSelected(AdapterView<?> p) {}
         });
-        button("Generar documento con IA", () -> new AlertDialog.Builder(this)
+        button("Generar documento con IA", () -> new Sheet(this)
                 .setTitle("Redacción editorial local")
                 .setMessage("La primera vez descarga un modelo de 2.7 GB. Procesamiento local, sin API de pago. "
                         + "Revisa citas, términos y enseñanzas antes de publicar.")
@@ -163,10 +163,9 @@ public final class EditorialActivity extends Activity {
         return e;
     }
     private Spinner spinner(String[] options) {
-        Spinner s = new Spinner(this);
-        s.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options));
-        StudioUi.decorate(s);
-        StudioUi.add(layout, s);
+        StudioUi.Picker s = new StudioUi.Picker(this, null, options);
+        StudioUi.add(layout, s.selector);
+        layout.addView(s);
         controls.add(s);
         return s;
     }
@@ -279,7 +278,7 @@ public final class EditorialActivity extends Activity {
                     + (p.state.optBoolean("transcribed") ? "Transcripción lista" : "Transcripción pendiente")
                     + " · " + p.state.optJSONArray("drafts").length() + " secciones redactadas";
         }
-        new AlertDialog.Builder(this).setTitle("Biblioteca editorial").setItems(names, (d,i) -> {
+        new Sheet(this).setTitle("Biblioteca editorial").setItems(names, (d,i) -> {
             loading = true;
             project = entries.get(i);
             currentKey = project.key;
@@ -308,7 +307,7 @@ public final class EditorialActivity extends Activity {
             org.json.JSONObject b = blocks.optJSONObject(i);
             items[i] = "Sección " + (i + 1) + " · minuto " + (int)(b.optDouble("start") / 60);
         }
-        new AlertDialog.Builder(this).setTitle("Comparar secciones").setItems(items, (d,i) -> {
+        new Sheet(this).setTitle("Comparar secciones").setItems(items, (d,i) -> {
             try {
                 TextView text = new TextView(this);
                 text.setText(project.sectionReview(i));
@@ -316,7 +315,7 @@ public final class EditorialActivity extends Activity {
                 text.setPadding(20, 12, 20, 12);
                 ScrollView scroll = new ScrollView(this);
                 scroll.addView(text);
-                new AlertDialog.Builder(this).setTitle("Comprobar fidelidad").setView(scroll)
+                new Sheet(this).setTitle("Comprobar fidelidad").setView(scroll)
                         .setPositiveButton("Cerrar", null).show();
             } catch (Exception e) { note(e.getMessage()); }
         }).show();
@@ -357,7 +356,7 @@ public final class EditorialActivity extends Activity {
             t.setPadding(20, 12, 20, 12);
             ScrollView s = new ScrollView(this);
             s.addView(t);
-            new AlertDialog.Builder(this).setTitle("Fuente original · sin edición").setView(s)
+            new Sheet(this).setTitle("Fuente original · sin edición").setView(s)
                     .setPositiveButton("Cerrar", null).show();
         } catch (Exception e) { note(e.getMessage()); }
     }
@@ -409,7 +408,7 @@ public final class EditorialActivity extends Activity {
                 share.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
                 share.putExtra(Intent.EXTRA_STREAM, data.getData());
                 share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                new AlertDialog.Builder(this).setMessage("¿Compartir el documento?")
+                new Sheet(this).setMessage("¿Compartir el documento?")
                         .setNegativeButton("Cerrar", null).setPositiveButton("Compartir", (d, w) ->
                                 startActivity(Intent.createChooser(share, "Compartir Word"))).show();
             } catch (Exception e) { note("Error Word: " + e.getMessage()); }

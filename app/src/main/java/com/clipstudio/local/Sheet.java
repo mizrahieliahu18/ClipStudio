@@ -1,0 +1,271 @@
+package com.clipstudio.local;
+
+import android.app.Dialog;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Derashtudio's own bottom sheet. Same calls as AlertDialog.Builder so every dialog in the app
+ * looks the same: dark sheet, display title, full-width pill buttons, rows instead of radio lists.
+ */
+final class Sheet extends Dialog {
+    static final int DANGER = 0xffff6b6b;
+
+    private final Context c;
+    private CharSequence title, message;
+    private View custom;
+    private CharSequence[] items;
+    private DialogInterface.OnClickListener itemListener;
+    private boolean[] checked;
+    private DialogInterface.OnMultiChoiceClickListener multiListener;
+    private final List<Object[]> buttons = new ArrayList<>(); // {label, listener, which, autoDismiss}
+    private LinearLayout panel;
+    private boolean closing;
+
+    Sheet(Context context) {
+        super(context);
+        c = context;
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+    }
+
+    Sheet setTitle(String t) { title = t; return this; }
+    @Override public void setTitle(CharSequence t) { title = t; }
+    Sheet setMessage(CharSequence m) { message = m; return this; }
+    Sheet setView(View v) { custom = v; return this; }
+    Sheet setItems(CharSequence[] list, DialogInterface.OnClickListener l) { items = list; itemListener = l; return this; }
+    Sheet setMultiChoiceItems(CharSequence[] list, boolean[] state, DialogInterface.OnMultiChoiceClickListener l) {
+        items = list; checked = state; multiListener = l; return this;
+    }
+    Sheet setPositiveButton(CharSequence label, DialogInterface.OnClickListener l) { return button(label, l, BUTTON_POSITIVE, true); }
+    Sheet setNegativeButton(CharSequence label, DialogInterface.OnClickListener l) { return button(label, l, BUTTON_NEGATIVE, true); }
+    Sheet setNeutralButton(CharSequence label, DialogInterface.OnClickListener l) { return button(label, l, BUTTON_NEUTRAL, true); }
+    /** Primary action that decides itself when to close (validation). */
+    Sheet setPositiveManual(CharSequence label, Runnable action) {
+        return button(label, (d, w) -> action.run(), BUTTON_POSITIVE, false);
+    }
+
+    private Sheet button(CharSequence label, DialogInterface.OnClickListener l, int which, boolean dismiss) {
+        buttons.removeIf(b -> (int) b[2] == which);
+        buttons.add(new Object[]{label, l, which, dismiss});
+        return this;
+    }
+
+    private static boolean danger(CharSequence label) {
+        String s = label.toString().toLowerCase(java.util.Locale.ROOT);
+        return s.startsWith("eliminar") || s.startsWith("descartar") || s.startsWith("borrar") || s.startsWith("liberar");
+    }
+
+    @Override public void show() {
+        build();
+        super.show();
+        Window w = getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.setDimAmount(0.65f);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        if (StudioUi.motion()) {
+            panel.setTranslationY(StudioUi.dp(c, 400));
+            panel.animate().translationY(0).setDuration(280).setInterpolator(StudioUi.EASE_OUT).start();
+        }
+    }
+
+    @Override public void dismiss() {
+        if (closing || panel == null || !StudioUi.motion() || !isShowing()) { super.dismiss(); return; }
+        closing = true;
+        panel.animate().translationY(panel.getHeight()).setDuration(180).setInterpolator(StudioUi.EASE_OUT)
+                .withEndAction(() -> { try { Sheet.super.dismiss(); } catch (Exception ignored) { } }).start();
+    }
+
+    private void build() {
+        int pad = StudioUi.dp(c, 22);
+        panel = new LinearLayout(c);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(StudioUi.SURFACE);
+        float r = StudioUi.dp(c, 28);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        panel.setBackground(bg);
+        panel.setPadding(pad, StudioUi.dp(c, 10), pad, StudioUi.dp(c, 18));
+
+        View handle = new View(c);
+        handle.setBackground(StudioUi.shape(c, 0xff3a3a3a, 0, 3));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(StudioUi.dp(c, 36), StudioUi.dp(c, 4));
+        hp.gravity = Gravity.CENTER_HORIZONTAL; hp.bottomMargin = StudioUi.dp(c, 18);
+        panel.addView(handle, hp);
+
+        LinearLayout body = new LinearLayout(c);
+        body.setOrientation(LinearLayout.VERTICAL);
+        if (title != null) {
+            TextView t = new TextView(c);
+            t.setText(title);
+            t.setTextSize(22);
+            t.setTextColor(StudioUi.TEXT);
+            t.setTypeface(StudioUi.display(c));
+            body.addView(t);
+        }
+        if (message != null && message.length() > 0) {
+            TextView m = new TextView(c);
+            m.setText(message);
+            m.setTextSize(15);
+            m.setLineSpacing(0, 1.2f);
+            m.setTextColor(StudioUi.MUTED);
+            m.setPadding(0, StudioUi.dp(c, 8), 0, 0);
+            body.addView(m);
+        }
+        if (custom != null) {
+            if (custom.getParent() instanceof ViewGroup) ((ViewGroup) custom.getParent()).removeView(custom);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+            cp.topMargin = StudioUi.dp(c, 18);
+            body.addView(custom, cp);
+        }
+        if (items != null) {
+            LinearLayout list = new LinearLayout(c);
+            list.setOrientation(LinearLayout.VERTICAL);
+            list.setBackground(StudioUi.shape(c, StudioUi.SURFACE_HI, 0, 18));
+            list.setClipToOutline(true);
+            List<TextView> marks = new ArrayList<>();
+            for (int i = 0; i < items.length; i++) {
+                final int index = i;
+                if (i > 0) {
+                    View line = new View(c);
+                    line.setBackgroundColor(StudioUi.BORDER);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 1);
+                    lp.leftMargin = StudioUi.dp(c, 16);
+                    list.addView(line, lp);
+                }
+                LinearLayout row = new LinearLayout(c);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setMinimumHeight(StudioUi.dp(c, 56));
+                row.setPadding(StudioUi.dp(c, 16), StudioUi.dp(c, 12), StudioUi.dp(c, 16), StudioUi.dp(c, 12));
+                TextView label = new TextView(c);
+                label.setText(items[i]);
+                label.setTextSize(16);
+                label.setTextColor(danger(items[i]) ? DANGER : StudioUi.TEXT);
+                row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+                if (checked != null) {
+                    TextView mark = new TextView(c);
+                    mark.setGravity(Gravity.CENTER);
+                    mark.setTextSize(13);
+                    row.addView(mark, new LinearLayout.LayoutParams(StudioUi.dp(c, 24), StudioUi.dp(c, 24)));
+                    marks.add(mark);
+                    paint(mark, checked[i]);
+                } else {
+                    TextView chevron = new TextView(c);
+                    chevron.setText("›");
+                    chevron.setTextSize(20);
+                    chevron.setTextColor(StudioUi.MUTED);
+                    row.addView(chevron);
+                }
+                row.setClickable(true);
+                row.setBackground(StudioUi.shape(c, 0x00000000, 0, 0));
+                row.setOnClickListener(v -> {
+                    if (checked != null) {
+                        checked[index] = !checked[index];
+                        paint(marks.get(index), checked[index]);
+                        if (multiListener != null) multiListener.onClick(this, index, checked[index]);
+                    } else {
+                        dismiss();
+                        if (itemListener != null) itemListener.onClick(this, index);
+                    }
+                });
+                StudioUi.pressable(row);
+                list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = StudioUi.dp(c, 18);
+            body.addView(list, lp);
+        }
+
+        // Body scrolls if it is tall; buttons always stay visible.
+        ScrollView scroll = new ScrollView(c) {
+            @Override protected void onMeasure(int w, int h) {
+                int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.62f);
+                super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
+            }
+        };
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(body);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+
+        if (!buttons.isEmpty()) {
+            Object[] neutral = null, negative = null, positive = null;
+            for (Object[] b : buttons) {
+                int which = (int) b[2];
+                if (which == BUTTON_NEUTRAL) neutral = b; else if (which == BUTTON_NEGATIVE) negative = b; else positive = b;
+            }
+            LinearLayout row = new LinearLayout(c);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, StudioUi.dp(c, 22), 0, 0);
+            if (negative != null) row.addView(pill(negative, false), weight(positive != null));
+            if (positive != null) row.addView(pill(positive, true), weight(false));
+            if (row.getChildCount() > 0) panel.addView(row);
+            if (neutral != null) {
+                TextView link = pill(neutral, false);
+                link.setBackground(null);
+                link.setTextColor(StudioUi.ACCENT);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, StudioUi.dp(c, 48));
+                lp.topMargin = StudioUi.dp(c, 6);
+                panel.addView(link, lp);
+            }
+        }
+        FrameLayout root = new FrameLayout(c);
+        root.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        setContentView(root);
+    }
+
+    private LinearLayout.LayoutParams weight(boolean gap) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, StudioUi.dp(c, 52), 1);
+        if (gap) p.rightMargin = StudioUi.dp(c, 10);
+        return p;
+    }
+
+    private TextView pill(Object[] b, boolean primary) {
+        CharSequence label = (CharSequence) b[0];
+        boolean red = danger(label);
+        TextView t = new TextView(c);
+        t.setText(label);
+        t.setTextSize(16);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        if (primary) {
+            t.setBackground(StudioUi.shape(c, red ? DANGER : StudioUi.ACCENT, 0, 26));
+            t.setTextColor(red ? 0xff2a0000 : StudioUi.ON_ACCENT);
+        } else {
+            t.setBackground(StudioUi.shape(c, StudioUi.SURFACE_HI, 0, 26));
+            t.setTextColor(red ? DANGER : StudioUi.TEXT);
+        }
+        t.setClickable(true);
+        t.setOnClickListener(v -> {
+            if ((boolean) b[3]) dismiss();
+            DialogInterface.OnClickListener l = (DialogInterface.OnClickListener) b[1];
+            if (l != null) l.onClick(this, (int) b[2]);
+        });
+        StudioUi.pressable(t);
+        return t;
+    }
+
+    private void paint(TextView mark, boolean on) {
+        mark.setText(on ? "✓" : "");
+        mark.setTextColor(StudioUi.ON_ACCENT);
+        mark.setBackground(on ? StudioUi.shape(c, StudioUi.ACCENT, 0, 12) : StudioUi.shape(c, 0x00000000, 0xff555555, 12));
+    }
+}
