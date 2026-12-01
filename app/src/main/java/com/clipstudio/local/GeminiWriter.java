@@ -55,7 +55,21 @@ final class GeminiWriter {
     }
 
     /** Tests the key with a tiny request. */
-    static void check(String key) throws Exception { quick = true; try { generate(key, "Responde solo: ok"); } finally { quick = false; } }
+    /** Validates the key instantly by listing models (no text generation, so no waiting on the model). */
+    static void check(String key) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1").openConnection();
+        h.setConnectTimeout(10000);
+        h.setReadTimeout(15000);
+        h.setRequestProperty("x-goog-api-key", key);
+        int code;
+        try { code = h.getResponseCode(); }
+        catch (java.net.SocketTimeoutException e) { throw new java.io.IOException("Google no respondió. Revisa tu internet."); }
+        catch (java.net.UnknownHostException e) { throw new java.io.IOException("Sin internet. Conéctate y vuelve a intentar."); }
+        if (code == 200) return;
+        if (code == 400 || code == 401 || code == 403) throw new java.io.IOException("La clave no es válida. Cópiala completa desde AI Studio (empieza con AIza).");
+        if (code == 429) throw new java.io.IOException("Se acabó el uso gratuito de Gemini por ahora.");
+        throw new java.io.IOException("Google respondió " + code + ". Intenta en un momento.");
+    }
     private static volatile boolean quick;
 
     private static String generate(String key, String prompt) throws Exception {
