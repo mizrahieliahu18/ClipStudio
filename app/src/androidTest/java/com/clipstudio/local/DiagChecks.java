@@ -10,6 +10,21 @@ import org.junit.Test;
 
 /** Runs the Gemini key check and the Drive connect flow on a real Android and logs what the user would see. */
 public class DiagChecks {
+    @Test public void podcastLinksResolve() {
+        try {
+            org.json.JSONArray r = new org.json.JSONObject(new java.util.Scanner(new java.net.URL(
+                    "https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=1&term=parasha").openStream(), "UTF-8").useDelimiter("\\A").next()).getJSONArray("results");
+            org.json.JSONObject o = r.getJSONObject(0);
+            String apple = "https://podcasts.apple.com/us/podcast/x/id" + o.optLong("collectionId") + "?i=" + o.optLong("trackId");
+            PodcastSource.Episode e = PodcastSource.resolve(apple);
+            Log.i(TAG, "apple: " + e.title + " · " + e.show + " · " + e.audio);
+        } catch (Exception e) { Log.i(TAG, "apple failed: " + e); }
+        for (String sp : new String[]{"https://open.spotify.com/episode/7makk4oTQel546B0PZlDM5"}) {
+            try { PodcastSource.Episode e = PodcastSource.resolve(sp); Log.i(TAG, "spotify: " + e.title + " · " + e.show + " · " + e.audio); }
+            catch (Exception e) { Log.i(TAG, "spotify failed: " + e.getMessage()); }
+        }
+    }
+
     /** Exports a real MP4 with two-line karaoke subtitles and checks they are centered and not cut. */
     @Test public void exportedSubtitlesAreCentered() throws Exception {
         Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();

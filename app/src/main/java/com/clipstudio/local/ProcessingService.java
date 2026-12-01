@@ -127,6 +127,15 @@ public final class ProcessingService extends Service {
         try{
             JSONObject d=job.data;
             String kind=d.optString("kind","clips");
+            // Spotify / Apple Podcasts: find the episode's original audio and keep it as a local file.
+            String podcast=d.optString("podcast");
+            if(!podcast.isEmpty()&&!new java.io.File(PodcastSource.folderFor(this,podcast),"episode.audio").isFile()){
+                status("Buscando el episodio en "+PodcastSource.service(podcast)+"…");
+                PodcastSource.Episode ep=PodcastSource.resolve(podcast);
+                status("Descargando audio (0%)");
+                PodcastSource.download(ep,PodcastSource.folderFor(this,podcast),this::status);
+                check();
+            }
             String local=d.optString("local");
             Uri uri=local.isEmpty()?null:Uri.parse(local);
             String url=d.optString("url"),rules=d.optString("dictionary");

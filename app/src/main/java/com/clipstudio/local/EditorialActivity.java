@@ -62,12 +62,17 @@ public final class EditorialActivity extends Activity {
         // Same card as "Nuevo proyecto": paste a YouTube link, or pick a file from the phone.
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, StudioUi.RADIUS));
-        link = new EditText(this); link.setSingleLine(true); link.setHint("Pega el enlace de YouTube");
+        link = new EditText(this); link.setSingleLine(true); link.setHint("Enlace de YouTube, Spotify o Apple Podcasts");
         link.setText(getIntent().getStringExtra("url") == null ? "" : getIntent().getStringExtra("url"));
         link.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         link.setTextSize(16); link.setTextColor(StudioUi.TEXT); link.setHintTextColor(StudioUi.MUTED); link.setBackground(null);
         link.setPadding(StudioUi.dp(this, 16), 0, StudioUi.dp(this, 16), 0);
         card.addView(link, new LinearLayout.LayoutParams(-1, StudioUi.dp(this, 58))); controls.add(link);
+        link.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence t, int a, int b, int c) {}
+            public void onTextChanged(CharSequence t, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable e) { autoTitle(e.toString()); }
+        });
         View line = new View(this); line.setBackgroundColor(StudioUi.BORDER); card.addView(line, new LinearLayout.LayoutParams(-1, 1));
         LinearLayout pick = new LinearLayout(this); pick.setOrientation(LinearLayout.VERTICAL);
         pick.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 12), StudioUi.dp(this, 16), StudioUi.dp(this, 14));
@@ -188,6 +193,23 @@ public final class EditorialActivity extends Activity {
         setupPage.setVisibility(visible?View.GONE:View.VISIBLE);documentPage.setVisibility(visible?View.VISIBLE:View.GONE);
         editorialScroll.post(()->editorialScroll.scrollTo(0,0));
     }
+    private String titleFor;
+    /** The project takes the exact title of the YouTube video or podcast episode, unless a name was typed. */
+    private void autoTitle(String url) {
+        String u = url.trim();
+        if (u.isEmpty() || u.equals(titleFor) || !title.getText().toString().trim().isEmpty()) return;
+        boolean pod = PodcastSource.isPodcast(u), yt = ProjectFolders.youtubeId(u) != null;
+        if (!pod && !yt) return;
+        titleFor = u;
+        if (pod) { local = null; sourceLabel.setText(PodcastSource.service(u) + " · se transcribe con tu sistema"); sourceLabel.setTextColor(StudioUi.ACCENT); }
+        new Thread(() -> {
+            String t = null;
+            try { t = pod ? PodcastSource.resolve(u).title : CreateDrafts.youtubeTitle(u); }
+            catch (Exception e) { final String m = e.getMessage(); runOnUiThread(() -> { if (!isDestroyed() && pod) { sourceLabel.setText(m); sourceLabel.setTextColor(Sheet.DANGER); } }); }
+            final String found = t;
+            runOnUiThread(() -> { if (!isDestroyed() && found != null && title.getText().toString().trim().isEmpty() && u.equals(link.getText().toString().trim())) title.setText(found); });
+        }, "title").start();
+    }
     private String writerChoice;
     private TextView generate;
     private void paintGenerate() { if (generate != null) generate.setAlpha(writerChoice == null ? 0.4f : 1f); }
@@ -270,14 +292,15 @@ public final class EditorialActivity extends Activity {
     private void process(boolean redact) {
         if (working) return;
         String url = link.getText().toString().trim();
-        final boolean youtube = !url.isEmpty();
+        final boolean podcast = PodcastSource.isPodcast(url);
+        final boolean youtube = !url.isEmpty() && !podcast;
         final String source;
         try {
-            source = youtube ? YouTubeEngine.checkUrl(url) : local == null ? "" : local.toString();
+            source = podcast ? PodcastSource.localUri(this, url) : youtube ? YouTubeEngine.checkUrl(url) : local == null ? "" : local.toString();
             if (source.isEmpty()) throw new IllegalArgumentException("Selecciona una conferencia.");
         } catch (Exception e) { note(e.getMessage()); return; }
         final int chosenMethod=method.getSelectedItemPosition();
-        final String mode = chosenMethod == 1 ? "captions" : chosenMethod==2&&youtube?"auto":"whisper";
+        final String mode = podcast ? "whisper" : chosenMethod == 1 ? "captions" : chosenMethod==2&&youtube?"auto":"whisper";
         if (!youtube && mode.equals("captions")) { note("Para archivo local utiliza Whisper."); return; }
         final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
         final String kind = output.getSelectedItemPosition() == 1 ? "brief" : "full";
@@ -287,6 +310,7 @@ public final class EditorialActivity extends Activity {
             saveEdit();
             org.json.JSONObject options=new org.json.JSONObject();
             options.put("kind","word");options.put("url",youtube?source:"");options.put("local",youtube?"":source);
+            if(podcast)options.put("podcast",url);
             options.put("method",mode);options.put("model",selected.name());options.put("brief",kind.equals("brief"));
             options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
             getSharedPreferences("writing", MODE_PRIVATE).edit().putString("lastAuthor", speaker.trim()).apply();
