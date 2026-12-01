@@ -75,7 +75,8 @@ public class MainActivity extends Activity {
     private StudioUi.TabBar tabBar;
     private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow,syncRow,syncOffRow;
     private long lastQuietSync;
-    private TextView pendingLabel,recentLabel,playButton,statsLabel;
+    private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton;
+    private FrameLayout previewFrame;private LinearLayout previewPane;private boolean previewFloating;
     private LinearLayout statsRow;
     private String folderQuery="";
     private CaptionStudio captionStudio;
@@ -144,6 +145,7 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         scroll = new ScrollView(this);
+        scroll.setOnScrollChangeListener((v,x,y,ox,oy)->floatPreview());
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(16), dp(12), dp(16), dp(20));
@@ -308,10 +310,10 @@ public class MainActivity extends Activity {
         editPage.addView(workspace,new LinearLayout.LayoutParams(-1,-2));
         layout=workspace.first;
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(Color.BLACK);
         int previewHeight=Math.max(dp(300),Math.min(dp(520),(int)(getResources().getDisplayMetrics().heightPixels*.52f)));
         LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(previewHeight*9/16,previewHeight);previewParams.gravity=Gravity.CENTER_HORIZONTAL;
-        layout.addView(frame,previewParams);
+        layout.addView(frame,previewParams);previewFrame=frame;
+        frame.setBackground(StudioUi.shape(this,Color.BLACK,0,14));frame.setClipToOutline(true);
         layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int width=Math.min(r-l,previewHeight*9/16);if(width>0&&frame.getLayoutParams().width!=width){frame.getLayoutParams().width=width;frame.getLayoutParams().height=width*16/9;frame.requestLayout();}});
         player = new VerticalPreview(this);
         frame.addView(player, new FrameLayout.LayoutParams(-1, -1));
@@ -366,17 +368,16 @@ public class MainActivity extends Activity {
         TextView export=new TextView(this);export.setText("Exportar MP4");export.setTextSize(17);export.setGravity(Gravity.CENTER);
         export.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         export.setTextColor(StudioUi.ON_ACCENT);export.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,28));
-        export.setOnClickListener(v->{if(!working)render(false);});StudioUi.pressable(export);controls.add(export);
+        export.setOnClickListener(v->{if(!working)render(false);});StudioUi.pressable(export);controls.add(export);exportButton=export;
         layout.addView(export,new LinearLayout.LayoutParams(-1,dp(56)));
         TextView share=new TextView(this);share.setText("Compartir el último MP4");share.setTextSize(15);share.setGravity(Gravity.CENTER);
-        share.setTextColor(StudioUi.TEXT);share.setMinHeight(dp(48));share.setOnClickListener(v->{if(!working)shareLastExport();});
+        share.setTextColor(StudioUi.TEXT);share.setMinHeight(dp(48));share.setOnClickListener(v->{if(!working)shareLastExport();});shareButton=share;
         LinearLayout.LayoutParams shp=new LinearLayout.LayoutParams(-1,-2);shp.topMargin=dp(4);layout.addView(share,shp);
         LinearLayout trimOptions=page(layout);trimOptions.setVisibility(android.view.View.GONE);
         label(trimOptions,"Inicio (segundos)");start=number(trimOptions,"0",true);
         label(trimOptions,"Fin (segundos)");end=number(trimOptions,"60",true);
         layout = workspace.second;
         StudioUi.heading(layout, "Subtítulos");
-        label(layout, "Reproduce el video: aquí aparece la frase que se escucha. Toca el texto para corregirlo.");
         final int phraseAt = layout.getChildCount();
         caption = new EditText(this);
         caption.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -450,6 +451,13 @@ public class MainActivity extends Activity {
         style.setSelection(3);font.setSelection(3);
         style.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int index,long id){presets.highlight(index);if(ready)updateOverlay(player.getCurrentPosition());}public void onNothingSelected(android.widget.AdapterView<?> parent){}});
         faceTracking=new Switch(this);faceTracking.setText("Encuadre de rostro (experimental; comprueba muestra real)");addControl(advancedStyle,faceTracking);
+        // Export goes last, after all the editing, full width.
+        for(android.view.View v:new android.view.View[]{exportButton,shareButton}){((android.view.ViewGroup)v.getParent()).removeView(v);}
+        TextView ready=new TextView(this);ready.setText("¿Todo listo?");ready.setTextSize(13);ready.setTextColor(StudioUi.MUTED);
+        ready.setGravity(Gravity.CENTER);ready.setPadding(0,dp(32),0,dp(10));editPage.addView(ready);
+        editPage.addView(exportButton,new LinearLayout.LayoutParams(-1,dp(56)));
+        LinearLayout.LayoutParams shp2=new LinearLayout.LayoutParams(-1,-2);shp2.topMargin=dp(4);shp2.bottomMargin=dp(16);editPage.addView(shareButton,shp2);
+        previewPane=workspace.first;
         refreshCaptions();
         showPage(homePage);
     }
@@ -474,6 +482,7 @@ public class MainActivity extends Activity {
         if(target!=resultsPage&&captionStudio!=null)captionStudio.stop();
         if(target==editPage&&ready)loadWaveform();
         scroll.post(()->scroll.scrollTo(0,0));
+        floatPreview();
     }
     /** The one big invitation: soft teal glow, three clip frames, one clear button. */
     private android.view.View heroCard(){
@@ -481,15 +490,10 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff113a36,0xff141414,0xff141414});
         bg.setCornerRadius(dp(24));hero.setBackground(bg);hero.setClipToOutline(true);
-        // Decorative clip frames on the right.
-        int[][] frames={{dp(64),dp(112),dp(22),-8},{dp(70),dp(124),dp(74),4},{dp(60),dp(106),dp(132),12}};
-        for(int[] f:frames){
-            android.view.View v=new android.view.View(this);
-            android.graphics.drawable.GradientDrawable d=StudioUi.shape(this,0x14ffffff,0x665ef0dd,14);v.setBackground(d);
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(f[0],f[1],Gravity.END|Gravity.TOP);
-            lp.topMargin=dp(22)+(f[3]>0?dp(10):0);lp.rightMargin=f[2]-dp(30);v.setRotation(f[3]);v.setAlpha(0.9f);
-            hero.addView(v,lp);
-        }
+        // What the app does: the class (sound) becomes a clip and a written page.
+        HeroArt art=new HeroArt(this);
+        FrameLayout.LayoutParams ap=new FrameLayout.LayoutParams(dp(150),dp(130),Gravity.END|Gravity.TOP);
+        ap.topMargin=dp(20);ap.rightMargin=dp(6);hero.addView(art,ap);
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20),dp(22),dp(20),dp(20));
         TextView kicker=new TextView(this);kicker.setText("NUEVO PROYECTO");kicker.setTextSize(11);kicker.setLetterSpacing(0.12f);
@@ -497,7 +501,7 @@ public class MainActivity extends Activity {
         TextView t=new TextView(this);t.setText("De una clase\na clips y Word");t.setTextSize(24);t.setTextColor(StudioUi.TEXT);
         t.setTypeface(StudioUi.display(this));t.setPadding(0,dp(8),0,0);t.setLineSpacing(0,1.05f);content.addView(t);
         TextView d=new TextView(this);d.setText("Pega un enlace o elige un video.\nTodo se procesa en tu teléfono.");
-        d.setTextSize(14);d.setTextColor(StudioUi.MUTED);d.setPadding(0,dp(8),dp(96),dp(18));content.addView(d);
+        d.setTextSize(14);d.setTextColor(StudioUi.MUTED);d.setPadding(0,dp(8),dp(120),dp(18));content.addView(d);
         TextView go=new TextView(this);go.setText("Empezar  →");go.setTextSize(16);go.setGravity(Gravity.CENTER);
         go.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         go.setTextColor(StudioUi.ON_ACCENT);go.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,24));go.setPadding(dp(22),0,dp(22),0);
@@ -922,6 +926,30 @@ public class MainActivity extends Activity {
         labels.add("Crear más clips");actions.add(()->startClipsFor(f));
         labels.add("Eliminar proyecto");actions.add(()->confirmDeleteFolder(f));
         menu(menuAnchor,labels.toArray(new String[0]),actions.toArray(new Runnable[0]));
+    }
+
+    /** While you scroll down to edit phrases and style, the video stays visible as a small floating preview. */
+    private void floatPreview(){
+        if(previewFrame==null||previewPane==null)return;
+        boolean want=false;int top=0;android.view.View content=scroll.getChildAt(0);
+        if(activePage==editPage&&previewFrame.getHeight()>0){
+            for(android.view.View v=previewFrame;v!=null&&v!=content;v=(android.view.View)v.getParent())top+=v.getTop();
+            want=scroll.getScrollY()>top+previewFrame.getHeight()*0.55f;
+        }
+        if(!want){
+            if(previewFloating){previewFloating=false;
+                previewFrame.animate().scaleX(1f).scaleY(1f).translationX(0).translationY(0).setDuration(160).setInterpolator(StudioUi.EASE_OUT).start();
+                previewFrame.setElevation(0);previewPane.setTranslationZ(0);}
+            return;
+        }
+        if(!previewFloating){previewFloating=true;
+            for(android.view.View v=previewFrame;v!=null&&v!=scroll;v=(android.view.View)v.getParent())if(v instanceof android.view.ViewGroup&&v!=previewFrame){((android.view.ViewGroup)v).setClipChildren(false);((android.view.ViewGroup)v).setClipToPadding(false);}
+            previewFrame.setElevation(dp(12));previewPane.setTranslationZ(dp(12));
+            previewFrame.setPivotX(previewFrame.getWidth());previewFrame.setPivotY(0);
+            previewFrame.animate().cancel();previewFrame.setScaleX(0.38f);previewFrame.setScaleY(0.38f);}
+        int left=0;for(android.view.View v=previewFrame;v!=null&&v!=content;v=(android.view.View)v.getParent())left+=v.getLeft();
+        previewFrame.setTranslationX(content.getWidth()-dp(14)-(left+previewFrame.getWidth()));
+        previewFrame.setTranslationY(scroll.getScrollY()-top+dp(10));
     }
 
     private void editMenu(){
