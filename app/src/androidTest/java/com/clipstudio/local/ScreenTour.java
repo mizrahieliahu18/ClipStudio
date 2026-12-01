@@ -56,6 +56,8 @@ public class ScreenTour {
             call(s, "showPage", field(s, "settingsPage")); pause(800); shot("09-ajustes");
             scroll(s, 1400); pause(500); shot("10-ajustes-abajo");
             call(s, "editDictionary"); pause(1200); shot("11-diccionario");
+            pressBack(); pause(800);
+            call(s, "editGemini"); pause(1200); shot("12-gemini");
         }
         // The app (and its files) is uninstalled after the test: copy the shots where adb can pull them.
         android.os.ParcelFileDescriptor pfd = InstrumentationRegistry.getInstrumentation().getUiAutomation()
@@ -116,6 +118,7 @@ public class ScreenTour {
         if (b == null) return;
         try (FileOutputStream o = new FileOutputStream(new File(out, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
     }
+    private static void pressBack() { InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); }
     private static void pause(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) { } }
 
     private static Object get(Object o, String name) throws Exception { Field f = MainActivity.class.getDeclaredField(name); f.setAccessible(true); return f.get(o); }
