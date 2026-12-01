@@ -247,6 +247,8 @@ final class Sheet extends Dialog {
         t.setTextSize(16);
         t.setGravity(Gravity.CENTER);
         t.setSingleLine(true);
+        t.setPadding(StudioUi.dp(c, 12), 0, StudioUi.dp(c, 12), 0);
+        t.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         if (primary) {
             t.setBackground(StudioUi.shape(c, red ? DANGER : StudioUi.ACCENT, 0, 26));

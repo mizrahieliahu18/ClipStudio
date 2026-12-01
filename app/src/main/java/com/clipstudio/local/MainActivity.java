@@ -65,6 +65,8 @@ public class MainActivity extends Activity {
     private static final String[] DURATION_LABELS={"30 s","45 s","1 min","90 s","2 min"};
     private static final int[] DURATION_POS={1,2,3,4,5};
     private java.util.function.IntConsumer countPills, durationPills;
+    private static final String[] PICKER_LABELS={"Gemini","IA del teléfono","Rápido"},PICKER_KEYS={"gemini","ia","rapido"};
+    private String pickerChoice="rapido";
     private static int pillFor(int[] positions,int position){int best=0;for(int i=0;i<positions.length;i++)if(Math.abs(positions[i]-position)<Math.abs(positions[best]-position))best=i;return best;}
     private void syncPills(){
         if(countPills!=null){clipCount.setSelection(COUNT_POS[pillFor(COUNT_POS,clipCount.getSelectedItemPosition())]);countPills.accept(pillFor(COUNT_POS,clipCount.getSelectedItemPosition()));}
@@ -267,6 +269,13 @@ public class MainActivity extends Activity {
                 i->{clipCount.setSelection(COUNT_POS[i]);saveWizard();});
         durationPills=StudioUi.choice(clipsCard,"Duración máxima","Cada clip dura como mucho esto.",DURATION_LABELS,pillFor(DURATION_POS,3),
                 i->{clipDuration.setSelection(DURATION_POS[i]);saveWizard();});
+        // Who finds the moments. Gemini is the best when there is a key and internet.
+        String savedPicker=getSharedPreferences("wizard",MODE_PRIVATE).getString("picker",GeminiWriter.key(this).isEmpty()?"rapido":"gemini");
+        pickerChoice=savedPicker;
+        StudioUi.choice(clipsCard,"Quién elige los momentos","Gemini: el mejor, con internet. IA del teléfono: sin internet, más lenta. Rápido: por pausas y temas, al instante.",
+                PICKER_LABELS,Math.max(0,java.util.Arrays.asList(PICKER_KEYS).indexOf(savedPicker)),
+                i->{pickerChoice=PICKER_KEYS[i];getSharedPreferences("wizard",MODE_PRIVATE).edit().putString("picker",pickerChoice).apply();
+                    if(i==0&&GeminiWriter.key(this).isEmpty()){note("Para usar Gemini, pon tu clave en Ajustes → Redacción con Gemini.");editGemini();}});
         LinearLayout moreOptions=page(createPage);moreOptions.setVisibility(android.view.View.GONE);
         final LinearLayout[] moreRowRef=new LinearLayout[1];
         LinearLayout moreRow=StudioUi.row(this,"Más opciones","Tema, hacer todo solo y edición manual",()->{
@@ -312,7 +321,7 @@ public class MainActivity extends Activity {
         StudioUi.toggle(clipsGroup,"Buscar por tema","Entiende de qué habla cada parte para elegir mejor. Descarga 135 MB la primera vez.",semanticSearch);
         editorialRanking=new Switch(this);editorialRanking.setChecked(getPreferences(MODE_PRIVATE).getBoolean("editorialRanking",false));
         editorialRanking.setOnCheckedChangeListener((v,checked)->getPreferences(MODE_PRIVATE).edit().putBoolean("editorialRanking",checked).apply());
-        StudioUi.toggle(clipsGroup,"Revisión con IA","Una IA revisa que cada clip se entienda solo. Más lento; descarga 1.3 GB.",editorialRanking);
+        // The AI review is now chosen per project in "Quién elige los momentos".
 
         LinearLayout word=StudioUi.section(settingsPage,"Word y folleto","Cómo se redacta la clase escrita.");
         StudioUi.item(word,"Estilo de redacción","Cómo escribe el Word. Puedes ajustarlo a tu manera.",this::editWritingStyle);
@@ -741,7 +750,7 @@ public class MainActivity extends Activity {
         final String focus=semanticFocus.getText().toString();
         final String rules=getPreferences(MODE_PRIVATE).getString("dictionary","");
         final boolean ai=semanticSearch.isChecked();
-        final boolean deep=editorialRanking.isChecked();
+        final boolean deep="ia".equals(pickerChoice);
         final WhisperEngine.Model selected=WhisperEngine.Model.values()[model.getSelectedItemPosition()];
         getPreferences(MODE_PRIVATE).edit().putInt("model",model.getSelectedItemPosition()).putBoolean("semantic",ai).apply();
         try{
@@ -751,7 +760,7 @@ public class MainActivity extends Activity {
             options.put("title",batchTitle.getText().toString().trim().isEmpty()?"Conferencia":batchTitle.getText().toString().trim());
             options.put("local",uri==null?"":uri.toString());options.put("url",url);
             options.put("count",count);options.put("limit",limit);options.put("focus",focus);
-            options.put("dictionary",rules);options.put("semantic",ai);options.put("deep",deep);
+            options.put("dictionary",rules);options.put("semantic",ai);options.put("deep",deep);options.put("picker",pickerChoice);
             options.put("model",selected.name());
             autosave();ProcessingJob.create(this,options);startProcessing();
             CreateDrafts.delete(this,editingDraftId);clearCreateForm();showPage(homePage);
@@ -834,10 +843,23 @@ public class MainActivity extends Activity {
         File[] candidates=ModelStorage.files(this);
         if(candidates.length==0){note("Todavía no hay modelos descargados.");return;}
         String[] names=new String[candidates.length];boolean[] checked=new boolean[names.length];
-        for(int i=0;i<names.length;i++)names[i]=candidates[i].getName()+" · "+android.text.format.Formatter.formatFileSize(this,candidates[i].length());
-        new Sheet(this).setTitle("Modelos descargados")
+        int quality=getPreferences(MODE_PRIVATE).getInt("model",2);
+        for(int i=0;i<names.length;i++){
+            String n=candidates[i].getName(),size=android.text.format.Formatter.formatFileSize(this,candidates[i].length()),label,note;boolean obsolete=false;
+            if(n.contains("tiny")){label="Subtítulos · Rápida";note=quality==0?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=0;}
+            else if(n.contains("base")){label="Subtítulos · Normal";note=quality==1?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=1;}
+            else if(n.contains("small")){label="Subtítulos · Precisa";note=quality==2?"La que usas ahora · recomendada":"Recomendada para nombres hebreos";}
+            else if(n.startsWith("Qwen3-")){label="Redacción anterior";note="Ya no se usa · bórrala";obsolete=true;}
+            else if(n.contains("2B")){label="Redacción en el teléfono";note="Escribe el Word sin internet y revisa clips";}
+            else if(n.contains("4B")){label="Redacción fina";note="Solo si activas «Redacción fina»";}
+            else if(n.endsWith(".onnx")||n.startsWith("tokenizer")){label="Buscar por tema"+(n.endsWith(".onnx")?"":" (diccionario)");note="Ayuda a elegir clips sin internet";}
+            else{label=n;note="";}
+            names[i]=label+" · "+size+(note.isEmpty()?"":"\n"+note);
+            checked[i]=obsolete;
+        }
+        new Sheet(this).setTitle("Modelos descargados").setMessage("Marcados: los que ya no usas. Si borras uno que necesitas, se descarga otra vez solo.")
             .setMultiChoiceItems(names,checked,(d,i,value)->checked[i]=value)
-            .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar seleccionados",(d,w)->{
+            .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{
                 if(ProcessingService.running||working){note("Hay procesamiento activo.");return;}
                 new Sheet(this).setTitle("Liberar almacenamiento").setMessage("Se eliminarán únicamente los modelos seleccionados. Tus videos, Word y proyectos se conservarán. Se descargarán otra vez si los necesitas.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(x,y)->{

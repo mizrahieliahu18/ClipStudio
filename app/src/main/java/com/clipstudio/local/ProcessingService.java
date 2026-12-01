@@ -141,6 +141,7 @@ public final class ProcessingService extends Service {
                 Bundle defaults=new Bundle();
                 defaults.putInt("style",3);defaults.putInt("font",3);defaults.putInt("model",model.ordinal());
                 final JSONObject live=d;final ProcessingJob liveJob=job;
+                AutoClipEngine.picker=d.optString("picker",d.optBoolean("deep")?"ia":"rapido");
                 AutoClipEngine.partial=names->{try{live.put("clips",new JSONArray(names));liveJob.save();}catch(Exception ignored){}};
                 AutoClipEngine.Result r;
                 try{r=AutoClipEngine.generate(this,uri,url,d.optInt("count",4),d.optInt("limit",60),

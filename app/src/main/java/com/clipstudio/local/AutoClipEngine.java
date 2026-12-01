@@ -51,6 +51,23 @@ final class AutoClipEngine {
             timeline=source.timeline();
         }
         if(timeline.cues.isEmpty())throw new IOException("No se detectaron palabras. Comprueba el audio de la conferencia.");
+        // "Gemini" chosen in Crear: one pass over the whole class with timestamps; falls back to the phone if it fails.
+        if("gemini".equals(picker)&&!GeminiWriter.key(c).isEmpty()&&GeminiWriter.online(c)){
+            try{
+                status.set("Gemini está eligiendo los mejores momentos…");
+                StringBuilder timed=new StringBuilder();
+                for(YouTubeEngine.Suggestion s:timeline.cues)timed.append('[').append(Math.round(s.a*10)/10.0).append("] ").append(s.text).append('\n');
+                org.json.JSONArray picks=GeminiWriter.pickClips(GeminiWriter.key(c),timed.toString(),count,limit,focus);
+                org.json.JSONArray plan=snap(picks,timeline,count,limit);
+                if(plan.length()>0){
+                    android.util.AtomicFile atomic=new android.util.AtomicFile(planFile);
+                    FileOutputStream out=atomic.startWrite();
+                    try{out.write(plan.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));atomic.finishWrite(out);}catch(Exception e){atomic.failWrite(out);throw e;}
+                    return preparePlan(c,local,url,count,limit,model,rules,defaults,store,status,jobId,plan);
+                }
+            }catch(java.util.concurrent.CancellationException e){throw e;}
+            catch(Exception e){status.set("Gemini no disponible ("+e.getMessage()+"). Se eligen en el teléfono…");}
+        }
         status.set("Buscando enseñanzas con inicio y conclusión…");
         YouTubeEngine.Search selected=YouTubeEngine.rank(c,timeline.duration,timeline.cues,semantic,focus,deep?Math.min(24,Math.max(8,count*3)):count,limit,status);
         if(online&&selected.suggestions.size()<count&&EditorialProject.savedTimeline(c,url)==null) {
@@ -101,6 +118,34 @@ final class AutoClipEngine {
         Result prepared=preparePlan(c,local,url,count,limit,model,rules,defaults,store,status,jobId,plan);
         if(!evaluationNote.isEmpty())prepared.errors.add(evaluationNote);
         return prepared;
+    }
+
+    /** Who picks the moments: "gemini", "ia" (phone + AI review) or "rapido". Set by the service per job. */
+    static volatile String picker="rapido";
+
+    /** Gemini's times snapped to real phrase boundaries, within the length limit, without overlaps. */
+    static org.json.JSONArray snap(org.json.JSONArray picks,EditorialProject.Timeline t,int count,int limit)throws Exception{
+        org.json.JSONArray plan=new org.json.JSONArray();
+        List<double[]> used=new ArrayList<>();
+        for(int i=0;i<picks.length()&&plan.length()<count;i++){
+            org.json.JSONObject p=picks.optJSONObject(i);if(p==null)continue;
+            double s=p.optDouble("start",-1),e=p.optDouble("end",-1);
+            if(s<0||e<=s)continue;
+            double a=-1,b=-1;
+            for(YouTubeEngine.Suggestion cue:t.cues){if(cue.a<=s+0.6)a=cue.a;}
+            if(a<0&&!t.cues.isEmpty())a=t.cues.get(0).a;
+            for(YouTubeEngine.Suggestion cue:t.cues){if(cue.a>=a&&cue.b<=a+limit+0.01&&cue.b<=e+2.5)b=cue.b;}
+            if(b<=a||b-a<8)continue;
+            boolean overlap=false;for(double[] u:used)if(a<u[1]&&b>u[0])overlap=true;
+            if(overlap)continue;
+            used.add(new double[]{a,b});
+            org.json.JSONObject entry=new org.json.JSONObject();
+            entry.put("a",a);entry.put("b",b);
+            String title=p.optString("title").trim();entry.put("title",title.isEmpty()?"Clip "+(plan.length()+1):title);
+            entry.put("reason","Gemini · "+p.optString("reason").trim());
+            plan.put(entry);
+        }
+        return plan;
     }
 
     private static Result preparePlan(Context c,Uri local,String url,int count,int limit,WhisperEngine.Model model,

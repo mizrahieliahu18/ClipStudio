@@ -622,6 +622,8 @@ final class StudioUi {
             pill.setTextSize(14);
             pill.setGravity(Gravity.CENTER);
             pill.setSingleLine(true);
+            pill.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            pill.setPadding(dp(c, 6), 0, dp(c, 6), 0);
             pill.setMinHeight(dp(c, 44));
             pill.setClickable(true);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);

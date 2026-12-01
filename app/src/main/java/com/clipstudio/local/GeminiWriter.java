@@ -55,6 +55,29 @@ final class GeminiWriter {
     }
 
     /** Tests the key with a tiny request. */
+    /**
+     * Picks the best Shorts moments from a timed transcript. Returns [{start,end,title,reason}] in seconds.
+     * Each one must stand alone: a clear hook at the start and a closed idea at the end.
+     */
+    static JSONArray pickClips(String key, String timedTranscript, int count, int maxSeconds, String focus) throws Exception {
+        String prompt = "Eres editor de videos cortos (Shorts/Reels) de clases de Torá. Abajo está la transcripción con el segundo exacto "
+                + "en que empieza cada frase, en formato [segundos] texto.\n\n"
+                + "Elige los " + count + " mejores momentos para Shorts. Cada uno:\n"
+                + "- dura entre 20 y " + maxSeconds + " segundos;\n"
+                + "- empieza al inicio de una frase con algo que atrape (una pregunta, una idea fuerte, el inicio de una historia);\n"
+                + "- termina cuando la idea queda cerrada, nunca a media frase ni a media explicación;\n"
+                + "- se entiende solo, sin haber visto el resto de la clase;\n"
+                + "- no se encima con los otros.\n"
+                + (focus == null || focus.trim().isEmpty() ? "" : "- Da prioridad a este tema: " + focus.trim() + "\n")
+                + "Responde SOLO con un arreglo JSON: [{\"start\": segundos, \"end\": segundos, \"title\": \"título corto y atractivo\", "
+                + "\"reason\": \"por qué funciona\"}], usando los segundos de las frases.\n\nTRANSCRIPCIÓN:\n" + timedTranscript;
+        String text = generate(key, prompt).trim();
+        if (text.startsWith("```")) text = text.replaceAll("^```[a-zA-Z]*\\s*", "").replaceAll("```\\s*$", "").trim();
+        int a = text.indexOf('['), b = text.lastIndexOf(']');
+        if (a < 0 || b <= a) throw new java.io.IOException("Gemini no devolvió la lista de clips.");
+        return new JSONArray(text.substring(a, b + 1));
+    }
+
     /** Validates the key instantly by listing models (no text generation, so no waiting on the model). */
     static void check(String key) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1").openConnection();
