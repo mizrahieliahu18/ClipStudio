@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
     private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow,syncRow,syncOffRow;
     private long lastQuietSync;
     private LinearLayout geminiRow;
+    private boolean testingKey;
     private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton;
     private FrameLayout previewFrame;private LinearLayout previewPane;private boolean previewFloating;
     private LinearLayout statsRow;
@@ -1306,35 +1307,50 @@ public class MainActivity extends Activity {
             +"Sin internet, o si se acaba el uso gratuito, la app usa sola la IA del teléfono. La clave se guarda solo en este aparato. "
             +"El texto de la clase pasa por Google para redactarlo.");
         form.addView(how);
+        TextView state=new TextView(this);state.setTextSize(14);state.setPadding(dp(4),dp(14),0,0);state.setVisibility(android.view.View.GONE);
+        form.addView(state,1+form.indexOfChild(key));
         Sheet sheet=new Sheet(this);sheet.setTitle("Redacción con Gemini");
         sheet.setMessage("El Word sale como en NotebookLM: completo, ordenado y con estructura de libro.").setView(form)
             .setNegativeButton(GeminiWriter.key(this).isEmpty()?"Cancelar":"Quitar clave",(d,w)->{if(!GeminiWriter.key(this).isEmpty()){GeminiWriter.setKey(this,"");paintGemini();note("Gemini desactivado.");}})
             .setPositiveManual("Guardar",()->{
-                String k=key.getText().toString().trim();
-                if(k.length()<20){key.setError("La clave es más larga. Cópiala completa.");return;}
-                key.setError(null);note("Probando la clave…");
+                String k=key.getText().toString().trim().replaceAll("\\s+","");
+                state.setVisibility(android.view.View.VISIBLE);
+                if(k.length()<20){state.setTextColor(Sheet.DANGER);state.setText("Esa clave está incompleta. Cópiala completa desde AI Studio.");return;}
+                if(testingKey)return;testingKey=true;
+                state.setTextColor(StudioUi.MUTED);state.setText("Probando la clave con Google…");
                 new Thread(()->{
                     String error=null;
-                    try{GeminiWriter.check(k);}catch(Exception e){error=e.getMessage();}
+                    try{GeminiWriter.check(k);}catch(Exception e){error=e.getMessage()==null?"No hubo respuesta de Google.":e.getMessage();}
                     final String err=error;
                     runOnUiThread(()->{
-                        if(err!=null&&!err.contains("gratuito")){key.setError(err);return;}
-                        GeminiWriter.setKey(this,k);paintGemini();sheet.dismiss();
-                        note(err==null?"Gemini activado. Tus próximos Word se redactan con Gemini.":"Clave guardada. "+err);
+                        testingKey=false;
+                        if(err!=null&&!err.contains("gratuito")){state.setTextColor(Sheet.DANGER);state.setText(err+(err.contains("respuesta")||err.contains("timeout")?" Revisa tu internet.":""));return;}
+                        GeminiWriter.setKey(this,k);paintGemini();
+                        state.setTextColor(StudioUi.ACCENT);state.setText(err==null?"¡Listo! Gemini quedó activado.":"Clave guardada. "+err);
+                        state.postDelayed(sheet::dismiss,1400);
                     });
-                }).start();
+                },"gemini-check").start();
             });
         sheet.show();
     }
 
     // ---------- sync ----------
+    private Sheet syncSheet;private TextView syncState;
     private void syncTapped(){
         if(working)return;
-        paintSync("Sincronizando…");
+        paintSync("Conectando con Google…");
+        syncState=new TextView(this);syncState.setTextSize(15);syncState.setTextColor(StudioUi.MUTED);syncState.setLineSpacing(0,1.2f);
+        syncState.setText("Conectando con tu cuenta de Google…\nSi aparece una ventana de Google, elige tu cuenta y toca «Permitir».");
+        syncSheet=new Sheet(this);syncSheet.setTitle("Google Drive");
+        syncSheet.setView(syncState).setPositiveButton("Cerrar",null);
+        syncSheet.setOnDismissListener(d->{syncSheet=null;syncState=null;});
+        syncSheet.show();
         DriveSync.connect(this,true,this::syncDone);
     }
     private void syncDone(boolean ok,String message){
         if(isDestroyed())return;
+        if(syncState!=null){syncState.setTextColor(ok?StudioUi.ACCENT:Sheet.DANGER);
+            syncState.setText(ok?"¡Conectado! "+message+"\nDesde ahora se sincroniza solo al abrir y cerrar la app.":message);}
         paintSync(ok?null:message);
         if(ok&&!message.startsWith("Todo")){
             if(activePage==homePage)refreshRecent();
@@ -1369,7 +1385,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if(request==DriveSync.REQUEST){if(result==RESULT_OK)DriveSync.onResult(this,data,this::syncDone);else paintSync(null);return;}
+        if(request==DriveSync.REQUEST){if(result==RESULT_OK)DriveSync.onResult(this,data,this::syncDone);else syncDone(false,"No se dio el permiso de Google. Vuelve a intentarlo y toca «Permitir».");return;}
         if ((request == 81 || request == 82) && result == RESULT_OK && data != null && data.getData() != null) {
             final Uri destination = data.getData();
             task(() -> {

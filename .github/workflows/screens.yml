@@ -1,6 +1,12 @@
 name: Screens
 on:
   workflow_dispatch:
+    inputs:
+      diag:
+        description: 'Solo diagnóstico'
+        required: false
+        default: 'no'
+
 permissions:
   contents: write
 jobs:
@@ -57,6 +63,7 @@ jobs:
           script: |
             adb shell settings put global hide_error_dialogs 1
             sleep 60
+            if [ "${{ github.event.inputs.diag }}" = "si" ]; then gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.DiagChecks; adb logcat -d -s DerashtudioDiag:I; exit 0; fi
             gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour -Pandroid.testInstrumentationRunnerArguments.label=telefono || true
             adb shell wm density 480
             adb shell settings put system font_scale 1.3

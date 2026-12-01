@@ -55,7 +55,8 @@ final class GeminiWriter {
     }
 
     /** Tests the key with a tiny request. */
-    static void check(String key) throws Exception { generate(key, "Responde solo: ok"); }
+    static void check(String key) throws Exception { quick = true; try { generate(key, "Responde solo: ok"); } finally { quick = false; } }
+    private static volatile boolean quick;
 
     private static String generate(String key, String prompt) throws Exception {
         Exception last = null;
@@ -74,7 +75,7 @@ final class GeminiWriter {
         h.setRequestMethod("POST");
         h.setDoOutput(true);
         h.setConnectTimeout(20000);
-        h.setReadTimeout(600000);
+        h.setReadTimeout(quick ? 45000 : 600000);
         h.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
         h.setRequestProperty("x-goog-api-key", key);
         JSONObject body = new JSONObject()

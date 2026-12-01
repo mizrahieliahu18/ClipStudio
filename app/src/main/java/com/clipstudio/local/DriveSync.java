@@ -89,7 +89,20 @@ final class DriveSync {
                     prefs(a).edit().putBoolean("enabled", true).apply();
                     run(a, result.getAccessToken(), done);
                 })
-                .addOnFailureListener(e -> done.done(false, "Google no permitió la conexión: " + e.getMessage()));
+                .addOnFailureListener(e -> done.done(false, explain(e)));
+    }
+
+    /** Turns Google's error codes into something a person can act on. */
+    static String explain(Exception e) {
+        int code = e instanceof com.google.android.gms.common.api.ApiException
+                ? ((com.google.android.gms.common.api.ApiException) e).getStatusCode() : -1;
+        switch (code) {
+            case 10: return "Falta terminar la configuración en Google Cloud: revisa que el ID de cliente Android tenga el paquete com.clipstudio.local y la huella SHA-1 correcta, y que tu correo esté en «Usuarios de prueba».";
+            case 7: return "Sin internet. Conéctate y vuelve a intentarlo.";
+            case 12501: case 16: return "Cancelaste el permiso de Google.";
+            case 17: return "Este teléfono no tiene Google Play Services actualizado.";
+            default: return "Google no permitió la conexión" + (code >= 0 ? " (código " + code + ")" : "") + ": " + e.getMessage();
+        }
     }
 
     /** Call from onActivityResult when request == REQUEST. */
@@ -100,7 +113,7 @@ final class DriveSync {
             prefs(a).edit().putBoolean("enabled", true).apply();
             run(a, r.getAccessToken(), done);
         } catch (Exception e) {
-            done.done(false, "No se conectó Google Drive.");
+            done.done(false, explain(e));
         }
     }
 
