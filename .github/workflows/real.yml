@@ -75,6 +75,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 8192 -memory 8192 -cores 4
           script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.RealClassCheck -Pandroid.testInstrumentationRunnerArguments.url=${{ github.event.inputs.url }} -Pandroid.testInstrumentationRunnerArguments.lang=${{ github.event.inputs.lang }} -Pandroid.testInstrumentationRunnerArguments.minutes=${{ github.event.inputs.minutes }} -Pandroid.testInstrumentationRunnerArguments.engine=${{ github.event.inputs.engine }} -Pandroid.testInstrumentationRunnerArguments.timeout_msec=19800000; adb logcat -d -s DerashtudioReal:I | cut -c1-4000; exit 0
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: always()
         with:
           name: Android-runtime-test-results
