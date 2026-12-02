@@ -1061,7 +1061,7 @@ public class MainActivity extends Activity {
 
     private android.widget.ImageView coverView(ProjectFolders.Folder f,int w,int h){
         android.widget.ImageView cover=new android.widget.ImageView(this){
-            @Override protected void onMeasure(int ws,int hs){int width=MeasureSpec.getSize(ws);setMeasuredDimension(width,width*h/w);}
+            @Override protected void onMeasure(int ws,int hs){int width=MeasureSpec.getSize(ws);int height=width*h/w;int max=getResources().getDisplayMetrics().heightPixels*2/5;setMeasuredDimension(width,Math.min(height,max));}
         };
         cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         cover.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,14));cover.setClipToOutline(true);
