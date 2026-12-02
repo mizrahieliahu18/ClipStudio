@@ -141,7 +141,10 @@ final class AutoClipEngine {
             used.add(new double[]{a,b});
             org.json.JSONObject entry=new org.json.JSONObject();
             entry.put("a",a);entry.put("b",b);
-            String title=p.optString("title").trim();entry.put("title",title.isEmpty()?"Clip "+(plan.length()+1):title);
+            // The clip keeps a plain name (its first words); Gemini's catchy title becomes the optional 2-second hook.
+            String first="";for(YouTubeEngine.Suggestion cue:t.cues)if(cue.a>=a-0.01&&cue.a<b){first+=cue.text+" ";if(first.length()>80)break;}
+            entry.put("title",first.trim().isEmpty()?"Clip "+(plan.length()+1):ClipSelector.title(first.trim()));
+            entry.put("hook",p.optString("title").trim());
             entry.put("reason","Gemini · "+p.optString("reason").trim());
             plan.put(entry);
         }
@@ -180,7 +183,7 @@ final class AutoClipEngine {
                 state.putString("source",uri.toString());
                 state.putString("start",Double.toString(a));state.putString("end",Double.toString(b));
                 state.putString("caption",Captions.serialize(captions));
-                state.putString("clipTitle",s.getString("title"));state.putString("clipReason",s.getString("reason"));
+                state.putString("clipTitle",s.getString("title"));state.putString("clipReason",s.getString("reason"));if(!s.optString("hook").isEmpty()){state.putString("hookTitle",s.optString("hook"));state.putBoolean("hookOn",true);}
                 state.putString("clipGroup",jobId);state.putString("youtube",online?url:"");
                 state.putInt("position",(int)(a*1000));state.putBoolean("interrupted",false);
                 store.save(name,state);result.names.add(name);

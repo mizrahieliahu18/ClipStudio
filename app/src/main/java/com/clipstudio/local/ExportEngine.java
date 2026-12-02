@@ -61,6 +61,10 @@ final class ExportEngine {
     private static final int OUTPUT_HEIGHT = 1920;
     private static final int CAPTION_FONT_SIZE = 64;
 
+    private String hook = "";
+    /** Big title over the first 2 seconds (empty = none). */
+    ExportEngine hook(String title) { hook = title == null ? "" : title.trim(); return this; }
+
     void start(Uri source, double start, double end, List<Captions.Cue> cues,
                int tint, int mode, int font, FaceCrop crop, boolean preview, Listener callback) throws Exception {
         startNamed(source,start,end,cues,tint,mode,font,crop,preview,null,callback);
@@ -85,7 +89,12 @@ final class ExportEngine {
             androidx.media3.effect.BitmapOverlay dynamic = new androidx.media3.effect.BitmapOverlay() {
                 private String lastKey;
                 private android.graphics.Bitmap last;
+                private android.graphics.Bitmap hookBitmap;
                 @Override public android.graphics.Bitmap getBitmap(long us) {
+                    if (!hook.isEmpty() && us < 2_000_000L) {
+                        if (hookBitmap == null) hookBitmap = CaptionBitmap.title(hook, OUTPUT_WIDTH, 92, StudioUi.blackIfLoaded());
+                        return hookBitmap;
+                    }
                     SpannableString text = CaptionStyle.render(cues, us / 1000000.0, tint, mode, CAPTION_FONT_SIZE, font);
                     Captions.Cue now = Captions.current(cues, us / 1000000.0);
                     String key = text.toString() + "|" + (now == null ? -1 : Captions.activeWord(now, us / 1000000.0));
@@ -95,6 +104,7 @@ final class ExportEngine {
                     return last;
                 }
                 @Override public OverlaySettings getOverlaySettings(long us) {
+                    if (!hook.isEmpty() && us < 2_000_000L) return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, 0f).build();
                     return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.65f).build();
                 }
             };

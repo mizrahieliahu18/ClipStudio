@@ -30,4 +30,23 @@ final class CaptionBitmap {
         layout.draw(c);
         return b;
     }
+
+    /** The hook title: big, white, shadowed, centered, wrapped within the frame. */
+    static Bitmap title(String text, int frameWidth, int textSize, android.graphics.Typeface face) {
+        TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+        paint.setTextSize(textSize);
+        paint.setColor(0xffffffff);
+        paint.setTypeface(face != null ? face : android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL));
+        paint.setShadowLayer(textSize * 0.12f, 0, textSize * 0.05f, 0xcc000000);
+        int margin = Math.round(frameWidth * 0.08f);
+        StaticLayout layout = StaticLayout.Builder.obtain(text, 0, text.length(), paint, frameWidth - 2 * margin)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0, 1.05f).build();
+        int pad = Math.round(textSize * 0.4f);
+        Bitmap b = Bitmap.createBitmap(frameWidth, layout.getHeight() + 2 * pad, Bitmap.Config.ARGB_8888);
+        b.eraseColor(0);
+        Canvas c = new Canvas(b);
+        c.translate(margin, pad);
+        layout.draw(c);
+        return b;
+    }
 }
