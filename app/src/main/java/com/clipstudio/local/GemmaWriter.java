@@ -54,9 +54,20 @@ final class GemmaWriter implements AutoCloseable {
         cache = c.getCacheDir().getPath();
         status.set("Preparando la IA del teléfono…");
         try { Engine.Companion.setNativeMinLogSeverity(com.google.ai.edge.litertlm.LogSeverity.ERROR); } catch (Throwable ignored) { }
-        try { engine = open(new Backend.GPU()); gpu = true; }
-        catch (Throwable e) { engine = open(new Backend.CPU()); gpu = false; }
+        android.content.SharedPreferences w = c.getSharedPreferences("writing", Context.MODE_PRIVATE);
+        prefs = w;
+        // The GPU is much faster, but if it ever crashed the app (flag left behind), stay on the processor.
+        boolean emulator = android.os.Build.HARDWARE.contains("ranchu") || android.os.Build.HARDWARE.contains("goldfish");
+        boolean tryGpu = !emulator && !w.getBoolean("gemmaGpuCrashed", false);
+        if (tryGpu) {
+            w.edit().putBoolean("gemmaGpuCrashed", true).commit();
+            try { engine = open(new Backend.GPU()); gpu = true; }
+            catch (Throwable e) { engine = null; }
+        }
+        if (engine == null) { engine = open(new Backend.CPU()); gpu = false; w.edit().putBoolean("gemmaGpuCrashed", tryGpu ? false : w.getBoolean("gemmaGpuCrashed", false)).commit(); }
     }
+    private final android.content.SharedPreferences prefs;
+    private boolean gpuConfirmed;
 
     private Engine open(Backend backend) throws Exception {
         Engine e = new Engine(new EngineConfig(file.getAbsolutePath(), backend, null, null, 4096, null, cache));
@@ -66,7 +77,11 @@ final class GemmaWriter implements AutoCloseable {
 
     /** One independent request: the system text, the user text and a token limit. */
     String ask(String system, String text, int maxTokens) throws Exception {
-        try { return once(system, text, maxTokens); }
+        try {
+            String out = once(system, text, maxTokens);
+            if (gpu && !gpuConfirmed) { gpuConfirmed = true; prefs.edit().putBoolean("gemmaGpuCrashed", false).apply(); }
+            return out;
+        }
         catch (Exception first) {
             if (!gpu) throw first;
             // Some phones load the GPU but fail on the first answer: fall back to the processor once.
