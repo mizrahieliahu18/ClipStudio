@@ -342,6 +342,12 @@ final class CaptionDictionary {
         "jafez jaim = Jafetz Jaim",
         "gaon de vilna = Gaón de Vilna");
     /** Same corrections for plain text (the Word transcript). */
+    /** Spanish spellings only fit Spanish classes; other languages get just the user's own corrections. */
+    static String applyText(String text, String rules, String language) {
+        if (language == null || language.equals("es")) return applyText(text, rules);
+        return rules == null || rules.trim().isEmpty() ? text : applyText2(text, rules);
+    }
+
     static String applyText(String text, String rules) {
         String all = DEFAULT_RULES + "\n" + (rules == null ? "" : rules);
         // The user's own corrections go first too, so a phonetic guess never hides them.

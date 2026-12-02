@@ -188,7 +188,7 @@ final class EditorialProject {
                 for (int i = 0; i < lines.size(); i++) {
                     GeminiWriter.Line l = lines.get(i);
                     double end = i + 1 < lines.size() ? Math.max(l.start + 0.5, lines.get(i + 1).start) : Math.min(duration, l.start + 6);
-                    String clean = CaptionDictionary.applyText(l.text, state.optString("dictionary"));
+                    String clean = CaptionDictionary.applyText(l.text, state.optString("dictionary"), language());
                     if (a0 < 0) a0 = l.start;
                     if (l.start - a0 >= 90 || text.length() > 2000) { appendBlock(blocks, a0, last, text.toString(), timed); timed = new JSONArray(); text.setLength(0); a0 = l.start; }
                     text.append("[").append(time(l.start)).append("] ").append(clean).append('\n');
@@ -242,7 +242,7 @@ final class EditorialProject {
     /** Hebrew terms with their correct spelling, for Gemini (user's own words first). */
     private String glossary() {
         java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
-        for (String rules : new String[]{state.optString("dictionary"), CaptionDictionary.DEFAULT_RULES})
+        for (String rules : language().equals("es") ? new String[]{state.optString("dictionary"), CaptionDictionary.DEFAULT_RULES} : new String[]{state.optString("dictionary")})
             for (String line : rules.split("\\r?\\n")) { int i = line.indexOf('='); if (i > 0) { String t = line.substring(i + 1).trim(); if (!t.isEmpty()) out.add(t); } }
         return String.join(", ", out);
     }
@@ -380,8 +380,17 @@ final class EditorialProject {
             // Faithful mode: the small AI only polishes short pieces; each answer is checked and,
             // if it strays, the cleaned words of the class are kept instead. Headings every ~4-5 minutes.
             String lang = language(), langWord = ClassLanguage.word(lang);
+            String carry = state.optString("carry", "");
             for (int i = drafts.length(); i < blocks.length(); i++) {
-                String raw = FaithfulWriter.tidy(prose(blocks.getJSONObject(i).optString("raw")), lang);
+                // Blocks are cut every 90 s, often mid-sentence: the unfinished end moves to the next block.
+                String joined = (carry + " " + prose(blocks.getJSONObject(i).optString("raw"))).trim();
+                carry = "";
+                if (i + 1 < blocks.length()) {
+                    int cut = Math.max(Math.max(joined.lastIndexOf(". "), joined.lastIndexOf("? ")), Math.max(joined.lastIndexOf("! "), joined.lastIndexOf("… ")));
+                    if (joined.matches("(?s).*[.!?…]['\"»”)]*$")) cut = -1;
+                    else if (cut > 0 && joined.length() - cut < 600) { carry = joined.substring(cut + 2); joined = joined.substring(0, cut + 1); }
+                }
+                String raw = FaithfulWriter.tidy(joined, lang);
                 final int section = i, sections = blocks.length();
                 StringBuilder out = new StringBuilder();
                 if (!raw.trim().isEmpty()) {
@@ -421,6 +430,7 @@ final class EditorialProject {
                     }
                 }
                 drafts.put(DraftCleaner.clean(out.toString().trim(), raw, seen));
+                state.put("carry", carry);
                 save();
                 status.set("Redactando el Word · sección " + (i + 1) + " de " + blocks.length() + " lista (" + (100 * drafts.length() / blocks.length()) + "%)");
             }
@@ -474,7 +484,7 @@ final class EditorialProject {
     /** What the writer sees: the spoken text as one flowing paragraph, corrected, without timestamps. */
     private String prose(String raw) {
         String text = STAMP.matcher(raw).replaceAll("").replaceAll("\\s*\\n\\s*", " ").trim();
-        return CaptionDictionary.applyText(text, state.optString("dictionary"));
+        return CaptionDictionary.applyText(text, state.optString("dictionary"), language());
     }
     /** Small models sometimes copy timestamps; they never belong in the document. */
     private static String clean(String text) {
