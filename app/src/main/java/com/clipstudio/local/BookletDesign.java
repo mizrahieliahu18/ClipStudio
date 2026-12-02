@@ -13,20 +13,11 @@ import java.io.InputStream;
 /** How the printed folleto looks: logo, color, letter and footer. Stays on this device. */
 final class BookletDesign {
     static final String[] FONT_NAMES = {"Clásica", "Elegante", "Moderna"};
-    static final String[] FONT_WORD = {"Georgia", "Garamond", "Calibri"};
-    static final int[] COLORS = {0xff10253b, 0xff0b7e74, 0xff7a1f2b, 0xff926d35, 0xff2f5d3a, 0xff222222};
+        static final int[] COLORS = {0xff10253b, 0xff0b7e74, 0xff7a1f2b, 0xff926d35, 0xff2f5d3a, 0xff222222};
     static final String[] COLOR_NAMES = {"Azul noche", "Turquesa", "Vino", "Dorado", "Verde", "Negro"};
 
-    /** Plain data so the Word writer can be tested without Android. */
-    static final class Design {
-        int color = COLORS[0];
-        int font = 0;
-        String footer = "";
-        byte[] logo;        // PNG, or null
-        int logoW, logoH;   // pixels
-        String hex() { return String.format("%06X", color & 0xffffff); }
-        String fontName() { return FONT_WORD[Math.max(0, Math.min(FONT_WORD.length - 1, font))]; }
-    }
+    /** The design data lives in EditorialDocx so the Word writer stays free of Android. */
+    static final class Design extends EditorialDocx.Design { }
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("booklet", Context.MODE_PRIVATE); }
     static File logoFile(Context c) { return new File(c.getFilesDir(), "booklet_logo.png"); }

@@ -17,7 +17,7 @@ final class EditorialDocx {
 
     /** With a design, the folleto gets a cover band, logo, colored headings and a footer with page numbers. */
     static void write(OutputStream output, String title, String author, String date,
-                      String body, boolean booklet, BookletDesign.Design design) throws IOException {
+                      String body, boolean booklet, Design design) throws IOException {
         if (design != null) { designed(output, title, author, date, body, design); return; }
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
             put(zip, "[Content_Types].xml", XML +
@@ -60,10 +60,22 @@ final class EditorialDocx {
         }
     }
 
+    /** Folleto look: color (ARGB), letter (0 Georgia, 1 Garamond, 2 Calibri), footer and optional PNG logo. */
+    static class Design {
+        static final String[] FONT_WORD = {"Georgia", "Garamond", "Calibri"};
+        int color = 0xff10253b;
+        int font = 0;
+        String footer = "";
+        byte[] logo;
+        int logoW, logoH;
+        String hex() { return String.format("%06X", color & 0xffffff); }
+        String fontName() { return FONT_WORD[Math.max(0, Math.min(FONT_WORD.length - 1, font))]; }
+    }
+
     private static final String R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     private static void designed(OutputStream output, String title, String author, String date,
-                                 String body, BookletDesign.Design d) throws IOException {
+                                 String body, Design d) throws IOException {
         String color = d.hex(), font = d.fontName();
         boolean logo = d.logo != null && d.logoW > 0 && d.logoH > 0;
         boolean footer = true;
