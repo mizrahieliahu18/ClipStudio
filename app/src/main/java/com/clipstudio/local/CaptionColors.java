@@ -102,7 +102,7 @@ final class CaptionColors {
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.OVAL);
             d.setColor(value);
-            d.setStroke(StudioUi.dp(c, 1), 0xff3a3a3a);
+            d.setStroke(StudioUi.dp(c, 1), StudioUi.TRACK);
             dot.setBackground(d);
             if (on) {
                 // A white ring with a black gap: visible on every color, turquoise included.
@@ -131,7 +131,7 @@ final class CaptionColors {
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.OVAL);
             d.setColor(selected);
-            d.setStroke(StudioUi.dp(c, 1), 0xff3a3a3a);
+            d.setStroke(StudioUi.dp(c, 1), StudioUi.TRACK);
             preview.setBackground(d);
             form.addView(preview, new LinearLayout.LayoutParams(StudioUi.dp(c, 40), StudioUi.dp(c, 40)));
             EditText code = new EditText(c);

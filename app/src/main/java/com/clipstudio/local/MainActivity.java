@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
     private LinearLayout geminiRow;
     private boolean testingKey;
     private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon,undoButton,redoButton,hookOverlay;
-    private LinearLayout shellRoot,editStage;private String hookTitle="";private boolean hookOn;private Switch hookSwitch;private EditText hookField;
+    private LinearLayout shellRoot,editStage,readyCard;private String hookTitle="";private boolean hookOn;private Switch hookSwitch;private EditText hookField;
     private EditText startBox,endBox;
     private FrameLayout previewFrame;private LinearLayout previewPane;private boolean previewFloating;
     private LinearLayout statsRow;
@@ -124,6 +124,8 @@ public class MainActivity extends Activity {
         // No Samsung Pass / autofill popups on our text boxes: they are not logins.
         setTheme(R.style.ClipStudioTheme);
         super.onCreate(state);
+        StudioUi.applyTheme(this);
+        if(Onboarding.needed(this))getWindow().getDecorView().post(()->Onboarding.show(this));
         getWindow().getDecorView().setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         exporter = new ExportEngine(this);
         drafts = new DraftStore(this);
@@ -189,6 +191,8 @@ public class MainActivity extends Activity {
         TextView homeTitle=new TextView(this);homeTitle.setText("¿Qué preparamos hoy?");homeTitle.setTextSize(30);
         homeTitle.setTextColor(StudioUi.TEXT);homeTitle.setTypeface(StudioUi.display(this));homeTitle.setPadding(0,dp(2),0,dp(20));
         homePage.addView(homeTitle);
+        readyCard=new LinearLayout(this);readyCard.setVisibility(android.view.View.GONE);
+        LinearLayout.LayoutParams rcp=new LinearLayout.LayoutParams(-1,-2);rcp.bottomMargin=dp(14);homePage.addView(readyCard,rcp);
         homePage.addView(heroCard(),new LinearLayout.LayoutParams(-1,-2));
         // Quick actions: small, equal, quiet.
         LinearLayout quick=new LinearLayout(this);quick.setPadding(0,dp(12),0,0);quick.setBaselineAligned(false);
@@ -345,6 +349,9 @@ public class MainActivity extends Activity {
         strict.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("strict",checked).apply());
         StudioUi.toggle(word,"Doble revisión","Compara cada parte con lo que se dijo para no perder nada. Tarda el doble.",strict);
 
+        LinearLayout look=StudioUi.section(settingsPage,"Apariencia",null);
+        StudioUi.choice(look,"Tema","Automático sigue el modo de tu teléfono.",new String[]{"Automático","Oscuro","Claro"},StudioUi.appearance(this),
+            i->{if(i==StudioUi.appearance(this))return;StudioUi.setAppearance(this,i);getWindow().getDecorView().postDelayed(this::recreate,180);});
         LinearLayout sync=StudioUi.section(settingsPage,"Sincronización","Tus proyectos iguales en el teléfono y la tablet.");
         StudioUi.item(sync,"Google Drive","…",this::syncTapped);
         syncRow=(LinearLayout)sync.getChildAt(sync.getChildCount()-1);
@@ -562,11 +569,42 @@ public class MainActivity extends Activity {
         applyContentWidth();
         floatPreview();
     }
+    /** "Tu Word de … está listo · Abrir": stays on Inicio until opened or dismissed. */
+    private void paintReady(ProcessingJob j){
+        if(readyCard==null)return;
+        String ack=getSharedPreferences("home",MODE_PRIVATE).getString("readyAck","");
+        boolean done=j!=null&&"done".equals(j.data.optString("state"))&&!j.id.equals(ack);
+        if(!done){readyCard.setVisibility(android.view.View.GONE);return;}
+        readyCard.removeAllViews();readyCard.setGravity(Gravity.CENTER_VERTICAL);
+        readyCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.ACCENT,18));readyCard.setPadding(dp(16),dp(14),dp(8),dp(14));
+        String kind=j.data.optString("kind"),name=j.data.optString("title",j.data.optString("projectName",""));
+        String what=kind.equals("word")?"Tu Word":kind.equals("batch")?"Tus clips y tu Word":"Tus clips";
+        TextView dot=new TextView(this);dot.setText("✓");dot.setTextSize(16);dot.setGravity(Gravity.CENTER);dot.setTextColor(StudioUi.ON_ACCENT);
+        dot.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,16));readyCard.addView(dot,new LinearLayout.LayoutParams(dp(32),dp(32)));
+        LinearLayout t=new LinearLayout(this);t.setOrientation(LinearLayout.VERTICAL);t.setPadding(dp(12),0,dp(8),0);
+        TextView a=new TextView(this);a.setText(what+(name.isEmpty()?"":" de "+name)+(kind.equals("batch")?" están listos":kind.equals("word")?" está listo":" están listos"));
+        a.setTextSize(15);a.setTextColor(StudioUi.TEXT);a.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));a.setMaxLines(2);t.addView(a);
+        TextView b=new TextView(this);b.setText("Toca para abrir");b.setTextSize(13);b.setTextColor(StudioUi.MUTED);t.addView(b);
+        readyCard.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+        TextView x=new TextView(this);x.setText("✕");x.setTextSize(16);x.setTextColor(StudioUi.MUTED);x.setGravity(Gravity.CENTER);
+        x.setContentDescription("Descartar");x.setOnClickListener(v->{getSharedPreferences("home",MODE_PRIVATE).edit().putString("readyAck",j.id).apply();readyCard.setVisibility(android.view.View.GONE);});
+        readyCard.addView(x,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        readyCard.setOnClickListener(v->{
+            getSharedPreferences("home",MODE_PRIVATE).edit().putString("readyAck",j.id).apply();readyCard.setVisibility(android.view.View.GONE);
+            if(kind.equals("word")&&!j.data.optString("editorialFolder").isEmpty()){Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);}
+            else{String src=j.data.optString("url").isEmpty()?j.data.optString("local"):j.data.optString("url");
+                for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(f.key().equals(ProjectFolders.key(src))){showFolder(f);return;}
+                showFolders();}
+        });
+        StudioUi.pressable(readyCard);
+        if(readyCard.getVisibility()!=android.view.View.VISIBLE){readyCard.setVisibility(android.view.View.VISIBLE);StudioUi.enter(readyCard,true);}
+    }
+
     /** The one big invitation: soft teal glow, three clip frames, one clear button. */
     private android.view.View heroCard(){
         FrameLayout hero=new FrameLayout(this);
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff113a36,0xff141414,0xff141414});
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{StudioUi.LIGHT?0xffd6f5f1:0xff113a36,StudioUi.SURFACE,StudioUi.SURFACE});
         bg.setCornerRadius(dp(24));hero.setBackground(bg);hero.setClipToOutline(true);
         // What the app does: the class (sound) becomes a clip and a written page.
         HeroArt art=new HeroArt(this);
@@ -830,6 +868,7 @@ public class MainActivity extends Activity {
         ProcessingJob j=ProcessingJob.read(this);
         String state=j==null?"":j.data.optString("state"),message=j==null?"":j.data.optString("message");
         // While it runs, the top bar shows it (tap to pause). The row only appears when it needs a decision.
+        paintReady(j);
         boolean needsAction=j!=null&&!ProcessingService.running&&j.pending();
         jobRow.setVisibility(needsAction?android.view.View.VISIBLE:android.view.View.GONE);
         String jobName=j==null?"":j.data.optString("title",j.data.optString("projectName",""));
@@ -990,7 +1029,7 @@ public class MainActivity extends Activity {
     /** Grey cover with "Borrador" written on it; the video's thumbnail, if any, shows through in grey. */
     private android.view.View draftCard(org.json.JSONObject d){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout cover=new FrameLayout(this);cover.setBackground(StudioUi.shape(this,0xff2a2a2a,0,14));cover.setClipToOutline(true);
+        FrameLayout cover=new FrameLayout(this);cover.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,14));cover.setClipToOutline(true);
         String yt=d.optString("youtube");
         if(ProjectFolders.youtubeId(yt)!=null){
             android.widget.ImageView img=new android.widget.ImageView(this);img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
@@ -1069,7 +1108,7 @@ public class MainActivity extends Activity {
             item.setPadding(StudioUi.dp(this,10),StudioUi.dp(this,10),StudioUi.dp(this,12),StudioUi.dp(this,10));
             item.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,14));
             android.widget.ImageView thumb=new android.widget.ImageView(this);thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-            thumb.setBackground(StudioUi.shape(this,0xff262626,0,10));thumb.setClipToOutline(true);
+            thumb.setBackground(StudioUi.shape(this,StudioUi.BORDER,0,10));thumb.setClipToOutline(true);
             item.addView(thumb,new LinearLayout.LayoutParams(StudioUi.dp(this,54),StudioUi.dp(this,96)));
             Thumbs.into(thumb,()->ProjectFolders.clipCover(getApplicationContext(),clip,state));
             LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(StudioUi.dp(this,12),0,0,0);
@@ -1674,14 +1713,24 @@ public class MainActivity extends Activity {
         syncSheet.setView(syncState).setPositiveButton("Cerrar",null);
         syncSheet.setOnDismissListener(d->{syncSheet=null;syncState=null;});
         syncSheet.show();
+        rememberFolders();
         DriveSync.connect(this,true,this::syncDone);
     }
+    private java.util.Set<String> foldersBefore;
+    private void rememberFolders(){foldersBefore=new java.util.HashSet<>();for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))foldersBefore.add(f.id);}
     private void syncDone(boolean ok,String message){
         if(isDestroyed())return;
         if(!ok&&syncState==null&&DriveSync.enabled(this))Snack.show(this,"No se pudo sincronizar.","Reintentar",()->DriveSync.connect(this,true,this::syncDone));
         if(syncState!=null){syncState.setTextColor(ok?StudioUi.ACCENT:Sheet.DANGER);
             syncState.setText(ok?"¡Conectado! "+message+"\nDesde ahora se sincroniza solo al abrir y cerrar la app.":message);}
         paintSync(ok?null:message);
+        if(ok&&!message.startsWith("Todo")&&syncState==null){
+            ProjectFolders.Folder arrived=null;
+            for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(foldersBefore!=null&&!foldersBefore.contains(f.id)){arrived=f;break;}
+            final ProjectFolders.Folder open=arrived;
+            if(open!=null)Snack.show(this,"Proyecto sincronizado: "+open.name,"Abrir",()->showFolder(open));
+            else Snack.show(this,"Proyectos sincronizados.",null,null);
+        }
         if(ok&&!message.startsWith("Todo")){
             if(activePage==homePage)refreshRecent();
             else if(activePage==foldersPage)showFolders();
@@ -1709,6 +1758,7 @@ public class MainActivity extends Activity {
         long now=System.currentTimeMillis();
         if(!force&&now-lastQuietSync<120000)return;
         lastQuietSync=now;
+        rememberFolders();
         DriveSync.quiet(this,this::syncDone);
     }
     @Override protected void onResume(){

@@ -79,8 +79,13 @@ final class Sheet extends Dialog {
             int screen = c.getResources().getDisplayMetrics().widthPixels;
             w.setLayout(Math.min(screen, StudioUi.dp(c, 600)), ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.BOTTOM);
-            w.setDimAmount(0.65f);
+            w.setDimAmount(android.os.Build.VERSION.SDK_INT >= 31 ? 0.35f : 0.65f);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                w.getAttributes().setBlurBehindRadius(StudioUi.dp(c, 18));
+                w.setAttributes(w.getAttributes());
+            }
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             w.getDecorView().setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         }
@@ -102,14 +107,16 @@ final class Sheet extends Dialog {
         panel = new LinearLayout(c);
         panel.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(StudioUi.SURFACE);
+        // Liquid glass: translucent panel over a blurred screen (real blur on Android 12+).
+        bg.setColor(android.os.Build.VERSION.SDK_INT >= 31 ? (StudioUi.SURFACE & 0x00ffffff) | 0xe0000000 : StudioUi.SURFACE);
+        bg.setStroke(Math.max(1, StudioUi.dp(c, 1) / 2), StudioUi.LIGHT ? 0x14000000 : 0x24ffffff);
         float r = StudioUi.dp(c, 28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         panel.setBackground(bg);
         panel.setPadding(pad, StudioUi.dp(c, 10), pad, StudioUi.dp(c, 18));
 
         View handle = new View(c);
-        handle.setBackground(StudioUi.shape(c, 0xff3a3a3a, 0, 3));
+        handle.setBackground(StudioUi.shape(c, StudioUi.TRACK, 0, 3));
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(StudioUi.dp(c, 36), StudioUi.dp(c, 4));
         hp.gravity = Gravity.CENTER_HORIZONTAL; hp.bottomMargin = StudioUi.dp(c, 18);
         panel.addView(handle, hp);

@@ -14,17 +14,48 @@ import java.util.regex.Pattern;
 /** Shared, neutral studio design. Layout changes do not recreate the editor or player. */
 final class StudioUi {
     // Palette C · "Estudio Contraste": pure black, white text, one mint accent.
-    static final int BG = 0xff000000;
-    static final int SURFACE = 0xff141414;
-    static final int SURFACE_HI = 0xff1f1f1f;
-    static final int TEXT = 0xffffffff;
-    static final int MUTED = 0xffa3a3a3;
-    static final int ACCENT = 0xff5ef0dd;
-    static final int ACCENT_PRESSED = 0xff3fd6c2;
-    static final int ON_ACCENT = 0xff00201c;
-    static final int BRAND_LIGHT = 0xffffffff;
-    static final int BRAND_MINT = ACCENT;
-    static final int BORDER = 0xff262626;
+    // Palette: set by applyTheme() before any screen is built (dark by default).
+    static int BG = 0xff000000;
+    static int SURFACE = 0xff141414;
+    static int SURFACE_HI = 0xff1f1f1f;
+    static int TEXT = 0xffffffff;
+    static int MUTED = 0xffa3a3a3;
+    static int ACCENT = 0xff5ef0dd;
+    static int ACCENT_PRESSED = 0xff3fd6c2;
+    static int ON_ACCENT = 0xff00201c;
+    static int BRAND_LIGHT = 0xffffffff;
+    static int BRAND_MINT = ACCENT;
+    static int BORDER = 0xff262626;
+    static int TRACK = 0xff3a3a3a;
+    static int GLASS = 0xd91a1a1a;
+    static boolean LIGHT;
+
+    /** 0 = follow the phone, 1 = dark, 2 = light. */
+    static int appearance(Context c) { return c.getSharedPreferences("appearance", Context.MODE_PRIVATE).getInt("mode", 0); }
+    static void setAppearance(Context c, int mode) { c.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putInt("mode", mode).apply(); }
+
+    static void applyTheme(android.app.Activity a) {
+        int mode = appearance(a);
+        boolean systemDark = (a.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        LIGHT = mode == 2 || (mode == 0 && !systemDark);
+        if (LIGHT) {
+            BG = 0xfff4f4f6; SURFACE = 0xffffffff; SURFACE_HI = 0xffebebef; TEXT = 0xff111113; MUTED = 0xff6b6b72;
+            ACCENT = 0xff0b9e8f; ACCENT_PRESSED = 0xff08887b; ON_ACCENT = 0xffffffff; BRAND_LIGHT = 0xff111113;
+            BORDER = 0xffe2e2e7; TRACK = 0xffd5d5db; GLASS = 0xe6ffffff;
+        } else {
+            BG = 0xff000000; SURFACE = 0xff141414; SURFACE_HI = 0xff1f1f1f; TEXT = 0xffffffff; MUTED = 0xffa3a3a3;
+            ACCENT = 0xff5ef0dd; ACCENT_PRESSED = 0xff3fd6c2; ON_ACCENT = 0xff00201c; BRAND_LIGHT = 0xffffffff;
+            BORDER = 0xff262626; TRACK = 0xff3a3a3a; GLASS = 0xd91a1a1a;
+        }
+        BRAND_MINT = ACCENT;
+        android.view.Window w = a.getWindow();
+        w.setStatusBarColor(BG); w.setNavigationBarColor(BG); w.getDecorView().setBackgroundColor(BG);
+        int flags = w.getDecorView().getSystemUiVisibility();
+        if (LIGHT) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        else flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        w.getDecorView().setSystemUiVisibility(flags);
+    }
     static final int RADIUS = 14;
 
     // Motion tokens (see design canvas, board 4).
@@ -85,9 +116,11 @@ final class StudioUi {
     static void enter(View v, boolean forward) {
         if (!motion()) { v.setAlpha(1f); v.setTranslationX(0f); return; }
         v.animate().cancel();
+        // Short iOS-like slide: starts fast, settles softly; never feels slow.
         v.setAlpha(0f);
-        v.setTranslationX(dp(v.getContext(), forward ? 24 : -24));
-        v.animate().alpha(1f).translationX(0f).setDuration(250).setInterpolator(EASE).start();
+        v.setTranslationX(dp(v.getContext(), forward ? 36 : -36));
+        v.setScaleX(0.985f); v.setScaleY(0.985f);
+        v.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(EASE_OUT).start();
     }
     /** Cards arriving: 300 ms each, 60 ms apart, rising 8 dp. */
     static void stagger(ViewGroup group) {
@@ -258,7 +291,7 @@ final class StudioUi {
             bar.setMax(100);
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
             bar.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
-            bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xff3a3a3a)); // visible track on black
+            bar.setProgressBackgroundTintList(ColorStateList.valueOf(TRACK)); // visible track on black
             LayoutParams p = new LayoutParams(-1, dp(c, 4));
             p.topMargin = dp(c, 6);
             addView(bar, p);
@@ -537,13 +570,13 @@ final class StudioUi {
         Context c = sw.getContext();
         android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable();
         GradientDrawable on = shape(c, ACCENT, 0, 16); on.setSize(dp(c, 52), dp(c, 32));
-        GradientDrawable off = shape(c, 0xff333333, 0, 16); off.setSize(dp(c, 52), dp(c, 32));
+        GradientDrawable off = shape(c, TRACK, 0, 16); off.setSize(dp(c, 52), dp(c, 32));
         track.addState(new int[]{android.R.attr.state_checked}, on); track.addState(new int[]{}, off);
         android.graphics.drawable.StateListDrawable thumb = new android.graphics.drawable.StateListDrawable();
         GradientDrawable tOn = new GradientDrawable(); tOn.setShape(GradientDrawable.OVAL); tOn.setColor(ON_ACCENT);
         tOn.setSize(dp(c, 32), dp(c, 32)); tOn.setStroke(dp(c, 4), ACCENT);
         GradientDrawable tOff = new GradientDrawable(); tOff.setShape(GradientDrawable.OVAL); tOff.setColor(0xffd4d4d4);
-        tOff.setSize(dp(c, 32), dp(c, 32)); tOff.setStroke(dp(c, 4), 0xff333333);
+        tOff.setSize(dp(c, 32), dp(c, 32)); tOff.setStroke(dp(c, 4), TRACK);
         thumb.addState(new int[]{android.R.attr.state_checked}, tOn); thumb.addState(new int[]{}, tOff);
         sw.setTrackDrawable(track); sw.setThumbDrawable(thumb);
         sw.setTrackTintList(null); sw.setThumbTintList(null);

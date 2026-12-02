@@ -34,6 +34,7 @@ public final class EditorialActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        StudioUi.applyTheme(this);
         getWindow().getDecorView().setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         dictionary = getIntent().getStringExtra("dictionary");
         if (dictionary == null) dictionary = "";
@@ -337,7 +338,7 @@ public final class EditorialActivity extends Activity {
         cardEta=new TextView(this);cardEta.setTextSize(14);cardEta.setTextColor(StudioUi.MUTED);cardEta.setPadding(0,0,0,StudioUi.dp(this,8));nums.addView(cardEta);
         progressCard.addView(nums);
         cardBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);cardBar.setMax(100);
-        cardBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff3a3a3a));
+        cardBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(StudioUi.TRACK));
         progressCard.addView(cardBar,new LinearLayout.LayoutParams(-1,StudioUi.dp(this,6)));
         cardButtons=new LinearLayout(this);cardButtons.setPadding(0,StudioUi.dp(this,22),0,0);progressCard.addView(cardButtons);
         TextView hint=new TextView(this);hint.setTextSize(13);hint.setTextColor(StudioUi.MUTED);hint.setPadding(0,StudioUi.dp(this,14),0,0);

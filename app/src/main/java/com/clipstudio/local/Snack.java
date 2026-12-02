@@ -20,7 +20,7 @@ final class Snack {
             if (current != null) root.removeView(current);
             LinearLayout bar = new LinearLayout(a);
             bar.setGravity(Gravity.CENTER_VERTICAL);
-            bar.setBackground(StudioUi.shape(a, 0xf2262626, 0x33ffffff, 16));
+            bar.setBackground(StudioUi.shape(a, StudioUi.GLASS, StudioUi.LIGHT ? 0x14000000 : 0x33ffffff, 16));
             bar.setElevation(StudioUi.dp(a, 8));
             int p = StudioUi.dp(a, 14);
             bar.setPadding(p, StudioUi.dp(a, 8), StudioUi.dp(a, 6), StudioUi.dp(a, 8));

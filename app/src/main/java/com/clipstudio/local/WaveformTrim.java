@@ -43,7 +43,7 @@ final class WaveformTrim extends View {
             paint.setStrokeWidth(Math.max(dp(1),w/peaks.length*.72f));paint.setStrokeCap(Paint.Cap.ROUND);
             for(int i=0;i<peaks.length;i++){
                 float x=w*(i+.5f)/peaks.length,amp=Math.max(dp(1),scale*(float)Math.sqrt(peaks[i]));
-                paint.setColor(x>=a&&x<=b?StudioUi.BRAND_MINT:0xff3a3a3a);c.drawLine(x,mid-amp,x,mid+amp,paint);
+                paint.setColor(x>=a&&x<=b?StudioUi.BRAND_MINT:StudioUi.TRACK);c.drawLine(x,mid-amp,x,mid+amp,paint);
             }
             paint.setStrokeCap(Paint.Cap.BUTT);
         }
