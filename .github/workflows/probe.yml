@@ -4,20 +4,11 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
       - run: |
-          set -x
-          B=https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android
-          curl -s $B/maven-metadata.xml | grep -o "<version>[^<]*" | tail -5
-          V=$(curl -s $B/maven-metadata.xml | grep -oP "<release>\K[^<]+")
-          echo "release=$V"
-          curl -s $B/$V/litertlm-android-$V.pom
-          curl -s -o l.aar $B/$V/litertlm-android-$V.aar
-          mkdir a && cd a && unzip -q ../l.aar
-          cat META-INF/com/android/build/gradle/aar-metadata.properties || true
-          ls -R jni | head; du -sh jni/* || true
-          cat AndroidManifest.xml
-          mkdir c && cd c && unzip -q ../classes.jar && cd ..
-          for k in Engine EngineConfig Backend Backend\$CPU Backend\$GPU Conversation ConversationConfig SamplerConfig Contents Message; do echo "=== $k"; javap -cp classes.jar "com.google.ai.edge.litertlm.$k" || true; done
-          ls c/com/google/ai/edge/litertlm/ | head -80
+          curl -s https://huggingface.co/api/models/litert-community/gemma-4-E2B-it-litert-lm/revision/main | python3 -c "import json,sys;d=json.load(sys.stdin);print('SHA',d['sha']);[print('FILE',f['rfilename']) for f in d.get('siblings',[])][:0]"
+          curl -s "https://huggingface.co/api/models/litert-community/gemma-4-E2B-it-litert-lm/tree/main" | python3 -c "
+          import json,sys
+          for f in json.load(sys.stdin):
+            if f['path'].endswith('.litertlm'): print('LFS',f['path'],f.get('size'),f.get('lfs',{}).get('oid'))"
+          B=https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android/0.20.0
+          curl -s -o l.aar $B/litertlm-android-0.20.0.aar && mkdir a && cd a && unzip -q ../l.aar && javap -cp classes.jar 'com.google.ai.edge.litertlm.Contents$Companion' 'com.google.ai.edge.litertlm.NoRepeatNgramConfig' 'com.google.ai.edge.litertlm.RepetitionPenaltyConfig' 'com.google.ai.edge.litertlm.LogSeverity' 'com.google.ai.edge.litertlm.Engine$Companion' | grep -v "component\|copy\|hashCode\|equals"
