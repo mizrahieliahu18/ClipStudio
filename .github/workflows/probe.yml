@@ -1,0 +1,23 @@
+name: Probe library
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - run: |
+          set -x
+          B=https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android
+          curl -s $B/maven-metadata.xml | grep -o "<version>[^<]*" | tail -5
+          V=$(curl -s $B/maven-metadata.xml | grep -oP "<release>\K[^<]+")
+          echo "release=$V"
+          curl -s $B/$V/litertlm-android-$V.pom
+          curl -s -o l.aar $B/$V/litertlm-android-$V.aar
+          mkdir a && cd a && unzip -q ../l.aar
+          cat META-INF/com/android/build/gradle/aar-metadata.properties || true
+          ls -R jni | head; du -sh jni/* || true
+          cat AndroidManifest.xml
+          mkdir c && cd c && unzip -q ../classes.jar && cd ..
+          for k in Engine EngineConfig Backend Backend\$CPU Backend\$GPU Conversation ConversationConfig SamplerConfig Contents Message; do echo "=== $k"; javap -cp classes.jar "com.google.ai.edge.litertlm.$k" || true; done
+          ls c/com/google/ai/edge/litertlm/ | head -80
