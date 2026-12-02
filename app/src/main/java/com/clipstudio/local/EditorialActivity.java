@@ -169,6 +169,7 @@ public final class EditorialActivity extends Activity {
             public void afterTextChanged(android.text.Editable e) { if (!editing) renderPaper(); }
         });
         button("Guardar en Word (.docx)", this::export);
+        button("Abrir en Google Docs", this::openInDocs);
         TextView more = new TextView(this); more.setText("Más opciones  ›"); more.setTextSize(14); more.setTextColor(StudioUi.MUTED);
         more.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 16), 0, StudioUi.dp(this, 6)); layout.addView(more);
         LinearLayout extra = new LinearLayout(this); extra.setOrientation(LinearLayout.VERTICAL); extra.setVisibility(View.GONE); layout.addView(extra);
@@ -597,6 +598,23 @@ public final class EditorialActivity extends Activity {
         exportTitle = title.getText().toString();
         createWord();
     }
+    private void openInDocs() {
+        if (body.getText().toString().trim().isEmpty()) { note("No hay documento todavía."); return; }
+        saveEdit();
+        try {
+            boolean brief = selectedOutput.equals("brief");
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            String t = title.getText().toString().trim().isEmpty() ? "Conferencia" : title.getText().toString().trim();
+            EditorialDocx.write(out, t, author.getText().toString(), date.getText().toString(), body.getText().toString(), brief,
+                    brief ? BookletDesign.load(this) : null);
+            progressPanel.show("Subiendo a Google Docs…");
+            GoogleDocs.open(this, t, out.toByteArray(), error -> {
+                if (isDestroyed()) return;
+                if (error == null) progressPanel.show("Abierto en Google Docs. Queda guardado en tu Drive.");
+                else progressPanel.show(error);
+            });
+        } catch (Exception e) { note("No se pudo preparar el documento."); }
+    }
     private void exportSource() {
         if (project == null) { note("Primero transcribe la conferencia."); return; }
         try {
@@ -615,6 +633,7 @@ public final class EditorialActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == GoogleDocs.REQUEST) { GoogleDocs.onResult(this, result, data); return; }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (request == 50) {
             local = data.getData();
