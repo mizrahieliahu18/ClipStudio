@@ -32,7 +32,11 @@ final class GeminiWriter {
     }
 
     static String full(String key, String transcript, String dictionary, String style, String title) throws Exception {
-        String prompt = "Redacta toda esta clase de Torá sin omitir ningún detalle. La redacción debe ser como para hacer un libro: "
+        return full(key, transcript, dictionary, style, title, "es");
+    }
+
+    static String full(String key, String transcript, String dictionary, String style, String title, String language) throws Exception {
+        String prompt = "Redacta toda esta clase de Torá sin omitir ningún detalle. Escribe en " + ClassLanguage.word(language) + ", el idioma de la clase. La redacción debe ser como para hacer un libro: "
                 + "clara y ordenada, con cuerpo, estructura y redacción clara, sin redundancias.\n\n"
                 + "Reglas:\n"
                 + "- Usa solo lo que se dijo en la clase: no agregues citas, fuentes, ejemplos ni ideas que no estén.\n"
@@ -48,8 +52,10 @@ final class GeminiWriter {
         return generate(key, prompt);
     }
 
-    static String brief(String key, String full) throws Exception {
-        return generate(key, "Con base en esta clase ya redactada, escribe un folleto semanal de una a dos páginas: "
+    static String brief(String key, String full) throws Exception { return brief(key, full, "es"); }
+
+    static String brief(String key, String full, String language) throws Exception {
+        return generate(key, "Escribe en " + ClassLanguage.word(language) + ". Con base en esta clase ya redactada, escribe un folleto semanal de una a dos páginas: "
                 + "las enseñanzas centrales en orden, claras y bien redactadas, con subtítulos '## '. "
                 + "No agregues nada que no esté en el texto. Responde solo con el folleto.\n\nCLASE:\n" + full);
     }
@@ -99,7 +105,7 @@ final class GeminiWriter {
      * Uploads the class audio (Files API), asks for a faithful transcription in 20-minute parts with
      * [mm:ss] marks, then deletes the file. Returns phrases with absolute times.
      */
-    static java.util.List<Line> transcribe(Context c, String key, android.net.Uri audio, double duration, String terms, YouTubeEngine.Status status) throws Exception {
+    static java.util.List<Line> transcribe(Context c, String key, android.net.Uri audio, double duration, String terms, String language, YouTubeEngine.Status status) throws Exception {
         String mime = c.getContentResolver().getType(audio);
         String path = audio.getPath() == null ? "" : audio.getPath().toLowerCase(java.util.Locale.ROOT);
         if (mime == null || mime.isEmpty()) mime = path.endsWith(".webm") ? "audio/webm" : path.endsWith(".mp3") || path.endsWith(".audio") ? "audio/mpeg" : path.endsWith(".mp4") ? "video/mp4" : "audio/mp4";
@@ -153,7 +159,7 @@ final class GeminiWriter {
                 double a = part * 1200.0, b = Math.min(duration, a + 1200.0);
                 int pct = 10 + (int) (90.0 * part / parts);
                 status.set("Gemini está escuchando la clase · parte " + (part + 1) + " de " + parts + " (" + pct + "%)");
-                String prompt = "Transcribe en español, palabra por palabra y sin resumir, SOLO la parte del audio desde " + clock(a) + " hasta " + clock(b) + ". "
+                String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, SOLO la parte del audio desde " + clock(a) + " hasta " + clock(b) + ". "
                         + "Es una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
                         + "Una frase por línea, cada una con su minuto de inicio en el audio completo, así: [mm:ss] texto. "
                         + "No agregues nada más: ni títulos, ni notas, ni comentarios.";

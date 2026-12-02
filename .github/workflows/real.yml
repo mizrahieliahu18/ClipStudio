@@ -2,6 +2,12 @@ name: Real class
 on:
   workflow_dispatch:
     inputs:
+      lang:
+        description: "Idioma: es, en o he"
+        default: "es"
+      minutes:
+        description: "Solo los primeros N minutos (0 = todo)"
+        default: "0"
       url:
         required: true
 permissions:
@@ -64,7 +70,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 6144 -memory 6144 -cores 4
-          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.RealClassCheck -Pandroid.testInstrumentationRunnerArguments.url=${{ github.event.inputs.url }} -Pandroid.testInstrumentationRunnerArguments.timeout_msec=19800000; adb logcat -d -s DerashtudioReal:I | cut -c1-4000; exit 0
+          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.RealClassCheck -Pandroid.testInstrumentationRunnerArguments.url=${{ github.event.inputs.url }} -Pandroid.testInstrumentationRunnerArguments.lang=${{ github.event.inputs.lang }} -Pandroid.testInstrumentationRunnerArguments.minutes=${{ github.event.inputs.minutes }} -Pandroid.testInstrumentationRunnerArguments.timeout_msec=19800000; adb logcat -d -s DerashtudioReal:I | cut -c1-4000; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

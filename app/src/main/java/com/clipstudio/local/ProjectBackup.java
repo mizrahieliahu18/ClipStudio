@@ -162,7 +162,7 @@ final class ProjectBackup {
             if (conferences != null) for (File dir : conferences) {
                 JSONObject data = json(new File(dir,"project.json"));
                 if (!EditorialProject.projectId(data.getString("source"),data.getString("method"),
-                        WhisperEngine.Model.valueOf(data.getString("model"))).equals(dir.getName())
+                        WhisperEngine.Model.valueOf(data.getString("model")),data.optString("language","es")).equals(dir.getName())
                         || data.optJSONArray("blocks") == null || data.optJSONArray("drafts") == null
                         || data.optJSONArray("briefs") == null) throw new IOException("Proyecto editorial no válido.");
             }

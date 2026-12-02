@@ -43,7 +43,7 @@ Java_com_clipstudio_local_WhisperEngine_releaseNative(JNIEnv*, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_clipstudio_local_WhisperEngine_transcribeNative(
-        JNIEnv* env, jclass, jstring path, jfloatArray pcm, jint threads, jobject callback) {
+        JNIEnv* env, jclass, jstring path, jfloatArray pcm, jint threads, jobject callback, jstring lang, jstring hint) {
     std::lock_guard<std::mutex> lock(model_mutex);
     if (!path || !pcm) return fail(env, "Modelo o audio inválido.");
     const char* raw_path = env->GetStringUTFChars(path, nullptr);
@@ -64,14 +64,12 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
     env->GetFloatArrayRegion(pcm, 0, n, samples.data());
     if (env->ExceptionCheck()) return nullptr;
     auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    params.language = "es";
-    // Spelling hint: Whisper writes these Torah terms the way the author does instead of guessing.
-    params.initial_prompt = "Shiur de Torá en español. Hashem, Torá, Pasuk, Perashá, Jajamim, Rabí, Midrash, Guemará, Mishná, "
-        "Tehilim, Mitzvá, Mitzvot, Tefilá, Berajá, Teshubá, Tzedaká, Emuná, Mashíaj, Tzadik, Tzadikim, Shabat, Pésaj, "
-        "Bet Hamikdash, Bet Hakenéset, Yeshibá, Abrej, Gan Eden, Lashón Hará, Yetzer Hará, Rashi, Rambam, Zóhar, Bereshit, "
-        "Abraham, Sará, Itzjak, Ribká, Yaakob, Esav, Rajel, Leá, Labán, Yosef, Moshé, Aharón, Kóraj, Nóaj, Eliahu, "
-        "Shemuel, Shaul, Yehudá, Shelomó, Yehoshúa, Akibá, Yojanán, Sedom, Kenaan, Mitzráim, Yerushaláim, Pelishtim, Abimélej, "
-        "Yehudim, Steipler, Jazón Ish, Gaón de Vilna.";
+    std::string language = "es", prompt;
+    if (lang) { const char* l = env->GetStringUTFChars(lang, nullptr); if (l) { language = l; env->ReleaseStringUTFChars(lang, l); } }
+    if (hint) { const char* h = env->GetStringUTFChars(hint, nullptr); if (h) { prompt = h; env->ReleaseStringUTFChars(hint, h); } }
+    params.language = language.c_str();
+    // Spelling hint: Whisper writes Torah terms the way the community does instead of guessing.
+    params.initial_prompt = prompt.empty() ? nullptr : prompt.c_str();
     params.n_threads = std::max(1, static_cast<int>(threads));
     params.translate = false;
     params.print_progress = false;

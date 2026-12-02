@@ -20,9 +20,14 @@ final class EditorialProject {
 
     EditorialProject(Context c, String source, boolean fromYoutube, String method,
                      WhisperEngine.Model model, String dictionary) throws Exception {
+        this(c, source, fromYoutube, method, model, dictionary, ClassLanguage.current(c));
+    }
+
+    EditorialProject(Context c, String source, boolean fromYoutube, String method,
+                     WhisperEngine.Model model, String dictionary, String language) throws Exception {
         context = c.getApplicationContext();
         key = source;
-        folder = new File(context.getFilesDir(), "editorial/" + projectId(source, method, model));
+        folder = new File(context.getFilesDir(), "editorial/" + projectId(source, method, model, language));
         if (!folder.exists() && !folder.mkdirs()) throw new IOException("No se pudo crear proyecto.");
         stateFile = new AtomicFile(new File(folder, "project.json"));
         if (stateFile.getBaseFile().exists()) {
@@ -34,6 +39,7 @@ final class EditorialProject {
             state.put("method", method);
             state.put("model", model.name());
             state.put("dictionary", dictionary);
+            state.put("language", language);
             state.put("blocks", new JSONArray());
             state.put("timelineVersion", 1);
             state.put("drafts", new JSONArray());
@@ -43,8 +49,14 @@ final class EditorialProject {
     }
 
     static String projectId(String source, String method, WhisperEngine.Model model) throws Exception {
+        return projectId(source, method, model, "es");
+    }
+
+    /** Spanish keeps the old id, so classes made before the language choice are found again. */
+    static String projectId(String source, String method, WhisperEngine.Model model, String language) throws Exception {
+        String lang = language == null || language.equals("es") ? "" : "\n" + language;
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(
-                (source + "\n" + method + "\n" + model.name()).getBytes(StandardCharsets.UTF_8));
+                (source + "\n" + method + "\n" + model.name() + lang).getBytes(StandardCharsets.UTF_8));
         StringBuilder id = new StringBuilder();
         for (byte b : digest) id.append(String.format(Locale.ROOT, "%02x", b & 255));
         return id.toString();
@@ -63,6 +75,7 @@ final class EditorialProject {
     }
 
     String text(String name) { return state.optString(name, ""); }
+    String language() { return state.optString("language", "es"); }
 
     static List<EditorialProject> library(Context c) {
         List<EditorialProject> result = new ArrayList<>();
@@ -77,7 +90,7 @@ final class EditorialProject {
                 JSONObject data = new JSONObject(new String(file.readFully(), StandardCharsets.UTF_8));
                 result.add(new EditorialProject(c, data.getString("source"), data.getBoolean("youtube"),
                         data.getString("method"), WhisperEngine.Model.valueOf(data.getString("model")),
-                        data.optString("dictionary", "")));
+                        data.optString("dictionary", ""), data.optString("language", "es")));
             } catch (Exception e) {
                 android.util.Log.w("ClipStudio", "No se pudo abrir proyecto editorial " + folder.getName(), e);
             }
@@ -159,6 +172,7 @@ final class EditorialProject {
             duration = Long.parseLong(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0;
         }
         if (!Double.isFinite(duration) || duration <= 0) throw new IOException("Duración desconocida.");
+        if (state.optDouble("maxSeconds", 0) > 0) duration = Math.min(duration, state.optDouble("maxSeconds")); // checks only
         JSONArray blocks = state.getJSONArray("blocks");
         state.put("duration", duration);
         state.put("durationVerified", true);
@@ -167,7 +181,7 @@ final class EditorialProject {
         String geminiKey = GeminiWriter.key(context);
         if (blocks.length() == 0 && !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context)) {
             try {
-                java.util.List<GeminiWriter.Line> lines = GeminiWriter.transcribe(context, geminiKey, uri, duration, glossary(), status);
+                java.util.List<GeminiWriter.Line> lines = GeminiWriter.transcribe(context, geminiKey, uri, duration, glossary(), language(), status);
                 double a0 = -1, last = 0;
                 StringBuilder text = new StringBuilder();
                 JSONArray timed = new JSONArray();
@@ -202,7 +216,7 @@ final class EditorialProject {
             final int done = (int)Math.floor(100 * a / duration);
             status.set(prefix + "(" + done + "%)");
             final double blockStart = a, blockEnd = b;
-            String raw = WhisperEngine.transcribe(context, uri, a, b, model, s -> {
+            String raw = WhisperEngine.transcribe(context, uri, a, b, model, language(), s -> {
                 java.util.regex.Matcher m = java.util.regex.Pattern.compile("Whisper: transcribiendo bloque \\((\\d+)%\\)").matcher(s);
                 if (m.find()) {
                     double fraction = Math.min(100, Integer.parseInt(m.group(1))) / 100.0;
@@ -339,12 +353,12 @@ final class EditorialProject {
                     for (int i = 0; i < bl.length(); i++) all.append(prose(bl.getJSONObject(i).optString("raw"))).append("\n\n");
                     status.set("Redactando el Word con Gemini…");
                     full = clean(GeminiWriter.full(geminiKey, all.toString(), glossary(),
-                            WritingStyle.get(context), state.optString("title")));
+                            WritingStyle.get(context), state.optString("title"), language()));
                     state.put("full", full); state.put("writer", "gemini"); save();
                 }
                 if (!brief) return full;
                 status.set("Preparando el folleto con Gemini…");
-                String b = clean(GeminiWriter.brief(geminiKey, full));
+                String b = clean(GeminiWriter.brief(geminiKey, full, language()));
                 state.put("brief", b); save();
                 return b;
             } catch (java.util.concurrent.CancellationException e) { throw e; }
@@ -362,39 +376,50 @@ final class EditorialProject {
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (int i = 0; i < drafts.length(); i++) DraftCleaner.clean(drafts.optString(i), drafts.optString(i), seen);
         try (EditorialModel editor = new EditorialModel(context, status, !fine)) {
+            // Faithful mode: the small AI only polishes short pieces; each answer is checked and,
+            // if it strays, the cleaned words of the class are kept instead. Headings every ~4-5 minutes.
+            String lang = language(), langWord = ClassLanguage.word(lang);
             for (int i = drafts.length(); i < blocks.length(); i++) {
-                JSONObject block = blocks.getJSONObject(i);
-                String raw = prose(block.optString("raw"));
+                String raw = FaithfulWriter.tidy(prose(blocks.getJSONObject(i).optString("raw")), lang);
                 final int section = i, sections = blocks.length();
-                final boolean strict = context.getSharedPreferences("writing", Context.MODE_PRIVATE).getBoolean("strict", false);
-                status.set("Redactando el Word · sección " + (i + 1) + " de " + sections);
-                editor.onProgress(p -> status.set("Redactando el Word · sección " + (section + 1) + " de " + sections
-                        + " (" + (100 * section + p / (strict ? 2 : 1)) / sections + "%)"), raw.length() / 4);
-                String result = "";
+                StringBuilder out = new StringBuilder();
                 if (!raw.trim().isEmpty()) {
-                    result = editor.generate("Redacta este fragmento como sección de una conferencia escrita. "
-                            + "Escríbelo como texto de libro en párrafos corridos: no copies la transcripción frase por frase, "
-                            + "no incluyas tiempos ni marcas, corrige la gramática del habla oral. "
-                            + "Conserva los argumentos, historias y ejemplos QUE ESTÁN EN LA FUENTE, sin resumir en exceso y sin agregar nada. "
-                            + "Elimina muletillas, no inventes introducción ni cierre. Escribe párrafos completos. "
-                            + "Incluye un subtítulo con ## solamente si hay un tema claramente nuevo. "
-                            + "Diccionario de grafías (no son hechos): " + dictionary, raw, DraftCleaner.limit(raw));
-                    if (strict) {
-                    editor.onProgress(p -> status.set("Revisando fidelidad · sección " + (section + 1) + " de " + sections
-                            + " (" + (100 * section + 50 + p / 2) / sections + "%)"), raw.length() / 4);
-                    String previous = i > 0 ? drafts.optString(i - 1) : "";
-                    if (previous.length() > 350) previous = previous.substring(previous.length() - 350);
-                    result = editor.generate("Revisa la REDACCIÓN contra la FUENTE ORIGINAL. "
-                            + "Elimina afirmaciones no sustentadas, recupera enseñanzas, ejemplos y argumentos omitidos, "
-                            + "corrige solo errores evidentes de redacción; conserva grafías hebreas y marca dudas. "
-                            + "No reproduzcas la sección anterior ni inventes enlaces. Devuelve la sección revisada completa, "
-                            + "con subtítulo ## si procede. "
-                            + "Diccionario de grafías: " + dictionary,
-                            "FINAL DE LA SECCIÓN ANTERIOR (solo contexto):\n" + previous
-                            + "\n\nFUENTE ORIGINAL:\n" + raw + "\n\nREDACCIÓN A REVISAR:\n" + result, 1200);
+                    if (i % 3 == 0) {
+                        StringBuilder topic = new StringBuilder(raw);
+                        for (int k = i + 1; k < Math.min(blocks.length(), i + 3) && topic.length() < 2400; k++)
+                            topic.append(' ').append(prose(blocks.getJSONObject(k).optString("raw")));
+                        String src = topic.length() > 2400 ? topic.substring(0, 2400) : topic.toString();
+                        status.set("Redactando el Word · sección " + (i + 1) + " de " + sections);
+                        editor.onProgress(p -> { }, 20);
+                        try {
+                            String h = FaithfulWriter.heading(src, editor.polish("Escribe un subtítulo de 3 a 7 palabras, en " + langWord
+                                    + ", que nombre el tema principal de este fragmento. Usa solo palabras e ideas del fragmento. Responde solo el subtítulo.", src, 24, lang));
+                            if (!h.isEmpty()) out.append("## ").append(h).append("\n\n");
+                        } catch (java.util.concurrent.CancellationException e) { throw e; }
+                        catch (java.io.InterruptedIOException e) { throw e; }
+                        catch (Exception ignored) { }
+                    }
+                    List<String> pieces = FaithfulWriter.chunks(raw, 110);
+                    for (int c = 0; c < pieces.size(); c++) {
+                        String piece = pieces.get(c);
+                        final int pc = c, pn = pieces.size();
+                        editor.onProgress(p -> status.set("Redactando el Word · sección " + (section + 1) + " de " + sections
+                                + " (" + (100 * section + (100 * pc + p) / pn) / sections + "%)"), piece.length() / 3);
+                        String polished = piece;
+                        try {
+                            String got = clean(editor.polish("Corrige este fragmento de una clase hablada para que se lea bien escrito, en " + langWord + ": "
+                                    + "puntuación, mayúsculas, quita muletillas, repeticiones y frases cortadas. "
+                                    + "NO resumas, NO agregues nada, NO cambies el sentido ni el orden, NO traduzcas. "
+                                    + "Respeta estas grafías: " + dictionary + ". Devuelve solo el texto corregido.", piece, piece.length() / 3 + 60, lang));
+                            if (FaithfulWriter.faithful(piece, got)) { polished = got.replaceAll("\\s*\\n+\\s*", " "); state.put("piecesPolished", state.optInt("piecesPolished") + 1); }
+                            else state.put("piecesKept", state.optInt("piecesKept") + 1);
+                        } catch (java.util.concurrent.CancellationException e) { throw e; }
+                        catch (java.io.InterruptedIOException e) { throw e; }
+                        catch (Exception ignored) { }
+                        out.append(polished).append("\n\n");
                     }
                 }
-                drafts.put(DraftCleaner.clean(clean(result), raw, seen));
+                drafts.put(DraftCleaner.clean(out.toString().trim(), raw, seen));
                 save();
                 status.set("Redactando el Word · sección " + (i + 1) + " de " + blocks.length() + " lista (" + (100 * drafts.length() / blocks.length()) + "%)");
             }

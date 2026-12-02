@@ -39,7 +39,7 @@ final class WhisperEngine {
         boolean visible = me.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE;
         return Math.max(1, Math.min(visible ? 4 : 2, cores));
     }
-    private static native byte[] transcribeNative(String path, float[] pcm, int threads, NativeProgress callback);
+    private static native byte[] transcribeNative(String path, float[] pcm, int threads, NativeProgress callback, String language, String hint);
     private static final class NativeProgress {
         final YouTubeEngine.Status status;
         RuntimeException error;
@@ -70,8 +70,13 @@ final class WhisperEngine {
         verifiedPath = null;
     }
 
+    static String transcribe(Context context, Uri source, double a, double b,
+                             Model selected, YouTubeEngine.Status status) throws Exception {
+        return transcribe(context, source, a, b, selected, ClassLanguage.current(context), status);
+    }
+
     static synchronized String transcribe(Context context, Uri source, double a, double b,
-                                           Model selected, YouTubeEngine.Status status) throws Exception {
+                                           Model selected, String language, YouTubeEngine.Status status) throws Exception {
         if (!Double.isFinite(a) || !Double.isFinite(b) || a < 0 || b <= a || b - a > 180) {
             throw new IllegalArgumentException("Selecciona un intervalo válido de hasta 3 minutos.");
         }
@@ -81,7 +86,7 @@ final class WhisperEngine {
         int threads = threadsNow();
         status.set("Whisper: preparando transcripción…");
         NativeProgress progress = new NativeProgress(status);
-        byte[] result = transcribeNative(model.getAbsolutePath(), samples, threads, progress);
+        byte[] result = transcribeNative(model.getAbsolutePath(), samples, threads, progress, language, ClassLanguage.whisperPrompt(language));
         if (progress.error != null) throw progress.error;
         if (result == null) throw new IOException("Whisper no devolvió resultado.");
         return new String(result, StandardCharsets.UTF_8).trim();

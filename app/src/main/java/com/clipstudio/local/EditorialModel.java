@@ -52,6 +52,13 @@ final class EditorialModel implements AutoCloseable {
         return generateWithRole(instruction,source,limit,"Eres un editor profesional de textos en español. Devuelve solo la redacción solicitada, sin explicación del proceso. "
                 + "El estilo dicta la forma, nunca el contenido: cita solo lo que está en la fuente. " + style);
     }
+    /** Light editing in the class language; the caller checks the answer against the source. */
+    String polish(String instruction, String source, int limit, String language) throws Exception {
+        String role = "en".equals(language) ? "Eres un corrector de estilo. El texto está en inglés y tu respuesta debe estar en inglés."
+                : "he".equals(language) ? "Eres un corrector de estilo. El texto está en hebreo y tu respuesta debe estar en hebreo."
+                : "Eres un corrector de estilo de textos en español.";
+        return generateWithRole(instruction, source, limit, role + " Devuelve solo el texto pedido, sin explicación.");
+    }
     String evaluate(String instruction,String source,int limit)throws Exception {
         return generateWithRole(instruction,source,limit,"Eres un editor audiovisual que evalúa fragmentos. Devuelve únicamente el objeto JSON solicitado, sin markdown.");
     }

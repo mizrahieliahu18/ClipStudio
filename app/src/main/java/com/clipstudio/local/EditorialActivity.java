@@ -82,6 +82,8 @@ public final class EditorialActivity extends Activity {
         sourceLabel.setText(local == null ? "Ningún archivo elegido" : "Archivo local seleccionado"); pick.addView(sourceLabel);
         pick.setClickable(true); pick.setOnClickListener(v -> { if (!working) chooseLocal(); }); StudioUi.pressable(pick); controls.add(pick);
         card.addView(pick);
+        View line2 = new View(this); line2.setBackgroundColor(StudioUi.BORDER); card.addView(line2, new LinearLayout.LayoutParams(-1, 1));
+        View lang = ClassLanguage.row(this); card.addView(lang); controls.add(lang);
         StudioUi.add(layout, card);
         TextView library = new TextView(this); library.setText("Ver clases ya transcritas"); library.setTextSize(14); library.setTextColor(StudioUi.ACCENT);
         library.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 10), 0, 0); library.setOnClickListener(v -> { if (!working) openLibrary(); });

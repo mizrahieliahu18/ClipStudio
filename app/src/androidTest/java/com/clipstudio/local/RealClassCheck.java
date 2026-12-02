@@ -34,6 +34,10 @@ public class RealClassCheck {
         };
         c.getSharedPreferences("yt_dlp", Context.MODE_PRIVATE).edit().clear().commit();
         YouTubeEngine.updateDaily(c);
+        android.os.Bundle args = androidx.test.platform.app.InstrumentationRegistry.getArguments();
+        String lang = args.getString("lang", "es");
+        ClassLanguage.set(c, ClassLanguage.indexOf(lang));
+        Log.i(TAG, "language: " + lang);
         EditorialProject p;
         if (PodcastSource.isPodcast(url)) {
             PodcastSource.Episode ep = PodcastSource.resolve(url);
@@ -44,6 +48,8 @@ public class RealClassCheck {
             Log.i(TAG, "title: " + CreateDrafts.youtubeTitle(url));
             p = new EditorialProject(c, YouTubeEngine.checkUrl(url), true, "whisper", WhisperEngine.Model.BASE, "");
         }
+        int minutes = Integer.parseInt(args.getString("minutes", "0"));
+        if (minutes > 0) { p.state.put("maxSeconds", minutes * 60); p.save(); Log.i(TAG, "only first " + minutes + " min"); }
         long t0 = SystemClock.elapsedRealtime();
         try { p.transcribe(status); }
         catch (Exception e) { print("ERROR", android.util.Log.getStackTraceString(e)); throw e; }
@@ -59,6 +65,7 @@ public class RealClassCheck {
         long t2 = SystemClock.elapsedRealtime();
         Log.i(TAG, "word " + (t2 - t1) / 1000 + " s");
         print("WORD", full);
+        Log.i(TAG, "pieces polished by AI: " + p.state.optInt("piecesPolished") + " · kept as said: " + p.state.optInt("piecesKept"));
         String brief = p.draft(true, status);
         long t3 = SystemClock.elapsedRealtime();
         Log.i(TAG, "folleto " + (t3 - t2) / 1000 + " s");

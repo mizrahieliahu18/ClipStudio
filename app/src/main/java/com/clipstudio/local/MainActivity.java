@@ -262,6 +262,8 @@ public class MainActivity extends Activity {
         chev.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.MUTED));phone.addView(chev,new LinearLayout.LayoutParams(dp(20),dp(20)));
         phone.setClickable(true);phone.setOnClickListener(v->{if(!working)chooseAutomaticVideo();});StudioUi.pressable(phone);controls.add(phone);
         videoCard.addView(phone,new LinearLayout.LayoutParams(-1,-2));
+        android.view.View langLine=new android.view.View(this);langLine.setBackgroundColor(StudioUi.BORDER);videoCard.addView(langLine,new LinearLayout.LayoutParams(-1,1));
+        android.view.View langRow=ClassLanguage.row(this);videoCard.addView(langRow);controls.add(langRow);
         LinearLayout.LayoutParams vcp=new LinearLayout.LayoutParams(-1,-2);vcp.bottomMargin=dp(8);createPage.addView(videoCard,vcp);
         youtube.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence t,int a,int b,int c){}
@@ -348,7 +350,6 @@ public class MainActivity extends Activity {
         StudioUi.toggle(word,"Redacción fina","Usa la IA grande: redacta mejor, pero tarda más y gasta más batería.",fine);
         Switch strict=new Switch(this);strict.setChecked(writing.getBoolean("strict",false));
         strict.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("strict",checked).apply());
-        StudioUi.toggle(word,"Doble revisión","Compara cada parte con lo que se dijo para no perder nada. Tarda el doble.",strict);
         StudioUi.item(word,"Diseño del folleto","Tu logo, color, letra y pie de página.",()->BookletEditor.open(this));
 
         LinearLayout look=StudioUi.section(settingsPage,"Apariencia",null);
