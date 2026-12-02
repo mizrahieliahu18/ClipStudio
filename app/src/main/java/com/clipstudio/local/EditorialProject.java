@@ -166,13 +166,13 @@ final class EditorialProject {
             File saved=new File(folder,"local.media");
             uri=saved.isFile()?Uri.fromFile(saved):Uri.parse(key);
         }
-        double duration;
+        double measured;
         try (MediaMetadataRetriever meta = new MediaMetadataRetriever()) {
             meta.setDataSource(context, uri);
-            duration = Long.parseLong(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0;
+            measured = Long.parseLong(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0;
         }
+        final double duration = state.optDouble("maxSeconds", 0) > 0 ? Math.min(measured, state.optDouble("maxSeconds")) : measured; // limit: checks only
         if (!Double.isFinite(duration) || duration <= 0) throw new IOException("Duración desconocida.");
-        if (state.optDouble("maxSeconds", 0) > 0) duration = Math.min(duration, state.optDouble("maxSeconds")); // checks only
         JSONArray blocks = state.getJSONArray("blocks");
         state.put("duration", duration);
         state.put("durationVerified", true);
