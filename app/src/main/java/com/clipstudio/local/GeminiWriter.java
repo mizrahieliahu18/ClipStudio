@@ -60,6 +60,10 @@ final class GeminiWriter {
      * Each one must stand alone: a clear hook at the start and a closed idea at the end.
      */
     static JSONArray pickClips(String key, String timedTranscript, int count, int maxSeconds, String focus) throws Exception {
+        return pickClips(key, timedTranscript, count, maxSeconds, focus, "");
+    }
+
+    static JSONArray pickClips(String key, String timedTranscript, int count, int maxSeconds, String focus, String learned) throws Exception {
         String prompt = "Eres editor de videos cortos (Shorts/Reels) de clases de Torá. Abajo está la transcripción con el segundo exacto "
                 + "en que empieza cada frase, en formato [segundos] texto.\n\n"
                 + "Elige los " + count + " mejores momentos para Shorts. Cada uno:\n"
@@ -69,6 +73,7 @@ final class GeminiWriter {
                 + "- se entiende solo, sin haber visto el resto de la clase;\n"
                 + "- no se encima con los otros.\n"
                 + (focus == null || focus.trim().isEmpty() ? "" : "- Da prioridad a este tema: " + focus.trim() + "\n")
+                + (learned == null || learned.trim().isEmpty() ? "" : "\n" + learned.trim() + "\n\n")
                 + "Responde SOLO con un arreglo JSON: [{\"start\": segundos, \"end\": segundos, \"title\": \"título corto y atractivo\", "
                 + "\"reason\": \"por qué funciona\"}], usando los segundos de las frases.\n\nTRANSCRIPCIÓN:\n" + timedTranscript;
         String text = generate(key, prompt).trim();

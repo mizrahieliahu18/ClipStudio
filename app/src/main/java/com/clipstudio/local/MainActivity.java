@@ -1124,6 +1124,14 @@ public class MainActivity extends Activity {
             item.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
             Runnable open=()->{if(working)return;autosave();openProjectName=clip;restore(state);showPage(editPage);};
             final ProjectFolders.Folder owner=currentFolder;
+            TextView up=new TextView(this),down=new TextView(this);
+            Runnable paintVote=()->{int v=ClipFeedback.vote(this,clip);up.setAlpha(v>0?1f:0.35f);down.setAlpha(v<0?1f:0.35f);};
+            for(TextView vt:new TextView[]{up,down}){vt.setText(vt==up?"👍":"👎");vt.setTextSize(18);vt.setGravity(Gravity.CENTER);
+                vt.setContentDescription(vt==up?"Me gusta":"No me gusta");
+                vt.setOnClickListener(v->{int want=vt==up?1:-1;int now=ClipFeedback.vote(this,clip);ClipFeedback.rate(this,clip,state,now==want?0:want);paintVote.run();
+                    if(now!=want)Snack.show(this,want>0?"Anotado: buscaré más momentos así.":"Anotado: evitaré momentos así.",null,null);});
+                item.addView(vt,new LinearLayout.LayoutParams(dp(40),dp(44)));}
+            paintVote.run();
             item.addView(dots(null));
             android.view.View clipDots=item.getChildAt(item.getChildCount()-1);
             clipDots.setOnClickListener(v->menu(v,new String[]{"Editar","Eliminar"},new Runnable[]{open,()->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);}}));

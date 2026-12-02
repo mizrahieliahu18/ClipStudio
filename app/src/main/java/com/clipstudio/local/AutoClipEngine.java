@@ -57,7 +57,7 @@ final class AutoClipEngine {
                 status.set("Gemini está eligiendo los mejores momentos…");
                 StringBuilder timed=new StringBuilder();
                 for(YouTubeEngine.Suggestion s:timeline.cues)timed.append('[').append(Math.round(s.a*10)/10.0).append("] ").append(s.text).append('\n');
-                org.json.JSONArray picks=GeminiWriter.pickClips(GeminiWriter.key(c),timed.toString(),count,limit,focus);
+                org.json.JSONArray picks=GeminiWriter.pickClips(GeminiWriter.key(c),timed.toString(),count,limit,focus,ClipFeedback.hints(c)+wordTopics(c,online?url:String.valueOf(local)));
                 org.json.JSONArray plan=snap(picks,timeline,count,limit);
                 if(plan.length()>0){
                     android.util.AtomicFile atomic=new android.util.AtomicFile(planFile);
@@ -121,6 +121,28 @@ final class AutoClipEngine {
     }
 
     /** Who picks the moments: "gemini", "ia" (phone + AI review) or "rapido". Set by the service per job. */
+    /** If the class already has its Word, its headings tell the picker the main ideas. Nothing if there is no Word. */
+    static String wordTopics(Context c, String source) {
+        try {
+            String k = ProjectFolders.key(source);
+            for (EditorialProject p : EditorialProject.library(c)) {
+                if (!ProjectFolders.key(p.key).equals(k)) continue;
+                String text = p.state.has("fullEdited") ? p.text("fullEdited") : p.text("full");
+                if (text.trim().isEmpty()) continue;
+                StringBuilder t = new StringBuilder();
+                for (String line : text.split("\\r?\\n")) {
+                    String l = line.trim();
+                    if (!l.startsWith("#")) continue;
+                    if (t.length() > 0) t.append("; ");
+                    t.append(l.replaceFirst("^#+\\s*", ""));
+                }
+                if (t.length() == 0) continue;
+                return "Temas principales de la clase, según su documento escrito: " + t + ". Prefiere momentos que expliquen bien estos temas.\n";
+            }
+        } catch (Exception ignored) { }
+        return "";
+    }
+
     static volatile String picker="rapido";
 
     /** Gemini's times snapped to real phrase boundaries, within the length limit, without overlaps. */
