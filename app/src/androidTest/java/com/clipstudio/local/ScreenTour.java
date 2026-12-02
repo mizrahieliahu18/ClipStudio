@@ -65,6 +65,8 @@ public class ScreenTour {
             call(s, "editDictionary"); pause(1200); shot("11-diccionario");
             pressBack(); pause(800);
             call(s, "editGemini"); pause(1200); shot("12-gemini");
+            pressBack(); pause(800);
+            s.onActivity(BookletEditor::open); pause(1200); shot("13-folleto");
         }
         // The app (and its files) is uninstalled after the test: copy the shots where adb can pull them.
         android.os.ParcelFileDescriptor pfd = InstrumentationRegistry.getInstrumentation().getUiAutomation()

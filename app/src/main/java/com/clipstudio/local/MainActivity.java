@@ -348,6 +348,7 @@ public class MainActivity extends Activity {
         Switch strict=new Switch(this);strict.setChecked(writing.getBoolean("strict",false));
         strict.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("strict",checked).apply());
         StudioUi.toggle(word,"Doble revisión","Compara cada parte con lo que se dijo para no perder nada. Tarda el doble.",strict);
+        StudioUi.item(word,"Diseño del folleto","Tu logo, color, letra y pie de página.",()->BookletEditor.open(this));
 
         LinearLayout look=StudioUi.section(settingsPage,"Apariencia",null);
         StudioUi.choice(look,"Tema","Automático sigue el modo de tu teléfono.",new String[]{"Automático","Oscuro","Claro"},StudioUi.appearance(this),
@@ -1780,6 +1781,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==BookletEditor.PICK_LOGO){if(result==RESULT_OK&&data!=null)BookletEditor.picked(this,data.getData());return;}
         if(request==DriveSync.REQUEST){if(result==RESULT_OK)DriveSync.onResult(this,data,this::syncDone);else syncDone(false,"No se dio el permiso de Google. Vuelve a intentarlo y toca «Permitir».");return;}
         if ((request == 81 || request == 82) && result == RESULT_OK && data != null && data.getData() != null) {
             final Uri destination = data.getData();

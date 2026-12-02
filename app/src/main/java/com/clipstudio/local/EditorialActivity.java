@@ -548,7 +548,7 @@ public final class EditorialActivity extends Activity {
             try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
                 if (out == null) throw new IllegalStateException("No se pudo abrir destino.");
                 EditorialDocx.write(out, exportTitle, author.getText().toString(), date.getText().toString(),
-                        exportBody, exportBooklet);
+                        exportBody, exportBooklet, exportBooklet ? BookletDesign.load(this) : null);
                 note("Documento Word guardado.");
                 Intent share = new Intent(Intent.ACTION_SEND);
                 share.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
