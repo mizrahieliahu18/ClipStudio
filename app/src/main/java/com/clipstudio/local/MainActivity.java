@@ -943,6 +943,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<labels.length;i++){String k=keys.get(i);labels[i]=k.equals("full")?"Documento Word":k.equals("brief")?"Folleto Word":"Video "+(job.clips().indexOf(k)+1);}
         new Sheet(this).setTitle("Compartir archivo").setItems(labels,(d,index)->{
             String k=keys.get(index);Uri uri=Uri.parse(items.optString(k));
+            if(k.startsWith("clip_")){ShareTargets.video(this,uri);return;}
             Intent send=new Intent(Intent.ACTION_SEND);send.setType(k.startsWith("clip_")?"video/mp4":"application/vnd.openxmlformats-officedocument.wordprocessingml.document");
             send.putExtra(Intent.EXTRA_STREAM,uri);send.setClipData(android.content.ClipData.newRawUri("Derashtudio",uri));send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(send,"Compartir"));
         }).setNegativeButton("Cerrar",null).show();
@@ -1170,11 +1171,41 @@ public class MainActivity extends Activity {
         m.show();
     }
 
+    private ProjectFolders.Folder coverFolder;private boolean coverFromList;
+    /** Saves the chosen picture as the project's cover, cropped to 16:9. */
+    private void setCover(Uri uri){
+        final ProjectFolders.Folder f=coverFolder;if(f==null||uri==null)return;
+        new Thread(()->{
+            boolean ok=false;
+            try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeStream(in);
+                if(b!=null){
+                    int w=b.getWidth(),h=b.getHeight(),cw=w,ch=w*9/16;if(ch>h){ch=h;cw=h*16/9;}
+                    android.graphics.Bitmap crop=android.graphics.Bitmap.createBitmap(b,(w-cw)/2,(h-ch)/2,cw,ch);
+                    android.graphics.Bitmap out=android.graphics.Bitmap.createScaledBitmap(crop,Math.min(960,cw),Math.min(960,cw)*9/16,true);
+                    try(java.io.FileOutputStream o=new java.io.FileOutputStream(ProjectFolders.thumbFile(this,"folder-"+f.key()))){out.compress(android.graphics.Bitmap.CompressFormat.JPEG,88,o);}
+                    getSharedPreferences("covers",MODE_PRIVATE).edit().putBoolean(f.key(),true).apply();ok=true;
+                }
+            }catch(Exception ignored){}
+            final boolean done=ok;
+            runOnUiThread(()->{if(!done){Snack.show(this,"No se pudo usar esa imagen.",null,null);return;}
+                Snack.show(this,"Portada cambiada.",null,null);if(coverFromList)showFolders();else showFolder(f);});
+        },"cover").start();
+    }
     private void folderMenu(ProjectFolders.Folder f,boolean fromList){
         java.util.List<String> labels=new java.util.ArrayList<>();java.util.List<Runnable> actions=new java.util.ArrayList<>();
         if(fromList){labels.add("Abrir");actions.add(()->showFolder(f));}
         labels.add("Cambiar nombre");actions.add(()->renameFolder(f));
         labels.add("Crear más clips");actions.add(()->startClipsFor(f));
+        labels.add("Cambiar portada");actions.add(()->{
+            java.io.File cover=ProjectFolders.thumbFile(this,"folder-"+f.key());
+            Runnable pick=()->{coverFolder=f;coverFromList=fromList;Intent i=new Intent(Intent.ACTION_GET_CONTENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);
+                startActivityForResult(Intent.createChooser(i,"Elige la portada"),92);};
+            if(getSharedPreferences("covers",MODE_PRIVATE).getBoolean(f.key(),false))
+                new Sheet(this).setTitle("Portada").setItems(new CharSequence[]{"Elegir otra imagen","Volver a la original"},(d,w)->{
+                    if(w==0)pick.run();else{cover.delete();getSharedPreferences("covers",MODE_PRIVATE).edit().remove(f.key()).apply();if(fromList)showFolders();else showFolder(f);}}).show();
+            else pick.run();
+        });
         labels.add("Eliminar proyecto");actions.add(()->confirmDeleteFolder(f));
         menu(menuAnchor,labels.toArray(new String[0]),actions.toArray(new Runnable[0]));
     }
@@ -1648,8 +1679,7 @@ public class MainActivity extends Activity {
     private void shareLastExport(){
         if(lastExportUri==null&&openProjectName!=null){try{Bundle state=drafts.load(openProjectName);String uri=state==null?"":state.getString("exportUri","");if(!uri.isEmpty())lastExportUri=Uri.parse(uri);}catch(Exception ignored){}}
         if(lastExportUri==null){note("Exporta el clip primero.");return;}
-        Intent i=new Intent(Intent.ACTION_SEND);i.setType("video/mp4");i.putExtra(Intent.EXTRA_STREAM,lastExportUri);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        i.setClipData(android.content.ClipData.newRawUri("Video",lastExportUri));startActivity(Intent.createChooser(i,"Compartir clip"));
+        ShareTargets.video(this,lastExportUri);
     }
     private void loadSource(Uri uri, Bundle state) {
         waveformVersion++;lastExportUri=null;
@@ -1802,6 +1832,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==92){if(result==RESULT_OK&&data!=null)setCover(data.getData());return;}
         if(request==BookletEditor.PICK_LOGO){if(result==RESULT_OK&&data!=null)BookletEditor.picked(this,data.getData());return;}
         if(request==DriveSync.REQUEST){if(result==RESULT_OK)DriveSync.onResult(this,data,this::syncDone);else syncDone(false,"No se dio el permiso de Google. Vuelve a intentarlo y toca «Permitir».");return;}
         if ((request == 81 || request == 82) && result == RESULT_OK && data != null && data.getData() != null) {
