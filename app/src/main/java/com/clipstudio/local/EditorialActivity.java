@@ -141,16 +141,45 @@ public final class EditorialActivity extends Activity {
         });
         paintGenerate();
         layout=documentPage;
-        StudioUi.heading(layout, "3 · Revisa tu documento");
-        button("Volver a datos de la conferencia",()->{saveEdit();showDocument(false);});
-        label("Borrador editorial editable · ## para subtítulos", 14);
+        // Document: shown as a printed page; "Editar" swaps it for the editable text.
+        LinearLayout top = new LinearLayout(this); top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView backDoc = new TextView(this); backDoc.setText("‹  Datos de la clase"); backDoc.setTextSize(15); backDoc.setTextColor(StudioUi.MUTED);
+        backDoc.setPadding(0, StudioUi.dp(this, 10), StudioUi.dp(this, 10), StudioUi.dp(this, 10));
+        backDoc.setOnClickListener(v -> { if (!working) { saveEdit(); showDocument(false); } });
+        top.addView(backDoc, new LinearLayout.LayoutParams(0, -2, 1));
+        editToggle = new TextView(this); editToggle.setText("Editar"); editToggle.setTextSize(15); editToggle.setGravity(android.view.Gravity.CENTER);
+        editToggle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        editToggle.setTextColor(StudioUi.TEXT); editToggle.setBackground(StudioUi.shape(this, StudioUi.SURFACE_HI, 0, 20));
+        editToggle.setPadding(StudioUi.dp(this, 18), 0, StudioUi.dp(this, 18), 0); StudioUi.pressable(editToggle);
+        editToggle.setOnClickListener(v -> { if (!working) setEditing(!editing); });
+        top.addView(editToggle, new LinearLayout.LayoutParams(-2, StudioUi.dp(this, 40)));
+        layout.addView(top);
+        paper = new TextView(this); paper.setTextIsSelectable(true);
+        paper.setBackground(StudioUi.shape(this, 0xfffdfcf9, 0xffe6e2d8, 6));
+        int pad = StudioUi.dp(this, 26); paper.setPadding(pad, StudioUi.dp(this, 32), pad, StudioUi.dp(this, 36));
+        paper.setTextColor(0xff262626); paper.setTextSize(16); paper.setLineSpacing(0, 1.3f);
+        paper.setTypeface(android.graphics.Typeface.SERIF); paper.setElevation(StudioUi.dp(this, 2));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, -2); pp.topMargin = StudioUi.dp(this, 12); pp.bottomMargin = StudioUi.dp(this, 6);
+        layout.addView(paper, pp);
+        editHint = label("Usa ## al inicio de una línea para un subtítulo.", 13);
         body = field("Aquí aparecerá el documento redactado", "", true);
-        button("Guardar borrador", this::saveEdit);
-        button("Exportar a Word (.docx)", this::export);
+        body.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
+            public void onTextChanged(CharSequence x, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable e) { if (!editing) renderPaper(); }
+        });
+        button("Guardar en Word (.docx)", this::export);
+        TextView more = new TextView(this); more.setText("Más opciones  ›"); more.setTextSize(14); more.setTextColor(StudioUi.MUTED);
+        more.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 16), 0, StudioUi.dp(this, 6)); layout.addView(more);
+        LinearLayout extra = new LinearLayout(this); extra.setOrientation(LinearLayout.VERTICAL); extra.setVisibility(View.GONE); layout.addView(extra);
+        more.setOnClickListener(v -> extra.setVisibility(extra.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        LinearLayout keep = layout; layout = extra;
         button("Consultar transcripción original",this::showTranscript);
         button("Revisar fuente y redacción por sección",this::reviewSections);
         button("Exportar transcripción original a Word", this::exportSource);
         button("Crear shorts de esta conferencia",this::sendToClips);
+        layout = keep;
+        setEditing(false);
         showDocument(false);
         jobHandler.post(poll);
         String completed=getIntent().getStringExtra("completedFolder");
@@ -190,7 +219,57 @@ public final class EditorialActivity extends Activity {
         }
     }
 
+    private TextView paper, editToggle, editHint;
+    private boolean editing;
+    private void setEditing(boolean on) {
+        if (!on && editing) saveEdit();
+        editing = on;
+        body.setVisibility(on ? View.VISIBLE : View.GONE); editHint.setVisibility(on ? View.VISIBLE : View.GONE);
+        paper.setVisibility(on ? View.GONE : View.VISIBLE);
+        editToggle.setText(on ? "Listo" : "Editar");
+        editToggle.setTextColor(on ? StudioUi.ON_ACCENT : StudioUi.TEXT);
+        editToggle.setBackground(StudioUi.shape(this, on ? StudioUi.ACCENT : StudioUi.SURFACE_HI, 0, 20));
+        if (!on) renderPaper();
+    }
+    /** Title, author and the text, laid out like the printed Word. */
+    private void renderPaper() {
+        if (paper == null) return;
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+        int ink = 0xff10253b;
+        String t = title.getText().toString().trim(); if (t.isEmpty()) t = "Conferencia";
+        int a0 = b.length(); b.append(t).append("\n");
+        b.setSpan(new android.text.style.RelativeSizeSpan(1.55f), a0, b.length(), 0);
+        b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), a0, b.length(), 0);
+        b.setSpan(new android.text.style.ForegroundColorSpan(ink), a0, b.length(), 0);
+        b.setSpan(new android.text.style.AlignmentSpan.Standard(android.text.Layout.Alignment.ALIGN_CENTER), a0, b.length(), 0);
+        String sub = (author.getText().toString().trim() + "   " + date.getText().toString().trim()).trim();
+        if (!sub.isEmpty()) {
+            int s0 = b.length(); b.append(sub).append("\n");
+            b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.ITALIC), s0, b.length(), 0);
+            b.setSpan(new android.text.style.ForegroundColorSpan(0xff777777), s0, b.length(), 0);
+            b.setSpan(new android.text.style.RelativeSizeSpan(0.85f), s0, b.length(), 0);
+            b.setSpan(new android.text.style.AlignmentSpan.Standard(android.text.Layout.Alignment.ALIGN_CENTER), s0, b.length(), 0);
+        }
+        b.append("\n");
+        String text = body.getText().toString();
+        if (text.trim().isEmpty()) b.append("Aquí aparecerá el documento redactado.");
+        for (String line : text.split("\\r?\\n")) {
+            String l = line.trim();
+            if (l.isEmpty()) continue;
+            boolean head = l.startsWith("#");
+            if (head) l = l.replaceFirst("^#+\\s*", "");
+            int p0 = b.length(); b.append(l).append("\n");
+            if (head) {
+                b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), p0, b.length(), 0);
+                b.setSpan(new android.text.style.ForegroundColorSpan(ink), p0, b.length(), 0);
+                b.setSpan(new android.text.style.RelativeSizeSpan(1.15f), p0, b.length(), 0);
+            }
+            b.append("\n");
+        }
+        paper.setText(b);
+    }
     private void showDocument(boolean visible){
+        if (visible && paper != null) setEditing(false);
         setupPage.setVisibility(visible?View.GONE:View.VISIBLE);documentPage.setVisibility(visible?View.VISIBLE:View.GONE);
         editorialScroll.post(()->editorialScroll.scrollTo(0,0));
     }

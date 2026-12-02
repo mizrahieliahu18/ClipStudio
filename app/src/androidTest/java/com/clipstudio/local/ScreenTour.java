@@ -68,6 +68,17 @@ public class ScreenTour {
             pressBack(); pause(800);
             s.onActivity(BookletEditor::open); pause(1200); shot("13-folleto");
         }
+        EditorialProject ep = new EditorialProject(c, "https://youtu.be/demoTour", true, "auto", WhisperEngine.Model.values()[0], "");
+        ep.state.put("transcribed", true); ep.state.put("title", "La fuerza de la Emuná"); ep.state.put("author", "");
+        ep.state.put("date", "Parashat Vayetzé");
+        ep.state.put("full", "## Una misión única\nLa Torá nos enseña que cada persona llega al mundo con una misión que nadie más puede cumplir. No es casualidad dónde nacimos ni qué pruebas nos tocan.\nPor eso el trabajo de cada día no se mide comparándonos con otros, sino con lo que nosotros mismos podemos llegar a ser.\n## La fuerza para cumplirla\nLa Emuná no es solo creer: es saber que cada paso está acompañado. Cuando lo vivimos así, el miedo deja de mandar.");
+        ep.save();
+        android.content.Intent wi = new android.content.Intent(c, EditorialActivity.class).putExtra("completedFolder", ep.folder.getName());
+        try (ActivityScenario<EditorialActivity> w = ActivityScenario.launch(wi)) {
+            pause(2000); shot("14-word");
+            w.onActivity(a -> { try { Method m = EditorialActivity.class.getDeclaredMethod("setEditing", boolean.class); m.setAccessible(true); m.invoke(a, true); } catch (Exception e) { throw new RuntimeException(e); } });
+            pause(800); shot("15-word-editar");
+        }
         // The app (and its files) is uninstalled after the test: copy the shots where adb can pull them.
         android.os.ParcelFileDescriptor pfd = InstrumentationRegistry.getInstrumentation().getUiAutomation()
                 .executeShellCommand("mkdir -p /data/local/tmp/screens");
