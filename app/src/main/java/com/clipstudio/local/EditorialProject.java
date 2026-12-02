@@ -162,6 +162,36 @@ final class EditorialProject {
         JSONArray blocks = state.getJSONArray("blocks");
         state.put("duration", duration);
         state.put("durationVerified", true);
+        // Gemini listens to the class (much faster, better with Hebrew) when there is a key and internet,
+        // unless the user chose the phone. Any failure falls back to Whisper below.
+        String geminiKey = GeminiWriter.key(context);
+        if (blocks.length() == 0 && !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context)) {
+            try {
+                java.util.List<GeminiWriter.Line> lines = GeminiWriter.transcribe(context, geminiKey, uri, duration, glossary(), status);
+                double a0 = -1, last = 0;
+                StringBuilder text = new StringBuilder();
+                JSONArray timed = new JSONArray();
+                for (int i = 0; i < lines.size(); i++) {
+                    GeminiWriter.Line l = lines.get(i);
+                    double end = i + 1 < lines.size() ? Math.max(l.start + 0.5, lines.get(i + 1).start) : Math.min(duration, l.start + 6);
+                    String clean = CaptionDictionary.applyText(l.text, state.optString("dictionary"));
+                    if (a0 < 0) a0 = l.start;
+                    if (l.start - a0 >= 90 || text.length() > 2000) { appendBlock(blocks, a0, last, text.toString(), timed); timed = new JSONArray(); text.setLength(0); a0 = l.start; }
+                    text.append("[").append(time(l.start)).append("] ").append(clean).append('\n');
+                    timed.put(timedCue(l.start, end, clean));
+                    last = end;
+                }
+                if (text.length() > 0) appendBlock(blocks, a0, last, text.toString(), timed);
+                state.put("transcriber", "gemini");
+                state.put("transcribed", true);
+                save();
+                return;
+            } catch (java.io.InterruptedIOException e) { throw e; }
+            catch (Exception e) {
+                state.put("blocks", new JSONArray()); blocks = state.getJSONArray("blocks");
+                status.set("Gemini no pudo escuchar la clase (" + e.getMessage() + "). Se escucha en el teléfono…");
+            }
+        }
         if (blocks.length() == 0) state.put("timelineVersion", 1);
         double a = blocks.length() == 0 ? 0 : blocks.getJSONObject(blocks.length() - 1).getDouble("end");
         WhisperEngine.Model model = WhisperEngine.Model.valueOf(state.getString("model"));
@@ -193,6 +223,14 @@ final class EditorialProject {
         }
         state.put("transcribed", true);
         save();
+    }
+
+    /** Hebrew terms with their correct spelling, for Gemini (user's own words first). */
+    private String glossary() {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        for (String rules : new String[]{state.optString("dictionary"), CaptionDictionary.DEFAULT_RULES})
+            for (String line : rules.split("\\r?\\n")) { int i = line.indexOf('='); if (i > 0) { String t = line.substring(i + 1).trim(); if (!t.isEmpty()) out.add(t); } }
+        return String.join(", ", out);
     }
 
     private static void appendBlock(JSONArray blocks, double a, double b, String raw, JSONArray timed) throws JSONException {
@@ -300,7 +338,7 @@ final class EditorialProject {
                     JSONArray bl = state.getJSONArray("blocks");
                     for (int i = 0; i < bl.length(); i++) all.append(prose(bl.getJSONObject(i).optString("raw"))).append("\n\n");
                     status.set("Redactando el Word con Gemini…");
-                    full = clean(GeminiWriter.full(geminiKey, all.toString(), state.optString("dictionary"),
+                    full = clean(GeminiWriter.full(geminiKey, all.toString(), glossary(),
                             WritingStyle.get(context), state.optString("title")));
                     state.put("full", full); state.put("writer", "gemini"); save();
                 }

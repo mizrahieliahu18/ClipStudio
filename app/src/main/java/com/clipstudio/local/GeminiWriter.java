@@ -85,6 +85,116 @@ final class GeminiWriter {
                 + "para que una IA escriba así. No agregues ejemplos concretos, citas ni fuentes. Responde solo con las instrucciones.");
     }
 
+    // ---------- listening: Gemini transcribes the audio itself ----------
+
+    /** One phrase with its start time in seconds. */
+    static final class Line { final double start; final String text; Line(double s, String t) { start = s; text = t; } }
+
+    /**
+     * Uploads the class audio (Files API), asks for a faithful transcription in 20-minute parts with
+     * [mm:ss] marks, then deletes the file. Returns phrases with absolute times.
+     */
+    static java.util.List<Line> transcribe(Context c, String key, android.net.Uri audio, double duration, String terms, YouTubeEngine.Status status) throws Exception {
+        String mime = c.getContentResolver().getType(audio);
+        String path = audio.getPath() == null ? "" : audio.getPath().toLowerCase(java.util.Locale.ROOT);
+        if (mime == null || mime.isEmpty()) mime = path.endsWith(".webm") ? "audio/webm" : path.endsWith(".mp3") || path.endsWith(".audio") ? "audio/mpeg" : path.endsWith(".mp4") ? "video/mp4" : "audio/mp4";
+        if (mime.startsWith("video/")) mime = mime.replace("video/", "audio/");
+        long size;
+        try (android.os.ParcelFileDescriptor fd = c.getContentResolver().openFileDescriptor(audio, "r")) { size = fd.getStatSize(); }
+        status.set("Gemini está escuchando la clase · subiendo el audio (0%)");
+        // 1) start resumable upload
+        HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/upload/v1beta/files").openConnection();
+        h.setRequestMethod("POST"); h.setDoOutput(true); h.setConnectTimeout(20000); h.setReadTimeout(60000);
+        h.setRequestProperty("x-goog-api-key", key);
+        h.setRequestProperty("X-Goog-Upload-Protocol", "resumable");
+        h.setRequestProperty("X-Goog-Upload-Command", "start");
+        h.setRequestProperty("X-Goog-Upload-Header-Content-Length", String.valueOf(size));
+        h.setRequestProperty("X-Goog-Upload-Header-Content-Type", mime);
+        h.setRequestProperty("Content-Type", "application/json");
+        try (OutputStream o = h.getOutputStream()) { o.write("{\"file\":{\"display_name\":\"clase\"}}".getBytes(StandardCharsets.UTF_8)); }
+        if (h.getResponseCode() >= 400) throw new java.io.IOException("Gemini no aceptó el audio (" + h.getResponseCode() + ").");
+        String uploadUrl = h.getHeaderField("X-Goog-Upload-URL");
+        if (uploadUrl == null) throw new java.io.IOException("Gemini no dio dónde subir el audio.");
+        // 2) upload the bytes
+        HttpURLConnection u = (HttpURLConnection) new URL(uploadUrl).openConnection();
+        u.setRequestMethod("POST"); u.setDoOutput(true); u.setFixedLengthStreamingMode(size);
+        u.setConnectTimeout(20000); u.setReadTimeout(600000);
+        u.setRequestProperty("X-Goog-Upload-Offset", "0");
+        u.setRequestProperty("X-Goog-Upload-Command", "upload, finalize");
+        try (InputStream in = c.getContentResolver().openInputStream(audio); OutputStream o = u.getOutputStream()) {
+            byte[] b = new byte[262144]; int n; long sent = 0; int shown = -1;
+            while ((n = in.read(b)) > 0) {
+                o.write(b, 0, n); sent += n;
+                int pct = (int) (sent * 100 / Math.max(1, size));
+                if (pct != shown && pct % 5 == 0) { shown = pct; status.set("Gemini está escuchando la clase · subiendo el audio (" + Math.min(10, pct / 10) + "%)"); }
+            }
+        }
+        JSONObject file = new JSONObject(read(u)).getJSONObject("file");
+        String name = file.getString("name"), fileUri = file.getString("uri");
+        try {
+            // 3) wait until Google has processed the file
+            for (int i = 0; i < 90 && !"ACTIVE".equals(file.optString("state")); i++) {
+                if ("FAILED".equals(file.optString("state"))) throw new java.io.IOException("Google no pudo leer el audio.");
+                Thread.sleep(2000);
+                HttpURLConnection g = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/" + name).openConnection();
+                g.setRequestProperty("x-goog-api-key", key); g.setConnectTimeout(20000); g.setReadTimeout(30000);
+                file = new JSONObject(read(g));
+            }
+            // 4) transcribe in 20-minute parts, so no answer is ever cut
+            java.util.List<Line> lines = new java.util.ArrayList<>();
+            int parts = (int) Math.max(1, Math.ceil(duration / 1200.0));
+            for (int part = 0; part < parts; part++) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Transcripción pausada.");
+                double a = part * 1200.0, b = Math.min(duration, a + 1200.0);
+                int pct = 10 + (int) (90.0 * part / parts);
+                status.set("Gemini está escuchando la clase · parte " + (part + 1) + " de " + parts + " (" + pct + "%)");
+                String prompt = "Transcribe en español, palabra por palabra y sin resumir, SOLO la parte del audio desde " + clock(a) + " hasta " + clock(b) + ". "
+                        + "Es una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
+                        + "Una frase por línea, cada una con su minuto de inicio en el audio completo, así: [mm:ss] texto. "
+                        + "No agregues nada más: ni títulos, ni notas, ni comentarios.";
+                JSONObject body = new JSONObject()
+                        .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray()
+                                .put(new JSONObject().put("file_data", new JSONObject().put("mime_type", mime).put("file_uri", fileUri)))
+                                .put(new JSONObject().put("text", prompt)))))
+                        .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
+                String text = generateBody(key, body);
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
+                while (m.find()) {
+                    double t = (m.group(1) == null ? 0 : Integer.parseInt(m.group(1)) * 3600) + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
+                    if (t < a - 5 || t > b + 5) continue; // keep only this part
+                    String line = m.group(4).trim();
+                    if (!line.isEmpty()) lines.add(new Line(t, line));
+                }
+            }
+            if (lines.size() < 3) throw new java.io.IOException("Gemini no devolvió la transcripción.");
+            return lines;
+        } finally {
+            try { HttpURLConnection d = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/" + name).openConnection();
+                d.setRequestMethod("DELETE"); d.setRequestProperty("x-goog-api-key", key); d.getResponseCode(); } catch (Exception ignored) { }
+        }
+    }
+
+    private static String clock(double s) { int t = (int) s; return String.format(java.util.Locale.US, "%02d:%02d", t / 60, t % 60); }
+
+    private static String read(HttpURLConnection h) throws Exception {
+        int code = h.getResponseCode();
+        InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
+        if (code == 429) throw new java.io.IOException("Se acabó el uso gratuito de Gemini por ahora.");
+        if (code >= 400) throw new java.io.IOException("Gemini respondió " + code);
+        return buf.toString("UTF-8");
+    }
+
+    /** generateContent with a ready body, trying the models in order. */
+    private static String generateBody(String key, JSONObject body) throws Exception {
+        Exception last = null;
+        for (String model : MODELS) {
+            try { return callBody(key, model, body); } catch (Retry e) { last = e; }
+        }
+        throw last == null ? new java.io.IOException("Gemini no respondió") : last;
+    }
+
     /** Validates the key instantly by listing models (no text generation, so no waiting on the model). */
     static void check(String key) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1").openConnection();
@@ -114,18 +224,22 @@ final class GeminiWriter {
     private static final class Retry extends java.io.IOException { Retry(String m) { super(m); } }
 
     private static String call(String key, String model, String prompt) throws Exception {
+        JSONObject body = new JSONObject()
+                .put("contents", new JSONArray().put(new JSONObject().put("role", "user")
+                        .put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))))
+                .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
+        return callBody(key, model, body);
+    }
+
+    private static String callBody(String key, String model, JSONObject body) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(
                 "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
         h.setRequestMethod("POST");
         h.setDoOutput(true);
         h.setConnectTimeout(20000);
-        h.setReadTimeout(quick ? 45000 : 600000);
+        h.setReadTimeout(600000);
         h.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
         h.setRequestProperty("x-goog-api-key", key);
-        JSONObject body = new JSONObject()
-                .put("contents", new JSONArray().put(new JSONObject().put("role", "user")
-                        .put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))))
-                .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
         try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         int code = h.getResponseCode();
         InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
