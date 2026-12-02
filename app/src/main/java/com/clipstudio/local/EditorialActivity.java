@@ -49,7 +49,6 @@ public final class EditorialActivity extends Activity {
         progressPanel = new StudioUi.ProgressPanel(this);
         status = progressPanel.message;
         StudioUi.shell(this, scroll, progressPanel);
-        progressPanel.show("Selecciona una conferencia.");
         layout.addView(StudioUi.wordmark(this, 30));
         label("Clase escrita", 24);
         LinearLayout root=layout;
@@ -330,7 +329,7 @@ public final class EditorialActivity extends Activity {
     private void button(String title, Runnable action) {
         Button b = new Button(this);
         b.setText(title);
-        StudioUi.button(b, title.startsWith("Generar documento") || title.startsWith("Exportar a Word"));
+        StudioUi.button(b, title.startsWith("Generar documento") || title.startsWith("Guardar en Word"));
         StudioUi.add(layout, b);
         controls.add(b);
         b.setOnClickListener(v -> { if (!working) action.run(); });

@@ -135,7 +135,7 @@ final class PodcastSource {
         return best != null && similar(best.optString("trackName"), title) >= 2 ? episode(best) : null;
     }
 
-    private static void log(String m) { android.util.Log.i("DerashtudioDiag", m); }
+    private static void log(String m) { android.util.Log.d("Derashtudio", m); }
 
     private static Episode episode(JSONObject o) {
         Episode e = new Episode();
