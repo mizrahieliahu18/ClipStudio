@@ -32,11 +32,14 @@ public class RealClassCheck {
             long now = SystemClock.elapsedRealtime();
             if (now - last[0] > 60000) { last[0] = now; Log.i(TAG, "progress: " + text); }
         };
+        c.getSharedPreferences("yt_dlp", Context.MODE_PRIVATE).edit().clear().commit();
+        YouTubeEngine.updateDaily(c);
         String source = YouTubeEngine.checkUrl(url);
         Log.i(TAG, "title: " + CreateDrafts.youtubeTitle(url));
         EditorialProject p = new EditorialProject(c, source, true, "whisper", WhisperEngine.Model.BASE, "");
         long t0 = SystemClock.elapsedRealtime();
-        p.transcribe(status);
+        try { p.transcribe(status); }
+        catch (Exception e) { print("ERROR", android.util.Log.getStackTraceString(e)); throw e; }
         long t1 = SystemClock.elapsedRealtime();
         WhisperEngine.release();
         Log.i(TAG, "transcription " + (t1 - t0) / 1000 + " s");
