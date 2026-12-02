@@ -1,0 +1,17 @@
+name: Probe library
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          B=https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android
+          curl -s $B/maven-metadata.xml | grep -o "<version>[^<]*" | tr '\n' ' '; echo
+          for V in $(curl -s $B/maven-metadata.xml | grep -oP "<version>\K[^<]+"); do
+            rm -rf x; mkdir x; cd x; curl -s -o l.aar $B/$V/litertlm-android-$V.aar; unzip -q l.aar classes.jar 2>/dev/null; unzip -q classes.jar com/google/ai/edge/litertlm/Engine.class 2>/dev/null
+            M=$(od -An -j6 -N2 -tu1 com/google/ai/edge/litertlm/Engine.class 2>/dev/null | awk '{print $1*256+$2}')
+            K=$(curl -s $B/$V/litertlm-android-$V.pom | grep -A1 "kotlin-reflect\|kotlin-stdlib" | grep -oP "<version>\K[^<]+" | head -1)
+            echo "$V classfile=$M kotlin=$K"; cd ..
+          done
+          B2=https://dl.google.com/android/maven2/com/google/ai/edge/litert/litert/2.4.0
+          rm -rf y; mkdir y; cd y; curl -s -o l.aar $B2/litert-2.4.0.aar; unzip -q l.aar classes.jar; unzip -q classes.jar; f=$(find . -name "*.class" | head -1); echo "litert2.4 $(od -An -j6 -N2 -tu1 $f)"
