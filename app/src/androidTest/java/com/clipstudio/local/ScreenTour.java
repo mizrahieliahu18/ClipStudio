@@ -25,6 +25,13 @@ public class ScreenTour {
         out = new File(new File(c.getExternalFilesDir(null), "screens"), label);
         out.mkdirs();
         seed(c);
+        boolean dark = "si".equals(InstrumentationRegistry.getArguments().getString("dark", "no"));
+        c.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putInt("mode", dark ? 1 : 2).commit();
+        c.getSharedPreferences("home", Context.MODE_PRIVATE).edit().putBoolean("onboarded", false).commit();
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            pause(2000); shot("00-tutorial");
+        }
+        c.getSharedPreferences("home", Context.MODE_PRIVATE).edit().putBoolean("onboarded", true).commit();
         try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
             pause(2500);
             shot("01-inicio");
@@ -51,8 +58,8 @@ public class ScreenTour {
                 } catch (Exception e) { throw new RuntimeException(e); }
             });
             pause(3500); shot("06-editar");
-            scroll(s, 1300); pause(600); shot("07-editar-abajo");
-            scroll(s, 2600); pause(600); shot("08-editar-estilo");
+            call(s, "editTab", 1); pause(700); shot("07-editar-subtitulos");
+            call(s, "editTab", 2); pause(700); shot("08-editar-estilo");
             call(s, "showPage", field(s, "settingsPage")); pause(800); shot("09-ajustes");
             scroll(s, 1400); pause(500); shot("10-ajustes-abajo");
             call(s, "editDictionary"); pause(1200); shot("11-diccionario");

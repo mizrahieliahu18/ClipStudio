@@ -1190,6 +1190,8 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Editar clip: fixed video on top, three tabs below ----------
+    private TextView[] editTabs;
+    private void editTab(int k){if(editTabs!=null)editTabs[k].performClick();}
     private void buildEditStage(StudioUi.Workspace workspace,android.view.View back,android.view.View head,int styleAt){
         editStage=new LinearLayout(this);editStage.setOrientation(LinearLayout.VERTICAL);editStage.setBackgroundColor(StudioUi.BG);
         editStage.setPadding(dp(16),0,dp(16),dp(8));
@@ -1220,7 +1222,7 @@ public class MainActivity extends Activity {
         if(subs.getChildCount()>0)subs.getChildAt(0).setVisibility(android.view.View.GONE);   // "Subtítulos" heading: the tab says it
         if(looks.getChildCount()>0)looks.getChildAt(0).setVisibility(android.view.View.GONE);  // "Estilo de subtítulos" heading
         buildHookControls(looks);
-        LinearLayout[] panes={trim,subs,looks};String[] names={"Recorte","Subtítulos","Estilo"};TextView[] labels=new TextView[3];
+        LinearLayout[] panes={trim,subs,looks};String[] names={"Recorte","Subtítulos","Estilo"};TextView[] labels=new TextView[3];editTabs=labels;
         for(int k=0;k<3;k++){
             final int index=k;TextView t=new TextView(this);t.setText(names[k]);t.setTextSize(14);t.setGravity(Gravity.CENTER);
             t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));

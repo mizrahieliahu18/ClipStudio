@@ -66,6 +66,7 @@ jobs:
             if [ "${{ github.event.inputs.diag }}" = "si" ]; then gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.DiagChecks; adb logcat -d -s DerashtudioDiag:I; mkdir -p screens; adb pull /data/local/tmp/screens/. screens/ || true; fi
             if [ "${{ github.event.inputs.diag }}" = "si" ]; then exit 0; fi
             gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour -Pandroid.testInstrumentationRunnerArguments.label=telefono || true
+            gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour -Pandroid.testInstrumentationRunnerArguments.label=telefono-oscuro -Pandroid.testInstrumentationRunnerArguments.dark=si || true
             adb shell wm density 480
             adb shell settings put system font_scale 1.3
             gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.ScreenTour -Pandroid.testInstrumentationRunnerArguments.label=telefono-chico-letra-grande || true
