@@ -38,6 +38,7 @@ public class RealClassCheck {
         String lang = args.getString("lang", "es");
         ClassLanguage.set(c, ClassLanguage.indexOf(lang));
         Log.i(TAG, "language: " + lang);
+        GemmaWriter.setChoice(c, Integer.parseInt(args.getString("engine", "0")));
         EditorialProject p;
         if (PodcastSource.isPodcast(url)) {
             PodcastSource.Episode ep = PodcastSource.resolve(url);
@@ -65,6 +66,7 @@ public class RealClassCheck {
         long t2 = SystemClock.elapsedRealtime();
         Log.i(TAG, "word " + (t2 - t1) / 1000 + " s");
         print("WORD", full);
+        Log.i(TAG, "writer engine: " + p.state.optString("writerEngine"));
         Log.i(TAG, "pieces polished by AI: " + p.state.optInt("piecesPolished") + " · kept as said: " + p.state.optInt("piecesKept"));
         String brief = p.draft(true, status);
         long t3 = SystemClock.elapsedRealtime();

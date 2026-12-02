@@ -5,6 +5,9 @@ on:
       lang:
         description: "Idioma: es, en o he"
         default: "es"
+      engine:
+        description: "IA del Word: 0 automática, 1 Gemma 4, 2 ligera"
+        default: "1"
       minutes:
         description: "Solo los primeros N minutos (0 = todo)"
         default: "0"
@@ -66,11 +69,13 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          ram-size: 8192M
+          disk-size: 12G
           profile: pixel_6
           disable-animations: true
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 6144 -memory 6144 -cores 4
-          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.RealClassCheck -Pandroid.testInstrumentationRunnerArguments.url=${{ github.event.inputs.url }} -Pandroid.testInstrumentationRunnerArguments.lang=${{ github.event.inputs.lang }} -Pandroid.testInstrumentationRunnerArguments.minutes=${{ github.event.inputs.minutes }} -Pandroid.testInstrumentationRunnerArguments.timeout_msec=19800000; adb logcat -d -s DerashtudioReal:I | cut -c1-4000; exit 0
+          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.RealClassCheck -Pandroid.testInstrumentationRunnerArguments.url=${{ github.event.inputs.url }} -Pandroid.testInstrumentationRunnerArguments.lang=${{ github.event.inputs.lang }} -Pandroid.testInstrumentationRunnerArguments.minutes=${{ github.event.inputs.minutes }} -Pandroid.testInstrumentationRunnerArguments.engine=${{ github.event.inputs.engine }} -Pandroid.testInstrumentationRunnerArguments.timeout_msec=19800000; adb logcat -d -s DerashtudioReal:I | cut -c1-4000; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
