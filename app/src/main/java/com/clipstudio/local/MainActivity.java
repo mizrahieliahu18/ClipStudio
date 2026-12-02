@@ -154,6 +154,7 @@ public class MainActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         scroll.getRootView().requestApplyInsets();
+        layoutEditRow();
     }
 
     private void buildUi() {
@@ -176,7 +177,7 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Seguir esperando", null).setPositiveButton("Cancelar", (d, w) -> cancelTask()).show(); return; }
             ProcessingJob pj = ProcessingJob.read(this); if (ProcessingService.running || (pj != null && pj.pending())) jobMenu(); });
         progressPanel.show("Listo para editar");
-        layout.addView(StudioUi.wordmark(this, 34));
+        brandMark=StudioUi.wordmark(this, 34);layout.addView(brandMark);
         String[] sections={"Inicio","Proyectos","Ajustes"};
         int[] icons={R.drawable.ic_tab_home,R.drawable.ic_tab_projects,R.drawable.ic_tab_settings};
         for(int n=0;n<sections.length;n++){
@@ -563,6 +564,7 @@ public class MainActivity extends Activity {
             StudioUi.rowDetail(continueRow,activeTitle==null||activeTitle.isEmpty()?"Último clip abierto":activeTitle);refreshPending();}
         if(target==homePage)refreshRecent();
         if(editStage!=null)editStage.setVisibility(target==editPage?android.view.View.VISIBLE:android.view.View.GONE);
+        if(brandMark!=null)brandMark.setVisibility(target==editPage?android.view.View.GONE:android.view.View.VISIBLE);
         if(target!=editPage&&player!=null)player.pause();
         if(target!=resultsPage&&captionStudio!=null)captionStudio.stop();
         if(target==editPage&&ready)loadWaveform();
@@ -1192,6 +1194,19 @@ public class MainActivity extends Activity {
 
     // ---------- Editar clip: fixed video on top, three tabs below ----------
     private TextView[] editTabs;
+    private TextView brandMark;
+    private LinearLayout editRow;
+    private void layoutEditRow(){
+        if(editRow==null)return;
+        android.util.DisplayMetrics m=getResources().getDisplayMetrics();
+        boolean wide=m.widthPixels>m.heightPixels&&m.widthPixels/m.density>=600;
+        editRow.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        int h=(int)(m.heightPixels*(wide?0.62f:0.40f));
+        if(previewFrame.getLayoutParams()!=null){previewFrame.getLayoutParams().width=h*9/16;previewFrame.getLayoutParams().height=h;previewFrame.requestLayout();}
+        editStage.setLayoutParams(wide?new LinearLayout.LayoutParams((int)(m.widthPixels*0.40f),-1):new LinearLayout.LayoutParams(-1,-2));
+        editStage.setGravity(wide?Gravity.CENTER_VERTICAL:Gravity.NO_GRAVITY);
+        scroll.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));
+    }
     private void editTab(int k){if(editTabs!=null)editTabs[k].performClick();}
     private void buildEditStage(StudioUi.Workspace workspace,android.view.View back,android.view.View head,int styleAt){
         editStage=new LinearLayout(this);editStage.setOrientation(LinearLayout.VERTICAL);editStage.setBackgroundColor(StudioUi.BG);
@@ -1234,7 +1249,12 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,-2);pp.topMargin=dp(14);editPage.addView(panes[k],at+k,pp);
         }
         labels[0].performClick();
-        shellRoot.addView(editStage,shellRoot.indexOfChild(scroll));editStage.setVisibility(android.view.View.GONE);
+        // Stage and page share a row: stacked on phones, side by side when the screen is wide.
+        editRow=new LinearLayout(this);
+        int at2=shellRoot.indexOfChild(scroll);android.view.ViewGroup.LayoutParams slp=scroll.getLayoutParams();
+        shellRoot.removeView(scroll);shellRoot.addView(editRow,at2,slp);
+        editRow.addView(editStage);editRow.addView(scroll);editStage.setVisibility(android.view.View.GONE);
+        layoutEditRow();
     }
 
     /** A big title for the first 2 seconds of the clip, as a hook. Editable and optional. */
@@ -1321,6 +1341,7 @@ public class MainActivity extends Activity {
     /** While you scroll down to edit phrases and style, the video stays visible as a small floating preview. */
     private void floatPreview(){
         if(previewFrame==null||previewPane==null)return;
+        if(editStage!=null)return; // the video is always visible in the stage now
         boolean want=false;int top=0;android.view.View content=scroll.getChildAt(0);
         if(activePage==editPage&&previewFrame.getHeight()>0){
             for(android.view.View v=previewFrame;v!=null&&v!=content;v=(android.view.View)v.getParent())top+=v.getTop();
