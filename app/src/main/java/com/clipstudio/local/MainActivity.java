@@ -323,13 +323,13 @@ public class MainActivity extends Activity {
         StudioUi.heading(settingsPage,"Ajustes");
         android.content.SharedPreferences writing=getSharedPreferences("writing",MODE_PRIVATE);
         // Hidden: the model spinner keeps the index other code reads; the pills drive it.
-        model=spinner(settingsPage,new String[]{"Tiny","Base","Small"});model.setVisibility(android.view.View.GONE);
+        model=spinner(settingsPage,new String[]{"Tiny","Base","Small","Turbo"});model.setVisibility(android.view.View.GONE);
         if(!getPreferences(MODE_PRIVATE).getBoolean("smallDefault",false))getPreferences(MODE_PRIVATE).edit().putInt("model",2).putBoolean("smallDefault",true).apply();
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",2));
 
         LinearLayout subs=StudioUi.section(settingsPage,"Subtítulos","Cómo se convierte lo que se dice en texto.");
-        StudioUi.choice(subs,"Calidad de la transcripción","Precisa entiende mejor el español y los nombres hebreos. Rápida sirve para pruebas.",
-            new String[]{"Rápida","Normal","Precisa"},model.getSelectedItemPosition(),i->{model.setSelection(i);getPreferences(MODE_PRIVATE).edit().putInt("model",i).apply();});
+        StudioUi.choice(subs,"Calidad de la transcripción","Máxima entiende mejor, pero tarda más y descarga 574 MB. Las clases en hebreo usan siempre un modelo especial para hebreo.",
+            new String[]{"Rápida","Normal","Precisa","Máxima"},model.getSelectedItemPosition(),i->{model.setSelection(i);getPreferences(MODE_PRIVATE).edit().putInt("model",i).apply();});
         StudioUi.item(subs,"Diccionario de palabras","Enséñale cómo se escriben tus palabras.",this::editDictionary);
 
         LinearLayout clipsGroup=StudioUi.section(settingsPage,"Clips","Cómo se eligen los mejores momentos de la clase.");
@@ -914,6 +914,8 @@ public class MainActivity extends Activity {
             String n=candidates[i].getName(),size=android.text.format.Formatter.formatFileSize(this,candidates[i].length()),label,note;boolean obsolete=false;
             if(n.contains("tiny")){label="Subtítulos · Rápida";note=quality==0?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=0;}
             else if(n.contains("base")){label="Subtítulos · Normal";note=quality==1?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=1;}
+            else if(n.contains("ivrit")){label="Escuchar en hebreo";note="Para clases en hebreo";}
+            else if(n.contains("turbo")){label="Subtítulos · Máxima";note=quality==3?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=3;}
             else if(n.contains("small")){label="Subtítulos · Precisa";note=quality==2?"La que usas ahora · recomendada":"Recomendada para nombres hebreos";}
             else if(n.startsWith("gemma-4")){label="Redacción Gemma 4";note="Escribe el Word sin internet (la mejor del teléfono)";}
             else if(n.startsWith("Qwen3-")){label="Redacción anterior";note="Ya no se usa · bórrala";obsolete=true;}

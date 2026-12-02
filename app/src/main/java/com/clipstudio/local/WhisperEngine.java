@@ -16,16 +16,29 @@ final class WhisperEngine {
         BASE("base", "c521a4b02f422512d734391fdf08bb08c0862f68",
                 "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
         SMALL("small", "fb5ed9369c26eaf08392504d8446da431e0fffb9",
-                "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb");
+                "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
+        /** Large-v3 turbo: the best for Spanish and English, slower. */
+        TURBO("ggerganov/whisper.cpp", "5359861c739e955e79d9a303bcbc70fb988958b1", "ggml-large-v3-turbo-q5_0.bin",
+                "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
+        /** ivrit.ai Hebrew fine-tune of large-v3 turbo (Apache-2.0); plain Whisper does not work for Hebrew. */
+        HEBREW("linkstar612/polyvox-whisper-ggml", "3c34e5b0bf3fd8da9efc0e00a4c72ca1fc91b82f", "ggml-ivrit-he-turbo-q8_0.bin",
+                "123a936e686b06d45b52dc1790251a1418841352ca94079ae643d57893ffc9a6");
 
         final String fileName;
         final String revision;
         final String sha256;
+        final String repo;
         Model(String name, String revision, String sha256) {
-            this.fileName = "ggml-" + name + "-q5_1.bin";
+            this("ggerganov/whisper.cpp", revision, "ggml-" + name + "-q5_1.bin", sha256);
+        }
+        Model(String repo, String revision, String file, String sha256) {
+            this.repo = repo;
+            this.fileName = file;
             this.revision = revision;
             this.sha256 = sha256;
         }
+        /** Hebrew classes always use the Hebrew model. */
+        Model forLanguage(String language) { return "he".equals(language) ? HEBREW : this == HEBREW ? SMALL : this; }
     }
 
     /**
@@ -80,6 +93,7 @@ final class WhisperEngine {
         if (!Double.isFinite(a) || !Double.isFinite(b) || a < 0 || b <= a || b - a > 180) {
             throw new IllegalArgumentException("Selecciona un intervalo válido de hasta 3 minutos.");
         }
+        selected = selected.forLanguage(language);
         float[] samples = AudioDecoder.read(context, source, a, b, status);
         File model = verifiedModel(context, selected, status);
         loadLibrary();
@@ -107,8 +121,8 @@ final class WhisperEngine {
         File tmp = File.createTempFile("whisper-", ".part", c.getFilesDir());
         HttpURLConnection connection = null;
         try {
-            status.set("Descargando modelo " + m.name() + " (solo primera vez)…");
-            URL url = new URL("https://huggingface.co/ggerganov/whisper.cpp/resolve/"
+            status.set("Descargando el modelo para escuchar (solo la primera vez)…");
+            URL url = new URL("https://huggingface.co/" + m.repo + "/resolve/"
                     + m.revision + "/" + m.fileName);
             connection = (HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(20000);
@@ -123,7 +137,7 @@ final class WhisperEngine {
                     if (total > 0) {
                         int percent = (int)Math.min(100, 100 * received / total);
                         if (percent != previous) {
-                            status.set("Descargando Whisper " + m.name() + " (" + percent + "%)");
+                            status.set("Descargando el modelo para escuchar (" + percent + "%)");
                             previous = percent;
                         }
                     }

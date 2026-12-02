@@ -126,7 +126,7 @@ public final class EditorialActivity extends Activity {
         adv.setOnClickListener(v -> advancedPage.setVisibility(advancedPage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
         LinearLayout setup=layout;layout=advancedPage;
         method=spinner(new String[]{"Whisper: transcribir audio completo","Usar subtítulos de YouTube","Automático: reutilizar transcripción o procesar audio"});method.setSelection(2);
-        model=spinner(new String[]{"Tiny · rápido","Base · equilibrado","Small · precisión (recomendado)"});model.setSelection(2);
+        model=spinner(new String[]{"Tiny · rápido","Base · equilibrado","Small · precisión (recomendado)","Turbo · máxima precisión"});model.setSelection(2);
         button("Solo transcribir (sin redacción)",()->process(false));advancedPage.setVisibility(View.GONE);
         layout=setup;
         // Generate is always last.
