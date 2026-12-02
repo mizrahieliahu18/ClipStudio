@@ -145,7 +145,7 @@ public final class EditorialActivity extends Activity {
         // Document: shown as a printed page; "Editar" swaps it for the editable text.
         LinearLayout top = new LinearLayout(this); top.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView backDoc = new TextView(this); backDoc.setText("‹  Datos de la clase"); backDoc.setTextSize(15); backDoc.setTextColor(StudioUi.MUTED);
-        backDoc.setPadding(0, StudioUi.dp(this, 10), StudioUi.dp(this, 10), StudioUi.dp(this, 10));
+        backDoc.setPadding(0, StudioUi.dp(this, 10), StudioUi.dp(this, 10), StudioUi.dp(this, 10)); backDoc.setMinHeight(StudioUi.dp(this, 48)); backDoc.setGravity(android.view.Gravity.CENTER_VERTICAL);
         backDoc.setOnClickListener(v -> { if (!working) { saveEdit(); showDocument(false); } });
         top.addView(backDoc, new LinearLayout.LayoutParams(0, -2, 1));
         editToggle = new TextView(this); editToggle.setText("Editar"); editToggle.setTextSize(15); editToggle.setGravity(android.view.Gravity.CENTER);
@@ -160,7 +160,10 @@ public final class EditorialActivity extends Activity {
         int pad = StudioUi.dp(this, 26); paper.setPadding(pad, StudioUi.dp(this, 32), pad, StudioUi.dp(this, 36));
         paper.setTextColor(0xff262626); paper.setTextSize(16); paper.setLineSpacing(0, 1.3f);
         paper.setTypeface(android.graphics.Typeface.SERIF); paper.setElevation(StudioUi.dp(this, 2));
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, -2); pp.topMargin = StudioUi.dp(this, 12); pp.bottomMargin = StudioUi.dp(this, 6);
+        // A page keeps book proportions: on tablets it does not stretch to the full width.
+        int maxPage = StudioUi.dp(this, 640), screen = getResources().getDisplayMetrics().widthPixels - StudioUi.dp(this, 48);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(Math.min(maxPage, screen), -2); pp.topMargin = StudioUi.dp(this, 12); pp.bottomMargin = StudioUi.dp(this, 6);
+        pp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         layout.addView(paper, pp);
         editHint = label("Usa ## al inicio de una línea para un subtítulo.", 13);
         body = field("Aquí aparecerá el documento redactado", "", true);

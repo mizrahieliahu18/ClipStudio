@@ -643,12 +643,19 @@ final class StudioUi {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 14));
         box.addView(texts(c, title, detail));
-        LinearLayout pills = new LinearLayout(c);
-        pills.setOrientation(LinearLayout.HORIZONTAL);
-        pills.setPadding(0, dp(c, 10), 0, 0);
-        box.addView(pills);
+        // Four or more pills with big system text go in two rows, so no word is cut.
+        float scale = c.getResources().getConfiguration().fontScale;
+        int widthDp = c.getResources().getConfiguration().screenWidthDp;
+        int perRow = options.length > 3 && (scale > 1.1f || widthDp < 380) ? (options.length + 1) / 2 : options.length;
+        LinearLayout pills = null;
         java.util.List<TextView> all = new java.util.ArrayList<>();
         for (int i = 0; i < options.length; i++) {
+            if (i % perRow == 0) {
+                pills = new LinearLayout(c);
+                pills.setOrientation(LinearLayout.HORIZONTAL);
+                pills.setPadding(0, dp(c, i == 0 ? 10 : 8), 0, 0);
+                box.addView(pills);
+            }
             final int index = i;
             TextView pill = new TextView(c);
             pill.setText(options[i]);
@@ -659,8 +666,8 @@ final class StudioUi {
             pill.setPadding(dp(c, 6), 0, dp(c, 6), 0);
             pill.setMinHeight(dp(c, 44));
             pill.setClickable(true);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-            if (i > 0) p.leftMargin = dp(c, 8);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Math.round(dp(c, 44) * Math.max(1f, scale)), 1);
+            if (i % perRow > 0) p.leftMargin = dp(c, 8);
             pills.addView(pill, p);
             all.add(pill);
             pill.setOnClickListener(v -> { paintPills(all, index); picked.accept(index); });

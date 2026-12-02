@@ -176,7 +176,6 @@ public class MainActivity extends Activity {
             if (working) { new Sheet(this).setTitle("¿Cancelar?").setMessage("Se detiene lo que se está haciendo en esta pantalla. Lo guardado no se pierde.")
                     .setNegativeButton("Seguir esperando", null).setPositiveButton("Cancelar", (d, w) -> cancelTask()).show(); return; }
             ProcessingJob pj = ProcessingJob.read(this); if (ProcessingService.running || (pj != null && pj.pending())) jobMenu(); });
-        progressPanel.show("Listo para editar");
         brandMark=StudioUi.wordmark(this, 34);layout.addView(brandMark);
         String[] sections={"Inicio","Proyectos","Ajustes"};
         int[] icons={R.drawable.ic_tab_home,R.drawable.ic_tab_projects,R.drawable.ic_tab_settings};
@@ -367,7 +366,7 @@ public class MainActivity extends Activity {
         StudioUi.item(storage,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",this::backupMenu);
 
         TextView back=new TextView(this);back.setText("‹  Proyecto");back.setTextSize(15);back.setTextColor(StudioUi.ACCENT);
-        back.setMinHeight(dp(44));back.setGravity(Gravity.CENTER_VERTICAL);back.setPadding(0,dp(4),dp(16),0);
+        back.setMinHeight(dp(48));back.setGravity(Gravity.CENTER_VERTICAL);back.setPadding(0,dp(4),dp(16),0);
         back.setOnClickListener(v->{if(working)return;autosave();if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
         editPage.addView(back,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout editHead=new LinearLayout(this);editHead.setGravity(Gravity.CENTER_VERTICAL);
@@ -591,7 +590,7 @@ public class MainActivity extends Activity {
         readyCard.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         TextView x=new TextView(this);x.setText("✕");x.setTextSize(16);x.setTextColor(StudioUi.MUTED);x.setGravity(Gravity.CENTER);
         x.setContentDescription("Descartar");x.setOnClickListener(v->{getSharedPreferences("home",MODE_PRIVATE).edit().putString("readyAck",j.id).apply();readyCard.setVisibility(android.view.View.GONE);});
-        readyCard.addView(x,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        readyCard.addView(x,new LinearLayout.LayoutParams(dp(48),dp(48)));
         readyCard.setOnClickListener(v->{
             getSharedPreferences("home",MODE_PRIVATE).edit().putString("readyAck",j.id).apply();readyCard.setVisibility(android.view.View.GONE);
             if(kind.equals("word")&&!j.data.optString("editorialFolder").isEmpty()){Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);}
@@ -976,7 +975,7 @@ public class MainActivity extends Activity {
         TextView plus=new TextView(this);plus.setText("+");plus.setTextSize(24);plus.setGravity(Gravity.CENTER);plus.setTextColor(StudioUi.ON_ACCENT);
         plus.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,22));plus.setContentDescription("Nuevo proyecto");plus.setIncludeFontPadding(false);
         plus.setOnClickListener(v->{if(!working)showPage(createPage);});StudioUi.pressable(plus);
-        head.addView(plus,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        head.addView(plus,new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(8);hp.bottomMargin=dp(14);foldersPage.addView(head,hp);
         List<org.json.JSONObject> drafts2=CreateDrafts.all(this);
         List<ProjectFolders.Folder> list=ProjectFolders.all(this,drafts);
@@ -1133,7 +1132,7 @@ public class MainActivity extends Activity {
                 vt.setContentDescription(vt==up?"Me gusta":"No me gusta");
                 vt.setOnClickListener(v->{int want=vt==up?1:-1;int now=ClipFeedback.vote(this,clip);ClipFeedback.rate(this,clip,state,now==want?0:want);paintVote.run();
                     if(now!=want)Snack.show(this,want>0?"Anotado: buscaré más momentos así.":"Anotado: evitaré momentos así.",null,null);});
-                item.addView(vt,new LinearLayout.LayoutParams(dp(40),dp(44)));}
+                item.addView(vt,new LinearLayout.LayoutParams(dp(48),dp(48)));}
             paintVote.run();
             item.addView(dots(null));
             android.view.View clipDots=item.getChildAt(item.getChildCount()-1);
@@ -1359,7 +1358,7 @@ public class MainActivity extends Activity {
     private TextView historyButton(String glyph,String label,Runnable action){
         TextView t=new TextView(this);t.setText(glyph);t.setTextSize(22);t.setTextColor(StudioUi.TEXT);t.setGravity(Gravity.CENTER);
         t.setContentDescription(label);t.setOnClickListener(v->action.run());StudioUi.pressable(t);
-        t.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));t.setAlpha(0.3f);
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));t.setAlpha(0.3f);
         return t;
     }
 
@@ -2306,7 +2305,7 @@ public class MainActivity extends Activity {
                 TextView remove=new TextView(this);remove.setText("✕");remove.setTextSize(16);remove.setTextColor(StudioUi.MUTED);
                 remove.setGravity(Gravity.CENTER);remove.setContentDescription("Quitar "+r[1]);StudioUi.pressable(remove);
                 remove.setOnClickListener(v->{rules.remove(r);persist.run();refresh[0].run();});
-                row.addView(remove,new LinearLayout.LayoutParams(dp(44),dp(44)));
+                row.addView(remove,new LinearLayout.LayoutParams(dp(48),dp(48)));
                 LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);list.addView(row,rp);
             }
             if(shown==0&&!q.isEmpty()){TextView none=new TextView(this);none.setText("No hay ninguna corrección con «"+query[0].trim()+"».");

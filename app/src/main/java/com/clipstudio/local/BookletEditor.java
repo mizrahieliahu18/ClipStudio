@@ -62,6 +62,7 @@ final class BookletEditor {
                 g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
                 g.setColor(BookletDesign.COLORS[i]);
                 if (BookletDesign.COLORS[i] == d.color) g.setStroke(StudioUi.dp(a, 3), StudioUi.TEXT);
+                else g.setStroke(StudioUi.dp(a, 1), StudioUi.BORDER); // dark swatches stay visible in dark mode
                 dots[i].setBackground(g);
             }
         };
