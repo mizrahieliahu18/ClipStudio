@@ -345,9 +345,8 @@ public class MainActivity extends Activity {
         styleRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);paintStyleRow();
         StudioUi.item(word,"Redacción con Gemini","…",this::editGemini);
         geminiRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);paintGemini();
-        Switch fine=new Switch(this);fine.setChecked(writing.getBoolean("fineWriter",false));
-        fine.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("fineWriter",checked).apply());
-        StudioUi.toggle(word,"Redacción fina","Usa la IA grande: redacta mejor, pero tarda más y gasta más batería.",fine);
+        StudioUi.choice(word,"IA del teléfono","Automática usa Gemma 4 si tu teléfono tiene memoria suficiente (descarga 2.6 GB una vez).",
+            new String[]{"Automática","Gemma 4","Ligera"},GemmaWriter.choice(this),i->GemmaWriter.setChoice(this,i));
         Switch strict=new Switch(this);strict.setChecked(writing.getBoolean("strict",false));
         strict.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("strict",checked).apply());
         StudioUi.item(word,"Diseño del folleto","Tu logo, color, letra y pie de página.",()->BookletEditor.open(this));
@@ -916,6 +915,7 @@ public class MainActivity extends Activity {
             if(n.contains("tiny")){label="Subtítulos · Rápida";note=quality==0?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=0;}
             else if(n.contains("base")){label="Subtítulos · Normal";note=quality==1?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=1;}
             else if(n.contains("small")){label="Subtítulos · Precisa";note=quality==2?"La que usas ahora · recomendada":"Recomendada para nombres hebreos";}
+            else if(n.startsWith("gemma-4")){label="Redacción Gemma 4";note="Escribe el Word sin internet (la mejor del teléfono)";}
             else if(n.startsWith("Qwen3-")){label="Redacción anterior";note="Ya no se usa · bórrala";obsolete=true;}
             else if(n.contains("2B")){label="Redacción en el teléfono";note="Escribe el Word sin internet y revisa clips";}
             else if(n.contains("4B")){label="Redacción fina";note="Solo si activas «Redacción fina»";}

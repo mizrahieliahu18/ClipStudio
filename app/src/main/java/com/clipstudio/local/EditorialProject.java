@@ -375,7 +375,8 @@ final class EditorialProject {
         boolean fine = writing.getBoolean("fineWriter", false);
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (int i = 0; i < drafts.length(); i++) DraftCleaner.clean(drafts.optString(i), drafts.optString(i), seen);
-        try (EditorialModel editor = new EditorialModel(context, status, !fine)) {
+        try (EditorialModel editor = EditorialModel.forWriting(context, status, !fine)) {
+            state.put("writerEngine", editor.usesGemma() ? "gemma" : "qwen");
             // Faithful mode: the small AI only polishes short pieces; each answer is checked and,
             // if it strays, the cleaned words of the class are kept instead. Headings every ~4-5 minutes.
             String lang = language(), langWord = ClassLanguage.word(lang);
