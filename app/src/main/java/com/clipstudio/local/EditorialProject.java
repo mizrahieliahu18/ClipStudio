@@ -77,6 +77,49 @@ final class EditorialProject {
     String text(String name) { return state.optString(name, ""); }
     String language() { return state.optString("language", "es"); }
 
+    /** Light view of a saved class: source and title only. */
+    static final class Summary { String key, title; File folder; boolean full, brief; }
+    private static final java.util.Map<String, Object[]> SUMMARIES = new java.util.HashMap<>();
+
+    /** Source and title of every class, re-reading only the files that changed (the home screen calls this often). */
+    static synchronized List<Summary> summaries(Context c) {
+        List<Summary> out = new ArrayList<>();
+        File[] children = new File(c.getFilesDir(), "editorial").listFiles(File::isDirectory);
+        if (children == null) return out;
+        Arrays.sort(children, (a, b) -> Long.compare(new File(b, "project.json").lastModified(), new File(a, "project.json").lastModified()));
+        for (File folder : children) {
+            File f = new File(folder, "project.json");
+            Object[] hit = SUMMARIES.get(folder.getPath());
+            if (hit == null || (long) hit[0] != f.lastModified() || (long) hit[1] != f.length()) {
+                try {
+                    JSONObject data = new JSONObject(new String(new AtomicFile(f).readFully(), StandardCharsets.UTF_8));
+                    hit = new Object[]{f.lastModified(), f.length(), data.getString("source"), data.optString("title", ""),
+                            !data.optString("full").trim().isEmpty(), !data.optString("brief").trim().isEmpty()};
+                    SUMMARIES.put(folder.getPath(), hit);
+                } catch (Exception e) { continue; }
+            }
+            Summary s = new Summary(); s.folder = folder; s.key = (String) hit[2]; s.title = (String) hit[3]; s.full = (boolean) hit[4]; s.brief = (boolean) hit[5];
+            out.add(s);
+        }
+        return out;
+    }
+
+    /** Opens one saved class by its folder name, without reading all the others. */
+    static List<EditorialProject> byFolder(Context c, String name) {
+        List<EditorialProject> out = new ArrayList<>();
+        if (name == null || name.isEmpty() || name.contains("/") || name.contains("..")) return out;
+        File f = new File(new File(new File(c.getFilesDir(), "editorial"), name), "project.json");
+        if (!f.isFile()) return out;
+        try {
+            JSONObject data = new JSONObject(new String(new AtomicFile(f).readFully(), StandardCharsets.UTF_8));
+            EditorialProject p = new EditorialProject(c, data.getString("source"), data.getBoolean("youtube"),
+                    data.getString("method"), WhisperEngine.Model.valueOf(data.getString("model")),
+                    data.optString("dictionary", ""), data.optString("language", "es"));
+            if (p.folder.getName().equals(name)) out.add(p);
+        } catch (Exception ignored) { }
+        return out;
+    }
+
     static List<EditorialProject> library(Context c) {
         List<EditorialProject> result = new ArrayList<>();
         File parent = new File(c.getFilesDir(), "editorial");

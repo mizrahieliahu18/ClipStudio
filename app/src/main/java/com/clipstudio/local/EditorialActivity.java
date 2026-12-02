@@ -185,7 +185,7 @@ public final class EditorialActivity extends Activity {
         showDocument(false);
         jobHandler.post(poll);
         String completed=getIntent().getStringExtra("completedFolder");
-        if(completed!=null)for(EditorialProject p:EditorialProject.library(this))if(p.folder.getName().equals(completed)){
+        if(completed!=null)for(EditorialProject p:EditorialProject.byFolder(this,completed)){
             project=p;currentKey=p.key;selectedOutput="brief".equals(getIntent().getStringExtra("completedOutput"))&&!p.text("brief").trim().isEmpty()?"brief":"full";title.setText(p.text("title"));author.setText(p.text("author"));date.setText(p.text("date"));body.setText(editedText(p,selectedOutput));showDocument(true);break;
         }
         pauseButton = new Button(this);
@@ -203,8 +203,8 @@ public final class EditorialActivity extends Activity {
             date.setText(state.getString("date", ""));
             String folder = state.getString("projectFolder", "");
             if (!folder.isEmpty()) {
-                for (EditorialProject p : EditorialProject.library(this)) {
-                    if (p.folder.getName().equals(folder)) { project = p; currentKey = p.key; break; }
+                for (EditorialProject p : EditorialProject.byFolder(this, folder)) {
+                    project = p; currentKey = p.key; break;
                 }
             }
             model.setSelection(state.getInt("model", 1));
@@ -482,7 +482,7 @@ public final class EditorialActivity extends Activity {
         if(j.id.equals(observedJob)){
             observedJob="";note(j.data.optString("message"));
             String folder=j.data.optString("editorialFolder");
-            if(!folder.isEmpty())for(EditorialProject p:EditorialProject.library(this))if(p.folder.getName().equals(folder)){
+            if(!folder.isEmpty())for(EditorialProject p:EditorialProject.byFolder(this,folder)){
                 project=p;currentKey=p.key;selectedOutput=j.data.optBoolean("brief")?"brief":"full";
                 body.setText(editedText(p,selectedOutput));showDocument(true);break;
             }

@@ -123,12 +123,12 @@ final class ProjectFolders {
         for (Folder x : list) known.add(x.key());
         boolean changed = false;
         int unnamed = 1;
-        for (EditorialProject p : EditorialProject.library(c)) {
+        for (EditorialProject.Summary p : EditorialProject.summaries(c)) {
             String k = key(p.key);
             if (k.isEmpty() || known.contains(k)) continue;
             Folder x = new Folder();
             x.id = "auto-" + Math.abs(k.hashCode());
-            String title = p.text("title");
+            String title = p.title;
             x.name = title.isEmpty() || title.equals("Conferencia") ? "Conferencia " + (unnamed++) : title;
             x.source = p.key; x.created = p.folder.lastModified();
             list.add(x); known.add(k); changed = true;
@@ -166,13 +166,22 @@ final class ProjectFolders {
 
     /** The document project for this folder; prefers one that already has the requested text. */
     static EditorialProject document(Context c, Folder f, String output) {
-        EditorialProject best = null;
-        for (EditorialProject p : EditorialProject.library(c)) {
+        EditorialProject.Summary best = null;
+        for (EditorialProject.Summary p : EditorialProject.summaries(c)) {
             if (!key(p.key).equals(f.key())) continue;
-            if (!p.text(output).trim().isEmpty()) return p;
+            if ("brief".equals(output) ? p.brief : p.full) { best = p; break; }
             if (best == null || p.folder.lastModified() > best.folder.lastModified()) best = p;
         }
-        return best;
+        if (best == null) return null;
+        List<EditorialProject> one = EditorialProject.byFolder(c, best.folder.getName());
+        return one.isEmpty() ? null : one.get(0);
+    }
+
+    /** Whether the folder already has its Word (or folleto), without opening the project. */
+    static boolean hasDocument(Context c, Folder f, String output) {
+        for (EditorialProject.Summary p : EditorialProject.summaries(c))
+            if (key(p.key).equals(f.key()) && ("brief".equals(output) ? p.brief : p.full)) return true;
+        return false;
     }
 
     /** Deletes the folder with its clips, Word, folleto, transcripts and thumbnails. Gallery MP4s stay. */
@@ -181,7 +190,7 @@ final class ProjectFolders {
             drafts.delete(name);
             thumbFile(c, "clip-" + name).delete();
         }
-        for (EditorialProject p : EditorialProject.library(c)) if (key(p.key).equals(f.key())) wipe(p.folder);
+        for (EditorialProject.Summary p : EditorialProject.summaries(c)) if (key(p.key).equals(f.key())) wipe(p.folder);
         thumbFile(c, "folder-" + f.key()).delete();
         List<Folder> list = read(c);
         list.removeIf(x -> x.id.equals(f.id) || x.key().equals(f.key()));

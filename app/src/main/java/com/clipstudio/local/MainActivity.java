@@ -755,7 +755,7 @@ public class MainActivity extends Activity {
         recentHeadRow.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
         statsRow.removeAllViews();
         int clipsTotal=drafts.names().length,docs=0;
-        for(ProjectFolders.Folder f:list){EditorialProject full=ProjectFolders.document(this,f,"full");if(full!=null&&!full.text("full").trim().isEmpty())docs++;}
+        for(ProjectFolders.Folder f:list)if(ProjectFolders.hasDocument(this,f,"full"))docs++;
         String[][] stats={{String.valueOf(list.size()),list.size()==1?"proyecto":"proyectos"},{String.valueOf(clipsTotal),clipsTotal==1?"clip":"clips"},{String.valueOf(docs),docs==1?"documento":"documentos"}};
         for(int i=0;i<3;i++){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(10);statsRow.addView(stat(stats[i][0],stats[i][1]),p);}
         statsLabel.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);statsRow.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
