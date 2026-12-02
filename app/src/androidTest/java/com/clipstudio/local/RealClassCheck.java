@@ -38,7 +38,7 @@ public class RealClassCheck {
         if (PodcastSource.isPodcast(url)) {
             PodcastSource.Episode ep = PodcastSource.resolve(url);
             Log.i(TAG, "title: " + ep.title + " · " + ep.show);
-            File audio = PodcastSource.download(ep, PodcastSource.folderFor(c, url), status);
+            File audio = PodcastSource.download(ep, PodcastSource.folderFor(c, url), status::set);
             p = new EditorialProject(c, android.net.Uri.fromFile(audio).toString(), false, "whisper", WhisperEngine.Model.BASE, "");
         } else {
             Log.i(TAG, "title: " + CreateDrafts.youtubeTitle(url));
