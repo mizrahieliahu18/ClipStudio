@@ -584,6 +584,7 @@ public class MainActivity extends Activity {
         caption.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int c, int f) {}
             public void onTextChanged(CharSequence s, int a, int before, int count) {
+                if (!adjustingTrim) { trimBase = null; trimAsked = false; } // a real edit: trimming starts from here
                 if (!advanced && editor != null) refreshCaptions();
             }
             public void afterTextChanged(android.text.Editable e) {}
@@ -1430,7 +1431,7 @@ public class MainActivity extends Activity {
         int h=(int)(getResources().getDisplayMetrics().heightPixels*0.40f);
         LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(h*9/16,h);fp.gravity=Gravity.CENTER_HORIZONTAL;
         editStage.addView(previewFrame,fp);
-        TextView tapHint=new TextView(this);tapHint.setText("Toca el video para reproducir o pausar");tapHint.setTextSize(12);
+        TextView tapHint=new TextView(this);tapHintView=tapHint;tapHint.setText("Toca el video para reproducir o pausar");tapHint.setTextSize(12);
         tapHint.setTextColor(StudioUi.MUTED);tapHint.setGravity(Gravity.CENTER);tapHint.setPadding(0,dp(6),0,0);
         editStage.addView(tapHint,new LinearLayout.LayoutParams(-1,-2));
         hookOverlay=new TextView(this);hookOverlay.setGravity(Gravity.CENTER);hookOverlay.setTextColor(Color.WHITE);
@@ -1441,7 +1442,7 @@ public class MainActivity extends Activity {
         previewFrame.addView(hookOverlay,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
         dragVertically(hookOverlay,true);
         // Tabs
-        LinearLayout tabs=new LinearLayout(this);tabs.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,22));tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
+        LinearLayout tabs=new LinearLayout(this);editTabsView=tabs;tabs.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,22));tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(48));tp.topMargin=dp(12);editStage.addView(tabs,tp);
         int at=editPage.indexOfChild(workspace);editPage.removeView(workspace);
         LinearLayout trim=new LinearLayout(this),subs=new LinearLayout(this),looks=new LinearLayout(this);
@@ -1495,15 +1496,26 @@ public class MainActivity extends Activity {
         if(none||look.captionBackground==0)backRow.selectNone();else backRow.select(0xff000000|(look.captionBackground&0xffffff));
     }
     private boolean keyboardShown;
+    private android.view.View editTabsView,tapHintView;
+    /**
+     * Keyboard open: the bottom tabs hide, and on a clip the video becomes a small strip with the tabs and hint hidden,
+     * so what you are typing stays in view right above the keyboard.
+     */
     private void keyboardChanged(boolean open){
+        if(tabBar!=null)tabBar.setVisibility(open?android.view.View.GONE:android.view.View.VISIBLE);
         if(previewFrame==null||editStage==null||activePage!=editPage)return;
-        int h=(int)(getResources().getDisplayMetrics().heightPixels*(open?0.20f:0.40f));
+        int vis=open?android.view.View.GONE:android.view.View.VISIBLE;
+        if(editTabsView!=null)editTabsView.setVisibility(vis);
+        if(tapHintView!=null)tapHintView.setVisibility(vis);
+        int h=(int)(getResources().getDisplayMetrics().heightPixels*(open?0.13f:0.40f));
         android.view.ViewGroup.LayoutParams lp=previewFrame.getLayoutParams();lp.height=h;lp.width=h*9/16;previewFrame.requestLayout();
-        if(!open)return;
+        if(!open){shrinkStage();return;}
         scroll.postDelayed(()->{android.view.View f=getCurrentFocus();if(f==null)return;
             android.graphics.Rect r=new android.graphics.Rect();f.getDrawingRect(r);
             try{scroll.offsetDescendantRectToMyCoords(f,r);}catch(Exception e){return;}
-            scroll.smoothScrollTo(0,Math.max(0,r.bottom-scroll.getHeight()+dp(24)));},120);
+            int target=r.top-dp(24);
+            if(r.bottom-target>scroll.getHeight())target=r.bottom-scroll.getHeight()+dp(16);
+            scroll.smoothScrollTo(0,Math.max(0,target));},180);
     }
     private boolean draggingText;private CaptionTimeline captionTimeline;
     /** Drag the title or the subtitles up and down on the video (never sideways, never past the safe margin). A tap still plays/pauses. */
@@ -1715,7 +1727,11 @@ public class MainActivity extends Activity {
         TextView l=new TextView(this);l.setText(label);l.setTextSize(11);l.setTextColor(StudioUi.MUTED);l.setGravity(Gravity.CENTER);box.addView(l);
         EditText e=StudioUi.edit(this);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(StudioUi.TEXT);e.setGravity(Gravity.CENTER);
         e.setFontFeatureSettings("tnum");e.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,12));
-        e.setPadding(dp(6),dp(8),dp(6),dp(8));e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setPadding(dp(6),dp(8),dp(6),dp(8));
+        // Number keyboard: type seconds ("5.3") or minutes:seconds ("1:05.3").
+        e.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789.:,"));
+        e.setRawInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        e.setSelectAllOnFocus(true);
         e.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         Runnable apply=()->{
@@ -2048,10 +2064,12 @@ public class MainActivity extends Activity {
         if(!ready||working||b<=a)return;
         lastExportUri=null;
         double oldA=seconds(start),oldB=seconds(end);
+        // Cut from the subtitles as they were before trimming started: moving a handle in and back out
+        // brings them all back, and widening the clip keeps the ones it had.
+        if(trimBase==null){trimBase=caption.getText().toString();trimBaseA=oldA;trimBaseB=oldB;}
         List<Captions.Cue> adjusted=Collections.emptyList();
-        // A few tenths more is fine (fine trim): the subtitles keep their times. More than that needs new subtitles.
-        boolean extendsRange=a<oldA-.6||b>oldB+.6;
-        try{if(!extendsRange)adjusted=Captions.slice(cues(),a-oldA,b-oldA);}
+        boolean extendsRange=a<trimBaseA-.6||b>trimBaseB+.6;
+        try{adjusted=Captions.slice(Captions.parse(trimBase,trimBaseB-trimBaseA),a-trimBaseA,b-trimBaseA);}
         catch(Exception e){adjusted=null;}
         if(adjusted==null){note("No se pudieron ajustar los subtítulos; se dejaron como estaban.");adjusted=Collections.emptyList();
             try{adjusted=Captions.slice(Captions.parse(caption.getText().toString(),1e6),a-oldA,b-oldA);}catch(Exception ignored){}}
@@ -2059,13 +2077,14 @@ public class MainActivity extends Activity {
         start.setText(String.format(Locale.US,"%.3f",a));end.setText(String.format(Locale.US,"%.3f",b));
         caption.setText(Captions.serialize(adjusted));adjustingTrim=false;
         refreshCaptions();waveform.interval(a,b);player.seekTo((int)(a*1000));autosave();
-        if(extendsRange){note("Ampliaste el intervalo. Genera nuevamente los subtítulos.");new Sheet(this).setTitle("Actualizar subtítulos").setMessage("El nuevo intervalo contiene audio que no estaba transcrito. ¿Generar subtítulos ahora?").setPositiveButton("Generar",(d,w)->transcribe()).setNegativeButton("Después",null).show();}
+        if(extendsRange&&!trimAsked){trimAsked=true;new Sheet(this).setTitle("Actualizar subtítulos").setMessage("La parte nueva del clip todavía no tiene subtítulos. Los que ya tenías se quedan. ¿Hacer los de la parte nueva?").setPositiveButton("Hacer subtítulos",(d,w)->transcribe()).setNegativeButton("Después",null).show();}
     }
     private void shareLastExport(){
         if(lastExportUri==null&&openProjectName!=null){try{Bundle state=drafts.load(openProjectName);String uri=state==null?"":state.getString("exportUri","");if(!uri.isEmpty())lastExportUri=Uri.parse(uri);}catch(Exception ignored){}}
         if(lastExportUri==null){note("Exporta el clip primero.");return;}
         ShareTargets.video(this,lastExportUri);
     }
+    private String trimBase;private double trimBaseA,trimBaseB;private boolean trimAsked;
     private String clipYoutube, clipOrigin;
     private void loadSource(Uri uri, Bundle state) {
         if (state == null) { clipYoutube = null; clipOrigin = null; }
