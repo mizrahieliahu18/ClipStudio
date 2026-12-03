@@ -1306,9 +1306,12 @@ public class MainActivity extends Activity {
         for(int k=0;k<3;k++){
             final int index=k;TextView t=new TextView(this);t.setText(names[k]);t.setTextSize(14);t.setGravity(Gravity.CENTER);
             t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-            t.setOnClickListener(v->{for(int j=0;j<3;j++){panes[j].setVisibility(j==index?android.view.View.VISIBLE:android.view.View.GONE);
+            t.setOnClickListener(v->{int from=0;for(int j=0;j<3;j++)if(panes[j].getVisibility()==android.view.View.VISIBLE)from=j;
+                if(from!=index)v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                for(int j=0;j<3;j++){panes[j].setVisibility(j==index?android.view.View.VISIBLE:android.view.View.GONE);
                 labels[j].setBackground(j==index?StudioUi.shape(this,StudioUi.SURFACE_HI,0,18):null);labels[j].setTextColor(j==index?StudioUi.TEXT:StudioUi.MUTED);}
-                if(StudioUi.motion())StudioUi.enter(panes[index],true);scroll.scrollTo(0,0);});
+                // The new tab slides in from the side it is on (left tab from the left, right tab from the right).
+                if(StudioUi.motion()&&from!=index)StudioUi.enter(panes[index],index>from);scroll.scrollTo(0,0);});
             labels[k]=t;tabs.addView(t,new LinearLayout.LayoutParams(0,-1,1));
             LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,-2);pp.topMargin=dp(14);editPage.addView(panes[k],at+k,pp);
         }

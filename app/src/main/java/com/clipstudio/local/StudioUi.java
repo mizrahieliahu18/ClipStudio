@@ -670,7 +670,7 @@ final class StudioUi {
             if (i % perRow > 0) p.leftMargin = dp(c, 8);
             pills.addView(pill, p);
             all.add(pill);
-            pill.setOnClickListener(v -> { paintPills(all, index); picked.accept(index); });
+            pill.setOnClickListener(v -> { v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); paintPills(all, index); picked.accept(index); });
             pressable(pill);
         }
         paintPills(all, selected);
