@@ -37,6 +37,7 @@ public class ScreenTour {
             shot("01-inicio");
             scroll(s, 900); shot("02-inicio-abajo"); scroll(s, 0);
             call(s, "showPage", field(s, "createPage")); pause(800); shot("03-crear");
+            scroll(s, 1100); pause(500); shot("03b-crear-abajo"); scroll(s, 0);
             call(s, "showFolders"); pause(1500); shot("04-proyectos");
             s.onActivity(a -> {
                 try {
@@ -60,8 +61,10 @@ public class ScreenTour {
             pause(3500); shot("06-editar");
             call(s, "editTab", 1); pause(700); shot("07-editar-subtitulos");
             call(s, "editTab", 2); pause(700); shot("08-editar-estilo");
+            scroll(s, 1400); pause(500); shot("08b-editar-estilo-abajo"); scroll(s, 0);
             call(s, "showPage", field(s, "settingsPage")); pause(800); shot("09-ajustes");
             scroll(s, 1400); pause(500); shot("10-ajustes-abajo");
+            scroll(s, 2800); pause(500); shot("10b-ajustes-final");
             call(s, "editDictionary"); pause(1200); shot("11-diccionario");
             pressBack(); pause(800);
             call(s, "editGemini"); pause(1200); shot("12-gemini");

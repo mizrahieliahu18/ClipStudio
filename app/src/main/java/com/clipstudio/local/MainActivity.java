@@ -674,7 +674,8 @@ public class MainActivity extends Activity {
         readyCard.addView(x,new LinearLayout.LayoutParams(dp(48),dp(48)));
         readyCard.setOnClickListener(v->{
             getSharedPreferences("home",MODE_PRIVATE).edit().putString("readyAck",j.id).apply();readyCard.setVisibility(android.view.View.GONE);
-            if((kind.equals("word")||(kind.equals("batch")&&!j.data.optBoolean("wantClips",true)))&&!j.data.optString("editorialFolder").isEmpty()){Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);}
+            if((kind.equals("word")||(kind.equals("batch")&&!j.data.optBoolean("wantClips",true)))&&!j.data.optString("editorialFolder").isEmpty()){Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));
+                if(!j.data.optBoolean("wantWord",true)&&j.data.optBoolean("brief"))i.putExtra("completedOutput","brief");startActivity(i);}
             else{String src=j.data.optString("url").isEmpty()?j.data.optString("local"):j.data.optString("url");
                 for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(f.key().equals(ProjectFolders.key(src))){showFolder(f);return;}
                 showFolders();}
@@ -1055,7 +1056,8 @@ public class MainActivity extends Activity {
         else if(j.pending())d.setPositiveButton("Reanudar",(x,w)->{try{startProcessing();}catch(Exception e){note(e.getMessage());}})
                 .setNegativeButton("Descartar",(x,w)->{try{ProcessingJob.discard(this);}catch(Exception e){note(e.getMessage());}});
         else if(!j.clips().isEmpty())d.setPositiveButton("Ver clips",(x,w)->showResults(j.clips(),message));
-        if(!ProcessingService.running&&!j.data.optString("editorialFolder").isEmpty()&&!j.pending())d.setNegativeButton("Abrir Word",(x,w)->{Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);});
+        if(!ProcessingService.running&&!j.data.optString("editorialFolder").isEmpty()&&!j.pending())d.setNegativeButton("Abrir Word",(x,w)->{Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));
+                if(!j.data.optBoolean("wantWord",true)&&j.data.optBoolean("brief"))i.putExtra("completedOutput","brief");startActivity(i);});
         if(!ProcessingService.running&&j.data.optJSONObject("published")!=null&&!j.pending())d.setNeutralButton("Compartir archivos",(x,w)->sharePublished(j));
         d.show();
     }
