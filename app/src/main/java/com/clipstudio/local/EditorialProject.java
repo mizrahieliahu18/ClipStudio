@@ -396,12 +396,12 @@ final class EditorialProject {
                     for (int i = 0; i < bl.length(); i++) all.append(prose(bl.getJSONObject(i).optString("raw"))).append("\n\n");
                     status.set("Redactando el Word con Gemini…");
                     full = clean(GeminiWriter.full(geminiKey, all.toString(), glossary(),
-                            WritingStyle.get(context), state.optString("title"), language()));
+                            WritingStyle.get(context) + "\n" + WordFeedback.hints(context), state.optString("title"), language()));
                     state.put("full", full); state.put("writer", "gemini"); save();
                 }
                 if (!brief) return full;
                 status.set("Preparando el folleto con Gemini…");
-                String b = clean(GeminiWriter.brief(geminiKey, full, language()));
+                String b = clean(GeminiWriter.brief(geminiKey, full, language(), briefWords()));
                 state.put("brief", b); save();
                 return b;
             } catch (java.util.concurrent.CancellationException e) { throw e; }
@@ -423,6 +423,7 @@ final class EditorialProject {
             // Faithful mode: the small AI only polishes short pieces; each answer is checked and,
             // if it strays, the cleaned words of the class are kept instead. Headings every ~4-5 minutes.
             String lang = language(), langWord = ClassLanguage.word(lang);
+            String feedback = WordFeedback.shortHints(context);
             String carry = state.optString("carry", "");
             for (int i = drafts.length(); i < blocks.length(); i++) {
                 // Blocks are cut every 90 s, often mid-sentence: the unfinished end moves to the next block.
@@ -463,7 +464,8 @@ final class EditorialProject {
                             String got = clean(editor.polish("Corrige este fragmento de una clase hablada para que se lea bien escrito, en " + langWord + ": "
                                     + "puntuación, mayúsculas, quita muletillas, repeticiones y frases cortadas. "
                                     + "NO resumas, NO agregues nada, NO cambies el sentido ni el orden, NO traduzcas. "
-                                    + "Respeta estas grafías: " + dictionary + ". Devuelve solo el texto corregido.", piece, piece.length() / 3 + 60, lang));
+                                    + "Respeta estas grafías: " + dictionary + ". " + (feedback.isEmpty() ? "" : "Ten en cuenta: " + feedback + ". ")
+                                    + "Devuelve solo el texto corregido.", piece, piece.length() / 3 + 60, lang));
                             if (FaithfulWriter.faithful(piece, got)) { polished = got.replaceAll("\\s*\\n+\\s*", " "); state.put("piecesPolished", state.optInt("piecesPolished") + 1); }
                             else state.put("piecesKept", state.optInt("piecesKept") + 1);
                         } catch (java.util.concurrent.CancellationException e) { throw e; }
@@ -477,50 +479,53 @@ final class EditorialProject {
                 save();
                 status.set("Redactando el Word · sección " + (i + 1) + " de " + blocks.length() + " lista (" + (100 * drafts.length() / blocks.length()) + "%)");
             }
-            String full = join(drafts);
+            String full = FaithfulWriter.onlyScript(join(drafts), lang);
             state.put("full", full);
             state.put("reviewedByModel", true);
             save();
             if (!brief) return full;
+            // Each part keeps its ideas WITH their explanations. With a page limit, every part gets its share;
+            // without one, about 40% of its length. No second "merge" pass that would squeeze it again.
+            int budget = briefWords();
+            int totalWords = 0;
+            for (int i = 0; i < drafts.length(); i++) totalWords += FaithfulWriter.count(drafts.optString(i));
             for (int i = briefs.length(); i < drafts.length(); i++) {
                 final int part = i, parts = drafts.length();
                 status.set("Preparando el folleto · parte " + (i + 1) + " de " + parts);
                 editor.onProgress(p -> status.set("Preparando el folleto · parte " + (part + 1) + " de " + parts
                         + " (" + (100 * part + p) / parts + "%)"), 120);
                 String value = drafts.optString(i);
-                briefs.put(value.trim().isEmpty() ? "" : editor.generate(
-                        "Extrae las enseñanzas centrales y ejemplos esenciales en un párrafo breve de hasta 60 palabras. "
-                                + "No agregues información ni citas.", value, 180));
+                String body = value.replaceAll("(?m)^##.*$", "").trim();
+                int words = FaithfulWriter.count(body);
+                int target = budget > 0 ? Math.max(40, (int) Math.round((double) budget * words / Math.max(1, totalWords)))
+                        : Math.max(70, Math.min(260, Math.round(words * 0.4f)));
+                String summary = body.isEmpty() ? "" : clean(editor.generate(
+                        "Escribe en " + ClassLanguage.word(language()) + " un resumen de hasta " + target + " palabras de esta parte de una clase. "
+                                + "Cada enseñanza va con su explicación: el porqué, la prueba o el ejemplo que la sostiene, para que se entienda sin haber escuchado la clase. "
+                                + "Si no cabe todo, quita ideas secundarias completas; nunca la explicación de una idea que sí incluyes. "
+                                + "No agregues información ni citas. Responde solo el texto.", body, target * 2 + 60));
+                java.util.regex.Matcher heading = java.util.regex.Pattern.compile("(?m)^##\\s*(.+)$").matcher(value);
+                String withHeading = heading.find() && !summary.isEmpty() ? "## " + heading.group(1).trim() + "\n\n" + summary : summary;
+                briefs.put(withHeading);
                 save();
             }
-            // Hierarchical synthesis, never truncate a long conference to the first N characters.
-            List<String> level = new ArrayList<>();
+            StringBuilder joined = new StringBuilder();
             for (int i = 0; i < briefs.length(); i++) {
-                if (!briefs.optString(i).trim().isEmpty()) level.add(briefs.optString(i));
+                String part = briefs.optString(i).trim();
+                if (!part.isEmpty()) joined.append(part).append("\n\n");
             }
-            if (level.isEmpty()) throw new IOException("No hay contenido para el folleto.");
-            while (level.size() > 1) {
-                List<String> next = new ArrayList<>();
-                // Groups sized by length (not by count) so long classes never overflow the model's memory.
-                for (int i = 0; i < level.size(); ) {
-                    int j = i, chars = 0;
-                    while (j < level.size() && (j - i < 2 || chars + level.get(j).length() <= 4200)) chars += level.get(j++).length();
-                    String source = String.join("\n\n", level.subList(i, j));
-                    i = j;
-                    status.set("Integrando secciones del folleto…");
-                    editor.onProgress(p -> status.set("Uniendo el folleto (" + p + "%)"), 500);
-                    next.add(editor.generate("Integra estas enseñanzas en español editorial, en orden lógico. "
-                            + "Conserva los puntos centrales y evita repeticiones. No inventes citas, referencias ni ejemplos, "
-                            + "y no agregues reflexiones, conclusiones ni explicaciones propias. "
-                            + "Usa subtítulos ## cuando proceda.", source, 700));
-                }
-                level = next;
-            }
-            String result = DraftCleaner.clean(clean(level.get(0)), join(drafts), new java.util.HashSet<>(), 6);
+            if (joined.length() == 0) throw new IOException("No hay contenido para el folleto.");
+            String result = FaithfulWriter.onlyScript(DraftCleaner.clean(joined.toString().trim(), join(drafts), new java.util.HashSet<>(), 6), language());
             state.put("brief", result);
             save();
             return result;
         }
+    }
+
+    /** Most words the folleto may have, from Ajustes › Diseño del folleto (0 = no limit). */
+    private int briefWords() {
+        BookletDesign.Design d = BookletDesign.load(context);
+        return d.maxPages <= 0 ? 0 : Math.round(d.maxPages * d.wordsPerPage() * 0.85f);
     }
 
     private static final java.util.regex.Pattern STAMP = java.util.regex.Pattern.compile("\\[\\d{1,2}:\\d{2}(?::\\d{2})?\\]\\s*");

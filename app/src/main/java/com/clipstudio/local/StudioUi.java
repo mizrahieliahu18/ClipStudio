@@ -454,6 +454,19 @@ final class StudioUi {
         rowDetail(row, detail);
         return row;
     }
+    /** Sets the grey explanation line of a section item/toggle row, adding it if the row had none. */
+    static void rowDetailIn(LinearLayout row, String detail) {
+        LinearLayout texts = (LinearLayout) row.getChildAt(0);
+        TextView d;
+        if (texts.getChildCount() > 1) d = (TextView) texts.getChildAt(1);
+        else {
+            d = new TextView(row.getContext());
+            d.setTextSize(13); d.setTextColor(MUTED); d.setPadding(0, dp(row.getContext(), 2), 0, 0);
+            texts.addView(d);
+        }
+        d.setText(detail == null ? "" : detail);
+        d.setVisibility(detail == null || detail.isEmpty() ? View.GONE : View.VISIBLE);
+    }
     static void rowDetail(LinearLayout row, String detail) {
         TextView d = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1);
         d.setText(detail == null ? "" : detail);

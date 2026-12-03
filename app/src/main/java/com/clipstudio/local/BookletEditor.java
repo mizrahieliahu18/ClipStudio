@@ -6,177 +6,483 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
-/** Ajustes › Diseño del folleto: a live page preview with logo, color, letter and footer. */
-final class BookletEditor {
-    static final int PICK_LOGO = 91;
-    private static Runnable onLogo;
+/**
+ * Ajustes › Diseño del folleto, as a full screen: the page on top (drag the logo, pinch to resize it,
+ * drag the dotted lines to set where the text goes) and every option below, always visible.
+ */
+public final class BookletEditor extends Activity {
+    static final int PICK_LOGO = 91, PICK_BACKGROUND = 93;
 
-    static void open(Activity a) {
-        BookletDesign.Design d = BookletDesign.load(a);
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Page page = new Page(a, d);
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 300));
-        box.addView(page, pp);
+    static void open(Activity a) { a.startActivity(new Intent(a, BookletEditor.class)); }
+    /** Kept for older callers: the logo is now picked inside this screen. */
+    static void picked(Activity a, android.net.Uri uri) { if (uri != null) BookletDesign.setLogo(a, uri); }
 
-        LinearLayout card = new LinearLayout(a);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 18));
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-        cp.topMargin = StudioUi.dp(a, 14);
-        box.addView(card, cp);
+    private BookletDesign.Design d;
+    private Page page;
+    private LinearLayout logoRow, backRow;
+    private TextView pagesValue;
+    private Runnable paintFonts;
 
-        String[] logoLabel = {d.logo == null ? "Elegir imagen" : "Cambiar o quitar"};
-        StudioUi.item(card, "Logo", d.logo == null ? "Sin logo. Toca para elegir una imagen." : "Arriba del título.", () -> {
-            if (BookletDesign.logoFile(a).isFile()) {
-                new Sheet(a).setTitle("Logo").setItems(new CharSequence[]{"Cambiar imagen", "Quitar logo"}, (x, w) -> {
-                    if (w == 0) pick(a, () -> { reload(a, d); page.invalidate(); });
-                    else { BookletDesign.removeLogo(a); reload(a, d); page.invalidate(); }
-                }).show();
-            } else pick(a, () -> { reload(a, d); page.invalidate(); });
+    @Override protected void onCreate(Bundle state) {
+        setTheme(R.style.ClipStudioTheme);
+        super.onCreate(state);
+        StudioUi.applyTheme(this);
+        d = BookletDesign.load(this);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(StudioUi.BG);
+        root.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), dp(4), dp(16), dp(4));
+        TextView back = new TextView(this);
+        back.setText("‹  Ajustes"); back.setTextSize(15); back.setTextColor(StudioUi.ACCENT);
+        back.setMinHeight(dp(48)); back.setGravity(Gravity.CENTER_VERTICAL); back.setPadding(dp(8), 0, dp(12), 0);
+        back.setOnClickListener(v -> finish());
+        bar.addView(back);
+        TextView title = new TextView(this);
+        title.setText("Diseño del folleto"); title.setTextSize(18); title.setTextColor(StudioUi.TEXT);
+        title.setTypeface(StudioUi.display(this)); title.setGravity(Gravity.END);
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+
+        page = new Page(this, d, () -> BookletDesign.save(this, d));
+        int pageH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.42f);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, pageH);
+        pp.topMargin = dp(4);
+        root.addView(page, pp);
+        TextView hint = new TextView(this);
+        hint.setText("Arrastra el logo · con dos dedos cambia su tamaño · mueve las líneas punteadas para acomodar el texto");
+        hint.setTextSize(12); hint.setTextColor(StudioUi.MUTED); hint.setGravity(Gravity.CENTER);
+        hint.setPadding(dp(20), dp(8), dp(20), dp(4));
+        root.addView(hint);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(16), 0, dp(16), dp(32));
+        scroll.addView(list);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        build(list);
+
+        setContentView(root);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets sys = insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                        | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
+                v.setPadding(sys.left, sys.top, sys.right, sys.bottom);
+            } else v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        root.requestApplyInsets();
+    }
+
+    @Override protected void onPause() { super.onPause(); StudioUi.cancelAutofill(this); BookletDesign.save(this, d); }
+
+    private int dp(int v) { return StudioUi.dp(this, v); }
+    private void changed() { BookletDesign.save(this, d); page.invalidate(); }
+
+    private void build(LinearLayout list) {
+        // Logo and background sheet.
+        LinearLayout images = StudioUi.section(list, "Imágenes", null);
+        StudioUi.item(images, "Logo", "", () -> {
+            if (d.logo != null) new Sheet(this).setTitle("Logo").setItems(new CharSequence[]{"Cambiar imagen", "Quitar logo"}, (x, w) -> {
+                if (w == 0) pick(PICK_LOGO, "image/*"); else { BookletDesign.removeLogo(this); reload(); }
+            }).show();
+            else pick(PICK_LOGO, "image/*");
+        });
+        logoRow = (LinearLayout) images.getChildAt(images.getChildCount() - 1);
+        StudioUi.item(images, "Hoja de fondo", "", () -> {
+            if (d.background != null) new Sheet(this).setTitle("Hoja de fondo").setItems(new CharSequence[]{"Cambiar diseño", "Quitar fondo"}, (x, w) -> {
+                if (w == 0) pickBackground(); else { BookletDesign.removeBackground(this); reload(); }
+            }).show();
+            else pickBackground();
+        });
+        backRow = (LinearLayout) images.getChildAt(images.getChildCount() - 1);
+        paintImageRows();
+
+        // Where the text goes.
+        LinearLayout margins = StudioUi.section(list, "Márgenes", "Las líneas punteadas marcan dónde va el texto. Muévelas con el dedo sobre la hoja.");
+        Switch sym = new Switch(this);
+        sym.setChecked(d.symmetric);
+        sym.setOnCheckedChangeListener((v, on) -> {
+            d.symmetric = on;
+            if (on) { float lr = (d.marginLeft + d.marginRight) / 2f, tb = (d.marginTop + d.marginBottom) / 2f;
+                d.marginLeft = d.marginRight = lr; d.marginTop = d.marginBottom = tb; }
+            changed();
+        });
+        StudioUi.toggle(margins, "Simétrico", "Al mover un lado, el lado contrario se mueve igual.", sym);
+        StudioUi.item(margins, "Restablecer márgenes", "Vuelve a los márgenes normales.", () -> {
+            BookletDesign.Design n = new BookletDesign.Design();
+            d.marginLeft = n.marginLeft; d.marginRight = n.marginRight; d.marginTop = n.marginTop; d.marginBottom = n.marginBottom;
+            changed();
         });
 
-        // Colors
-        LinearLayout colors = new LinearLayout(a);
-        colors.setPadding(StudioUi.dp(a, 16), StudioUi.dp(a, 8), StudioUi.dp(a, 16), StudioUi.dp(a, 14));
-        colors.setGravity(Gravity.CENTER_VERTICAL);
-        TextView colorTitle = new TextView(a);
-        colorTitle.setText("Color"); colorTitle.setTextSize(16); colorTitle.setTextColor(StudioUi.TEXT);
-        colorTitle.setPadding(StudioUi.dp(a, 16), StudioUi.dp(a, 12), 0, 0);
-        card.addView(colorTitle);
+        // Paper.
+        LinearLayout paper = StudioUi.section(list, "Hoja", null);
+        StudioUi.choice(paper, "Tamaño", null, EditorialDocx.Design.PAPER_NAMES, d.paper, i -> { d.paper = i; changed(); });
+        StudioUi.choice(paper, "Orientación", null, new String[]{"Vertical", "Horizontal"}, d.landscape ? 1 : 0, i -> { d.landscape = i == 1; changed(); });
+        LinearLayout pages = new LinearLayout(this);
+        pages.setGravity(Gravity.CENTER_VERTICAL);
+        pages.setPadding(dp(16), dp(12), dp(12), dp(12));
+        LinearLayout pagesText = new LinearLayout(this);
+        pagesText.setOrientation(LinearLayout.VERTICAL);
+        TextView pt = new TextView(this); pt.setText("Máximo de páginas"); pt.setTextSize(16); pt.setTextColor(StudioUi.TEXT); pagesText.addView(pt);
+        TextView pd = new TextView(this); pd.setText("Cada idea va con su explicación. Si no cabe, se deja fuera una idea completa, nunca media.");
+        pd.setTextSize(13); pd.setTextColor(StudioUi.MUTED); pd.setPadding(0, dp(2), dp(8), 0); pagesText.addView(pd);
+        pages.addView(pagesText, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView minus = stepper("−"), plus = stepper("+");
+        pagesValue = new TextView(this);
+        pagesValue.setTextSize(16); pagesValue.setTextColor(StudioUi.TEXT); pagesValue.setGravity(Gravity.CENTER);
+        pagesValue.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        pages.addView(minus, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        pages.addView(pagesValue, new LinearLayout.LayoutParams(dp(88), -2));
+        pages.addView(plus, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        minus.setOnClickListener(v -> { d.maxPages = d.maxPages == 0 ? 8 : Math.max(1, d.maxPages - 1); paintPages(); BookletDesign.save(this, d); });
+        plus.setOnClickListener(v -> { d.maxPages = d.maxPages == 0 ? 0 : d.maxPages >= 8 ? 0 : d.maxPages + 1; paintPages(); BookletDesign.save(this, d); });
+        StudioUi.divider(paper);
+        paper.addView(pages);
+        paintPages();
+
+        // Color.
+        LinearLayout colorCard = StudioUi.section(list, "Color de títulos", null);
+        LinearLayout colors = new LinearLayout(this);
+        colors.setPadding(dp(12), dp(14), dp(12), dp(14));
         View[] dots = new View[BookletDesign.COLORS.length];
         Runnable paintDots = () -> {
             for (int i = 0; i < dots.length; i++) {
                 android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
                 g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
                 g.setColor(BookletDesign.COLORS[i]);
-                if (BookletDesign.COLORS[i] == d.color) g.setStroke(StudioUi.dp(a, 3), StudioUi.TEXT);
-                else g.setStroke(StudioUi.dp(a, 1), StudioUi.BORDER); // dark swatches stay visible in dark mode
+                if (BookletDesign.COLORS[i] == d.color) g.setStroke(dp(3), StudioUi.ACCENT);
+                else g.setStroke(dp(1), StudioUi.LIGHT ? 0xffcfcfd6 : 0xff5a5a5a);
                 dots[i].setBackground(g);
             }
         };
         for (int i = 0; i < dots.length; i++) {
             final int k = i;
-            View v = new View(a);
+            View v = new View(this);
             v.setContentDescription(BookletDesign.COLOR_NAMES[i]);
-            v.setOnClickListener(x -> { d.color = BookletDesign.COLORS[k]; BookletDesign.save(a, d); paintDots.run(); page.invalidate(); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, StudioUi.dp(a, 40), 1);
-            lp.leftMargin = lp.rightMargin = StudioUi.dp(a, 5);
+            v.setOnClickListener(x -> { StudioUi.haptic(x, false); d.color = BookletDesign.COLORS[k]; paintDots.run(); changed(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
+            lp.leftMargin = lp.rightMargin = dp(5);
             colors.addView(v, lp);
             dots[i] = v;
         }
         paintDots.run();
-        card.addView(colors);
+        colorCard.addView(colors);
 
-        StudioUi.choice(card, "Letra", null, BookletDesign.FONT_NAMES, d.font,
-                i -> { d.font = i; BookletDesign.save(a, d); page.invalidate(); });
+        // Letter: real names, each shown in its own style.
+        LinearLayout fonts = StudioUi.section(list, "Letra", "Se verá así solo si la computadora o el teléfono que abre el Word tiene esa letra. Si no, Word pone una parecida.");
+        java.util.List<TextView> marks = new java.util.ArrayList<>();
+        String[] names = EditorialDocx.Design.FONT_WORD;
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            StudioUi.divider(fonts);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), 0, dp(16), 0);
+            row.setMinimumHeight(dp(56));
+            TextView name = new TextView(this);
+            name.setText(names[i]); name.setTextSize(18); name.setTextColor(StudioUi.TEXT);
+            name.setTypeface(preview(names[i]));
+            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView mark = new TextView(this);
+            mark.setText("✓"); mark.setTextSize(18); mark.setTextColor(StudioUi.ACCENT);
+            row.addView(mark);
+            marks.add(mark);
+            row.setClickable(true);
+            row.setOnClickListener(v -> { StudioUi.haptic(v, false); d.font = k; d.customFont = ""; changed(); paintFonts.run(); });
+            StudioUi.pressable(row);
+            fonts.addView(row);
+        }
+        StudioUi.item(fonts, "Otra letra…", "", () -> {
+            EditText field = StudioUi.edit(this);
+            field.setSingleLine(true); field.setHint("Ej.: Frank Ruhl Libre");
+            field.setText(d.customFont);
+            StudioUi.field(field);
+            new Sheet(this).setTitle("Escribe el nombre exacto de la letra").setMessage("Como aparece en Word. Si la computadora no la tiene, Word pone una parecida.")
+                    .setView(field).setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Usar", (x, w) -> { d.customFont = field.getText().toString().trim(); changed(); paintFonts.run(); }).show();
+        });
+        LinearLayout otherRow = (LinearLayout) fonts.getChildAt(fonts.getChildCount() - 1);
+        paintFonts = () -> {
+            boolean custom = d.customFont != null && !d.customFont.trim().isEmpty();
+            for (int i = 0; i < marks.size(); i++) marks.get(i).setVisibility(!custom && i == d.font ? View.VISIBLE : View.INVISIBLE);
+            StudioUi.rowDetailIn(otherRow, custom ? "Usando: " + d.customFont : "Escribe el nombre de cualquier letra");
+        };
+        paintFonts.run();
 
-        LinearLayout foot = new LinearLayout(a);
-        foot.setOrientation(LinearLayout.VERTICAL);
-        foot.setPadding(StudioUi.dp(a, 16), StudioUi.dp(a, 12), StudioUi.dp(a, 16), StudioUi.dp(a, 16));
-        TextView ft = new TextView(a);
-        ft.setText("Pie de página"); ft.setTextSize(16); ft.setTextColor(StudioUi.TEXT);
-        foot.addView(ft);
-        TextView fd = new TextView(a);
-        fd.setText("Sale abajo en cada hoja, junto al número de página.");
-        fd.setTextSize(13); fd.setTextColor(StudioUi.MUTED); fd.setPadding(0, StudioUi.dp(a, 2), 0, StudioUi.dp(a, 8));
-        foot.addView(fd);
-        EditText field = StudioUi.edit(a);
+        // Footer.
+        LinearLayout foot = StudioUi.section(list, "Pie de página", null);
+        EditText field = StudioUi.edit(this);
         field.setSingleLine(true); field.setText(d.footer); field.setHint("Ej.: nombre de tu kehilá");
-        StudioUi.field(field);
         field.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int b, int c, int e) { }
             public void onTextChanged(CharSequence s, int b, int c, int e) { }
-            public void afterTextChanged(Editable s) { d.footer = s.toString(); BookletDesign.save(a, d); page.invalidate(); }
+            public void afterTextChanged(Editable s) { d.footer = s.toString(); changed(); }
         });
-        foot.addView(field, new LinearLayout.LayoutParams(-1, -2));
-        card.addView(foot);
-
-        new Sheet(a).setTitle("Diseño del folleto").setView(box).setPositiveButton("Listo", null).show();
+        StudioUi.fieldRow(foot, "Texto", "Sale abajo en cada hoja, junto al número de página.", field);
     }
 
-    private static void reload(Context c, BookletDesign.Design d) {
-        BookletDesign.Design n = BookletDesign.load(c);
-        d.logo = n.logo; d.logoW = n.logoW; d.logoH = n.logoH;
+    private TextView stepper(String label) {
+        TextView t = new TextView(this);
+        t.setText(label); t.setTextSize(20); t.setGravity(Gravity.CENTER); t.setTextColor(StudioUi.TEXT);
+        t.setBackground(StudioUi.shape(this, StudioUi.SURFACE_HI, StudioUi.BORDER, 22));
+        StudioUi.pressable(t);
+        return t;
     }
 
-    private static void pick(Activity a, Runnable done) {
-        onLogo = done;
+    private void paintPages() { pagesValue.setText(d.maxPages == 0 ? "Sin límite" : d.maxPages + (d.maxPages == 1 ? " hoja" : " hojas")); }
+
+    private void paintImageRows() {
+        StudioUi.rowDetailIn(logoRow, d.logo == null ? "Sin logo · toca para elegir una imagen" : "Toca para cambiarlo o quitarlo");
+        StudioUi.rowDetailIn(backRow, d.background == null ? "Sube tu diseño con marco (PNG, JPG o PDF). Va detrás del texto en cada hoja."
+                : "Toca para cambiarlo o quitarlo");
+    }
+
+    private static Typeface preview(String font) {
+        String f = font.toLowerCase(java.util.Locale.ROOT);
+        if (f.contains("calibri") || f.contains("arial")) return Typeface.create("sans-serif", Typeface.NORMAL);
+        if (f.contains("garamond") || f.contains("palatino") || f.contains("antiqua")) return Typeface.create("serif", Typeface.ITALIC);
+        return Typeface.create("serif", Typeface.NORMAL);
+    }
+
+    private void reload() {
+        BookletDesign.Design n = BookletDesign.load(this);
+        d.logo = n.logo; d.logoW = n.logoW; d.logoH = n.logoH; d.background = n.background;
+        page.reset();
+        paintImageRows();
+        page.invalidate();
+    }
+
+    private void pick(int request, String type) {
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-        i.setType("image/*");
+        i.setType(type);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        a.startActivityForResult(Intent.createChooser(i, "Elige tu logo"), PICK_LOGO);
+        startActivityForResult(Intent.createChooser(i, request == PICK_LOGO ? "Elige tu logo" : "Elige tu hoja de diseño"), request);
+    }
+    private void pickBackground() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf"});
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(Intent.createChooser(i, "Elige tu hoja de diseño"), PICK_BACKGROUND);
     }
 
-    /** Called from the activity's onActivityResult. */
-    static void picked(Activity a, android.net.Uri uri) {
-        if (uri == null) return;
-        if (!BookletDesign.setLogo(a, uri)) { Snack.show(a, "No se pudo usar esa imagen. Prueba con otra.", null, null); return; }
-        if (onLogo != null) onLogo.run();
-        onLogo = null;
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        if (request == PICK_LOGO) {
+            if (!BookletDesign.setLogo(this, uri)) Snack.show(this, "No se pudo usar esa imagen. Prueba con otra.", null, null);
+            reload();
+        } else if (request == PICK_BACKGROUND) {
+            new Thread(() -> {
+                boolean ok = BookletDesign.setBackground(this, uri);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (!ok) { Snack.show(this, "No se pudo usar ese archivo. Prueba con una imagen o un PDF.", null, null); return; }
+                    // A wide design means a landscape sheet.
+                    BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+                    BitmapFactory.decodeFile(BookletDesign.backgroundFile(this).getAbsolutePath(), o);
+                    if (o.outWidth > 0 && o.outHeight > 0) d.landscape = o.outWidth > o.outHeight * 1.05f;
+                    BookletDesign.save(this, d);
+                    reload();
+                    Snack.show(this, "Ahora mueve las líneas punteadas para que el texto quede dentro del marco.", null, null);
+                });
+            }, "booklet-background").start();
+        }
     }
 
-    /** A small A5 page drawn the same way the Word comes out. */
+    /** The page as it will print: background, guides for the text area, logo, sample text, footer. */
     static final class Page extends View {
         private final BookletDesign.Design d;
+        private final Runnable saved;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private Bitmap logo; private byte[] logoBytes;
+        private Bitmap logo, background; private byte[] logoBytes, backBytes;
+        private final RectF sheet = new RectF(), logoRect = new RectF();
+        private final ScaleGestureDetector pinch;
+        /** 0 none, 1 left, 2 right, 3 top, 4 bottom, 5 logo. */
+        private int dragging;
+        private float lastX;
 
-        Page(Context c, BookletDesign.Design d) { super(c); this.d = d; }
+        Page(Context c, BookletDesign.Design d, Runnable saved) {
+            super(c); this.d = d; this.saved = saved;
+            pinch = new ScaleGestureDetector(c, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(ScaleGestureDetector g) {
+                    if (d.logo == null) return false;
+                    d.logoScale = Math.max(0.3f, Math.min(3f, d.logoScale * g.getScaleFactor()));
+                    invalidate(); return true;
+                }
+            });
+        }
+        void reset() { logoBytes = null; backBytes = null; }
+
+        private float px(float dpv) { return dpv * getResources().getDisplayMetrics().density; }
 
         private Typeface face(boolean bold) {
-            Typeface base = d.font == 2 ? Typeface.SANS_SERIF : Typeface.SERIF;
-            return Typeface.create(base, bold ? Typeface.BOLD : (d.font == 1 ? Typeface.ITALIC : Typeface.NORMAL));
+            Typeface base = preview(d.fontName());
+            return Typeface.create(base, bold ? Typeface.BOLD : base.getStyle());
+        }
+
+        private void layoutSheet() {
+            float ratio = (float) d.pageW() / d.pageH();
+            float pad = px(12), maxH = getHeight() - pad * 2, maxW = getWidth() - pad * 2;
+            float h = maxH, w = h * ratio;
+            if (w > maxW) { w = maxW; h = w / ratio; }
+            float left = (getWidth() - w) / 2f, top = (getHeight() - h) / 2f;
+            sheet.set(left, top, left + w, top + h);
         }
 
         @Override protected void onDraw(Canvas c) {
-            float h = getHeight(), w = h * 8391f / 11906f;
-            float left = (getWidth() - w) / 2f, s = w / 300f;
-            RectF sheet = new RectF(left, 0, left + w, h);
-            p.setStyle(Paint.Style.FILL); p.setColor(0x22000000);
-            c.drawRoundRect(new RectF(sheet.left + 2 * s, sheet.top + 3 * s, sheet.right + 2 * s, sheet.bottom + 3 * s), 6 * s, 6 * s, p);
-            p.setColor(0xffffffff); c.drawRoundRect(sheet, 6 * s, 6 * s, p);
-            float x = left + 28 * s, right = left + w - 28 * s, y = 26 * s;
-            if (d.logo != logoBytes) { logoBytes = d.logo; logo = d.logo == null ? null : BitmapFactory.decodeByteArray(d.logo, 0, d.logo.length); }
+            layoutSheet();
+            float w = sheet.width(), h = sheet.height(), s = w / 300f;
+            p.setStyle(Paint.Style.FILL); p.setColor(0x33000000);
+            c.drawRect(sheet.left + 2 * s, sheet.top + 3 * s, sheet.right + 2 * s, sheet.bottom + 3 * s, p);
+            p.setColor(0xffffffff); c.drawRect(sheet, p);
+            if (d.background != backBytes) { backBytes = d.background; background = d.background == null ? null : decode(d.background, 1400); }
+            if (background != null) c.drawBitmap(background, null, sheet, new Paint(Paint.FILTER_BITMAP_FLAG));
+            float l = sheet.left + w * d.marginLeft, r = sheet.right - w * d.marginRight;
+            float t = sheet.top + h * d.marginTop, b = sheet.bottom - h * d.marginBottom;
+            float y = t + 4 * s;
+            if (d.logo != logoBytes) { logoBytes = d.logo; logo = d.logo == null ? null : decode(d.logo, 700); }
             if (logo != null) {
-                float lh = 42 * s, lw = lh * logo.getWidth() / logo.getHeight();
-                if (lw > 120 * s) { lw = 120 * s; lh = lw * logo.getHeight() / logo.getWidth(); }
-                c.drawBitmap(logo, null, new RectF(left + (w - lw) / 2, y, left + (w + lw) / 2, y + lh), p);
-                y += lh + 14 * s;
-            } else y += 8 * s;
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setColor(d.color); p.setTypeface(face(true)); p.setTextSize(20 * s);
-            c.drawText("La fuerza de la Emuná", left + w / 2, y + 16 * s, p); y += 30 * s;
-            p.setColor(0xff6b6b6b); p.setTypeface(Typeface.create(face(false), Typeface.ITALIC)); p.setTextSize(9 * s);
-            c.drawText("Parashat Vayetzé", left + w / 2, y, p); y += 12 * s;
-            p.setColor(d.color); p.setStrokeWidth(1.6f * s);
-            c.drawLine(left + w / 2 - 40 * s, y, left + w / 2 + 40 * s, y, p); y += 22 * s;
-            p.setTextAlign(Paint.Align.LEFT);
-            for (int sec = 0; sec < 2 && y < h - 60 * s; sec++) {
-                p.setColor(d.color); p.setTypeface(face(true)); p.setTextSize(12 * s);
-                c.drawText(sec == 0 ? "Una misión única" : "La fuerza para cumplirla", x, y, p); y += 5 * s;
-                p.setStrokeWidth(0.8f * s); c.drawLine(x, y, right, y, p); y += 13 * s;
-                p.setColor(0xffcfcfcf);
-                for (int l = 0; l < 6 && y < h - 40 * s; l++) {
-                    float end = l == 5 ? x + (right - x) * 0.6f : right;
-                    c.drawRoundRect(new RectF(x, y - 4 * s, end, y), 2 * s, 2 * s, p); y += 9 * s;
+                float textW = r - l;
+                float lw = 1.3f * 1440f / d.pageW() * w * Math.max(0.3f, Math.min(3f, d.logoScale));
+                float lh = lw * logo.getHeight() / logo.getWidth();
+                float maxH = 1.1f * 1440f / d.pageW() * w * Math.max(0.3f, Math.min(3f, d.logoScale));
+                if (lh > maxH) { lh = maxH; lw = lh * logo.getWidth() / logo.getHeight(); }
+                if (lw > textW) { lh = lh * textW / lw; lw = textW; }
+                float lx = l + (textW - lw) * Math.max(0f, Math.min(1f, d.logoX));
+                logoRect.set(lx, y, lx + lw, y + lh);
+                c.drawBitmap(logo, null, logoRect, p);
+                if (dragging == 5) {
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(px(1.5f)); p.setColor(StudioUi.ACCENT);
+                    c.drawRect(logoRect, p); p.setStyle(Paint.Style.FILL);
                 }
-                y += 12 * s;
+                y += lh + 10 * s;
+            } else { logoRect.setEmpty(); y += 6 * s; }
+            c.save();
+            c.clipRect(l, t, r, b);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(d.color); p.setTypeface(face(true)); p.setTextSize(16 * s);
+            c.drawText("La fuerza de la Emuná", (l + r) / 2f, y + 12 * s, p); y += 24 * s;
+            p.setColor(0xff6b6b6b); p.setTypeface(Typeface.create(face(false), Typeface.ITALIC)); p.setTextSize(8 * s);
+            c.drawText("Parashat Vayetzé", (l + r) / 2f, y, p); y += 10 * s;
+            p.setColor(d.color); p.setStrokeWidth(1.4f * s);
+            c.drawLine((l + r) / 2f - 30 * s, y, (l + r) / 2f + 30 * s, y, p); y += 18 * s;
+            p.setTextAlign(Paint.Align.LEFT);
+            for (int sec = 0; y < b - 10 * s; sec++) {
+                p.setColor(d.color); p.setTypeface(face(true)); p.setTextSize(10 * s);
+                c.drawText(sec % 2 == 0 ? "Una misión única" : "La fuerza para cumplirla", l, y, p); y += 4 * s;
+                p.setStrokeWidth(0.7f * s); c.drawLine(l, y, r, y, p); y += 11 * s;
+                p.setColor(0xffbfbfbf);
+                for (int k = 0; k < 6 && y < b; k++) {
+                    float end = k == 5 ? l + (r - l) * 0.6f : r;
+                    c.drawRect(l, y - 3.5f * s, end, y, p); y += 8 * s;
+                }
+                y += 10 * s;
             }
-            p.setTextAlign(Paint.Align.CENTER); p.setColor(0xff8a8a8a); p.setTypeface(face(false)); p.setTextSize(8 * s);
+            c.restore();
+            p.setTextAlign(Paint.Align.CENTER); p.setColor(0xff8a8a8a); p.setTypeface(face(false)); p.setTextSize(7 * s);
             String f = d.footer == null || d.footer.trim().isEmpty() ? "1" : d.footer.trim() + "  ·  1";
-            c.drawText(f, left + w / 2, h - 14 * s, p);
+            c.drawText(f, sheet.centerX(), sheet.bottom - Math.max(6 * s, h * d.marginBottom * 0.4f), p);
+            // Guides: where the text may go.
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(px(1.5f)); p.setColor(StudioUi.ACCENT);
+            p.setPathEffect(new DashPathEffect(new float[]{px(6), px(4)}, 0));
+            c.drawRect(l, t, r, b, p);
+            p.setPathEffect(null); p.setStyle(Paint.Style.FILL);
+            float hr = px(dragging >= 1 && dragging <= 4 ? 8 : 6);
+            c.drawCircle(l, (t + b) / 2f, dragging == 1 ? hr * 1.3f : hr, p);
+            c.drawCircle(r, (t + b) / 2f, dragging == 2 ? hr * 1.3f : hr, p);
+            c.drawCircle((l + r) / 2f, t, dragging == 3 ? hr * 1.3f : hr, p);
+            c.drawCircle((l + r) / 2f, b, dragging == 4 ? hr * 1.3f : hr, p);
         }
+
+        private static Bitmap decode(byte[] bytes, int max) {
+            BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+            int sample = 1;
+            while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= max) sample *= 2;
+            BitmapFactory.Options real = new BitmapFactory.Options(); real.inSampleSize = sample;
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, real);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            pinch.onTouchEvent(e);
+            float x = e.getX(), y = e.getY();
+            float w = sheet.width(), h = sheet.height();
+            float l = sheet.left + w * d.marginLeft, r = sheet.right - w * d.marginRight;
+            float t = sheet.top + h * d.marginTop, b = sheet.bottom - h * d.marginBottom;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    float near = px(22);
+                    float[] dist = {Math.abs(x - l), Math.abs(x - r), Math.abs(y - t), Math.abs(y - b)};
+                    boolean inV = y > t - near && y < b + near, inH = x > l - near && x < r + near;
+                    int best = 0; float bestD = near;
+                    for (int i = 0; i < 4; i++) {
+                        boolean along = i < 2 ? inV : inH;
+                        if (along && dist[i] < bestD) { bestD = dist[i]; best = i + 1; }
+                    }
+                    if (best == 0 && !logoRect.isEmpty() && logoRect.contains(x, y)) best = 5;
+                    dragging = best; lastX = x;
+                    if (best != 0) StudioUi.haptic(this, false);
+                    invalidate();
+                    return true;
+                }
+                case MotionEvent.ACTION_MOVE: {
+                    if (e.getPointerCount() > 1 || pinch.isInProgress()) { dragging = 0; invalidate(); return true; }
+                    float min = 0.02f, max = 0.4f;
+                    switch (dragging) {
+                        case 1: d.marginLeft = clamp((x - sheet.left) / w, min, max); if (d.symmetric) d.marginRight = d.marginLeft; break;
+                        case 2: d.marginRight = clamp((sheet.right - x) / w, min, max); if (d.symmetric) d.marginLeft = d.marginRight; break;
+                        case 3: d.marginTop = clamp((y - sheet.top) / h, min, max); if (d.symmetric) d.marginBottom = d.marginTop; break;
+                        case 4: d.marginBottom = clamp((sheet.bottom - y) / h, min, max); if (d.symmetric) d.marginTop = d.marginBottom; break;
+                        case 5: {
+                            float free = Math.max(1f, (r - l) - logoRect.width());
+                            d.logoX = clamp(d.logoX + (x - lastX) / free, 0f, 1f);
+                            lastX = x;
+                            break;
+                        }
+                        default: return true;
+                    }
+                    invalidate();
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    // Snap the logo to left / center / right when it is close.
+                    if (dragging == 5) for (float snap : new float[]{0f, 0.5f, 1f}) if (Math.abs(d.logoX - snap) < 0.04f) d.logoX = snap;
+                    dragging = 0;
+                    saved.run();
+                    invalidate();
+                    return true;
+                default: return true;
+            }
+        }
+        private static float clamp(float v, float a, float b) { return Math.max(a, Math.min(b, v)); }
     }
 }

@@ -345,7 +345,51 @@ final class CaptionDictionary {
     /** Spanish spellings only fit Spanish classes; other languages get just the user's own corrections. */
     static String applyText(String text, String rules, String language) {
         if (language == null || language.equals("es")) return applyText(text, rules);
-        return rules == null || rules.trim().isEmpty() ? text : applyText2(text, rules);
+        String out = rules == null || rules.trim().isEmpty() ? text : applyText2(text, rules);
+        return language.equals("he") ? out : capitalizeTerms(out, rules);
+    }
+
+    /** Hebrew words written in Latin letters that are not in the rules above but still go capitalized. */
+    private static final String[] EXTRA_TERMS = {"Jésed", "Bitajón", "Gueulá", "Galut", "Kidush", "Havdalá", "Sucá", "Janucá", "Purim",
+            "Neshamá", "Olam Hazé", "Olam Habá", "Halajá", "Kedushá", "Tikún", "Hakadosh Baruj Hu", "Baruj Hashem", "Tzaar", "Shavuot"};
+    private static volatile Pattern terms;
+    private static volatile java.util.Map<String, String> canonical;
+    private static volatile String termsFor;
+
+    /**
+     * Rule: every word in fonética (Hebrew in Latin letters) starts with a capital letter: "la teshubá" → "la Teshubá".
+     * Uses the known spellings (defaults + the user's dictionary), so ordinary Spanish words are never touched.
+     */
+    static String capitalizeTerms(String text, String rules) {
+        if (text == null || text.isEmpty()) return text;
+        String key = rules == null ? "" : rules;
+        if (terms == null || !key.equals(termsFor)) {
+            java.util.Map<String, String> map = new java.util.HashMap<>();
+            for (String line : (DEFAULT_RULES + "\n" + key).split("\\r?\\n")) {
+                int i = line.indexOf('=');
+                if (i < 1) continue;
+                String to = line.substring(i + 1).trim();
+                if (to.length() > 2 && Character.isUpperCase(to.codePointAt(0))) map.put(to.toLowerCase(java.util.Locale.ROOT), to);
+            }
+            for (String t : EXTRA_TERMS) map.put(t.toLowerCase(java.util.Locale.ROOT), t);
+            List<String> sorted = new ArrayList<>(map.keySet());
+            sorted.sort((a, b) -> b.length() - a.length()); // longest first: "rosh hashaná" before "rosh"
+            StringBuilder alt = new StringBuilder();
+            for (String t : sorted) { if (alt.length() > 0) alt.append('|'); alt.append(Pattern.quote(t)); }
+            canonical = map;
+            terms = Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}])(" + alt + ")(?![\\p{L}\\p{M}\\p{N}])", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            termsFor = key;
+        }
+        Matcher m = terms.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            String found = m.group(1), want = canonical.get(found.toLowerCase(java.util.Locale.ROOT));
+            // Keep words written ALL IN CAPITALS as they are (titles, emphasis).
+            if (want == null || found.equals(found.toUpperCase(java.util.Locale.ROOT))) want = found;
+            m.appendReplacement(out, Matcher.quoteReplacement(want));
+        }
+        m.appendTail(out);
+        return out.toString();
     }
 
     static String applyText(String text, String rules) {
@@ -360,7 +404,7 @@ final class CaptionDictionary {
             out = Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}])" + Pattern.quote(from) + "(?![\\p{L}\\p{M}\\p{N}])",
                     Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(out).replaceAll(Matcher.quoteReplacement(to));
         }
-        return out;
+        return capitalizeTerms(out, rules);
     }
 
     private static String applyText2(String text, String rules) {
@@ -400,6 +444,8 @@ final class CaptionDictionary {
             if (!user.trim().isEmpty()) text = applyText2(text, user);
             text = FuzzyTerms.apply(text);
             for (int i = 0; i < patterns.size(); i++) text = patterns.get(i).matcher(text).replaceAll(replacements.get(i));
+            if (!"he".equals(classLanguage)) text = capitalizeTerms(text, user);
+            else text = FaithfulWriter.onlyScript(text, "he");
             double[] times = Captions.words(cue.text).length == Captions.words(text).length
                     ? cue.wordStarts : null;
             result.add(new Captions.Cue(cue.start, cue.end, text, times));

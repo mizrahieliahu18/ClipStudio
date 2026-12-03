@@ -33,12 +33,11 @@ final class Onboarding {
         skip.setPadding(0, 0, 0, StudioUi.dp(a, 8));
         box.addView(skip, new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 44)));
 
-        HeroArt art = new HeroArt(a);
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(StudioUi.dp(a, 200), StudioUi.dp(a, 170));
-        ap.gravity = Gravity.CENTER_HORIZONTAL; ap.topMargin = StudioUi.dp(a, 24);
+        // A large, centered drawing of what each page explains.
+        OnboardingArt art = new OnboardingArt(a);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, 0, 1);
+        ap.topMargin = StudioUi.dp(a, 8); ap.bottomMargin = StudioUi.dp(a, 20);
         box.addView(art, ap);
-        View space = new View(a);
-        box.addView(space, new LinearLayout.LayoutParams(1, 0, 1));
         TextView title = new TextView(a);
         title.setTextSize(30); title.setTextColor(StudioUi.TEXT); title.setTypeface(StudioUi.display(a));
         box.addView(title);
@@ -57,7 +56,14 @@ final class Onboarding {
         StudioUi.pressable(next);
 
         int[] page = {0};
+        boolean[] forward = {true};
         Runnable paint = () -> {
+            art.page(page[0]);
+            if (StudioUi.motion()) {
+                art.animate().cancel();
+                art.setAlpha(0f); art.setTranslationX(StudioUi.dp(a, forward[0] ? 60 : -60)); art.setScaleX(0.94f); art.setScaleY(0.94f);
+                art.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(StudioUi.EASE).start();
+            }
             title.setText(PAGES[page[0]][0]);
             body.setText(PAGES[page[0]][1]);
             next.setText(page[0] == PAGES.length - 1 ? "Empezar" : "Siguiente");
@@ -69,13 +75,24 @@ final class Onboarding {
                 dp.rightMargin = StudioUi.dp(a, 6);
                 dots.addView(d, dp);
             }
-            StudioUi.enter(title, true); StudioUi.enter(body, true);
+            StudioUi.enter(title, forward[0]); StudioUi.enter(body, forward[0]);
         };
         Runnable close = () -> {
             a.getSharedPreferences("home", Context.MODE_PRIVATE).edit().putBoolean("onboarded", true).apply();
             layer.animate().alpha(0f).setDuration(200).withEndAction(() -> root.removeView(layer)).start();
         };
-        next.setOnClickListener(v -> { if (page[0] < PAGES.length - 1) { page[0]++; paint.run(); } else close.run(); });
+        next.setOnClickListener(v -> { if (page[0] < PAGES.length - 1) { page[0]++; forward[0] = true; paint.run(); } else close.run(); });
+        // Swipe left/right also changes page.
+        android.view.GestureDetector swipe = new android.view.GestureDetector(a, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(android.view.MotionEvent e) { return true; }
+            @Override public boolean onFling(android.view.MotionEvent e1, android.view.MotionEvent e2, float vx, float vy) {
+                if (Math.abs(vx) < Math.abs(vy) || Math.abs(vx) < 300) return false;
+                if (vx < 0 && page[0] < PAGES.length - 1) { page[0]++; forward[0] = true; paint.run(); }
+                else if (vx > 0 && page[0] > 0) { page[0]--; forward[0] = false; paint.run(); }
+                return true;
+            }
+        });
+        layer.setOnTouchListener((v, e) -> swipe.onTouchEvent(e));
         skip.setOnClickListener(v -> close.run());
         paint.run();
         root.addView(layer, new FrameLayout.LayoutParams(-1, -1));

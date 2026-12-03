@@ -292,12 +292,12 @@ public class MainActivity extends Activity {
         StudioUi.check(plan,"Guardar los clips en MP4","Listos en tu Galería para compartir.",wantMp4,true);
         StudioUi.check(plan,"Word de la clase","La clase completa, escrita y ordenada.",wantWord,false);
         StudioUi.check(plan,"Folleto semanal","Versión para imprimir, con tu diseño.",wantBrief,false);
-        TextView all=new TextView(this);all.setText("Marcar todo");all.setTextSize(15);all.setTextColor(StudioUi.ACCENT);
-        all.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));all.setGravity(Gravity.CENTER_VERTICAL);
-        all.setPadding(dp(16),0,dp(16),0);all.setMinHeight(dp(52));
-        all.setOnClickListener(v->{boolean every=wantClips.isChecked()&&wantMp4.isChecked()&&wantWord.isChecked()&&wantBrief.isChecked();
+        TextView markAll=new TextView(this);markAll.setText("Marcar todo");markAll.setTextSize(15);markAll.setTextColor(StudioUi.ACCENT);
+        markAll.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));markAll.setGravity(Gravity.CENTER_VERTICAL);
+        markAll.setPadding(dp(16),0,dp(16),0);markAll.setMinHeight(dp(52));
+        markAll.setOnClickListener(v->{boolean every=wantClips.isChecked()&&wantMp4.isChecked()&&wantWord.isChecked()&&wantBrief.isChecked();
             for(CheckBox b:new CheckBox[]{wantClips,wantMp4,wantWord,wantBrief})b.setChecked(!every);});
-        StudioUi.divider(plan);plan.addView(all,new LinearLayout.LayoutParams(-1,-2));planAll=all;
+        StudioUi.divider(plan);plan.addView(markAll,new LinearLayout.LayoutParams(-1,-2));planAll=markAll;
         LinearLayout clipsWrap=page(createPage);
         LinearLayout clipsCard=StudioUi.section(clipsWrap,"Clips",null);
         countPills=StudioUi.choice(clipsCard,"Cantidad","Cuántos momentos buscar en la clase.",COUNT_LABELS,pillFor(COUNT_POS,3),
@@ -379,7 +379,7 @@ public class MainActivity extends Activity {
             new String[]{"Automática","Gemma 4","Ligera"},GemmaWriter.choice(this),i->GemmaWriter.setChoice(this,i));
         Switch strict=new Switch(this);strict.setChecked(writing.getBoolean("strict",false));
         strict.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("strict",checked).apply());
-        StudioUi.item(word,"Diseño del folleto","Tu logo, color, letra y pie de página.",()->BookletEditor.open(this));
+        StudioUi.item(word,"Diseño del folleto","Logo, hoja de fondo, márgenes, tamaño, letra y largo.",()->BookletEditor.open(this));
 
         LinearLayout look=StudioUi.section(settingsPage,"Apariencia",null);
         StudioUi.choice(look,"Tema","Automático sigue el modo de tu teléfono.",new String[]{"Automático","Oscuro","Claro"},StudioUi.appearance(this),

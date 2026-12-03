@@ -62,14 +62,41 @@ final class EditorialDocx {
 
     /** Folleto look: color (ARGB), letter (0 Georgia, 1 Garamond, 2 Calibri), footer and optional PNG logo. */
     static class Design {
-        static final String[] FONT_WORD = {"Georgia", "Garamond", "Calibri"};
+        /** Real font names, written as-is into the Word file. */
+        static final String[] FONT_WORD = {"Georgia", "Garamond", "Calibri", "Times New Roman", "Arial", "Cambria", "Book Antiqua", "Palatino Linotype"};
+        static final String[] PAPER_NAMES = {"A5", "Carta", "Media carta", "A4"};
+        /** Twips (1/1440 in), portrait. */
+        static final int[][] PAPER = {{8391, 11906}, {12240, 15840}, {7920, 12240}, {11906, 16838}};
         int color = 0xff10253b;
         int font = 0;
+        /** Any font typed by hand; wins over {@link #font} when not empty. */
+        String customFont = "";
         String footer = "";
         byte[] logo;
         int logoW, logoH;
+        /** Logo across the text width: 0 = left, 0.5 = center, 1 = right. Size relative to 1.3 in. */
+        float logoX = 0.5f, logoScale = 1f;
+        /** Full-page picture behind the text on every page (frame, ornaments…). */
+        byte[] background;
+        String backgroundExt = "jpg";
+        int paper = 0;
+        boolean landscape;
+        /** Margins as a fraction of the page: left/right of the width, top/bottom of the height. */
+        float marginLeft = 0.107f, marginRight = 0.107f, marginTop = 0.0756f, marginBottom = 0.084f;
+        /** 0 = as long as needed; otherwise the most pages the folleto may take. */
+        int maxPages = 0;
         String hex() { return String.format("%06X", color & 0xffffff); }
-        String fontName() { return FONT_WORD[Math.max(0, Math.min(FONT_WORD.length - 1, font))]; }
+        String fontName() {
+            if (customFont != null && !customFont.trim().isEmpty()) return customFont.trim().replaceAll("[\"<>&]", "");
+            return FONT_WORD[Math.max(0, Math.min(FONT_WORD.length - 1, font))];
+        }
+        int pageW() { int[] p = PAPER[Math.max(0, Math.min(3, paper))]; return landscape ? p[1] : p[0]; }
+        int pageH() { int[] p = PAPER[Math.max(0, Math.min(3, paper))]; return landscape ? p[0] : p[1]; }
+        /** Rough words that fit on one page with these margins (11 pt body, headings included). */
+        int wordsPerPage() {
+            double w = pageW() * (1 - marginLeft - marginRight) / 1440.0, h = pageH() * (1 - marginTop - marginBottom) / 1440.0;
+            return (int) Math.max(80, Math.round(w * h * 11.5));
+        }
     }
 
     private static final String R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -79,12 +106,17 @@ final class EditorialDocx {
         String color = d.hex(), font = d.fontName();
         boolean logo = d.logo != null && d.logoW > 0 && d.logoH > 0;
         boolean footer = true;
+        boolean back = d.background != null && d.background.length > 0;
+        int pw = d.pageW(), ph = d.pageH();
+        int mL = Math.round(pw * d.marginLeft), mR = Math.round(pw * d.marginRight), mT = Math.round(ph * d.marginTop), mB = Math.round(ph * d.marginBottom);
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
             put(zip, "[Content_Types].xml", XML +
                     "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
                     "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
                     "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
                     "<Default Extension=\"png\" ContentType=\"image/png\"/>" +
+                    "<Default Extension=\"jpg\" ContentType=\"image/jpeg\"/>" +
+                    (back ? "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>" : "") +
                     "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
                     "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>" +
                     "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>" +
@@ -97,7 +129,28 @@ final class EditorialDocx {
                     "<Relationship Id=\"rId1\" Type=\"" + R + "/styles\" Target=\"styles.xml\"/>" +
                     "<Relationship Id=\"rId3\" Type=\"" + R + "/footer\" Target=\"footer1.xml\"/>" +
                     (logo ? "<Relationship Id=\"rId2\" Type=\"" + R + "/image\" Target=\"media/logo.png\"/>" : "") +
+                    (back ? "<Relationship Id=\"rId4\" Type=\"" + R + "/header\" Target=\"header1.xml\"/>" : "") +
                     "</Relationships>");
+            if (back) {
+                String media = "media/background." + ("png".equals(d.backgroundExt) ? "png" : "jpg");
+                zip.putNextEntry(new ZipEntry("word/" + media)); zip.write(d.background); zip.closeEntry();
+                put(zip, "word/_rels/header1.xml.rels", XML +
+                        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+                        "<Relationship Id=\"rId1\" Type=\"" + R + "/image\" Target=\"" + media + "\"/></Relationships>");
+                long cx = pw * 635L, cy = ph * 635L; // twips → EMU
+                put(zip, "word/header1.xml", XML + "<w:hdr xmlns:w=\"" + W + "\" xmlns:r=\"" + R + "\""
+                        + " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
+                        + "<w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:drawing>"
+                        + "<wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" simplePos=\"0\" relativeHeight=\"0\" behindDoc=\"1\" locked=\"1\" layoutInCell=\"1\" allowOverlap=\"1\">"
+                        + "<wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset></wp:positionH>"
+                        + "<wp:positionV relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset></wp:positionV>"
+                        + "<wp:extent cx=\"" + cx + "\" cy=\"" + cy + "\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/><wp:wrapNone/>"
+                        + "<wp:docPr id=\"2\" name=\"Fondo\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic>"
+                        + "<pic:nvPicPr><pic:cNvPr id=\"2\" name=\"fondo\"/><pic:cNvPicPr/></pic:nvPicPr>"
+                        + "<pic:blipFill><a:blip r:embed=\"rId1\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>"
+                        + "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + cx + "\" cy=\"" + cy + "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>"
+                        + "</pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p></w:hdr>");
+            }
             if (logo) {
                 zip.putNextEntry(new ZipEntry("word/media/logo.png")); zip.write(d.logo); zip.closeEntry();
             }
@@ -122,10 +175,16 @@ final class EditorialDocx {
                     .append("\" xmlns:r=\"").append(R)
                     .append("\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><w:body>");
             if (logo) {
-                long w = 1188720L; // 1.3 in
+                float scale = Math.max(0.3f, Math.min(3f, d.logoScale));
+                long w = Math.round(1188720L * scale); // 1.3 in × size
                 long h = Math.round(w * (double) d.logoH / d.logoW);
-                if (h > 1005840L) { h = 1005840L; w = Math.round(h * (double) d.logoW / d.logoH); }
-                doc.append("<w:p><w:pPr><w:jc w:val=\"center\"/><w:spacing w:after=\"160\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
+                long maxH = Math.round(1005840L * scale);
+                if (h > maxH) { h = maxH; w = Math.round(h * (double) d.logoW / d.logoH); }
+                long textW = (long) (pw - mL - mR) * 635L;
+                if (w > textW) { h = Math.round(h * (double) textW / w); w = textW; }
+                // Position across the text width, as an indent from the left margin.
+                long indent = Math.round(Math.max(0, textW - w) * Math.max(0f, Math.min(1f, d.logoX)) / 635.0);
+                doc.append("<w:p><w:pPr><w:spacing w:after=\"160\"/><w:ind w:left=\"").append(indent).append("\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
                         .append("<wp:extent cx=\"").append(w).append("\" cy=\"").append(h).append("\"/><wp:docPr id=\"1\" name=\"Logo\"/>")
                         .append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic>")
                         .append("<pic:nvPicPr><pic:cNvPr id=\"1\" name=\"logo.png\"/><pic:cNvPicPr/></pic:nvPicPr>")
@@ -145,8 +204,13 @@ final class EditorialDocx {
                 else paragraph(doc, "Normal", s);
             }
             doc.append("<w:sectPr>");
+            if (back) doc.append("<w:headerReference w:type=\"default\" r:id=\"rId4\"/>");
             if (footer) doc.append("<w:footerReference w:type=\"default\" r:id=\"rId3\"/>");
-            doc.append("<w:pgSz w:w=\"8391\" w:h=\"11906\"/><w:pgMar w:top=\"900\" w:right=\"900\" w:bottom=\"1000\" w:left=\"900\" w:header=\"400\" w:footer=\"450\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>");
+            int footerAt = Math.max(200, Math.min(450, mB - 250));
+            doc.append("<w:pgSz w:w=\"").append(pw).append("\" w:h=\"").append(ph).append("\"")
+                    .append(d.landscape ? " w:orient=\"landscape\"" : "").append("/>")
+                    .append("<w:pgMar w:top=\"").append(mT).append("\" w:right=\"").append(mR).append("\" w:bottom=\"").append(mB)
+                    .append("\" w:left=\"").append(mL).append("\" w:header=\"0\" w:footer=\"").append(footerAt).append("\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>");
             put(zip, "word/document.xml", doc.toString());
         }
     }

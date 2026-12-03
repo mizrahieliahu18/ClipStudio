@@ -53,12 +53,19 @@ final class GeminiWriter {
         return generate(key, prompt);
     }
 
-    static String brief(String key, String full) throws Exception { return brief(key, full, "es"); }
+    static String brief(String key, String full) throws Exception { return brief(key, full, "es", 0); }
+    static String brief(String key, String full, String language) throws Exception { return brief(key, full, language, 0); }
 
-    static String brief(String key, String full, String language) throws Exception {
-        return generate(key, "Escribe en " + ClassLanguage.word(language) + ". Con base en esta clase ya redactada, escribe un folleto semanal de una a dos páginas: "
-                + "las enseñanzas centrales en orden, claras y bien redactadas, con subtítulos '## '. "
-                + "No agregues nada que no esté en el texto. Responde solo con el folleto.\n\nCLASE:\n" + full);
+    /** @param words most words the folleto may have (0 = as long as it needs). */
+    static String brief(String key, String full, String language, int words) throws Exception {
+        String length = words > 0 ? "de máximo unas " + words + " palabras" : "del largo que haga falta para que cada idea se entienda";
+        return generate(key, "Escribe en " + ClassLanguage.word(language) + ". Con base en esta clase ya redactada, escribe un folleto semanal " + length + ".\n\n"
+                + "Reglas:\n"
+                + "- Cada enseñanza va SIEMPRE con su explicación: el porqué, la prueba, la historia o el ejemplo que la sostiene. "
+                + "Quien no escuchó la clase debe entender cada idea completa.\n"
+                + "- Si no cabe todo, deja fuera ideas secundarias COMPLETAS; nunca recortes la explicación de una idea que sí incluyes.\n"
+                + "- Sigue el orden de la clase, con subtítulos '## '. Bien redactado, sin repeticiones.\n"
+                + "- No agregues nada que no esté en el texto. Responde solo con el folleto.\n\nCLASE:\n" + full);
     }
 
     /** Tests the key with a tiny request. */

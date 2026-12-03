@@ -19,6 +19,12 @@ public class LanguageChecks {
         assertEquals(plain, CaptionDictionary.applyText(plain, "", "en"));
     }
 
+    @Test public void foneticaStartsWithCapital() {
+        assertEquals("dijo el Rambam que la Teshubá y el Shabat", CaptionDictionary.applyText("dijo el rambam que la teshubá y el shabat", "", "es"));
+        assertEquals("la casa de TORÁ", CaptionDictionary.capitalizeTerms("la casa de TORÁ", ""));
+        assertEquals("una sara cosa", CaptionDictionary.capitalizeTerms("una sara cosa", ""));
+    }
+
     @Test public void hebrewAlwaysUsesTheHebrewModel() {
         assertEquals(WhisperEngine.Model.HEBREW, WhisperEngine.Model.SMALL.forLanguage("he"));
         assertEquals(WhisperEngine.Model.TURBO, WhisperEngine.Model.TURBO.forLanguage("es"));

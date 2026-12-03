@@ -172,18 +172,33 @@ public final class EditorialActivity extends Activity {
             public void onTextChanged(CharSequence x, int a, int b, int c) { }
             public void afterTextChanged(android.text.Editable e) { if (!editing) renderPaper(); }
         });
+        // 👍/👎: what this person thinks of the Word; a 👎 note becomes an instruction for the next one.
+        LinearLayout rate = new LinearLayout(this); rate.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        rate.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 18));
+        rate.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 6), StudioUi.dp(this, 8), StudioUi.dp(this, 6));
+        TextView rq = new TextView(this); rq.setText("¿Cómo quedó este Word?"); rq.setTextSize(15); rq.setTextColor(StudioUi.TEXT);
+        rate.addView(rq, new LinearLayout.LayoutParams(0, -2, 1));
+        thumbUp = thumb("👍"); thumbDown = thumb("👎");
+        rate.addView(thumbUp, new LinearLayout.LayoutParams(StudioUi.dp(this, 48), StudioUi.dp(this, 48)));
+        rate.addView(thumbDown, new LinearLayout.LayoutParams(StudioUi.dp(this, 48), StudioUi.dp(this, 48)));
+        thumbUp.setOnClickListener(v -> { if (project == null) return; StudioUi.haptic(v, false);
+            WordFeedback.rate(this, project.folder.getName(), 1, ""); paintThumbs(); Snack.show(this, "Gracias. Se tomará en cuenta.", null, null); });
+        thumbDown.setOnClickListener(v -> { if (project == null) return; StudioUi.haptic(v, false);
+            EditText why = StudioUi.edit(this); why.setHint("Ej.: faltó la historia del final; «Rambam» mal escrito"); StudioUi.field(why);
+            why.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES); why.setMinLines(2);
+            new Sheet(this).setTitle("¿Qué estuvo mal?").setMessage("Opcional. Se usa como instrucción en los próximos Word, con Gemini y con la IA del teléfono.")
+                .setView(why).setNegativeButton("Omitir", (d, w) -> { WordFeedback.rate(this, project.folder.getName(), -1, ""); paintThumbs(); })
+                .setPositiveButton("Guardar", (d, w) -> { WordFeedback.rate(this, project.folder.getName(), -1, why.getText().toString()); paintThumbs(); }).show(); });
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.topMargin = StudioUi.dp(this, 8); rp.bottomMargin = StudioUi.dp(this, 12);
+        layout.addView(rate, rp);
         button("Guardar en Word (.docx)", this::export);
         button("Abrir en Google Docs", this::openInDocs);
-        TextView more = new TextView(this); more.setText("Más opciones  ›"); more.setTextSize(14); more.setTextColor(StudioUi.MUTED);
-        more.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 16), 0, StudioUi.dp(this, 6)); layout.addView(more);
-        LinearLayout extra = new LinearLayout(this); extra.setOrientation(LinearLayout.VERTICAL); extra.setVisibility(View.GONE); layout.addView(extra);
-        more.setOnClickListener(v -> extra.setVisibility(extra.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        LinearLayout keep = layout; layout = extra;
-        button("Consultar transcripción original",this::showTranscript);
-        button("Revisar fuente y redacción por sección",this::reviewSections);
-        button("Exportar transcripción original a Word", this::exportSource);
-        button("Crear shorts de esta conferencia",this::sendToClips);
-        layout = keep;
+        // Other tools, each with a line that says what it does.
+        LinearLayout tools = StudioUi.section(layout, "Más herramientas", null);
+        StudioUi.item(tools, "Ver lo que se dijo", "La transcripción tal cual, sin redactar.", () -> { if (!working) showTranscript(); });
+        StudioUi.item(tools, "Comparar por sección", "Cada parte de la clase junto a su redacción, para corregir.", () -> { if (!working) reviewSections(); });
+        StudioUi.item(tools, "Guardar la transcripción en Word", "Lo que se dijo, sin redactar, en un archivo .docx.", () -> { if (!working) exportSource(); });
+        StudioUi.item(tools, "Hacer clips de esta clase", "Busca los mejores momentos para Shorts y Reels.", () -> { if (!working) sendToClips(); });
         setEditing(false);
         showDocument(false);
         jobHandler.post(poll);
@@ -224,7 +239,18 @@ public final class EditorialActivity extends Activity {
         }
     }
 
-    private TextView paper, editToggle, editHint;
+    private TextView paper, editToggle, editHint, thumbUp, thumbDown;
+    private TextView thumb(String face) {
+        TextView t = new TextView(this); t.setText(face); t.setTextSize(20); t.setGravity(android.view.Gravity.CENTER);
+        StudioUi.pressable(t); return t;
+    }
+    private void paintThumbs() {
+        if (thumbUp == null) return;
+        int v = project == null ? 0 : WordFeedback.vote(this, project.folder.getName());
+        thumbUp.setBackground(v > 0 ? StudioUi.shape(this, StudioUi.SURFACE_HI, StudioUi.ACCENT, 24) : null);
+        thumbDown.setBackground(v < 0 ? StudioUi.shape(this, StudioUi.SURFACE_HI, StudioUi.ACCENT, 24) : null);
+        thumbUp.setAlpha(v < 0 ? 0.45f : 1f); thumbDown.setAlpha(v > 0 ? 0.45f : 1f);
+    }
     private boolean editing;
     private void setEditing(boolean on) {
         if (!on && editing) saveEdit();
@@ -275,6 +301,7 @@ public final class EditorialActivity extends Activity {
     }
     private void showDocument(boolean visible){
         if (visible && paper != null) setEditing(false);
+        if (visible) paintThumbs();
         setupPage.setVisibility(visible?View.GONE:View.VISIBLE);documentPage.setVisibility(visible?View.VISIBLE:View.GONE);
         editorialScroll.post(()->editorialScroll.scrollTo(0,0));
     }
@@ -438,7 +465,7 @@ public final class EditorialActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,StudioUi.dp(this,52),1);if(cardButtons.getChildCount()>0)lp.leftMargin=StudioUi.dp(this,10);
         cardButtons.addView(b,lp);return b;
     }
-    private String cardMode="";
+    private String cardMode="";private String inlineJob;
     private void showCard(ProcessingJob j,boolean running){
         setupPage.setVisibility(View.GONE);documentPage.setVisibility(View.GONE);progressCard.setVisibility(View.VISIBLE);
         progressPanel.setVisibility(View.GONE);
@@ -478,6 +505,25 @@ public final class EditorialActivity extends Activity {
         if(isDestroyed())return;
         ProcessingJob j=ProcessingJob.read(this);
         if(j==null||!"word".equals(j.data.optString("kind"))){hideCard();return;}
+        // A Word is open: keep showing it. The background job (e.g. the folleto) reports in its own small card.
+        boolean docOpen=project!=null&&progressCard.getVisibility()!=View.VISIBLE&&!editedText(project,"full").trim().isEmpty();
+        if(ProcessingService.running&&docOpen){
+            int pct=j.data.optInt("overallPercent",-1);
+            String low=j.data.optString("message").toLowerCase(java.util.Locale.ROOT);
+            String what=j.data.optBoolean("brief")||low.contains("folleto")?"Haciendo el folleto":"Trabajando en otra clase";
+            progressPanel.busy(true);progressPanel.show(what+"…"+(pct>=0?" "+pct+"%":""),pct);inlineJob=j.id;return;
+        }
+        if(inlineJob!=null&&!ProcessingService.running){
+            progressPanel.busy(false);
+            String done=inlineJob;inlineJob=null;
+            if(j.id.equals(done)&&"done".equals(j.data.optString("state"))){
+                String folder=j.data.optString("editorialFolder");boolean brief=j.data.optBoolean("brief");
+                Snack.show(this,brief?"Folleto listo":"Listo",brief?"Abrir":null,brief?()->{
+                    for(EditorialProject p:EditorialProject.byFolder(this,folder)){saveEdit();project=p;currentKey=p.key;selectedOutput="brief";
+                        output.setSelection(1);body.setText(editedText(p,"brief"));showDocument(true);break;}}:null);
+                return;
+            }
+        }
         if(ProcessingService.running){showCard(j,true);observedJob=j.id;return;}
         if(j.pending()&&"paused".equals(j.data.optString("state"))){showCard(j,false);return;}
         hideCard();

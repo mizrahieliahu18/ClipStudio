@@ -19,6 +19,7 @@
         <uses-native-library android:name="libvndksupport.so" android:required="false"/>
         <uses-native-library android:name="libOpenCL.so" android:required="false"/>
         <service android:name=".ProcessingService" android:exported="false" android:foregroundServiceType="dataSync|mediaProcessing"/>
+        <activity android:name=".BookletEditor" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"/>
         <activity android:name=".EditorialActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"/>
         <activity android:name=".MainActivity" android:theme="@style/DerashtudioLaunchTheme" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" android:exported="true">
             <intent-filter>

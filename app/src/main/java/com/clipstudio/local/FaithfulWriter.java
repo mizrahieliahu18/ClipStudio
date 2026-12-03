@@ -50,10 +50,14 @@ final class FaithfulWriter {
     }
 
     /** True when the polished text is a faithful version of the source. */
+    static int count(String text) { return text == null || text.trim().isEmpty() ? 0 : text.trim().split("\\s+").length; }
+
     static boolean faithful(String source, String polished) {
         if (polished == null) return false;
         String p = polished.trim();
         if (p.isEmpty() || p.startsWith("{") || p.contains("FUENTE")) return false;
+        // Letters of another writing system that were not in the class (e.g. Arabic inside Hebrew) mean the AI drifted.
+        if (foreignScript(source, p)) return false;
         List<String> src = words(source), out = words(p);
         if (out.size() < 4) return false;
         double ratio = out.size() / (double) Math.max(1, src.size());
@@ -83,8 +87,29 @@ final class FaithfulWriter {
     private static final Pattern NOTES = Pattern.compile("\\[(?:m[uú]sica|music|risas|laughter|aplausos|applause|silencio|silence)\\]|\\((?:m[uú]sica|music)\\)", Pattern.CASE_INSENSITIVE);
 
     /** Plain cleanup without AI: removes fillers, stutters and repeated phrases, fixes capitals. */
+    private static Character.UnicodeScript script(int cp) {
+        Character.UnicodeScript sc = Character.UnicodeScript.of(cp);
+        return sc == Character.UnicodeScript.COMMON || sc == Character.UnicodeScript.INHERITED ? null : sc;
+    }
+    /** True when the text has letters from a writing system that the source never used. */
+    static boolean foreignScript(String source, String text) {
+        java.util.Set<Character.UnicodeScript> allowed = new java.util.HashSet<>();
+        source.codePoints().filter(Character::isLetter).forEach(cp -> { Character.UnicodeScript s = script(cp); if (s != null) allowed.add(s); });
+        allowed.add(Character.UnicodeScript.LATIN);
+        return text.codePoints().filter(Character::isLetter).anyMatch(cp -> { Character.UnicodeScript s = script(cp); return s != null && !allowed.contains(s); });
+    }
+    /** A Hebrew class keeps only Hebrew (and Latin) letters: stray Arabic or other letters are removed. */
+    static String onlyScript(String text, String language) {
+        if (!"he".equals(language) || text == null) return text;
+        StringBuilder b = new StringBuilder(text.length());
+        text.codePoints().forEach(cp -> {
+            Character.UnicodeScript s = Character.isLetter(cp) || Character.getType(cp) == Character.NON_SPACING_MARK ? script(cp) : null;
+            if (s == null || s == Character.UnicodeScript.HEBREW || s == Character.UnicodeScript.LATIN) b.appendCodePoint(cp);
+        });
+        return b.toString();
+    }
     static String tidy(String text, String language) {
-        String s = NOTES.matcher(text).replaceAll(" ");
+        String s = NOTES.matcher(onlyScript(text, language)).replaceAll(" ");
         s = ("en".equals(language) ? FILLERS_EN : "he".equals(language) ? NONE : FILLERS_ES).matcher(s).replaceAll("$1");
         // stutters and repeated phrases: "que que", "lo que lo que"
         for (int k = 4; k >= 1; k--) {
