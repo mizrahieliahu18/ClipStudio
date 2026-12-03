@@ -398,14 +398,14 @@ public class MainActivity extends Activity {
         strict.setOnCheckedChangeListener((v,checked)->writing.edit().putBoolean("strict",checked).apply());
         StudioUi.item(word,"Diseño del folleto","Logo, hoja de fondo, márgenes, tamaño, letra y largo.",()->BookletEditor.open(this));
 
-        LinearLayout look=StudioUi.section(settingsPage,"Apariencia",null);
-        StudioUi.choice(look,"Tema","Automático sigue el modo de tu teléfono.",new String[]{"Automático","Oscuro","Claro"},StudioUi.appearance(this),
+        LinearLayout lookCard=StudioUi.section(settingsPage,"Apariencia",null);
+        StudioUi.choice(lookCard,"Tema","Automático sigue el modo de tu teléfono.",new String[]{"Automático","Oscuro","Claro"},StudioUi.appearance(this),
             i->{if(i==StudioUi.appearance(this))return;StudioUi.setAppearance(this,i);
                 // Same place in Ajustes after the colors change: remember where we were.
                 restoreSettingsScroll=scroll.getScrollY();getWindow().getDecorView().postDelayed(this::recreate,180);});
         Switch haptics=new Switch(this);haptics.setChecked(StudioUi.hapticsOn(this));
         haptics.setOnCheckedChangeListener((v,checked)->{StudioUi.setHaptics(this,checked);if(checked)StudioUi.haptic(v,true);});
-        StudioUi.toggle(look,"Vibración al tocar","Una vibración corta al apretar botones y opciones.",haptics);
+        StudioUi.toggle(lookCard,"Vibración al tocar","Una vibración corta al apretar botones y opciones.",haptics);
         LinearLayout sync=StudioUi.section(settingsPage,"Sincronización","Tus proyectos iguales en el teléfono y la tablet.");
         // One switch: on = connect (asks for the Google account the first time); off = stop syncing here.
         driveSwitch=new Switch(this);driveSwitch.setChecked(DriveSync.enabled(this));
