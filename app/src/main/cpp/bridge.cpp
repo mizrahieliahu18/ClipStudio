@@ -77,6 +77,8 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
     params.print_timestamps = false;
     params.no_context = true;
     params.token_timestamps = true;
+    // No "[Música]" / "(aplausos)" style tokens invented in pauses.
+    params.suppress_nst = true;
     ProgressData progress{env, callback, nullptr};
     if (callback) {
         jclass cls = env->GetObjectClass(callback);
