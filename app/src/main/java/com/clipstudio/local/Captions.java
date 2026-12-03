@@ -65,10 +65,17 @@ final class Captions {
                     timings = null;
                 }
             }
-            if (!Double.isFinite(a) || !Double.isFinite(b) || a < previous - 0.000001
-                    || b <= a || a >= duration || b > duration + 0.011 || text.isEmpty()) {
+            if (!Double.isFinite(a) || !Double.isFinite(b) || b <= a || text.isEmpty()) {
                 throw new IllegalArgumentException("Revisa los tiempos de las frases; no deben superponerse.");
             }
+            // Forgiving with clips that were shortened: phrases past the end are dropped or cut,
+            // and a phrase that starts a hair before the previous one ends is nudged. Subtitles are never all lost.
+            if (a >= duration) continue;
+            if (a < previous - 0.05) throw new IllegalArgumentException("Revisa los tiempos de las frases; no deben superponerse.");
+            if (a < previous) a = previous;
+            if (b <= a + 0.01) continue;
+            if (b > duration) b = duration;
+            if (timings != null) for (int i = 0; i < timings.length; i++) timings[i] = Math.max(a, Math.min(b, timings[i]));
             cues.add(new Cue(a, Math.min(b, duration), text, timings));
             previous = b;
         }

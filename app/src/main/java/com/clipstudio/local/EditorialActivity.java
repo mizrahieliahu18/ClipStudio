@@ -184,7 +184,7 @@ public final class EditorialActivity extends Activity {
         thumbUp.setOnClickListener(v -> { if (project == null) return; StudioUi.haptic(v, false);
             WordFeedback.rate(this, project.folder.getName(), 1, ""); paintThumbs(); Snack.show(this, "Gracias. Se tomará en cuenta.", null, null); });
         thumbDown.setOnClickListener(v -> { if (project == null) return; StudioUi.haptic(v, false);
-            EditText why = StudioUi.edit(this); why.setHint("Ej.: faltó la historia del final; «Rambam» mal escrito"); StudioUi.field(why);
+            EditText why = StudioUi.edit(this); StudioUi.field(why);
             why.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES); why.setMinLines(2);
             new Sheet(this).setTitle("¿Qué estuvo mal?").setMessage("Opcional. Se usa como instrucción en los próximos Word, con Gemini y con la IA del teléfono.")
                 .setView(why).setNegativeButton("Omitir", (d, w) -> { WordFeedback.rate(this, project.folder.getName(), -1, ""); paintThumbs(); })

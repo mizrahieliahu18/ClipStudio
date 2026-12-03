@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
         // Optional extras, in one card like the rest of the screen.
         LinearLayout moreWrap=page(createPage);
         LinearLayout more=StudioUi.section(moreWrap,"Opcional",null);
-        semanticFocus=StudioUi.edit(this);semanticFocus.setSingleLine(true);semanticFocus.setHint("Ej.: Shabat, Teshubá…");
+        semanticFocus=StudioUi.edit(this);semanticFocus.setSingleLine(true);
         StudioUi.fieldRow(more,"Tema de interés","Para que los clips se enfoquen en ese tema.",semanticFocus);
         batchTitle=StudioUi.edit(this);batchTitle.setSingleLine(true);batchTitle.setHint("Si lo dejas vacío: «Conferencia»");
         StudioUi.fieldRow(more,"Título del Word","Aparece arriba del documento y del folleto.",batchTitle);
@@ -607,6 +607,17 @@ public class MainActivity extends Activity {
         label(layout,"Color del texto");
         colorRow=new CaptionColors.Row(this,v->{if(working)return;captionColor=v;if(player!=null)updateOverlay(player.getCurrentPosition());autosave();});
         layout.addView(colorRow);
+        // Background of the subtitles, right under the letter color: "Sin fondo" or any color.
+        label(layout,"Color del fondo");
+        LinearLayout backLine=new LinearLayout(this);backLine.setGravity(Gravity.CENTER_VERTICAL);
+        noBackChip=new TextView(this);noBackChip.setText("Sin fondo");noBackChip.setTextSize(13);noBackChip.setGravity(Gravity.CENTER);
+        noBackChip.setPadding(dp(12),0,dp(12),0);StudioUi.pressable(noBackChip);
+        noBackChip.setOnClickListener(v->{if(working)return;look.captionBackground=0;paintBack();lookChanged();});
+        backLine.addView(noBackChip,new LinearLayout.LayoutParams(-2,dp(36)));
+        backRow=new CaptionColors.Row(this,v->{if(working)return;int a=look.captionBackground>>>24;if(a==0)a=0xcc;
+            look.captionBackground=(a<<24)|(v&0xffffff);paintBack();lookChanged();});
+        LinearLayout.LayoutParams brp=new LinearLayout.LayoutParams(0,-2,1);brp.leftMargin=dp(6);backLine.addView(backRow,brp);
+        layout.addView(backLine,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout advancedStyle=page(layout);advancedStyle.setVisibility(android.view.View.GONE);
         LinearLayout styleCard=new LinearLayout(this);styleCard.setOrientation(LinearLayout.VERTICAL);
         styleCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));
@@ -1377,9 +1388,38 @@ public class MainActivity extends Activity {
         editStage.setGravity(wide?Gravity.CENTER_VERTICAL:Gravity.NO_GRAVITY);
         scroll.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));
     }
+    /** On phones the video gets smaller as you scroll down, so the controls have room; it grows back at the top. */
+    private void shrinkStage(){
+        if(editStage==null||previewFrame==null||activePage!=editPage||keyboardShown||editRow==null||editRow.getOrientation()!=LinearLayout.VERTICAL)return;
+        android.util.DisplayMetrics m=getResources().getDisplayMetrics();
+        float k=Math.min(1f,scroll.getScrollY()/(float)dp(260));
+        int h=(int)(m.heightPixels*(0.40f-0.20f*k));
+        android.view.ViewGroup.LayoutParams lp=previewFrame.getLayoutParams();
+        if(lp!=null&&Math.abs(lp.height-h)>2){lp.height=h;lp.width=h*9/16;previewFrame.requestLayout();}
+    }
     private void editTab(int k){if(editTabs!=null)editTabs[k].performClick();}
     private void buildEditStage(StudioUi.Workspace workspace,android.view.View back,android.view.View head,int styleAt){
-        editStage=new LinearLayout(this);editStage.setOrientation(LinearLayout.VERTICAL);editStage.setBackgroundColor(StudioUi.BG);
+        // Swiping up/down on the video scrolls the page below (a tap still plays; dragging the subtitles still moves them).
+        editStage=new LinearLayout(this){
+            float downY,lastY;boolean dragging;android.view.VelocityTracker vt;
+            final int slop=android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
+            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e){
+                if(e.getActionMasked()==android.view.MotionEvent.ACTION_DOWN){downY=lastY=e.getRawY();dragging=false;}
+                else if(e.getActionMasked()==android.view.MotionEvent.ACTION_MOVE&&!dragging&&Math.abs(e.getRawY()-downY)>slop*1.5f&&getOrientation()==VERTICAL&&editRow!=null&&editRow.getOrientation()==VERTICAL){dragging=true;lastY=e.getRawY();}
+                return dragging;
+            }
+            @Override public boolean onTouchEvent(android.view.MotionEvent e){
+                if(vt==null)vt=android.view.VelocityTracker.obtain();vt.addMovement(e);
+                switch(e.getActionMasked()){
+                    case android.view.MotionEvent.ACTION_MOVE:scroll.scrollBy(0,(int)(lastY-e.getRawY()));lastY=e.getRawY();return true;
+                    case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:
+                        vt.computeCurrentVelocity(1000);if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP)scroll.fling((int)-vt.getYVelocity());
+                        vt.recycle();vt=null;dragging=false;return true;
+                    default:return true;
+                }
+            }
+        };
+        editStage.setOrientation(LinearLayout.VERTICAL);editStage.setBackgroundColor(StudioUi.BG);
         editStage.setPadding(dp(16),0,dp(16),dp(8));
         ((android.view.ViewGroup)back.getParent()).removeView(back);((android.view.ViewGroup)head.getParent()).removeView(head);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
@@ -1443,6 +1483,12 @@ public class MainActivity extends Activity {
     private void paintSpeed(){
         if(speedChip!=null)speedChip.setText(ClipLook.speedLabel(look.speed));
         if(speedPills!=null){int i=0;for(int k=0;k<ClipLook.SPEEDS.length;k++)if(ClipLook.SPEEDS[k]==look.speed)i=k;speedPills.accept(i);}
+    }
+    private TextView noBackChip;private CaptionColors.Row backRow;
+    private void paintBack(){
+        if(noBackChip==null)return;boolean none=look.captionBackground==0;
+        noBackChip.setBackground(StudioUi.shape(this,none?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,18));noBackChip.setTextColor(none?StudioUi.ON_ACCENT:StudioUi.TEXT);
+        if(none)backRow.selectNone();else backRow.select(0xff000000|(look.captionBackground&0xffffff));
     }
     private boolean keyboardShown;
     private void keyboardChanged(boolean open){
@@ -1509,8 +1555,7 @@ public class MainActivity extends Activity {
         capSizePills=StudioUi.choice(subs,"Tamaño de letra",null,ClipLook.SIZE_NAMES,1,i->{look.captionScale=ClipLook.SIZES[i];lookChanged();});
         capPosPills=StudioUi.choice(subs,"Posición","También puedes arrastrarlos hacia arriba o abajo sobre el video.",POSITION_NAMES,nearest(look.captionPos),
             i->{look.captionPos=POSITIONS[i];lookChanged();});
-        capBgPills=StudioUi.choice(subs,"Color del fondo","El recuadro detrás de las letras.",CAPTION_BACK_NAMES,0,i->{look.captionBackground=CAPTION_BACKS[i]==0?0:(look.captionBackground>>>24==0?CAPTION_BACKS[i]:(CAPTION_BACKS[i]&0xffffff)|(look.captionBackground&0xff000000));lookChanged();});
-        StudioUi.choice(subs,"Transparencia del fondo",null,new String[]{"Sólido","Medio","Suave"},1,i->{
+        StudioUi.choice(subs,"Transparencia del fondo","Para el color de fondo que elegiste arriba.",new String[]{"Sólido","Medio","Suave"},1,i->{
             if(look.captionBackground==0)return;int a=i==0?0xf0:i==1?0xcc:0x80;look.captionBackground=(look.captionBackground&0xffffff)|(a<<24);lookChanged();});
         paintHook();
     }
@@ -1524,7 +1569,7 @@ public class MainActivity extends Activity {
         if(titlePosPills!=null)titlePosPills.accept(nearest(look.titlePos));
         if(capPosPills!=null)capPosPills.accept(nearest(look.captionPos));
         if(capSizePills!=null){int k=1;for(int i=0;i<ClipLook.SIZES.length;i++)if(Math.abs(ClipLook.SIZES[i]-look.captionScale)<0.01f)k=i;capSizePills.accept(k);}
-        if(capBgPills!=null){int idx=0;for(int i=1;i<CAPTION_BACKS.length;i++)if((CAPTION_BACKS[i]&0xffffff)==(look.captionBackground&0xffffff)&&look.captionBackground!=0)idx=i;capBgPills.accept(idx);}
+        paintBack();
         dimSwitch.setChecked(look.dim);
         ((android.view.View)dimSwitch.getParent()).setVisibility(look.titleMode==ClipLook.TITLE_ALWAYS?android.view.View.GONE:android.view.View.VISIBLE);
         restoring=was;
@@ -1586,6 +1631,7 @@ public class MainActivity extends Activity {
 
     /** While you scroll down to edit phrases and style, the video stays visible as a small floating preview. */
     private void floatPreview(){
+        shrinkStage();
         if(previewFrame==null||previewPane==null)return;
         if(editStage!=null)return; // the video is always visible in the stage now
         boolean want=false;int top=0;android.view.View content=scroll.getChildAt(0);
@@ -1622,9 +1668,9 @@ public class MainActivity extends Activity {
             double v=parseClock(e.getText().toString());
             if(v<0){e.setText(clockFine(label.equals("Inicio")?seconds(start):seconds(end)));return;}
             double a=seconds(start),b=seconds(end);
-            if(label.equals("Inicio")){if(v>=b){note("El inicio debe ser antes del fin.");return;}start.setText(String.format(java.util.Locale.US,"%.2f",v));}
-            else{if(v<=a){note("El fin debe ser después del inicio.");return;}end.setText(String.format(java.util.Locale.US,"%.2f",v));}
-            autosave();
+            // Same path as dragging the wave: the subtitles are cut to the new interval, never lost.
+            if(label.equals("Inicio")){if(v>=b){note("El inicio debe ser antes del fin.");return;}if(Math.abs(v-a)>0.001)applyTrim(v,b);}
+            else{if(v<=a){note("El fin debe ser después del inicio.");return;}if(Math.abs(v-b)>0.001)applyTrim(a,v);}
         };
         e.setOnEditorActionListener((v,id,ev)->{apply.run();e.clearFocus();
             ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(),0);return true;});
@@ -1906,7 +1952,10 @@ public class MainActivity extends Activity {
         List<Captions.Cue> adjusted=Collections.emptyList();
         // A few tenths more is fine (fine trim): the subtitles keep their times. More than that needs new subtitles.
         boolean extendsRange=a<oldA-.6||b>oldB+.6;
-        try{if(!extendsRange)adjusted=Captions.slice(cues(),a-oldA,b-oldA);}catch(Exception ignored){}
+        try{if(!extendsRange)adjusted=Captions.slice(cues(),a-oldA,b-oldA);}
+        catch(Exception e){adjusted=null;}
+        if(adjusted==null){note("No se pudieron ajustar los subtítulos; se dejaron como estaban.");adjusted=Collections.emptyList();
+            try{adjusted=Captions.slice(Captions.parse(caption.getText().toString(),1e6),a-oldA,b-oldA);}catch(Exception ignored){}}
         adjustingTrim=true;
         start.setText(String.format(Locale.US,"%.3f",a));end.setText(String.format(Locale.US,"%.3f",b));
         caption.setText(Captions.serialize(adjusted));adjustingTrim=false;
@@ -2499,8 +2548,8 @@ public class MainActivity extends Activity {
             if(i>0&&!line.substring(i+1).trim().isEmpty())rules.add(new String[]{line.substring(0,i).trim(),line.substring(i+1).trim()});}
         final String before=prefs.getString("dictionary","");
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
-        EditText heard=dictionaryField(form,"Se escucha así","Ej.: atzlaja");
-        EditText written=dictionaryField(form,"Se escribe así","Ej.: Hatzlajá");
+        EditText heard=dictionaryField(form,"Se escucha así","");
+        EditText written=dictionaryField(form,"Se escribe así","");
         TextView add=new TextView(this);add.setText("Agregar corrección");add.setTextSize(16);add.setGravity(Gravity.CENTER);
         add.setTextColor(StudioUi.ON_ACCENT);add.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,26));
         add.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));StudioUi.pressable(add);

@@ -196,6 +196,17 @@ final class EditorialDocx {
             if (!author.trim().isEmpty()) paragraph(doc, "Subtitle", author);
             if (!date.trim().isEmpty()) paragraph(doc, "Subtitle", date);
             paragraph(doc, "Rule", "");
+            // Shared page setup; a landscape folleto puts the text in two columns under a full-width title.
+            StringBuilder ps = new StringBuilder();
+            if (back) ps.append("<w:headerReference w:type=\"default\" r:id=\"rId4\"/>");
+            if (footer) ps.append("<w:footerReference w:type=\"default\" r:id=\"rId3\"/>");
+            int footerAt = Math.max(200, Math.min(450, mB - 250));
+            ps.append("<w:pgSz w:w=\"").append(pw).append("\" w:h=\"").append(ph).append("\"")
+                    .append(d.landscape ? " w:orient=\"landscape\"" : "").append("/>")
+                    .append("<w:pgMar w:top=\"").append(mT).append("\" w:right=\"").append(mR).append("\" w:bottom=\"").append(mB)
+                    .append("\" w:left=\"").append(mL).append("\" w:header=\"0\" w:footer=\"").append(footerAt).append("\" w:gutter=\"0\"/>");
+            String page = ps.toString();
+            if (d.landscape) doc.append("<w:p><w:pPr><w:spacing w:after=\"0\"/><w:sectPr>").append(page).append("</w:sectPr></w:pPr></w:p>");
             for (String line : body.split("\\r?\\n")) {
                 String s = line.trim();
                 if (s.isEmpty()) continue;
@@ -203,14 +214,8 @@ final class EditorialDocx {
                 else if (s.startsWith("## ")) paragraph(doc, "Heading1", s.substring(3));
                 else paragraph(doc, "Normal", s);
             }
-            doc.append("<w:sectPr>");
-            if (back) doc.append("<w:headerReference w:type=\"default\" r:id=\"rId4\"/>");
-            if (footer) doc.append("<w:footerReference w:type=\"default\" r:id=\"rId3\"/>");
-            int footerAt = Math.max(200, Math.min(450, mB - 250));
-            doc.append("<w:pgSz w:w=\"").append(pw).append("\" w:h=\"").append(ph).append("\"")
-                    .append(d.landscape ? " w:orient=\"landscape\"" : "").append("/>")
-                    .append("<w:pgMar w:top=\"").append(mT).append("\" w:right=\"").append(mR).append("\" w:bottom=\"").append(mB)
-                    .append("\" w:left=\"").append(mL).append("\" w:header=\"0\" w:footer=\"").append(footerAt).append("\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>");
+            doc.append("<w:sectPr>").append(page).append(d.landscape ? "<w:type w:val=\"continuous\"/><w:cols w:num=\"2\" w:space=\"567\"/>" : "")
+                    .append("</w:sectPr></w:body></w:document>");
             put(zip, "word/document.xml", doc.toString());
         }
     }

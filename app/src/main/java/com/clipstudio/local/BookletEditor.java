@@ -218,7 +218,7 @@ public final class BookletEditor extends Activity {
         }
         StudioUi.item(fonts, "Otra letra…", "", () -> {
             EditText field = StudioUi.edit(this);
-            field.setSingleLine(true); field.setHint("Ej.: Frank Ruhl Libre");
+            field.setSingleLine(true); field.setHint("Nombre de la letra");
             field.setText(d.customFont);
             StudioUi.field(field);
             new Sheet(this).setTitle("Escribe el nombre exacto de la letra").setMessage("Como aparece en Word. Si la computadora no la tiene, Word pone una parecida.")
@@ -236,7 +236,7 @@ public final class BookletEditor extends Activity {
         // Footer.
         LinearLayout foot = StudioUi.section(list, "Pie de página", null);
         EditText field = StudioUi.edit(this);
-        field.setSingleLine(true); field.setText(d.footer); field.setHint("Ej.: nombre de tu kehilá");
+        field.setSingleLine(true); field.setText(d.footer);
         field.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int b, int c, int e) { }
             public void onTextChanged(CharSequence s, int b, int c, int e) { }
@@ -385,24 +385,39 @@ public final class BookletEditor extends Activity {
             } else { logoRect.setEmpty(); y += 6 * s; }
             c.save();
             c.clipRect(l, t, r, b);
+            // The text reflows inside the margins (title and headings wrap); landscape uses two columns.
+            float textW = r - l;
+            android.text.TextPaint tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+            tp.setColor(d.color); tp.setTypeface(face(true)); tp.setTextSize(Math.min(16 * s, textW / 9f));
+            android.text.StaticLayout titleL = android.text.StaticLayout.Builder.obtain("La fuerza de la Emuná", 0, 21, tp, (int) Math.max(1, textW))
+                    .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build();
+            c.save(); c.translate(l, y); titleL.draw(c); c.restore();
+            y += titleL.getHeight() + 4 * s;
             p.setTextAlign(Paint.Align.CENTER);
-            p.setColor(d.color); p.setTypeface(face(true)); p.setTextSize(16 * s);
-            c.drawText("La fuerza de la Emuná", (l + r) / 2f, y + 12 * s, p); y += 24 * s;
-            p.setColor(0xff6b6b6b); p.setTypeface(Typeface.create(face(false), Typeface.ITALIC)); p.setTextSize(8 * s);
-            c.drawText("Parashat Vayetzé", (l + r) / 2f, y, p); y += 10 * s;
+            p.setColor(0xff6b6b6b); p.setTypeface(Typeface.create(face(false), Typeface.ITALIC)); p.setTextSize(Math.min(8 * s, textW / 16f));
+            c.drawText("Parashat Vayetzé", (l + r) / 2f, y + p.getTextSize(), p); y += p.getTextSize() + 6 * s;
             p.setColor(d.color); p.setStrokeWidth(1.4f * s);
-            c.drawLine((l + r) / 2f - 30 * s, y, (l + r) / 2f + 30 * s, y, p); y += 18 * s;
+            c.drawLine((l + r) / 2f - Math.min(30 * s, textW / 4), y, (l + r) / 2f + Math.min(30 * s, textW / 4), y, p); y += 14 * s;
             p.setTextAlign(Paint.Align.LEFT);
-            for (int sec = 0; y < b - 10 * s; sec++) {
-                p.setColor(d.color); p.setTypeface(face(true)); p.setTextSize(10 * s);
-                c.drawText(sec % 2 == 0 ? "Una misión única" : "La fuerza para cumplirla", l, y, p); y += 4 * s;
-                p.setStrokeWidth(0.7f * s); c.drawLine(l, y, r, y, p); y += 11 * s;
-                p.setColor(0xffbfbfbf);
-                for (int k = 0; k < 6 && y < b; k++) {
-                    float end = k == 5 ? l + (r - l) * 0.6f : r;
-                    c.drawRect(l, y - 3.5f * s, end, y, p); y += 8 * s;
+            int cols = d.landscape ? 2 : 1;
+            float gap = cols == 2 ? 10 * s : 0, colW = (textW - gap) / cols, top0 = y;
+            String[] heads = {"Una misión única", "La fuerza para cumplirla"};
+            for (int col = 0; col < cols; col++) {
+                float cx = l + col * (colW + gap), cy = top0;
+                for (int sec = 0; cy < b - 10 * s; sec++) {
+                    tp.setColor(d.color); tp.setTypeface(face(true)); tp.setTextSize(Math.min(10 * s, colW / 10f));
+                    String hd = heads[(sec + col) % 2];
+                    android.text.StaticLayout hl = android.text.StaticLayout.Builder.obtain(hd, 0, hd.length(), tp, (int) Math.max(1, colW)).build();
+                    c.save(); c.translate(cx, cy); hl.draw(c); c.restore();
+                    cy += hl.getHeight() + 2 * s;
+                    p.setColor(d.color); p.setStrokeWidth(0.7f * s); c.drawLine(cx, cy, cx + colW, cy, p); cy += 8 * s;
+                    p.setColor(0xffbfbfbf);
+                    for (int k = 0; k < 6 && cy < b; k++) {
+                        float end = k == 5 ? cx + colW * 0.6f : cx + colW;
+                        c.drawRect(cx, cy - 3.5f * s, end, cy, p); cy += 8 * s;
+                    }
+                    cy += 10 * s;
                 }
-                y += 10 * s;
             }
             c.restore();
             p.setTextAlign(Paint.Align.CENTER); p.setColor(0xff8a8a8a); p.setTypeface(face(false)); p.setTextSize(7 * s);
@@ -454,12 +469,13 @@ public final class BookletEditor extends Activity {
                 }
                 case MotionEvent.ACTION_MOVE: {
                     if (e.getPointerCount() > 1 || pinch.isInProgress()) { dragging = 0; invalidate(); return true; }
-                    float min = 0.02f, max = 0.4f;
+                    // Limits: the text always keeps at least 55% of the width and 55% of the height of the page.
+                    float min = 0.02f, side = 0.25f, together = 0.45f;
                     switch (dragging) {
-                        case 1: d.marginLeft = clamp((x - sheet.left) / w, min, max); if (d.symmetric) d.marginRight = d.marginLeft; break;
-                        case 2: d.marginRight = clamp((sheet.right - x) / w, min, max); if (d.symmetric) d.marginLeft = d.marginRight; break;
-                        case 3: d.marginTop = clamp((y - sheet.top) / h, min, max); if (d.symmetric) d.marginBottom = d.marginTop; break;
-                        case 4: d.marginBottom = clamp((sheet.bottom - y) / h, min, max); if (d.symmetric) d.marginTop = d.marginBottom; break;
+                        case 1: d.marginLeft = clamp((x - sheet.left) / w, min, d.symmetric ? together / 2 : Math.min(side, together - d.marginRight)); if (d.symmetric) d.marginRight = d.marginLeft; break;
+                        case 2: d.marginRight = clamp((sheet.right - x) / w, min, d.symmetric ? together / 2 : Math.min(side, together - d.marginLeft)); if (d.symmetric) d.marginLeft = d.marginRight; break;
+                        case 3: d.marginTop = clamp((y - sheet.top) / h, min, d.symmetric ? together / 2 : Math.min(side, together - d.marginBottom)); if (d.symmetric) d.marginBottom = d.marginTop; break;
+                        case 4: d.marginBottom = clamp((sheet.bottom - y) / h, min, d.symmetric ? together / 2 : Math.min(side, together - d.marginTop)); if (d.symmetric) d.marginTop = d.marginBottom; break;
                         case 5: {
                             float free = Math.max(1f, (r - l) - logoRect.width());
                             d.logoX = clamp(d.logoX + (x - lastX) / free, 0f, 1f);

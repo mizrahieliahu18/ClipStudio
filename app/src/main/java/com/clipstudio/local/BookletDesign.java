@@ -41,6 +41,11 @@ final class BookletDesign {
         d.marginTop = p.getFloat("mT", d.marginTop);
         d.marginBottom = p.getFloat("mB", d.marginBottom);
         d.symmetric = p.getBoolean("symmetric", true);
+        // Older versions allowed very wide margins: keep the text area at least 55% of the page.
+        d.marginLeft = Math.min(0.25f, d.marginLeft); d.marginRight = Math.min(0.25f, d.marginRight);
+        d.marginTop = Math.min(0.25f, d.marginTop); d.marginBottom = Math.min(0.25f, d.marginBottom);
+        if (d.marginLeft + d.marginRight > 0.45f) { float k = 0.45f / (d.marginLeft + d.marginRight); d.marginLeft *= k; d.marginRight *= k; }
+        if (d.marginTop + d.marginBottom > 0.45f) { float k = 0.45f / (d.marginTop + d.marginBottom); d.marginTop *= k; d.marginBottom *= k; }
         d.maxPages = p.getInt("maxPages", 0);
         File f = logoFile(c);
         if (f.isFile()) {

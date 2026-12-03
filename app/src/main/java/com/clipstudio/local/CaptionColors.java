@@ -66,6 +66,9 @@ final class CaptionColors {
         }
 
         void select(int color) { selected = color; rebuild(); }
+        /** Nothing chosen (e.g. "Sin fondo"). */
+        void selectNone() { selected = NONE; rebuild(); }
+        private static final int NONE = 0x00123456;
 
         private void rebuild() {
             Context c = getContext();
@@ -74,7 +77,7 @@ final class CaptionColors {
             for (int v : PALETTE) all.add(v);
             List<Integer> mine = saved(c);
             for (int v : mine) if (!all.contains(v)) all.add(v);
-            if (!all.contains(selected)) all.add(selected);
+            if (selected != NONE && !all.contains(selected)) all.add(selected);
             for (int i = 0; i < all.size(); i++) {
                 int value = all.get(i);
                 String name = i < NAMES.length ? NAMES[i] : "Color " + hex(value);
