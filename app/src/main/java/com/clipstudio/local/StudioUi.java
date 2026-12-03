@@ -649,23 +649,24 @@ final class StudioUi {
     }
 
     /**
-     * Switch drawn in the app's own style, readable in light and dark: off = outlined track with a
-     * visible grey knob; on = accent track with a large knob. Never a blank grey blob.
+     * iPhone-style switch: a white round knob on a grey (off) or turquoise (on) track.
+     * In light mode the knob has a thin border so the white never melts into the page.
      */
     static void styleSwitch(android.widget.Switch sw) {
         Context c = sw.getContext();
-        int offStroke = LIGHT ? 0xff8a8a93 : 0xff8c8c8c;
+        int onTrack = 0xff0b9e8f, offTrack = LIGHT ? 0xffc9c9cf : 0xff4a4a4f;
         android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable();
-        GradientDrawable on = shape(c, ACCENT, 0, 16); on.setStroke(dp(c, 2), ACCENT); on.setSize(dp(c, 52), dp(c, 32));
-        GradientDrawable off = shape(c, LIGHT ? 0xffeeeef2 : 0xff262626, 0, 16); off.setStroke(dp(c, 2), offStroke); off.setSize(dp(c, 52), dp(c, 32));
+        GradientDrawable on = shape(c, onTrack, 0, 16); on.setSize(dp(c, 52), dp(c, 32));
+        GradientDrawable off = shape(c, offTrack, 0, 16); off.setSize(dp(c, 52), dp(c, 32));
         track.addState(new int[]{android.R.attr.state_checked}, on); track.addState(new int[]{}, off);
         android.graphics.drawable.StateListDrawable thumb = new android.graphics.drawable.StateListDrawable();
-        GradientDrawable tOn = new GradientDrawable(); tOn.setShape(GradientDrawable.OVAL); tOn.setColor(ON_ACCENT);
-        tOn.setSize(dp(c, 24), dp(c, 24));
-        GradientDrawable tOff = new GradientDrawable(); tOff.setShape(GradientDrawable.OVAL); tOff.setColor(offStroke);
-        tOff.setSize(dp(c, 16), dp(c, 16));
-        thumb.addState(new int[]{android.R.attr.state_checked}, new android.graphics.drawable.InsetDrawable(tOn, dp(c, 4)));
-        thumb.addState(new int[]{}, new android.graphics.drawable.InsetDrawable(tOff, dp(c, 8)));
+        GradientDrawable kOn = new GradientDrawable(); kOn.setShape(GradientDrawable.OVAL); kOn.setColor(0xffffffff);
+        kOn.setSize(dp(c, 26), dp(c, 26));
+        GradientDrawable kOff = new GradientDrawable(); kOff.setShape(GradientDrawable.OVAL); kOff.setColor(0xffffffff);
+        kOff.setSize(dp(c, 26), dp(c, 26));
+        if (LIGHT) { kOn.setStroke(Math.max(1, dp(c, 1)) + 1, 0xff08887b); kOff.setStroke(Math.max(1, dp(c, 1)) + 1, 0xff9a9aa2); }
+        thumb.addState(new int[]{android.R.attr.state_checked}, new android.graphics.drawable.InsetDrawable(kOn, dp(c, 3)));
+        thumb.addState(new int[]{}, new android.graphics.drawable.InsetDrawable(kOff, dp(c, 3)));
         sw.setTrackDrawable(track); sw.setThumbDrawable(thumb);
         sw.setTrackTintList(null); sw.setThumbTintList(null);
         sw.setShowText(false);
