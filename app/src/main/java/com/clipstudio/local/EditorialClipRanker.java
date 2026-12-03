@@ -12,6 +12,8 @@ final class EditorialClipRanker {
     }
     static Evaluation parse(String response)throws Exception {
         String clean=response.trim();
+        int open=clean.indexOf('{'),close=clean.lastIndexOf('}');
+        if(open>0&&close>open&&!clean.startsWith("```"))clean=clean.substring(open,close+1);
         if(clean.startsWith("```"))clean=clean.replaceFirst("^\\x60\\x60\\x60(?:json)?\\s*","").replaceFirst("\\s*\\x60\\x60\\x60$","");
         JSONObject value=new JSONObject(clean);
         int score=value.getInt("score");
@@ -31,7 +33,8 @@ final class EditorialClipRanker {
             if(!overlap)pool.add(s);
             if(pool.size()>=n)break;
         }
-        try(EditorialModel editor=new EditorialModel(c,status,true)){
+        // Gemma 4 when the phone can run it: better judgment of which moment works as a clip.
+        try(EditorialModel editor=EditorialModel.forWriting(c,status,true)){
             for(int i=0;i<pool.size();i++){
                 YouTubeEngine.Suggestion s=pool.get(i);
                 status.set("Evaluación editorial "+(i+1)+"/"+pool.size()+" ("+(100*i/pool.size())+"%)");
@@ -41,7 +44,7 @@ final class EditorialClipRanker {
                         +"Evalúa de 0 a 100 qué tan bien funciona como clip: una enseñanza clara, interés y un cierre aceptable. "
                         +"Resta puntos (no descartes) si empieza o termina a mitad de frase. No inventes nada ni corrijas el contenido. "
                         +"standalone=true si alguien que no vio la clase entiende la idea principal. "
-                        +"Devuelve exclusivamente JSON válido con campos score (entero), standalone (booleano), title (título breve basado en el fragmento), reason (una frase concreta).",s.text,220);
+                        +"Devuelve exclusivamente JSON válido con campos score (entero), standalone (booleano), title (título breve basado en el fragmento, en el idioma del fragmento), reason (una frase concreta).",s.text,220);
                     out.put(s,parse(response));
                 }catch(Exception e){android.util.Log.w("Derashtudio","Evaluación no válida",e);}
             }
