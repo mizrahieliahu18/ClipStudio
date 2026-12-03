@@ -20,6 +20,10 @@ final class ClipLook {
     boolean dim = true;
     /** Subtitle background (ARGB); 0 = the style's own. */
     int captionBackground = 0;
+    /** Playback speed of the exported clip (1, 1.25, 1.5, 1.75). The voice keeps its natural tone. */
+    float speed = 1f;
+    static final float[] SPEEDS = {1f, 1.25f, 1.5f, 1.75f};
+    static String speedLabel(float s) { return s == 1f ? "1×" : (s == 1.5f ? "1.5" : s == 1.25f ? "1.25" : s == 1.75f ? "1.75" : String.valueOf(s)) + "×"; }
 
     static float safe(float pos) { return Math.max(SAFE_BOTTOM, Math.min(SAFE_TOP, pos)); }
 
@@ -32,6 +36,7 @@ final class ClipLook {
         l.captionPos = safe(b.getFloat("capPos", BOTTOM));
         l.dim = b.getBoolean("hookDim", true);
         l.captionBackground = b.getInt("capBg", 0);
+        l.speed = Math.max(0.5f, Math.min(2f, b.getFloat("speed", 1f)));
         return l;
     }
 
@@ -43,9 +48,10 @@ final class ClipLook {
         b.putFloat("capPos", captionPos);
         b.putBoolean("hookDim", dim);
         b.putInt("capBg", captionBackground);
+        b.putFloat("speed", speed);
     }
 
-    String key() { return titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground; }
+    String key() { return titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground + "|" + speed; }
 
     /** Is the title on screen at this second of a clip that lasts {@code duration}? */
     boolean titleVisible(double t, double duration) {

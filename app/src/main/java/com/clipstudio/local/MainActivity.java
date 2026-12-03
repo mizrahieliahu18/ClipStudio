@@ -502,10 +502,21 @@ public class MainActivity extends Activity {
         android.view.View gap=new android.view.View(this);nudge.addView(gap,new LinearLayout.LayoutParams(dp(12),1));
         nudge.addView(nudgeGroup(false),new LinearLayout.LayoutParams(0,-2,1));
         layout.addView(nudge,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout speedCard=StudioUi.section(layout,"Velocidad",null);
+        String[] speedNames=new String[ClipLook.SPEEDS.length];for(int k=0;k<speedNames.length;k++)speedNames[k]=ClipLook.speedLabel(ClipLook.SPEEDS[k]);
+        speedPills=StudioUi.choice(speedCard,"Velocidad del clip","Más rápido, pero con la voz natural (no suena robótica).",speedNames,0,k->setSpeed(ClipLook.SPEEDS[k]));
         playIcon=new TextView(this);playIcon.setText("▶");playIcon.setTextSize(26);playIcon.setGravity(Gravity.CENTER);playIcon.setTextColor(Color.WHITE);
         playIcon.setBackground(StudioUi.shape(this,0x88000000,0,36));playIcon.setPadding(dp(4),0,0,0);
         frame.addView(playIcon,new FrameLayout.LayoutParams(dp(72),dp(72),Gravity.CENTER));
         frame.setOnClickListener(v->playButton.performClick());
+        // Speed, right on the video: tap to change 1× → 1.25× → 1.5× → 1.75×.
+        speedChip=new TextView(this);speedChip.setTextSize(14);speedChip.setTextColor(Color.WHITE);speedChip.setGravity(Gravity.CENTER);
+        speedChip.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));speedChip.setBackground(StudioUi.shape(this,0x99000000,0x66ffffff,16));
+        speedChip.setPadding(dp(12),0,dp(12),0);speedChip.setContentDescription("Velocidad del video");
+        FrameLayout.LayoutParams scp0=new FrameLayout.LayoutParams(-2,dp(34),Gravity.TOP|Gravity.END);scp0.topMargin=dp(10);scp0.rightMargin=dp(10);
+        frame.addView(speedChip,scp0);
+        speedChip.setOnClickListener(v->{if(working)return;int i=0;for(int k=0;k<ClipLook.SPEEDS.length;k++)if(ClipLook.SPEEDS[k]==look.speed)i=k;
+            setSpeed(ClipLook.SPEEDS[(i+1)%ClipLook.SPEEDS.length]);StudioUi.haptic(v,false);});
         TextView hint=new TextView(this);hint.setText("Toca el video para reproducir o pausar · arrastra los extremos de la onda para recortar");
         hint.setTextSize(12);hint.setTextColor(StudioUi.MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(6),0,dp(18));
         layout.addView(hint,new LinearLayout.LayoutParams(-1,-2));
@@ -1425,6 +1436,12 @@ public class MainActivity extends Activity {
     private static final int[] CAPTION_BACKS={0,0xcc000000,0xccffffff,0xcc0b9e8f,0xcc7a1f2b,0xcc10253b};
     private static final String[] CAPTION_BACK_NAMES={"Del estilo","Negro","Blanco","Turquesa","Vino","Azul"};
     private static int nearest(float pos){int best=0;for(int i=1;i<POSITIONS.length;i++)if(Math.abs(POSITIONS[i]-pos)<Math.abs(POSITIONS[best]-pos))best=i;return Math.abs(POSITIONS[best]-pos)<0.08f?best:-1;}
+    private TextView speedChip;private java.util.function.IntConsumer speedPills;
+    private void setSpeed(float value){look.speed=value;paintSpeed();if(player!=null)player.setSpeed(value);if(!restoring&&!applyingHistory)autosave();}
+    private void paintSpeed(){
+        if(speedChip!=null)speedChip.setText(ClipLook.speedLabel(look.speed));
+        if(speedPills!=null){int i=0;for(int k=0;k<ClipLook.SPEEDS.length;k++)if(ClipLook.SPEEDS[k]==look.speed)i=k;speedPills.accept(i);}
+    }
     private boolean keyboardShown;
     private void keyboardChanged(boolean open){
         if(previewFrame==null||editStage==null||activePage!=editPage)return;
@@ -1495,6 +1512,7 @@ public class MainActivity extends Activity {
         paintHook();
     }
     private void paintHook(){
+        paintSpeed();if(player!=null)player.setSpeed(look.speed);
         if(hookField==null)return;
         boolean was=restoring;restoring=true;
         if(titleModePills!=null)titleModePills.accept(look.titleMode);

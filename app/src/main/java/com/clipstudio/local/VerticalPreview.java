@@ -58,7 +58,13 @@ final class VerticalPreview extends TextureView implements TextureView.SurfaceTe
     int getCurrentPosition(){try{return prepared?player.getCurrentPosition():position;}catch(Exception e){return position;}}
     // SEEK_CLOSEST: land on the exact frame (the default jumps to the previous keyframe, seconds earlier).
     void seekTo(int value){position=Math.max(0,value);if(prepared)try{player.seekTo((long)position,MediaPlayer.SEEK_CLOSEST);}catch(Exception ignored){}}
-    void start(){if(prepared)try{player.start();}catch(Exception ignored){}}
+    private float speed=1f;private boolean paramsUsed;
+    /** Speed like the export: faster, but the voice keeps its tone (no chipmunk sound). */
+    void setSpeed(float s){speed=s;if(isPlaying())start();}
+    void start(){if(!prepared)return;
+        try{if(speed!=1f||paramsUsed){paramsUsed=true;player.setPlaybackParams(new android.media.PlaybackParams().setSpeed(speed).setPitch(1f)
+                .setAudioFallbackMode(android.media.PlaybackParams.AUDIO_FALLBACK_MODE_DEFAULT));}
+            else player.start();}catch(Exception e){try{player.start();}catch(Exception ignored){}}}
     void pause(){if(isPlaying())player.pause();}
     public void onSurfaceTextureAvailable(SurfaceTexture t,int w,int h){open();}
     public void onSurfaceTextureSizeChanged(SurfaceTexture t,int w,int h){crop();}

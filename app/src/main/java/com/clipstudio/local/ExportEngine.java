@@ -87,6 +87,15 @@ final class ExportEngine {
                         .setStartPositionMs(Math.round(start * 1000))
                         .setEndPositionMs(Math.round(end * 1000)).build()).build();
         List<Effect> effects = new ArrayList<>();
+        List<androidx.media3.common.audio.AudioProcessor> audio = new ArrayList<>();
+        final float speed = look.speed > 0 ? look.speed : 1f;
+        if (speed != 1f) {
+            // Faster video, and the audio time-stretched (Sonic) so the voice keeps its natural pitch.
+            effects.add(new androidx.media3.effect.SpeedChangeEffect(speed));
+            androidx.media3.common.audio.SonicAudioProcessor sonic = new androidx.media3.common.audio.SonicAudioProcessor();
+            sonic.setSpeed(speed); sonic.setPitch(1f);
+            audio.add(sonic);
+        }
         if (crop != null && crop.foundFace()) effects.add(crop);
         else effects.add(Presentation.createForWidthAndHeight(OUTPUT_WIDTH, OUTPUT_HEIGHT,
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
@@ -101,7 +110,7 @@ final class ExportEngine {
                 private String lastKey;
                 private android.graphics.Bitmap last;
                 @Override public android.graphics.Bitmap getBitmap(long us) {
-                    double t = us / 1000000.0;
+                    double t = us / 1000000.0 * speed;
                     if (l.titleAlone(t, duration)) return empty;
                     SpannableString text = CaptionStyle.render(cues, t, tint, mode, CAPTION_FONT_SIZE, font, l.captionBackground);
                     Captions.Cue now = Captions.current(cues, t);
@@ -119,7 +128,7 @@ final class ExportEngine {
                 private android.graphics.Bitmap plain, darkened;
                 private boolean dark(double t) { return l.dim && l.titleAlone(t, duration); }
                 @Override public android.graphics.Bitmap getBitmap(long us) {
-                    double t = us / 1000000.0;
+                    double t = us / 1000000.0 * speed;
                     if (!l.titleVisible(t, duration)) return empty;
                     if (plain == null) plain = CaptionBitmap.title(l.title, OUTPUT_WIDTH, 92, StudioUi.blackIfLoaded());
                     if (!dark(t)) return plain;
@@ -133,7 +142,7 @@ final class ExportEngine {
                     return darkened;
                 }
                 @Override public OverlaySettings getOverlaySettings(long us) {
-                    double t = us / 1000000.0;
+                    double t = us / 1000000.0 * speed;
                     float y = l.titleVisible(t, duration) && !dark(t) ? ClipLook.safe(l.titlePos) : 0f;
                     return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, y).build();
                 }
@@ -141,7 +150,7 @@ final class ExportEngine {
             effects.add(new OverlayEffect(java.util.Arrays.<androidx.media3.effect.TextureOverlay>asList(dynamic, title)));
         }
         EditedMediaItem edited = new EditedMediaItem.Builder(item)
-                .setEffects(new Effects(Collections.emptyList(), effects)).build();
+                .setEffects(new Effects(audio, effects)).build();
         transformer = new Transformer.Builder(context)
                 .setVideoMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
                 .setAudioMimeType(androidx.media3.common.MimeTypes.AUDIO_AAC)
