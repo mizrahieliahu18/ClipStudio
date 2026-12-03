@@ -85,6 +85,9 @@ final class EditorialDocx {
         float marginLeft = 0.107f, marginRight = 0.107f, marginTop = 0.0756f, marginBottom = 0.084f;
         /** 0 = as long as needed; otherwise the most pages the folleto may take. */
         int maxPages = 0;
+        /** Text columns; 0 = automatic (two on a landscape sheet, one otherwise). */
+        int columns = 0;
+        int columnCount() { return columns > 0 ? Math.min(3, columns) : landscape ? 2 : 1; }
         String hex() { return String.format("%06X", color & 0xffffff); }
         String fontName() {
             if (customFont != null && !customFont.trim().isEmpty()) return customFont.trim().replaceAll("[\"<>&]", "");
@@ -206,7 +209,8 @@ final class EditorialDocx {
                     .append("<w:pgMar w:top=\"").append(mT).append("\" w:right=\"").append(mR).append("\" w:bottom=\"").append(mB)
                     .append("\" w:left=\"").append(mL).append("\" w:header=\"0\" w:footer=\"").append(footerAt).append("\" w:gutter=\"0\"/>");
             String page = ps.toString();
-            if (d.landscape) doc.append("<w:p><w:pPr><w:spacing w:after=\"0\"/><w:sectPr>").append(page).append("</w:sectPr></w:pPr></w:p>");
+            int cols = d.columnCount();
+            if (cols > 1) doc.append("<w:p><w:pPr><w:spacing w:after=\"0\"/><w:sectPr>").append(page).append("</w:sectPr></w:pPr></w:p>");
             for (String line : body.split("\\r?\\n")) {
                 String s = line.trim();
                 if (s.isEmpty()) continue;
@@ -214,17 +218,21 @@ final class EditorialDocx {
                 else if (s.startsWith("## ")) paragraph(doc, "Heading1", s.substring(3));
                 else paragraph(doc, "Normal", s);
             }
-            doc.append("<w:sectPr>").append(page).append(d.landscape ? "<w:type w:val=\"continuous\"/><w:cols w:num=\"2\" w:space=\"567\"/>" : "")
+            doc.append("<w:sectPr>").append(page).append(cols > 1 ? "<w:type w:val=\"continuous\"/><w:cols w:num=\"" + cols + "\" w:space=\"454\"/>" : "")
                     .append("</w:sectPr></w:body></w:document>");
             put(zip, "word/document.xml", doc.toString());
         }
     }
 
     private static void paragraph(StringBuilder out, String style, String text) {
+        // "!! " marks a part that does not fit the page limit: written in red, for the person to decide.
+        boolean red = text.startsWith("!! ");
+        if (red) text = text.substring(3);
         boolean rtl = rtl(text);
+        String rPr = (rtl ? "<w:rtl/>" : "") + (red ? "<w:color w:val=\"C00000\"/>" : "");
         out.append("<w:p><w:pPr><w:pStyle w:val=\"").append(style).append("\"/>")
                 .append(rtl ? "<w:bidi/>" : "")
-                .append("</w:pPr><w:r>").append(rtl ? "<w:rPr><w:rtl/></w:rPr>" : "")
+                .append("</w:pPr><w:r>").append(rPr.isEmpty() ? "" : "<w:rPr>" + rPr + "</w:rPr>")
                 .append("<w:t xml:space=\"preserve\">")
                 .append(escape(text)).append("</w:t></w:r></w:p>");
     }

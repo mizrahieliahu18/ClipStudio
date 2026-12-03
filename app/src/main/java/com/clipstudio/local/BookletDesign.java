@@ -47,6 +47,7 @@ final class BookletDesign {
         if (d.marginLeft + d.marginRight > 0.45f) { float k = 0.45f / (d.marginLeft + d.marginRight); d.marginLeft *= k; d.marginRight *= k; }
         if (d.marginTop + d.marginBottom > 0.45f) { float k = 0.45f / (d.marginTop + d.marginBottom); d.marginTop *= k; d.marginBottom *= k; }
         d.maxPages = p.getInt("maxPages", 0);
+        d.columns = p.getInt("columns", 0);
         File f = logoFile(c);
         if (f.isFile()) {
             try {
@@ -72,7 +73,7 @@ final class BookletDesign {
                 .putFloat("logoX", d.logoX).putFloat("logoScale", d.logoScale)
                 .putInt("paper", d.paper).putBoolean("landscape", d.landscape)
                 .putFloat("mL", d.marginLeft).putFloat("mR", d.marginRight).putFloat("mT", d.marginTop).putFloat("mB", d.marginBottom)
-                .putBoolean("symmetric", d.symmetric).putInt("maxPages", d.maxPages).apply();
+                .putBoolean("symmetric", d.symmetric).putInt("maxPages", d.maxPages).putInt("columns", d.columns).apply();
     }
 
     /** Copies the chosen picture as a small PNG (max 700 px), keeping transparency. */

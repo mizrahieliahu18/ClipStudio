@@ -163,7 +163,7 @@ public final class EditorialActivity extends Activity {
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(Math.min(maxPage, screen), -2); pp.topMargin = StudioUi.dp(this, 12); pp.bottomMargin = StudioUi.dp(this, 6);
         pp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         layout.addView(paper, pp);
-        editHint = label("Usa ## al inicio de una línea para un subtítulo.", 13);
+        editHint = label("## al inicio = subtítulo · !! al inicio = parte en rojo (no cabe en el máximo de páginas).", 13);
         body = field("Aquí aparecerá el documento redactado", "", true);
         body.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
@@ -285,9 +285,11 @@ public final class EditorialActivity extends Activity {
         for (String line : text.split("\\r?\\n")) {
             String l = line.trim();
             if (l.isEmpty()) continue;
-            boolean head = l.startsWith("#");
+            boolean head = l.startsWith("#"), red = l.startsWith("!! ");
             if (head) l = l.replaceFirst("^#+\\s*", "");
+            if (red) l = l.substring(3);
             int p0 = b.length(); b.append(l).append("\n");
+            if (red) b.setSpan(new android.text.style.ForegroundColorSpan(0xffc00000), p0, b.length(), 0);
             if (head) {
                 b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), p0, b.length(), 0);
                 b.setSpan(new android.text.style.ForegroundColorSpan(ink), p0, b.length(), 0);
@@ -451,7 +453,7 @@ public final class EditorialActivity extends Activity {
         progressCard.addView(cardBar,new LinearLayout.LayoutParams(-1,StudioUi.dp(this,6)));
         cardButtons=new LinearLayout(this);cardButtons.setPadding(0,StudioUi.dp(this,22),0,0);progressCard.addView(cardButtons);
         TextView hint=new TextView(this);hint.setTextSize(13);hint.setTextColor(StudioUi.MUTED);hint.setPadding(0,StudioUi.dp(this,14),0,0);
-        hint.setText("Puedes salir de la app: sigue trabajando y te avisa al terminar.");progressCard.addView(hint);
+        hint.setText("Puedes salir de la app. Seguirá trabajando en segundo plano.");progressCard.addView(hint);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=StudioUi.dp(this,16);
         root.addView(progressCard,lp);progressCard.setVisibility(View.GONE);
     }

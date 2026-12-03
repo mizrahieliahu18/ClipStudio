@@ -17,6 +17,20 @@ final class AutoClipEngine {
         int requested;
         String summary(){return names.size()+" de "+requested+" clips preparados"+(errors.isEmpty()?"":" · "+String.join(" · ",errors));}
     }
+    static boolean network(Throwable e){
+        String m=String.valueOf(e.getMessage()).toLowerCase(java.util.Locale.ROOT);
+        return e instanceof java.net.SocketException||e instanceof java.net.UnknownHostException||e instanceof java.net.SocketTimeoutException
+            ||m.contains("timed out")||m.contains("connection")
+            ||m.contains("tcp")||m.contains("resolve")||m.contains("network")||m.contains("socket")||m.contains("http error 5");
+    }
+    /** A short sentence a person understands; never raw technical output. */
+    static String friendly(Throwable e){
+        String m=String.valueOf(e.getMessage());
+        if(network(e))return "se cortó la conexión con YouTube";
+        if(m.contains("No se detectaron"))return "no se escuchó voz en ese momento";
+        if(m.length()>80||m.contains("@")||m.contains("http")||m.contains("0x"))return "no se pudo preparar";
+        return m;
+    }
     static Result generate(Context c,Uri local,String url,int count,int limit,String focus,
                            boolean semantic,boolean deep,WhisperEngine.Model model,String rules,Bundle defaults,
                            DraftStore store,YouTubeEngine.Status status)throws Exception {
@@ -188,7 +202,14 @@ final class AutoClipEngine {
             try{
                 Uri uri=local;double a=s.getDouble("a"),b=s.getDouble("b");
                 if(online){
-                    File file=YouTubeEngine.download(c,url,a,b,t->status.set(prefix+t));
+                    // YouTube connections sometimes drop: try up to three times before giving up on this clip.
+                    File file=null;Exception last=null;
+                    for(int attempt=0;attempt<3&&file==null;attempt++){
+                        try{file=YouTubeEngine.download(c,url,a,b,t->status.set(prefix+t));}
+                        catch(java.util.concurrent.CancellationException e){throw e;}
+                        catch(Exception e){last=e;if(!network(e))break;status.set(prefix+"Se cortó la conexión, reintentando…");Thread.sleep(3000L*(attempt+1));}
+                    }
+                    if(file==null)throw last!=null?last:new java.io.IOException("No se pudo bajar el fragmento.");
                     uri=Uri.fromFile(file);double duration;
                     try(MediaMetadataRetriever meta=new MediaMetadataRetriever()){
                         meta.setDataSource(c,uri);
@@ -211,7 +232,7 @@ final class AutoClipEngine {
                 store.save(name,state);result.names.add(name);
                 java.util.function.Consumer<List<String>> listener=partial;if(listener!=null)listener.accept(new ArrayList<>(result.names));
             }catch(java.util.concurrent.CancellationException e){throw e;}
-            catch(Exception|LinkageError e){result.errors.add("Clip "+(i+1)+": "+e.getMessage());}
+            catch(Exception|LinkageError e){result.errors.add("Clip "+(i+1)+": "+friendly(e));}
             status.set("Preparados "+(i+1)+"/"+plan.length()+" ("+(100*(i+1)/plan.length())+"% de candidatos procesados)");
         }
         if(result.names.size()<count)result.errors.add("Solo se pudieron preparar "+result.names.size()+" de "+count+" clips solicitados.");

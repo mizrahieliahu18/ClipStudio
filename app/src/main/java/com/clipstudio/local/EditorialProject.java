@@ -497,14 +497,25 @@ final class EditorialProject {
                 String value = drafts.optString(i);
                 String body = value.replaceAll("(?m)^##.*$", "").trim();
                 int words = FaithfulWriter.count(body);
-                int target = budget > 0 ? Math.max(40, (int) Math.round((double) budget * words / Math.max(1, totalWords)))
-                        : Math.max(70, Math.min(260, Math.round(words * 0.4f)));
+                int share = budget > 0 ? Math.max(40, (int) Math.round((double) budget * words / Math.max(1, totalWords))) : 0;
+                int target = Math.max(70, Math.min(260, Math.round(words * 0.4f)));
                 String summary = body.isEmpty() ? "" : clean(editor.generate(
                         "Escribe en " + ClassLanguage.word(language()) + " un resumen de hasta " + target + " palabras de esta parte de una clase. "
                                 + "Cada enseñanza va con su explicación: el porqué, la prueba o el ejemplo que la sostiene, para que se entienda sin haber escuchado la clase. "
                                 + "Si no cabe todo, quita ideas secundarias completas; nunca la explicación de una idea que sí incluyes. "
                                 + "No agregues información ni citas. Responde solo el texto.", body, target * 2 + 60));
                 java.util.regex.Matcher heading = java.util.regex.Pattern.compile("(?m)^##\\s*(.+)$").matcher(value);
+                // Over the page limit: nothing is dropped; what does not fit goes in red ("!! ") for the person to decide.
+                if (share > 0 && FaithfulWriter.count(summary) > share * 1.1) {
+                    String[] sentences = summary.split("(?<=[.!?…])\\s+");
+                    StringBuilder keep = new StringBuilder(), extra = new StringBuilder();
+                    int n = 0;
+                    for (String sentence : sentences) {
+                        if (n < share || keep.length() == 0) { keep.append(sentence).append(' '); n += FaithfulWriter.count(sentence); }
+                        else extra.append(sentence).append(' ');
+                    }
+                    summary = keep.toString().trim() + (extra.length() > 0 ? "\n\n!! " + extra.toString().trim() : "");
+                }
                 String withHeading = heading.find() && !summary.isEmpty() ? "## " + heading.group(1).trim() + "\n\n" + summary : summary;
                 briefs.put(withHeading);
                 save();

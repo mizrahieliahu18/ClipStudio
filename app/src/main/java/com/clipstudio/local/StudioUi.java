@@ -115,12 +115,14 @@ final class StudioUi {
     }
     /** Button press: scale 0.97 in 100 ms + light haptic. Never consumes the touch. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
-    static void pressable(View v) {
+    static void pressable(View v) { pressable(v, false); }
+    /** @param feel vibrate on press: only for main actions (switches, ticks and drags vibrate on their own). */
+    static void pressable(View v, boolean feel) {
         v.setOnTouchListener((view, e) -> {
             if (!view.isEnabled()) return false;
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
-                    haptic(view, false);
+                    if (feel) haptic(view, false);
                     if (motion()) view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(100).setInterpolator(EASE_OUT).start();
                     break;
                 case android.view.MotionEvent.ACTION_UP:
@@ -190,7 +192,7 @@ final class StudioUi {
         b.setBackground(bg);
         b.setElevation(0);
         b.setStateListAnimator(null);
-        pressable(b);
+        pressable(b, primary);
     }
     /** Text box that never takes part in autofill ("save as profile / password"). */
     static EditText edit(Context c) {
@@ -598,13 +600,17 @@ final class StudioUi {
         divider(card);
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        // The box sits on the same line as the title (not centered between title and explanation).
+        row.setGravity(Gravity.TOP);
         row.setMinimumHeight(dp(c, 60));
-        row.setPadding(dp(c, sub ? 44 : 8), dp(c, 8), dp(c, 16), dp(c, 8));
+        row.setPadding(dp(c, sub ? 40 : 10), dp(c, 12), dp(c, 16), dp(c, 12));
         box.setText("");
         box.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}}, new int[]{ACCENT, MUTED}));
         box.setClickable(false);
-        row.addView(box, new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
+        box.setMinWidth(0); box.setMinHeight(0); box.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(c, 32), dp(c, 32));
+        bp.topMargin = -dp(c, 5); bp.rightMargin = dp(c, 8);
+        row.addView(box, bp);
         row.addView(texts(c, title, detail), new LinearLayout.LayoutParams(0, -2, 1));
         row.setClickable(true);
         row.setOnClickListener(v -> { haptic(v, false); box.toggle(); });

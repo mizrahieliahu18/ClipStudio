@@ -35,12 +35,25 @@ final class CaptionStyle {
 
     static SpannableString render(List<Captions.Cue> cues, double seconds,
                                   int tint, int mode, int pixelSize, int font) {
-        return render(cues, seconds, tint, mode, pixelSize, font, 0);
+        return render(cues, seconds, tint, mode, pixelSize, font, 0, -1);
     }
-
-    /** @param background subtitle block color chosen by the user (ARGB), or 0 for the style's own. */
     static SpannableString render(List<Captions.Cue> cues, double seconds,
                                   int tint, int mode, int pixelSize, int font, int background) {
+        return render(cues, seconds, tint, mode, pixelSize, font, background, -1);
+    }
+
+    /** Block color for Clásico (2) and Pop: the user's color or the style's own, with the chosen opacity; 0 = no block. */
+    static int block(int mode, int background, int alpha) {
+        if (mode != 2 && mode != POP) return 0;
+        if (background == ClipLook.NO_BACKGROUND) return 0;
+        int base = background != 0 ? background : mode == 2 ? 0xbb000000 : 0xcc151515;
+        return alpha >= 0 ? (base & 0xffffff) | (Math.max(0, Math.min(255, alpha)) << 24) : (background != 0 ? (base & 0xffffff) | 0xcc000000 : base);
+    }
+
+    /** @param background subtitle block color chosen by the user (ARGB), 0 = style's own, 1 = none. */
+    static SpannableString render(List<Captions.Cue> cues, double seconds,
+                                  int tint, int mode, int pixelSize, int font, int background, int alpha) {
+        int blockColor = block(mode, background, alpha);
         Captions.Cue cue = Captions.current(cues, seconds);
         if (cue == null) return new SpannableString("");
         String wrapped = Captions.wrap(cue.text);
@@ -56,8 +69,7 @@ final class CaptionStyle {
         result.setSpan(montserrat != null ? new TypefaceSpan(montserrat) : new TypefaceSpan(family), 0, result.length(), 0);
         if (pixelSize > 0) result.setSpan(new AbsoluteSizeSpan(pixelSize), 0, result.length(), 0);
         if (mode == 1 || karaoke) result.setSpan(new StyleSpan(Typeface.BOLD), 0, result.length(), 0);
-        if (mode == 2 || (background != 0 && mode != POP))
-            result.setSpan(new BackgroundColorSpan(background != 0 ? background : 0xbb000000), 0, result.length(), 0);
+        if (mode == 2 && blockColor != 0) result.setSpan(new BackgroundColorSpan(blockColor), 0, result.length(), 0);
         result.setSpan(new Shadow(pixelSize > 0 ? 5f : 3f), 0, result.length(), 0);
         if (karaoke) {
             int active = Captions.activeWord(cue, seconds);
@@ -67,7 +79,7 @@ final class CaptionStyle {
                 if (index++ == active) {
                     // Color only: changing the word's size moved the line breaks (tested on device).
                     result.setSpan(new ForegroundColorSpan(highlight), matcher.start(), matcher.end(), 0);
-                    if (mode == POP) result.setSpan(new BackgroundColorSpan(background != 0 ? background : 0xcc151515),
+                    if (mode == POP && blockColor != 0) result.setSpan(new BackgroundColorSpan(blockColor),
                             matcher.start(), matcher.end(), 0);
                     break;
                 }

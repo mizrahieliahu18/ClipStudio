@@ -18,8 +18,11 @@ final class ClipLook {
     float titlePos = MIDDLE, captionPos = BOTTOM;
     /** Darken the video behind the title when it shows at the start or the end. */
     boolean dim = true;
-    /** Subtitle background (ARGB); 0 = the style's own. */
+    /** Subtitle background (ARGB); 0 = the style's own color; {@link #NO_BACKGROUND} = none. */
     int captionBackground = 0;
+    static final int NO_BACKGROUND = 1;
+    /** Background opacity 0–255; −1 = the style's own. */
+    int captionAlpha = -1;
     /** Playback speed of the exported clip (1, 1.25, 1.5, 1.75). The voice keeps its natural tone. */
     float speed = 1f;
     /** Subtitle letter size, relative to the normal size. */
@@ -40,6 +43,7 @@ final class ClipLook {
         l.captionPos = safe(b.getFloat("capPos", BOTTOM));
         l.dim = b.getBoolean("hookDim", true);
         l.captionBackground = b.getInt("capBg", 0);
+        l.captionAlpha = b.getInt("capAlpha", -1);
         l.speed = Math.max(0.5f, Math.min(2f, b.getFloat("speed", 1f)));
         l.captionScale = Math.max(0.6f, Math.min(1.8f, b.getFloat("capScale", 1f)));
         return l;
@@ -53,11 +57,12 @@ final class ClipLook {
         b.putFloat("capPos", captionPos);
         b.putBoolean("hookDim", dim);
         b.putInt("capBg", captionBackground);
+        b.putInt("capAlpha", captionAlpha);
         b.putFloat("speed", speed);
         b.putFloat("capScale", captionScale);
     }
 
-    String key() { return titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground + "|" + speed + "|" + captionScale; }
+    String key() { return titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground + "|" + speed + "|" + captionScale + "|" + captionAlpha; }
 
     /** Is the title on screen at this second of a clip that lasts {@code duration}? */
     boolean titleVisible(double t, double duration) {

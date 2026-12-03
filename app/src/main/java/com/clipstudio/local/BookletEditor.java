@@ -121,7 +121,7 @@ public final class BookletEditor extends Activity {
         paintImageRows();
 
         // Where the text goes.
-        LinearLayout margins = StudioUi.section(list, "Márgenes", "Las líneas punteadas marcan dónde va el texto. Muévelas con el dedo sobre la hoja.");
+        LinearLayout margins = StudioUi.section(list, "Márgenes", null);
         Switch sym = new Switch(this);
         sym.setChecked(d.symmetric);
         sym.setOnCheckedChangeListener((v, on) -> {
@@ -141,22 +141,23 @@ public final class BookletEditor extends Activity {
         LinearLayout paper = StudioUi.section(list, "Hoja", null);
         StudioUi.choice(paper, "Tamaño", null, EditorialDocx.Design.PAPER_NAMES, d.paper, i -> { d.paper = i; changed(); });
         StudioUi.choice(paper, "Orientación", null, new String[]{"Vertical", "Horizontal"}, d.landscape ? 1 : 0, i -> { d.landscape = i == 1; changed(); });
+        StudioUi.choice(paper, "Columnas", null, new String[]{"1", "2", "3"}, d.columnCount() - 1, i -> { d.columns = i + 1; changed(); });
         LinearLayout pages = new LinearLayout(this);
-        pages.setGravity(Gravity.CENTER_VERTICAL);
-        pages.setPadding(dp(16), dp(12), dp(12), dp(12));
-        LinearLayout pagesText = new LinearLayout(this);
-        pagesText.setOrientation(LinearLayout.VERTICAL);
-        TextView pt = new TextView(this); pt.setText("Máximo de páginas"); pt.setTextSize(16); pt.setTextColor(StudioUi.TEXT); pagesText.addView(pt);
-        TextView pd = new TextView(this); pd.setText("Cada idea va con su explicación. Si no cabe, se deja fuera una idea completa, nunca media.");
-        pd.setTextSize(13); pd.setTextColor(StudioUi.MUTED); pd.setPadding(0, dp(2), dp(8), 0); pagesText.addView(pd);
-        pages.addView(pagesText, new LinearLayout.LayoutParams(0, -2, 1));
+        pages.setOrientation(LinearLayout.VERTICAL);
+        pages.setPadding(dp(16), dp(12), dp(16), dp(14));
+        TextView pt = new TextView(this); pt.setText("Máximo de páginas"); pt.setTextSize(16); pt.setTextColor(StudioUi.TEXT); pages.addView(pt);
+        TextView pd = new TextView(this); pd.setText("Si algo importante no cabe, sale en rojo para que tú decidas.");
+        pd.setTextSize(13); pd.setTextColor(StudioUi.MUTED); pd.setPadding(0, dp(2), 0, dp(10)); pages.addView(pd);
+        LinearLayout steps = new LinearLayout(this);
+        steps.setGravity(Gravity.CENTER_VERTICAL);
         TextView minus = stepper("−"), plus = stepper("+");
         pagesValue = new TextView(this);
-        pagesValue.setTextSize(16); pagesValue.setTextColor(StudioUi.TEXT); pagesValue.setGravity(Gravity.CENTER);
+        pagesValue.setTextSize(17); pagesValue.setTextColor(StudioUi.TEXT); pagesValue.setGravity(Gravity.CENTER);
         pagesValue.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        pages.addView(minus, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        pages.addView(pagesValue, new LinearLayout.LayoutParams(dp(88), -2));
-        pages.addView(plus, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        steps.addView(minus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        steps.addView(pagesValue, new LinearLayout.LayoutParams(0, -2, 1));
+        steps.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        pages.addView(steps, new LinearLayout.LayoutParams(-1, -2));
         minus.setOnClickListener(v -> { d.maxPages = d.maxPages == 0 ? 8 : Math.max(1, d.maxPages - 1); paintPages(); BookletDesign.save(this, d); });
         plus.setOnClickListener(v -> { d.maxPages = d.maxPages == 0 ? 0 : d.maxPages >= 8 ? 0 : d.maxPages + 1; paintPages(); BookletDesign.save(this, d); });
         StudioUi.divider(paper);
@@ -324,7 +325,7 @@ public final class BookletEditor extends Activity {
         private final ScaleGestureDetector pinch;
         /** 0 none, 1 left, 2 right, 3 top, 4 bottom, 5 logo. */
         private int dragging;
-        private float lastX;
+        private float lastX, startScale = 1f, startDist = 1f;
 
         Page(Context c, BookletDesign.Design d, Runnable saved) {
             super(c); this.d = d; this.saved = saved;
@@ -376,9 +377,13 @@ public final class BookletEditor extends Activity {
                 float lx = l + (textW - lw) * Math.max(0f, Math.min(1f, d.logoX));
                 logoRect.set(lx, y, lx + lw, y + lh);
                 c.drawBitmap(logo, null, logoRect, p);
-                if (dragging == 5) {
-                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(px(1.5f)); p.setColor(StudioUi.ACCENT);
-                    c.drawRect(logoRect, p); p.setStyle(Paint.Style.FILL);
+                // Frame with four corner handles: drag a corner out to enlarge, in to shrink.
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(px(1.2f)); p.setColor(StudioUi.ACCENT);
+                c.drawRect(logoRect, p); p.setStyle(Paint.Style.FILL);
+                float hr = px(dragging == 6 ? 7 : 5.5f);
+                for (float[] k : new float[][]{{logoRect.left, logoRect.top}, {logoRect.right, logoRect.top}, {logoRect.left, logoRect.bottom}, {logoRect.right, logoRect.bottom}}) {
+                    p.setColor(0xffffffff); c.drawCircle(k[0], k[1], hr + px(1.5f), p);
+                    p.setColor(StudioUi.ACCENT); c.drawCircle(k[0], k[1], hr, p);
                 }
                 y += lh + 10 * s;
             } else { logoRect.setEmpty(); y += 6 * s; }
@@ -398,8 +403,8 @@ public final class BookletEditor extends Activity {
             p.setColor(d.color); p.setStrokeWidth(1.4f * s);
             c.drawLine((l + r) / 2f - Math.min(30 * s, textW / 4), y, (l + r) / 2f + Math.min(30 * s, textW / 4), y, p); y += 14 * s;
             p.setTextAlign(Paint.Align.LEFT);
-            int cols = d.landscape ? 2 : 1;
-            float gap = cols == 2 ? 10 * s : 0, colW = (textW - gap) / cols, top0 = y;
+            int cols = d.columnCount();
+            float gap = cols > 1 ? 8 * s : 0, colW = (textW - gap * (cols - 1)) / cols, top0 = y;
             String[] heads = {"Una misión única", "La fuerza para cumplirla"};
             for (int col = 0; col < cols; col++) {
                 float cx = l + col * (colW + gap), cy = top0;
@@ -460,6 +465,12 @@ public final class BookletEditor extends Activity {
                         boolean along = i < 2 ? inV : inH;
                         if (along && dist[i] < bestD) { bestD = dist[i]; best = i + 1; }
                     }
+                    if (!logoRect.isEmpty()) {
+                        float cr = px(26);
+                        for (float[] k : new float[][]{{logoRect.left, logoRect.top}, {logoRect.right, logoRect.top}, {logoRect.left, logoRect.bottom}, {logoRect.right, logoRect.bottom}})
+                            if (Math.hypot(x - k[0], y - k[1]) < cr) { best = 6; startScale = d.logoScale;
+                                startDist = (float) Math.max(px(8), Math.hypot(x - logoRect.centerX(), y - logoRect.centerY())); break; }
+                    }
                     if (best == 0 && !logoRect.isEmpty() && logoRect.contains(x, y)) best = 5;
                     dragging = best; lastX = x;
                     if (best != 0) StudioUi.haptic(this, false);
@@ -475,6 +486,11 @@ public final class BookletEditor extends Activity {
                         case 2: d.marginRight = clamp((sheet.right - x) / w, min, d.symmetric ? together / 2 : Math.min(side, together - d.marginLeft)); if (d.symmetric) d.marginLeft = d.marginRight; break;
                         case 3: d.marginTop = clamp((y - sheet.top) / h, min, d.symmetric ? together / 2 : Math.min(side, together - d.marginBottom)); if (d.symmetric) d.marginBottom = d.marginTop; break;
                         case 4: d.marginBottom = clamp((sheet.bottom - y) / h, min, d.symmetric ? together / 2 : Math.min(side, together - d.marginTop)); if (d.symmetric) d.marginTop = d.marginBottom; break;
+                        case 6: {
+                            float dist = (float) Math.hypot(x - logoRect.centerX(), y - logoRect.centerY());
+                            d.logoScale = clamp(startScale * dist / startDist, 0.3f, 3f);
+                            break;
+                        }
                         case 5: {
                             float free = Math.max(1f, (r - l) - logoRect.width());
                             d.logoX = clamp(d.logoX + (x - lastX) / free, 0f, 1f);
