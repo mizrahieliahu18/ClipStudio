@@ -127,7 +127,7 @@ public class MainActivity extends Activity {
         StudioUi.applyTheme(this);
         ClassLanguage.current(this);
         if(Onboarding.needed(this))getWindow().getDecorView().post(()->Onboarding.show(this));
-        else if(savedInstanceState==null)getWindow().getDecorView().post(()->handleShared(getIntent()));
+        else getWindow().getDecorView().post(()->handleShared(getIntent()));
         getWindow().getDecorView().setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         exporter = new ExportEngine(this);
         drafts = new DraftStore(this);
