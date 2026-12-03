@@ -302,6 +302,15 @@ public class MainActivity extends Activity {
         StudioUi.check(plan,"Guardar los clips en MP4","Listos en tu Galería para compartir.",wantMp4,true);
         StudioUi.check(plan,"Word de la clase","La clase completa, escrita y ordenada.",wantWord,false);
         StudioUi.check(plan,"Folleto semanal","Versión para imprimir, con tu diseño.",wantBrief,false);
+        // Which saved folleto design this class uses.
+        StudioUi.item(plan,"Diseño del folleto","",()->{
+            java.util.List<String[]> all=BookletDesign.list(this);CharSequence[] items=new CharSequence[all.size()+1];
+            for(int k=0;k<all.size();k++)items[k]=(all.get(k)[0].equals(chosenDesign())?"✓  ":"      ")+all.get(k)[1];
+            items[all.size()]="Editar diseños…";
+            new Sheet(this).setTitle("Diseño del folleto").setItems(items,(d,w)->{
+                if(w==all.size()){BookletEditor.open(this);return;}
+                getSharedPreferences("wizard",MODE_PRIVATE).edit().putString("design",all.get(w)[0]).apply();paintPlanDesign();}).show();});
+        planDesignRow=(LinearLayout)plan.getChildAt(plan.getChildCount()-1);
         TextView markAll=new TextView(this);markAll.setText("Marcar todo");markAll.setTextSize(15);markAll.setTextColor(StudioUi.ACCENT);
         markAll.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));markAll.setGravity(Gravity.CENTER_VERTICAL);
         markAll.setPadding(dp(16),0,dp(16),0);markAll.setMinHeight(dp(52));
@@ -340,6 +349,7 @@ public class MainActivity extends Activity {
             boolean every=wantClips.isChecked()&&wantMp4.isChecked()&&wantWord.isChecked()&&wantBrief.isChecked();
             planAll.setText(every?"Desmarcar todo":"Marcar todo");
             if(createButton!=null)createButton.setText(planLabel());
+            paintPlanDesign();
             if(planBuilt)saveWizard();};
         for(CheckBox b:new CheckBox[]{wantClips,wantMp4,wantWord,wantBrief})b.setOnCheckedChangeListener(planChanged);
         Button go=new Button(this);go.setText("Empezar");StudioUi.button(go,true);go.setOnClickListener(v->{if(!working)generateAutomatic();});
@@ -575,7 +585,7 @@ public class MainActivity extends Activity {
         captionTimeline = new CaptionTimeline(this, captionHost, i -> editor.edit(i));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, dp(112)); tlp.bottomMargin = dp(6);
         layout.addView(captionTimeline, phraseAt, tlp);
-        TextView tlHint = new TextView(this); tlHint.setText("Desliza para moverte · con dos dedos acercas · arrastra la orilla entre dos frases · toca una frase para corregirla");
+        TextView tlHint = new TextView(this); tlHint.setText("Toca una frase para verla y corregirla abajo · desliza para ver más");
         tlHint.setTextSize(12); tlHint.setTextColor(StudioUi.MUTED); tlHint.setPadding(dp(2), 0, dp(2), dp(12));
         layout.addView(tlHint, phraseAt + 1);
         LinearLayout captionTools=page(layout);
@@ -886,6 +896,17 @@ public class MainActivity extends Activity {
         card.setFocusable(true);card.setClickable(true);controls.add(card);
         card.setOnClickListener(v->{if(!working)action.run();});StudioUi.pressable(card);StudioUi.add(parent,card);
     }
+    private LinearLayout planDesignRow;
+    private String chosenDesign(){
+        String id=getSharedPreferences("wizard",MODE_PRIVATE).getString("design","");
+        for(String[] x:BookletDesign.list(this))if(x[0].equals(id))return id;
+        return BookletDesign.active(this);
+    }
+    private void paintPlanDesign(){
+        if(planDesignRow==null||wantBrief==null)return;
+        planDesignRow.setVisibility(wantBrief.isChecked()?android.view.View.VISIBLE:android.view.View.GONE);
+        StudioUi.rowDetailIn(planDesignRow,BookletDesign.name(this,chosenDesign()));
+    }
     private int planBits(){return (wantClips.isChecked()?1:0)|(wantMp4.isChecked()?2:0)|(wantWord.isChecked()?4:0)|(wantBrief.isChecked()?8:0);}
     private void planFromBits(int b){setPlan((b&1)!=0,(b&2)!=0,(b&4)!=0,(b&8)!=0);}
     private void setPlan(boolean clips,boolean mp4,boolean word,boolean brief){
@@ -938,6 +959,7 @@ public class MainActivity extends Activity {
             options.put("kind","batch");
             options.put("wantClips",wantClips.isChecked());options.put("wantMp4",wantMp4.isChecked()&&wantClips.isChecked());
             options.put("wantWord",wantWord.isChecked());options.put("brief",wantBrief.isChecked());options.put("redact",true);
+            if(wantBrief.isChecked())options.put("design",chosenDesign());
             options.put("language",ClassLanguage.current(this));
             options.put("title",batchTitle.getText().toString().trim().isEmpty()?"Conferencia":batchTitle.getText().toString().trim());
             options.put("local",uri==null?"":uri.toString());options.put("url",url);
@@ -2221,7 +2243,7 @@ public class MainActivity extends Activity {
         DriveSync.quiet(this,this::syncDone);
     }
     @Override protected void onResume(){
-        super.onResume();quietSync(false);
+        super.onResume();quietSync(false);paintPlanDesign();
         // If Android (e.g. Samsung's battery saver) killed the work mid-way, continue where it stopped.
         try{ProcessingJob j=ProcessingJob.read(this);
             if(j!=null&&!ProcessingService.running&&("running".equals(j.data.optString("state"))||"queued".equals(j.data.optString("state")))){

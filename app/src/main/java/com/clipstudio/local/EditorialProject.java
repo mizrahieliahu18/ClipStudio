@@ -535,7 +535,7 @@ final class EditorialProject {
 
     /** Most words the folleto may have, from Ajustes › Diseño del folleto (0 = no limit). */
     private int briefWords() {
-        BookletDesign.Design d = BookletDesign.load(context);
+        BookletDesign.Design d = BookletDesign.load(context, state.optString("design"));
         return d.maxPages <= 0 ? 0 : Math.round(d.maxPages * d.wordsPerPage() * 0.85f);
     }
 

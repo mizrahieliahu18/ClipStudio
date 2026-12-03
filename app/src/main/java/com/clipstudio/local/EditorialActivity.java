@@ -117,6 +117,7 @@ public final class EditorialActivity extends Activity {
                 saveEdit();
                 selectedOutput = i == 1 ? "brief" : "full";
                 if (project != null) body.setText(editedText(project, selectedOutput));
+                paintDesignRow();
             }
             public void onNothingSelected(AdapterView<?> p) {}
         });
@@ -170,6 +171,18 @@ public final class EditorialActivity extends Activity {
             public void onTextChanged(CharSequence x, int a, int b, int c) { }
             public void afterTextChanged(android.text.Editable e) { if (!editing) renderPaper(); }
         });
+        // Which saved folleto design this class uses (only when the folleto is shown).
+        LinearLayout dr = new LinearLayout(this); dr.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        dr.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 18));
+        dr.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 12), StudioUi.dp(this, 12), StudioUi.dp(this, 12));
+        TextView dl = new TextView(this); dl.setText("Diseño del folleto"); dl.setTextSize(15); dl.setTextColor(StudioUi.TEXT);
+        dr.addView(dl, new LinearLayout.LayoutParams(0, -2, 1));
+        designRowText = new TextView(this); designRowText.setTextSize(15); designRowText.setTextColor(StudioUi.ACCENT);
+        designRowText.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        dr.addView(designRowText);
+        dr.setClickable(true); dr.setOnClickListener(v -> chooseDesign()); StudioUi.pressable(dr);
+        LinearLayout.LayoutParams drp = new LinearLayout.LayoutParams(-1, -2); drp.topMargin = StudioUi.dp(this, 8);
+        layout.addView(dr, drp);
         // 👍/👎: what this person thinks of the Word; a 👎 note becomes an instruction for the next one.
         LinearLayout rate = new LinearLayout(this); rate.setGravity(android.view.Gravity.CENTER_VERTICAL);
         rate.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 18));
@@ -301,7 +314,7 @@ public final class EditorialActivity extends Activity {
     }
     private void showDocument(boolean visible){
         if (visible && paper != null) setEditing(false);
-        if (visible) paintThumbs();
+        if (visible) { paintThumbs(); paintDesignRow(); }
         setupPage.setVisibility(visible?View.GONE:View.VISIBLE);documentPage.setVisibility(visible?View.VISIBLE:View.GONE);
         editorialScroll.post(()->editorialScroll.scrollTo(0,0));
     }
@@ -648,6 +661,31 @@ public final class EditorialActivity extends Activity {
         exportTitle = title.getText().toString();
         createWord();
     }
+    /** The folleto design chosen for this class (or the one in use). */
+    private BookletDesign.Design design() {
+        return BookletDesign.load(this, project == null ? "" : project.state.optString("design"));
+    }
+    /** Pick which saved design this class's folleto uses. */
+    private void chooseDesign() {
+        if (project == null) return;
+        java.util.List<String[]> all = BookletDesign.list(this);
+        String now = design().id;
+        CharSequence[] items = new CharSequence[all.size() + 1];
+        for (int i = 0; i < all.size(); i++) items[i] = (all.get(i)[0].equals(now) ? "✓  " : "      ") + all.get(i)[1];
+        items[all.size()] = "Editar diseños…";
+        new Sheet(this).setTitle("Diseño del folleto").setItems(items, (d, w) -> {
+            if (w == all.size()) { BookletEditor.open(this); return; }
+            try { project.state.put("design", all.get(w)[0]); project.save(); } catch (Exception ignored) { }
+            paintDesignRow();
+        }).show();
+    }
+    private TextView designRowText;
+    private void paintDesignRow() {
+        if (designRowText == null) return;
+        boolean brief = selectedOutput.equals("brief");
+        ((View) designRowText.getParent()).setVisibility(brief && BookletDesign.list(this).size() > 0 ? View.VISIBLE : View.GONE);
+        designRowText.setText(design().name);
+    }
     private void openInDocs() {
         if (body.getText().toString().trim().isEmpty()) { note("No hay documento todavía."); return; }
         saveEdit();
@@ -656,7 +694,7 @@ public final class EditorialActivity extends Activity {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             String t = title.getText().toString().trim().isEmpty() ? "Conferencia" : title.getText().toString().trim();
             EditorialDocx.write(out, t, author.getText().toString(), date.getText().toString(), body.getText().toString(), brief,
-                    brief ? BookletDesign.load(this) : null);
+                    brief ? design() : null);
             progressPanel.show("Subiendo a Google Docs…");
             GoogleDocs.open(this, t, out.toByteArray(), error -> {
                 if (isDestroyed()) return;
@@ -696,7 +734,7 @@ public final class EditorialActivity extends Activity {
             try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
                 if (out == null) throw new IllegalStateException("No se pudo abrir destino.");
                 EditorialDocx.write(out, exportTitle, author.getText().toString(), date.getText().toString(),
-                        exportBody, exportBooklet, exportBooklet ? BookletDesign.load(this) : null);
+                        exportBody, exportBooklet, exportBooklet ? design() : null);
                 note("Documento Word guardado.");
                 Intent share = new Intent(Intent.ACTION_SEND);
                 share.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
@@ -730,6 +768,7 @@ public final class EditorialActivity extends Activity {
         out.putString("exportTitle", exportTitle);
     }
     @Override protected void onPause() { super.onPause(); StudioUi.cancelAutofill(this); }
+    @Override protected void onResume() { super.onResume(); paintDesignRow(); }
     @Override protected void onStop() { saveEdit(); super.onStop(); }
     @Override public void onBackPressed() {
         if (working&&ProcessingService.running) { finish(); return; }

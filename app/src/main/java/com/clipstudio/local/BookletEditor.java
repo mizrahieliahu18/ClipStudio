@@ -32,7 +32,7 @@ public final class BookletEditor extends Activity {
 
     static void open(Activity a) { a.startActivity(new Intent(a, BookletEditor.class)); }
     /** Kept for older callers: the logo is now picked inside this screen. */
-    static void picked(Activity a, android.net.Uri uri) { if (uri != null) BookletDesign.setLogo(a, uri); }
+    static void picked(Activity a, android.net.Uri uri) { if (uri != null) BookletDesign.setLogo(a, BookletDesign.active(a), uri); }
 
     private BookletDesign.Design d;
     private Page page;
@@ -44,7 +44,7 @@ public final class BookletEditor extends Activity {
         setTheme(R.style.ClipStudioTheme);
         super.onCreate(state);
         StudioUi.applyTheme(this);
-        d = BookletDesign.load(this);
+        d = BookletDesign.load(this, BookletDesign.active(this));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -70,7 +70,7 @@ public final class BookletEditor extends Activity {
         pp.topMargin = dp(4);
         root.addView(page, pp);
         TextView hint = new TextView(this);
-        hint.setText("Arrastra el logo · con dos dedos cambia su tamaño · mueve las líneas punteadas para acomodar el texto");
+        hint.setText("Arrastra el logo o jala sus esquinas · mueve las líneas punteadas para acomodar el texto");
         hint.setTextSize(12); hint.setTextColor(StudioUi.MUTED); hint.setGravity(Gravity.CENTER);
         hint.setPadding(dp(20), dp(8), dp(20), dp(4));
         root.addView(hint);
@@ -101,19 +101,51 @@ public final class BookletEditor extends Activity {
     private int dp(int v) { return StudioUi.dp(this, v); }
     private void changed() { BookletDesign.save(this, d); page.invalidate(); }
 
+    private LinearLayout designRow;
+    /** Which saved design is being edited, plus new / rename / delete. */
+    private void designMenu() {
+        java.util.List<String[]> all = BookletDesign.list(this);
+        java.util.List<CharSequence> items = new java.util.ArrayList<>();
+        for (String[] x : all) items.add((x[0].equals(d.id) ? "✓  " : "      ") + x[1]);
+        items.add("+  Nuevo diseño");
+        items.add("Cambiar el nombre de «" + d.name + "»");
+        if (all.size() > 1) items.add("Borrar «" + d.name + "»");
+        new Sheet(this).setTitle("Tus diseños").setItems(items.toArray(new CharSequence[0]), (x, w) -> {
+            if (w < all.size()) { if (!all.get(w)[0].equals(d.id)) { BookletDesign.save(this, d); BookletDesign.setActive(this, all.get(w)[0]); recreate(); } return; }
+            int k = w - all.size();
+            if (k == 0) askName("Nombre del nuevo diseño", "", name -> { BookletDesign.save(this, d);
+                String id = BookletDesign.create(this, name, d.id); BookletDesign.setActive(this, id); recreate(); });
+            else if (k == 1) askName("Nombre del diseño", d.name, name -> { BookletDesign.rename(this, d.id, name); d.name = name; paintDesignRow(); });
+            else new Sheet(this).setTitle("¿Borrar «" + d.name + "»?").setMessage("Se borra este diseño con su logo y su hoja de fondo.")
+                    .setNegativeButton("Cancelar", null).setPositiveButton("Borrar", (y, z) -> { BookletDesign.delete(this, d.id); recreate(); }).show();
+        }).show();
+    }
+    private void askName(String title, String value, java.util.function.Consumer<String> done) {
+        EditText field = StudioUi.edit(this);
+        field.setSingleLine(true); field.setText(value); field.setSelectAllOnFocus(true);
+        StudioUi.field(field);
+        new Sheet(this).setTitle(title).setView(field).setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", (x, w) -> { String n = field.getText().toString().trim(); if (!n.isEmpty()) done.accept(n); }).show();
+    }
+    private void paintDesignRow() { if (designRow != null) StudioUi.rowDetailIn(designRow, d.name + " · toca para cambiar, crear otro o renombrar"); }
+
     private void build(LinearLayout list) {
+        LinearLayout which = StudioUi.section(list, "Diseño", null);
+        StudioUi.item(which, "Diseño que estás editando", "", this::designMenu);
+        designRow = (LinearLayout) which.getChildAt(which.getChildCount() - 1);
+        paintDesignRow();
         // Logo and background sheet.
         LinearLayout images = StudioUi.section(list, "Imágenes", null);
         StudioUi.item(images, "Logo", "", () -> {
             if (d.logo != null) new Sheet(this).setTitle("Logo").setItems(new CharSequence[]{"Cambiar imagen", "Quitar logo"}, (x, w) -> {
-                if (w == 0) pick(PICK_LOGO, "image/*"); else { BookletDesign.removeLogo(this); reload(); }
+                if (w == 0) pick(PICK_LOGO, "image/*"); else { BookletDesign.removeLogo(this, d.id); reload(); }
             }).show();
             else pick(PICK_LOGO, "image/*");
         });
         logoRow = (LinearLayout) images.getChildAt(images.getChildCount() - 1);
         StudioUi.item(images, "Hoja de fondo", "", () -> {
             if (d.background != null) new Sheet(this).setTitle("Hoja de fondo").setItems(new CharSequence[]{"Cambiar diseño", "Quitar fondo"}, (x, w) -> {
-                if (w == 0) pickBackground(); else { BookletDesign.removeBackground(this); reload(); }
+                if (w == 0) pickBackground(); else { BookletDesign.removeBackground(this, d.id); reload(); }
             }).show();
             else pickBackground();
         });
@@ -269,7 +301,7 @@ public final class BookletEditor extends Activity {
     }
 
     private void reload() {
-        BookletDesign.Design n = BookletDesign.load(this);
+        BookletDesign.Design n = BookletDesign.load(this, d.id);
         d.logo = n.logo; d.logoW = n.logoW; d.logoH = n.logoH; d.background = n.background;
         page.reset();
         paintImageRows();
@@ -295,17 +327,17 @@ public final class BookletEditor extends Activity {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         android.net.Uri uri = data.getData();
         if (request == PICK_LOGO) {
-            if (!BookletDesign.setLogo(this, uri)) Snack.show(this, "No se pudo usar esa imagen. Prueba con otra.", null, null);
+            if (!BookletDesign.setLogo(this, d.id, uri)) Snack.show(this, "No se pudo usar esa imagen. Prueba con otra.", null, null);
             reload();
         } else if (request == PICK_BACKGROUND) {
             new Thread(() -> {
-                boolean ok = BookletDesign.setBackground(this, uri);
+                boolean ok = BookletDesign.setBackground(this, d.id, uri);
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     if (!ok) { Snack.show(this, "No se pudo usar ese archivo. Prueba con una imagen o un PDF.", null, null); return; }
                     // A wide design means a landscape sheet.
                     BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
-                    BitmapFactory.decodeFile(BookletDesign.backgroundFile(this).getAbsolutePath(), o);
+                    BitmapFactory.decodeFile(BookletDesign.backgroundFile(this, d.id).getAbsolutePath(), o);
                     if (o.outWidth > 0 && o.outHeight > 0) d.landscape = o.outWidth > o.outHeight * 1.05f;
                     BookletDesign.save(this, d);
                     reload();
@@ -325,7 +357,8 @@ public final class BookletEditor extends Activity {
         private final ScaleGestureDetector pinch;
         /** 0 none, 1 left, 2 right, 3 top, 4 bottom, 5 logo. */
         private int dragging;
-        private float lastX, startScale = 1f, startDist = 1f;
+        private float lastX, startScale = 1f, startW = 1f, startX, anchorX;
+        private boolean anchorLeft;
 
         Page(Context c, BookletDesign.Design d, Runnable saved) {
             super(c); this.d = d; this.saved = saved;
@@ -469,9 +502,12 @@ public final class BookletEditor extends Activity {
                         float cr = px(26);
                         for (float[] k : new float[][]{{logoRect.left, logoRect.top}, {logoRect.right, logoRect.top}, {logoRect.left, logoRect.bottom}, {logoRect.right, logoRect.bottom}})
                             if (Math.hypot(x - k[0], y - k[1]) < cr) { best = 6; startScale = d.logoScale;
-                                startDist = (float) Math.max(px(8), Math.hypot(x - logoRect.centerX(), y - logoRect.centerY())); break; }
+                                // The opposite side stays still; only the side you pull moves.
+                                anchorLeft = k[0] > logoRect.centerX(); anchorX = anchorLeft ? logoRect.left : logoRect.right;
+                                startW = logoRect.width(); startX = x; break; }
                     }
-                    if (best == 0 && !logoRect.isEmpty() && logoRect.contains(x, y)) best = 5;
+                    // Touching the logo moves the logo, even where it touches a margin line.
+                    if (best != 6 && !logoRect.isEmpty() && logoRect.contains(x, y)) best = 5;
                     dragging = best; lastX = x;
                     if (best != 0) StudioUi.haptic(this, false);
                     invalidate();
@@ -487,8 +523,13 @@ public final class BookletEditor extends Activity {
                         case 3: d.marginTop = clamp((y - sheet.top) / h, min, d.symmetric ? together / 2 : Math.min(side, together - d.marginBottom)); if (d.symmetric) d.marginBottom = d.marginTop; break;
                         case 4: d.marginBottom = clamp((sheet.bottom - y) / h, min, d.symmetric ? together / 2 : Math.min(side, together - d.marginTop)); if (d.symmetric) d.marginTop = d.marginBottom; break;
                         case 6: {
-                            float dist = (float) Math.hypot(x - logoRect.centerX(), y - logoRect.centerY());
-                            d.logoScale = clamp(startScale * dist / startDist, 0.3f, 3f);
+                            float textW = r - l;
+                            float newW = clamp(startW + (anchorLeft ? x - startX : startX - x), px(18), textW);
+                            d.logoScale = clamp(startScale * newW / startW, 0.3f, 3f);
+                            float realW = startW * d.logoScale / startScale;
+                            float left = anchorLeft ? anchorX : anchorX - realW;
+                            float free = textW - realW;
+                            if (free > 1) d.logoX = clamp((left - l) / free, 0f, 1f);
                             break;
                         }
                         case 5: {

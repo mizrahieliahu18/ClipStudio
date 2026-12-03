@@ -176,7 +176,8 @@ public final class ProcessingService extends Service {
                 EditorialProject project=new EditorialProject(this,online?url:local,online,method,speech,rules);
                 project.state.put("title",d.optString("title","Conferencia"));
                 project.state.put("author",d.optString("author",""));
-                project.state.put("date",d.optString("date"));project.state.put("writerChoice",d.optString("writer","gemini"));project.save();
+                project.state.put("date",d.optString("date"));project.state.put("writerChoice",d.optString("writer","gemini"));
+                if(!d.optString("design").isEmpty())project.state.put("design",d.optString("design"));project.save();
                 project.transcribe(this::status);
                 check();
                 if(d.optBoolean("redact",true)){

@@ -37,7 +37,7 @@ final class CaptionTimeline extends View {
     private float pps = 0;
     private double playhead = 0;
     /** Edge being dragged: cue index and which side (0 start, 1 end); -1 none. */
-    private int dragCue = -1, dragSide = 0;
+    private int dragCue = -1, dragSide = 0, selected = -1;
     private boolean userMoved;
 
     CaptionTimeline(Context c, CaptionEditor.Host host, Listener listener) {
@@ -55,6 +55,10 @@ final class CaptionTimeline extends View {
                 invalidate();
                 return true;
             }
+            @Override public void onLongPress(MotionEvent e) {
+                double t = timeAt(e.getX());
+                for (int i = 0; i < cues.size(); i++) if (t >= cues.get(i).start && t <= cues.get(i).end) { listener.edit(i); return; }
+            }
             @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
                 if (dragCue >= 0) return false;
                 scroller.fling((int) (viewStart * pps), 0, (int) -vx, 0, 0, (int) Math.max(0, maxStart() * pps), 0, 0);
@@ -67,7 +71,8 @@ final class CaptionTimeline extends View {
                 if (e.getY() < rulerHeight()) { host.seek(Math.max(0, Math.min(duration, t))); return true; }
                 for (int i = 0; i < cues.size(); i++) {
                     Captions.Cue c = cues.get(i);
-                    if (t >= c.start && t <= c.end) { host.seek(c.start); listener.edit(i); return true; }
+                    // Selecting only shows it (the phrase card below lets you edit text and times).
+                    if (t >= c.start && t <= c.end) { selected = i; host.peek(c.start + 0.01); invalidate(); return true; }
                 }
                 host.seek(Math.max(0, Math.min(duration, t)));
                 return true;
@@ -83,6 +88,7 @@ final class CaptionTimeline extends View {
             }
         });
         setMinimumHeight(StudioUi.dp(c, 112));
+        tp.setTextSize(StudioUi.dp(c, 14));
     }
 
     void refresh() {
@@ -95,6 +101,7 @@ final class CaptionTimeline extends View {
     /** Called often with the playing position: keeps the red line in view while playing. */
     void follow(double seconds) {
         playhead = seconds;
+        if (selected >= 0 && (selected >= cues.size() || seconds < cues.get(selected).start - 0.05 || seconds > cues.get(selected).end + 0.05)) selected = -1;
         if (pps > 0 && dragCue < 0 && !userMoved) {
             double visible = (getWidth() - 2 * pad()) / pps;
             if (seconds < viewStart || seconds > viewStart + visible) viewStart = clampStart(seconds - visible * 0.2);
@@ -116,7 +123,7 @@ final class CaptionTimeline extends View {
 
     @Override protected void onDraw(Canvas c) {
         if (getWidth() == 0) return;
-        if (pps <= 0) pps = fitPps();
+        if (pps <= 0) pps = Math.max(fitPps(), StudioUi.dp(getContext(), 64)); // readable from the start; swipe to see more
         float w = getWidth(), h = getHeight(), ruler = rulerHeight();
         // Background.
         p.setStyle(Paint.Style.FILL);
@@ -141,7 +148,7 @@ final class CaptionTimeline extends View {
             Captions.Cue q = cues.get(i);
             float l = xAt(q.start), rr = xAt(q.end);
             if (rr < 0 || l > w) continue;
-            boolean active = playhead >= q.start && playhead < q.end;
+            boolean active = i == selected || (selected < 0 && playhead >= q.start && playhead < q.end);
             p.setColor(active ? StudioUi.ACCENT : StudioUi.SURFACE_HI);
             RectF box = new RectF(l + 1, top, rr - 1, bottom);
             c.drawRoundRect(box, r, r, p);
@@ -184,28 +191,8 @@ final class CaptionTimeline extends View {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         pinch.onTouchEvent(e);
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            getParent().requestDisallowInterceptTouchEvent(true);
-            dragCue = -1;
-            if (e.getY() > rulerHeight()) {
-                float near = StudioUi.dp(getContext(), 14), best = near;
-                for (int i = 0; i < cues.size(); i++) {
-                    float dl = Math.abs(e.getX() - xAt(cues.get(i).start)), dr = Math.abs(e.getX() - xAt(cues.get(i).end));
-                    if (dl < best) { best = dl; dragCue = i; dragSide = 0; }
-                    if (dr < best) { best = dr; dragCue = i; dragSide = 1; }
-                }
-                if (dragCue >= 0) { host.pause(); StudioUi.haptic(this, false); invalidate(); }
-            }
-        }
-        if (dragCue >= 0 && e.getPointerCount() == 1) {
-            if (e.getActionMasked() == MotionEvent.ACTION_MOVE) { moveEdge(timeAt(e.getX())); return true; }
-            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                getParent().requestDisallowInterceptTouchEvent(false);
-                try { Captions.parse(Captions.serialize(cues), duration); host.write(new ArrayList<>(cues)); } catch (Exception ignored) { refresh(); }
-                dragCue = -1; invalidate();
-                return true;
-            }
-        }
+        // Never changes times by touch: swiping only moves, tapping only selects. Times change from the phrase card.
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { getParent().requestDisallowInterceptTouchEvent(true); dragCue = -1; }
         if (e.getPointerCount() > 1) dragCue = -1;
         if (!pinch.isInProgress()) gestures.onTouchEvent(e);
         if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
