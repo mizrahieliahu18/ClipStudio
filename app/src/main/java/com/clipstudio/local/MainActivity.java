@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
     private boolean testingKey;
     private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon,undoButton,redoButton,hookOverlay;
     private LinearLayout shellRoot,editStage,readyCard;private ClipLook look=new ClipLook();private EditText hookField;
-    private java.util.function.IntConsumer titleModePills,titlePosPills,capPosPills,capBgPills;private Switch dimSwitch;private LinearLayout titleExtras;private android.view.View dimView;
+    private java.util.function.IntConsumer capSizePills,titleModePills,titlePosPills,capPosPills,capBgPills;private Switch dimSwitch;private LinearLayout titleExtras;private android.view.View dimView;
     private EditText startBox,endBox;
     private FrameLayout previewFrame;private LinearLayout previewPane;private boolean previewFloating;
     private LinearLayout statsRow;
@@ -1506,6 +1506,7 @@ public class MainActivity extends Activity {
         StudioUi.toggle(titleExtras,"Oscurecer el video detrás","Al inicio o al final, el video se oscurece un poco para que el título resalte.",dimSwitch);
         dimSwitch.setOnCheckedChangeListener((b,c)->{look.dim=c;lookChanged();});
         LinearLayout subs=StudioUi.section(looks,"Subtítulos en el video",null);
+        capSizePills=StudioUi.choice(subs,"Tamaño de letra",null,ClipLook.SIZE_NAMES,1,i->{look.captionScale=ClipLook.SIZES[i];lookChanged();});
         capPosPills=StudioUi.choice(subs,"Posición","También puedes arrastrarlos hacia arriba o abajo sobre el video.",POSITION_NAMES,nearest(look.captionPos),
             i->{look.captionPos=POSITIONS[i];lookChanged();});
         capBgPills=StudioUi.choice(subs,"Color del fondo","El recuadro detrás de las letras.",CAPTION_BACK_NAMES,0,i->{look.captionBackground=CAPTION_BACKS[i]==0?0:(look.captionBackground>>>24==0?CAPTION_BACKS[i]:(CAPTION_BACKS[i]&0xffffff)|(look.captionBackground&0xff000000));lookChanged();});
@@ -1522,6 +1523,7 @@ public class MainActivity extends Activity {
         titleExtras.setVisibility(look.titleMode==ClipLook.TITLE_OFF?android.view.View.GONE:android.view.View.VISIBLE);
         if(titlePosPills!=null)titlePosPills.accept(nearest(look.titlePos));
         if(capPosPills!=null)capPosPills.accept(nearest(look.captionPos));
+        if(capSizePills!=null){int k=1;for(int i=0;i<ClipLook.SIZES.length;i++)if(Math.abs(ClipLook.SIZES[i]-look.captionScale)<0.01f)k=i;capSizePills.accept(k);}
         if(capBgPills!=null){int idx=0;for(int i=1;i<CAPTION_BACKS.length;i++)if((CAPTION_BACKS[i]&0xffffff)==(look.captionBackground&0xffffff)&&look.captionBackground!=0)idx=i;capBgPills.accept(idx);}
         dimSwitch.setChecked(look.dim);
         ((android.view.View)dimSwitch.getParent()).setVisibility(look.titleMode==ClipLook.TITLE_ALWAYS?android.view.View.GONE:android.view.View.VISIBLE);
@@ -2351,7 +2353,7 @@ public class MainActivity extends Activity {
         int mode = style.getSelectedItemPosition();
         double t=position/1000.0-seconds(start),duration=seconds(end)-seconds(start);
         overlay.setText(CaptionStyle.render(previewCues, t,
-                chosenColor(), mode, CaptionStyle.previewPx(overlay), font.getSelectedItemPosition(), look.captionBackground));
+                chosenColor(), mode, Math.round(CaptionStyle.previewPx(overlay)*look.captionScale), font.getSelectedItemPosition(), look.captionBackground));
         overlay.setBackgroundColor(Color.TRANSPARENT);
         int frameH=previewFrame==null?0:previewFrame.getHeight();
         if(frameH>0&&!draggingText)overlay.setTranslationY(-ClipLook.safe(look.captionPos)*frameH/2f);

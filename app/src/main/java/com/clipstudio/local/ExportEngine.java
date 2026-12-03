@@ -112,12 +112,13 @@ final class ExportEngine {
                 @Override public android.graphics.Bitmap getBitmap(long us) {
                     double t = us / 1000000.0 * speed;
                     if (l.titleAlone(t, duration)) return empty;
-                    SpannableString text = CaptionStyle.render(cues, t, tint, mode, CAPTION_FONT_SIZE, font, l.captionBackground);
+                    int px = Math.round(CAPTION_FONT_SIZE * l.captionScale);
+                    SpannableString text = CaptionStyle.render(cues, t, tint, mode, px, font, l.captionBackground);
                     Captions.Cue now = Captions.current(cues, t);
                     String key = text.toString() + "|" + (now == null ? -1 : Captions.activeWord(now, t));
                     if (last != null && key.equals(lastKey)) return last;
                     lastKey = key;
-                    last = CaptionBitmap.draw(text, OUTPUT_WIDTH, CAPTION_FONT_SIZE);
+                    last = CaptionBitmap.draw(text, OUTPUT_WIDTH, px);
                     return last;
                 }
                 @Override public OverlaySettings getOverlaySettings(long us) {

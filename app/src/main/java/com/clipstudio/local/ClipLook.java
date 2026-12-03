@@ -22,6 +22,10 @@ final class ClipLook {
     int captionBackground = 0;
     /** Playback speed of the exported clip (1, 1.25, 1.5, 1.75). The voice keeps its natural tone. */
     float speed = 1f;
+    /** Subtitle letter size, relative to the normal size. */
+    float captionScale = 1f;
+    static final float[] SIZES = {0.85f, 1f, 1.2f, 1.4f};
+    static final String[] SIZE_NAMES = {"Chico", "Normal", "Grande", "Muy grande"};
     static final float[] SPEEDS = {1f, 1.25f, 1.5f, 1.75f};
     static String speedLabel(float s) { return s == 1f ? "1×" : (s == 1.5f ? "1.5" : s == 1.25f ? "1.25" : s == 1.75f ? "1.75" : String.valueOf(s)) + "×"; }
 
@@ -37,6 +41,7 @@ final class ClipLook {
         l.dim = b.getBoolean("hookDim", true);
         l.captionBackground = b.getInt("capBg", 0);
         l.speed = Math.max(0.5f, Math.min(2f, b.getFloat("speed", 1f)));
+        l.captionScale = Math.max(0.6f, Math.min(1.8f, b.getFloat("capScale", 1f)));
         return l;
     }
 
@@ -49,9 +54,10 @@ final class ClipLook {
         b.putBoolean("hookDim", dim);
         b.putInt("capBg", captionBackground);
         b.putFloat("speed", speed);
+        b.putFloat("capScale", captionScale);
     }
 
-    String key() { return titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground + "|" + speed; }
+    String key() { return titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground + "|" + speed + "|" + captionScale; }
 
     /** Is the title on screen at this second of a clip that lasts {@code duration}? */
     boolean titleVisible(double t, double duration) {
