@@ -145,8 +145,9 @@ public class MainActivity extends Activity {
         if (state != null) {
             openProjectName=state.getString("openProjectName");
             restore(state);
-            automaticLocal=state.getParcelable("wizardLocal");
-            if(automaticLocal!=null)localName.setText("Video local seleccionado");
+            // Only on rotation / recreate; opening the app again starts "Nuevo proyecto" empty.
+            if(!fresh){automaticLocal=state.getParcelable("wizardLocal");
+                if(automaticLocal!=null)localName.setText("Video local seleccionado");}
             clipCount.setSelection(state.getInt("wizardCount",3));clipDuration.setSelection(state.getInt("wizardDuration",3));syncPills();
             int screen=state.getInt("activePage",0);
             if(screen==1)showPage(createPage);else if(screen==2)showPage(editPage);else if(screen==3)showLibrary();else if(screen==4)showPage(settingsPage);
@@ -2420,11 +2421,7 @@ public class MainActivity extends Activity {
     private void restoreWizard() {
         android.content.SharedPreferences w = getSharedPreferences("wizard", MODE_PRIVATE);
         if (!w.contains("count")) return;
-        String local = w.getString("local", "");
-        if (!local.isEmpty()) { automaticLocal = Uri.parse(local); localName.setText("Video local seleccionado"); }
-        if (youtube.getText().length() == 0) youtube.setText(w.getString("youtube", ""));
-        if (projectName.getText().length() == 0) projectName.setText(w.getString("name", ""));
-        if (!local.isEmpty()) automaticLocal = Uri.parse(local);
+        // Only the options are remembered, never the previous class's link, name or video.
         clipCount.setSelection(w.getInt("count", 3));
         clipDuration.setSelection(w.getInt("duration", 3));
         syncPills();
@@ -2719,8 +2716,8 @@ public class MainActivity extends Activity {
         start.setText(state.getString("start", "0"));
         end.setText(state.getString("end", "60"));
         caption.setText(state.getString("caption", ""));
+        // The clip's class link stays with the clip; "Nuevo proyecto" starts empty.
         clipYoutube = state.getString("youtube", "");clipOrigin = state.getString("origin", "");
-        youtube.setText(state.getString("youtube", ""));
         color.setSelection(state.getInt("color", 0));
         captionColor = CaptionColors.resolve(state);
         if (colorRow != null) colorRow.select(captionColor);
