@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
     private CaptionStudio captionStudio;
     private int shownPartial;
     private String lastJobResult="";
-    private CheckBox wantClips,wantMp4,wantWord,wantBrief;private TextView planAll;private Button createButton;
+    private boolean planBuilt;private CheckBox wantClips,wantMp4,wantWord,wantBrief;private TextView planAll;private Button createButton;
     private EditText batchTitle;
     private final Runnable jobPoll=new Runnable(){public void run(){refreshJob();handler.postDelayed(this,1000);}};
     private Switch editorialRanking;
@@ -339,11 +339,12 @@ public class MainActivity extends Activity {
             boolean every=wantClips.isChecked()&&wantMp4.isChecked()&&wantWord.isChecked()&&wantBrief.isChecked();
             planAll.setText(every?"Desmarcar todo":"Marcar todo");
             if(createButton!=null)createButton.setText(planLabel());
-            saveWizard();};
+            if(planBuilt)saveWizard();};
         for(CheckBox b:new CheckBox[]{wantClips,wantMp4,wantWord,wantBrief})b.setOnCheckedChangeListener(planChanged);
         Button go=new Button(this);go.setText("Empezar");StudioUi.button(go,true);go.setOnClickListener(v->{if(!working)generateAutomatic();});
         LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,dp(56));gp.topMargin=dp(20);createPage.addView(go,gp);controls.add(go);createButton=go;
-        planChanged.onCheckedChanged(wantClips,wantClips.isChecked());
+        planFromBits(getSharedPreferences("wizard",MODE_PRIVATE).getInt("plan",15));
+        planChanged.onCheckedChanged(wantClips,wantClips.isChecked());planBuilt=true;
 
         StudioUi.heading(resultsPage,"Tus clips");
         resultSummary=new TextView(this);resultSummary.setTextColor(StudioUi.MUTED);StudioUi.add(resultsPage,resultSummary);

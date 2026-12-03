@@ -327,6 +327,7 @@ final class StudioUi {
             p.topMargin = dp(c, 6);
             addView(bar, p);
             bar.setVisibility(GONE);
+            setVisibility(GONE); // only shows when there is something to say
         }
         private final Runnable hide = () -> { if (!busy) setVisibility(GONE); };
         void busy(boolean active) {
@@ -358,6 +359,7 @@ final class StudioUi {
             bar.setProgress(Math.max(0, Math.min(100, percent)));
         }
         void show(String text, int percent) {
+            if ((text == null || text.trim().isEmpty()) && !busy) { setVisibility(GONE); return; }
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
             setVisibility(VISIBLE);
             removeCallbacks(hide);

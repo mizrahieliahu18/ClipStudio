@@ -496,7 +496,7 @@ public final class EditorialActivity extends Activity {
     }
     private void hideCard(){
         if(progressCard==null||progressCard.getVisibility()!=View.VISIBLE)return;
-        progressCard.setVisibility(View.GONE);cardMode="";progressPanel.setVisibility(View.VISIBLE);
+        progressCard.setVisibility(View.GONE);cardMode="";if(status.getText().length()>0)progressPanel.setVisibility(View.VISIBLE);
         showDocument(project!=null&&documentPage.getVisibility()==View.VISIBLE);
         if(project==null)setupPage.setVisibility(View.VISIBLE);
     }
