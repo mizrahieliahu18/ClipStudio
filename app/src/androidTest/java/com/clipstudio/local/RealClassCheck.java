@@ -37,6 +37,7 @@ public class RealClassCheck {
         android.os.Bundle args = androidx.test.platform.app.InstrumentationRegistry.getArguments();
         String lang = args.getString("lang", "es");
         ClassLanguage.set(c, ClassLanguage.indexOf(lang));
+        NetworkGate.setMobileAllowed(c, true);
         Log.i(TAG, "language: " + lang);
         GemmaWriter.setChoice(c, Integer.parseInt(args.getString("engine", "0")));
         EditorialProject p;

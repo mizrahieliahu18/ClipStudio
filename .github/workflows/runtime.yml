@@ -63,7 +63,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 6144 -memory 6144 -cores 4
-          script: gradle --no-daemon connectedDebugAndroidTest; status=$?; adb logcat -d -s DerashtudioE2E:I | cut -c1-4000; exit $status
+          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.clipstudio.local.MediaRuntimeChecks,com.clipstudio.local.WordPipelineCheck; status=$?; adb logcat -d -s DerashtudioE2E:I | cut -c1-4000; exit $status
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         if: always()

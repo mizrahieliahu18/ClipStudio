@@ -36,6 +36,7 @@ public class WordPipelineCheck {
 
     @Test public void lectureBecomesWordAndFolleto() throws Exception {
         Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        NetworkGate.setMobileAllowed(c, true); GemmaWriter.setChoice(c, 2); // fast light model: this checks the pipeline, not Gemma
         c.getSharedPreferences("writing", Context.MODE_PRIVATE).edit()
                 .putBoolean("needsCharger", false).putBoolean("fineWriter", false).putBoolean("strict", false).commit();
         File audio = asset("lecture.m4a", new File(c.getCacheDir(), "lecture.m4a"));
@@ -72,6 +73,7 @@ public class WordPipelineCheck {
 
     @Test public void deletingAProjectRemovesEverything() throws Exception {
         Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        NetworkGate.setMobileAllowed(c, true); GemmaWriter.setChoice(c, 2); // fast light model: this checks the pipeline, not Gemma
         DraftStore drafts = new DraftStore(c);
         android.os.Bundle s = new android.os.Bundle();
         s.putString("youtube", "https://youtu.be/AAAAAAAAAAA"); s.putString("start", "0"); s.putString("end", "10");
