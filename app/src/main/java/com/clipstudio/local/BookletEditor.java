@@ -54,15 +54,14 @@ public final class BookletEditor extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(8), dp(4), dp(16), dp(4));
-        TextView back = new TextView(this);
-        back.setText("‹  Ajustes"); back.setTextSize(15); back.setTextColor(StudioUi.ACCENT);
-        back.setMinHeight(dp(48)); back.setGravity(Gravity.CENTER_VERTICAL); back.setPadding(dp(8), 0, dp(12), 0);
-        back.setOnClickListener(v -> finish());
-        bar.addView(back);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setGravity(Gravity.NO_GRAVITY);
+        bar.setPadding(dp(16), dp(8), dp(16), dp(4));
+        bar.addView(StudioUi.back(this, "Ajustes", this::finish));
         TextView title = new TextView(this);
-        title.setText("Diseño del folleto"); title.setTextSize(18); title.setTextColor(StudioUi.TEXT);
-        title.setTypeface(StudioUi.display(this)); title.setGravity(Gravity.END);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        title.setText("Diseño del folleto"); title.setTextSize(28); title.setTextColor(StudioUi.TEXT);
+        title.setTypeface(StudioUi.display(this)); title.setPadding(dp(2), dp(10), 0, 0);
+        bar.addView(title);
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
         page = new Page(this, d, () -> BookletDesign.save(this, d));

@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
     private long lastQuietSync;
     private LinearLayout geminiRow;
     private boolean testingKey;
-    private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon,undoButton,redoButton,hookOverlay;
+    private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon,hookOverlay;private android.view.View undoButton,redoButton;
     private LinearLayout shellRoot,editStage,readyCard;private ClipLook look=new ClipLook();private EditText hookField;
     private java.util.function.IntConsumer capSizePills,titleModePills,titlePosPills,capPosPills,capBgPills;private Switch dimSwitch;private LinearLayout titleExtras;private android.view.View dimView;
     private EditText startBox,endBox;
@@ -424,14 +424,12 @@ public class MainActivity extends Activity {
         StudioUi.item(storage,"IA descargadas","Para qué sirve cada una, cuánto ocupa y borrar las que no uses.",this::manageModels);
         StudioUi.item(storage,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",this::backupMenu);
 
-        TextView back=new TextView(this);back.setText("‹  Proyecto");back.setTextSize(15);back.setTextColor(StudioUi.ACCENT);
-        back.setMinHeight(dp(48));back.setGravity(Gravity.CENTER_VERTICAL);back.setPadding(0,dp(4),dp(16),0);
-        back.setOnClickListener(v->{if(working)return;autosave();if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
+        LinearLayout back=StudioUi.back(this,"Proyecto",()->{if(working)return;autosave();if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
         editPage.addView(back,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout editHead=new LinearLayout(this);editHead.setGravity(Gravity.CENTER_VERTICAL);
         TextView editTitle=new TextView(this);editTitle.setText("Editar clip");editTitle.setTextSize(28);editTitle.setTextColor(StudioUi.TEXT);editTitle.setTypeface(StudioUi.display(this));
         editHead.addView(editTitle,new LinearLayout.LayoutParams(0,-2,1));
-        undoButton=historyButton("↶","Deshacer",this::undo);redoButton=historyButton("↷","Rehacer",this::redo);
+        undoButton=historyButton(R.drawable.ic_undo,"Deshacer",this::undo);redoButton=historyButton(R.drawable.ic_redo,"Rehacer",this::redo);
         editHead.addView(undoButton);editHead.addView(redoButton);
         editHead.addView(dots(this::editMenu));
         LinearLayout.LayoutParams ehp=new LinearLayout.LayoutParams(-1,-2);ehp.bottomMargin=dp(14);editPage.addView(editHead,ehp);
@@ -1423,7 +1421,7 @@ public class MainActivity extends Activity {
         editStage.setPadding(dp(16),0,dp(16),dp(8));
         ((android.view.ViewGroup)back.getParent()).removeView(back);((android.view.ViewGroup)head.getParent()).removeView(head);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-        ((TextView)back).setMinHeight(dp(44));top.addView(back,new LinearLayout.LayoutParams(-2,-2));
+        top.addView(back,new LinearLayout.LayoutParams(-2,-2));
         // The title row keeps undo/redo and ⋮; the big "Editar clip" text goes, the video speaks for itself.
         if(((LinearLayout)head).getChildAt(0) instanceof TextView)((LinearLayout)head).getChildAt(0).setVisibility(android.view.View.INVISIBLE);
         top.addView(head,new LinearLayout.LayoutParams(0,-2,1));
@@ -1605,10 +1603,9 @@ public class MainActivity extends Activity {
             historyNow=b;autosave();
         }finally{applyingHistory=false;paintHistory();}
     }
-    private TextView historyButton(String glyph,String label,Runnable action){
-        TextView t=new TextView(this);t.setText(glyph);t.setTextSize(22);t.setTextColor(StudioUi.TEXT);t.setGravity(Gravity.CENTER);
-        t.setContentDescription(label);t.setOnClickListener(v->action.run());StudioUi.pressable(t);
-        t.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));t.setAlpha(0.3f);
+    private android.view.View historyButton(int icon,String label,Runnable action){
+        android.widget.ImageView t=StudioUi.iconButton(this,icon,label,action);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(44),dp(44));lp.leftMargin=dp(8);t.setLayoutParams(lp);t.setAlpha(0.3f);
         return t;
     }
 
@@ -1807,8 +1804,9 @@ public class MainActivity extends Activity {
     private void label(LinearLayout layout, String value) {
         TextView view = new TextView(this);
         view.setText(value);
-        view.setTextSize(14);
-        view.setTextColor(StudioUi.MUTED);
+        view.setTextSize(16);
+        view.setTextColor(StudioUi.TEXT);
+        view.setPadding(dp(2), dp(14), 0, dp(2));
         StudioUi.add(layout, view);
     }
 

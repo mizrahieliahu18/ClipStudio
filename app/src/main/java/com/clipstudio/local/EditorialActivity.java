@@ -144,9 +144,7 @@ public final class EditorialActivity extends Activity {
         layout=documentPage;
         // Document: shown as a printed page; "Editar" swaps it for the editable text.
         LinearLayout top = new LinearLayout(this); top.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView backDoc = new TextView(this); backDoc.setText("‹  Datos de la clase"); backDoc.setTextSize(15); backDoc.setTextColor(StudioUi.MUTED);
-        backDoc.setPadding(0, StudioUi.dp(this, 10), StudioUi.dp(this, 10), StudioUi.dp(this, 10)); backDoc.setMinHeight(StudioUi.dp(this, 48)); backDoc.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        backDoc.setOnClickListener(v -> { if (!working) { saveEdit(); showDocument(false); } });
+        LinearLayout backDoc = StudioUi.back(this, "Datos de la clase", () -> { if (!working) { saveEdit(); showDocument(false); } });
         top.addView(backDoc, new LinearLayout.LayoutParams(0, -2, 1));
         editToggle = new TextView(this); editToggle.setText("Editar"); editToggle.setTextSize(15); editToggle.setGravity(android.view.Gravity.CENTER);
         editToggle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));

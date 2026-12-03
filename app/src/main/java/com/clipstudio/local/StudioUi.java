@@ -250,10 +250,47 @@ final class StudioUi {
         view.setSingleLine(true);
         return view;
     }
+    /** Back: a round button with an arrow, then where it goes, in the same size as the options. */
+    static LinearLayout back(Context c, String label, Runnable action) {
+        LinearLayout row = new LinearLayout(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(c, 48));
+        ImageView arrow = new ImageView(c);
+        arrow.setImageResource(R.drawable.ic_back);
+        arrow.setImageTintList(ColorStateList.valueOf(TEXT));
+        arrow.setPadding(dp(c, 9), dp(c, 9), dp(c, 9), dp(c, 9));
+        arrow.setBackground(shape(c, SURFACE, BORDER, 20));
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
+        TextView t = new TextView(c);
+        t.setText(label);
+        t.setTextSize(17);
+        t.setTextColor(TEXT);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setPadding(dp(c, 12), 0, dp(c, 8), 0);
+        row.addView(t);
+        row.setClickable(true);
+        row.setContentDescription("Volver a " + label);
+        row.setOnClickListener(v -> action.run());
+        pressable(row);
+        return row;
+    }
+    /** Round icon button (undo, redo…). */
+    static ImageView iconButton(Context c, int icon, String label, Runnable action) {
+        ImageView b = new ImageView(c);
+        b.setImageResource(icon);
+        b.setImageTintList(ColorStateList.valueOf(TEXT));
+        b.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
+        b.setBackground(shape(c, SURFACE, BORDER, 22));
+        b.setContentDescription(label);
+        b.setOnClickListener(v -> action.run());
+        pressable(b);
+        return b;
+    }
+
     static void heading(LinearLayout parent, String text) {
         TextView t = new TextView(parent.getContext());
         t.setText(text);
-        t.setTextSize(22);
+        t.setTextSize(28);
         t.setTextColor(TEXT);
         t.setTypeface(display(parent.getContext()));
         t.setPadding(0, dp(parent.getContext(), 14), 0, dp(parent.getContext(), 4));
@@ -480,21 +517,21 @@ final class StudioUi {
     /** A titled group: small caption above, items inside one rounded card separated by hairlines. */
     static LinearLayout section(LinearLayout parent, String title, String caption) {
         Context c = parent.getContext();
+        // Clear order of sizes: page title > section title (18, bold) > option (16) > explanation (13).
         TextView t = new TextView(c);
         t.setText(title);
-        t.setTextSize(13);
+        t.setTextSize(18);
         t.setAllCaps(false);
-        t.setLetterSpacing(0.02f);
-        t.setTextColor(ACCENT);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        t.setPadding(dp(c, 4), dp(c, 20), 0, dp(c, caption == null ? 8 : 2));
+        t.setTextColor(TEXT);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        t.setPadding(dp(c, 4), dp(c, 26), 0, dp(c, caption == null ? 10 : 2));
         parent.addView(t);
         if (caption != null) {
             TextView d = new TextView(c);
             d.setText(caption);
-            d.setTextSize(13);
+            d.setTextSize(14);
             d.setTextColor(MUTED);
-            d.setPadding(dp(c, 4), 0, 0, dp(c, 8));
+            d.setPadding(dp(c, 4), 0, 0, dp(c, 10));
             parent.addView(d);
         }
         LinearLayout card = new LinearLayout(c);
