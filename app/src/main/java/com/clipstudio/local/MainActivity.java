@@ -127,6 +127,7 @@ public class MainActivity extends Activity {
         StudioUi.applyTheme(this);
         ClassLanguage.current(this);
         if(Onboarding.needed(this))getWindow().getDecorView().post(()->Onboarding.show(this));
+        else if(savedInstanceState==null)getWindow().getDecorView().post(()->handleShared(getIntent()));
         getWindow().getDecorView().setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         exporter = new ExportEngine(this);
         drafts = new DraftStore(this);
@@ -1238,6 +1239,24 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Editar clip: fixed video on top, three tabs below ----------
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleShared(intent);}
+
+    /** Links shared from YouTube, Spotify or Apple Podcasts ("Compartir → Derashtudio"). Only http(s) links are used. */
+    private void handleShared(Intent intent){
+        if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
+        String url=SharedLink.from(intent.getStringExtra(Intent.EXTRA_TEXT));
+        intent.setAction(Intent.ACTION_MAIN);
+        if(url==null){Snack.show(this,"Ese contenido no trae un enlace. Comparte el enlace del video o del podcast.",null,null);return;}
+        if(working){Snack.show(this,"Espera a que termine lo que está en curso.",null,null);return;}
+        Runnable word=()->startActivity(new Intent(this,EditorialActivity.class).putExtra("url",url));
+        if(PodcastSource.isPodcast(url)){word.run();return;}
+        new Sheet(this).setTitle("¿Qué hago con este enlace?").setMessage(url)
+            .setItems(new CharSequence[]{"Hacer clips","Hacer el Word"},(d,w)->{
+                if(w==1){word.run();return;}
+                showPage(createPage);youtube.setText(url);youtube.setSelection(url.length());
+            }).show();
+    }
+
     private TextView[] editTabs;
     private TextView brandMark;
     private LinearLayout editRow;
