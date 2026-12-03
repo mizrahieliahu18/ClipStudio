@@ -52,7 +52,7 @@ final class GemmaWriter implements AutoCloseable {
     GemmaWriter(Context c, YouTubeEngine.Status status) throws Exception {
         file = EditorialModel.download(c, status, FILE, URL, SHA, SIZE);
         cache = c.getCacheDir().getPath();
-        status.set("Preparando la IA del teléfono…");
+        status.set("Abriendo la IA del teléfono (la primera vez tarda unos minutos)…");
         try { Engine.Companion.setNativeMinLogSeverity(com.google.ai.edge.litertlm.LogSeverity.ERROR); } catch (Throwable ignored) { }
         android.content.SharedPreferences w = c.getSharedPreferences("writing", Context.MODE_PRIVATE);
         prefs = w;

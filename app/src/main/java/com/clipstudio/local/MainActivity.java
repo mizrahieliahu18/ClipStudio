@@ -82,7 +82,8 @@ public class MainActivity extends Activity {
     private LinearLayout geminiRow;
     private boolean testingKey;
     private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon,undoButton,redoButton,hookOverlay;
-    private LinearLayout shellRoot,editStage,readyCard;private String hookTitle="";private boolean hookOn;private Switch hookSwitch;private EditText hookField;
+    private LinearLayout shellRoot,editStage,readyCard;private ClipLook look=new ClipLook();private EditText hookField;
+    private java.util.function.IntConsumer titleModePills,titlePosPills,capPosPills,capBgPills;private Switch dimSwitch;private LinearLayout titleExtras;private android.view.View dimView;
     private EditText startBox,endBox;
     private FrameLayout previewFrame;private LinearLayout previewPane;private boolean previewFloating;
     private LinearLayout statsRow;
@@ -110,15 +111,17 @@ public class MainActivity extends Activity {
                 }
                 if (!seeking) timeline.setProgress(position);
                 if(waveform!=null)waveform.position(position/1000.0);
-                playTime.setText(time(Math.max(0,position / 1000.0-seconds(start))) + " / " + time(Math.max(0,seconds(end)-seconds(start))));
+                // Running clock with tenths, in the same time as the Inicio / Fin boxes: pause and read the exact second.
+                playTime.setText(clockFine(position / 1000.0));
                 if(playButton!=null)playButton.setText(player.isPlaying()?"❚❚":"▶");
                 if(playIcon!=null)playIcon.setVisibility(player.isPlaying()?android.view.View.GONE:android.view.View.VISIBLE);
                 if(startBox!=null&&!startBox.hasFocus())startBox.setText(clockFine(seconds(start)));
                 if(endBox!=null&&!endBox.hasFocus())endBox.setText(clockFine(seconds(end)));
                 updateOverlay(position);
                 if (phraseCard != null) phraseCard.follow(position / 1000.0 - seconds(start));
+                if (captionTimeline != null && activePage == editPage) captionTimeline.follow(position / 1000.0 - seconds(start));
             }
-            handler.postDelayed(this, 150);
+            handler.postDelayed(this, 100);
         }
     };
 
@@ -149,6 +152,12 @@ public class MainActivity extends Activity {
             if(screen==1)showPage(createPage);else if(screen==2)showPage(editPage);else if(screen==3)showLibrary();else if(screen==4)showPage(settingsPage);
         }
         if (fresh) restoreWizard();
+        // Keyboard open on a clip: the video shrinks and the text you are typing stays just above the keyboard.
+        shellRoot.getViewTreeObserver().addOnGlobalLayoutListener(()->{
+            android.view.WindowInsets in=shellRoot.getRootWindowInsets();if(in==null)return;
+            boolean ime=android.os.Build.VERSION.SDK_INT>=30?in.isVisible(android.view.WindowInsets.Type.ime()):in.getSystemWindowInsetBottom()>dp(150);
+            if(ime!=keyboardShown){keyboardShown=ime;keyboardChanged(ime);}
+        });
         if(restoreSettingsScroll>=0){int y=restoreSettingsScroll;restoreSettingsScroll=-1;showPage(settingsPage);scroll.postDelayed(()->scroll.scrollTo(0,y),80);}
         handler.post(previewLoop);
         handler.post(jobPoll);
@@ -352,6 +361,14 @@ public class MainActivity extends Activity {
         // Hidden: the model spinner keeps the index other code reads; the pills drive it.
         model=spinner(settingsPage,new String[]{"Tiny","Base","Small","Turbo"});model.setVisibility(android.view.View.GONE);
         if(!getPreferences(MODE_PRIVATE).getBoolean("smallDefault",false))getPreferences(MODE_PRIVATE).edit().putInt("model",2).putBoolean("smallDefault",true).apply();
+        // Phones with plenty of memory listen with the big model (Máxima): far better for Spanish with Hebrew words.
+        if(!getPreferences(MODE_PRIVATE).getBoolean("turboDefault",false)){
+            android.app.ActivityManager.MemoryInfo mem=new android.app.ActivityManager.MemoryInfo();
+            ((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mem);
+            android.content.SharedPreferences.Editor e=getPreferences(MODE_PRIVATE).edit().putBoolean("turboDefault",true);
+            if(mem.totalMem>=7_500_000_000L&&getPreferences(MODE_PRIVATE).getInt("model",2)==2)e.putInt("model",3);
+            e.apply();
+        }
         model.setSelection(getPreferences(MODE_PRIVATE).getInt("model",2));
 
         LinearLayout subs=StudioUi.section(settingsPage,"Subtítulos","Cómo se convierte lo que se dice en texto.");
@@ -431,9 +448,10 @@ public class MainActivity extends Activity {
         overlay.setTextSize(19);
         overlay.setGravity(Gravity.CENTER);
         overlay.setShadowLayer(3, 1, 1, Color.BLACK);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        p.bottomMargin = previewHeight*12/100;
+        // Centered, then moved by its position (−1 bottom … +1 top), exactly like the export.
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
         frame.addView(overlay, p);
+        dragVertically(overlay,false);
         overlay.setElevation(dp(4));overlay.setPadding(0,0,0,0);
         timeline = new SeekBar(this);
         timeline.setMax(1);
@@ -476,7 +494,14 @@ public class MainActivity extends Activity {
         transport.addView((android.view.View)startBox.getParent(),new LinearLayout.LayoutParams(0,-2,1));
         playTime.setGravity(Gravity.CENTER);transport.addView(playTime,new LinearLayout.LayoutParams(0,-2,1));
         transport.addView((android.view.View)endBox.getParent(),new LinearLayout.LayoutParams(0,-2,1));
+        playTime.setTextSize(20);playTime.setTextColor(StudioUi.TEXT);playTime.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         layout.addView(transport,new LinearLayout.LayoutParams(-1,-2));
+        // Fine trim: nudge by a tenth, or set the start/end right where the video is paused.
+        LinearLayout nudge=new LinearLayout(this);nudge.setGravity(Gravity.CENTER);nudge.setPadding(0,dp(6),0,0);
+        nudge.addView(nudgeGroup(true),new LinearLayout.LayoutParams(0,-2,1));
+        android.view.View gap=new android.view.View(this);nudge.addView(gap,new LinearLayout.LayoutParams(dp(12),1));
+        nudge.addView(nudgeGroup(false),new LinearLayout.LayoutParams(0,-2,1));
+        layout.addView(nudge,new LinearLayout.LayoutParams(-1,-2));
         playIcon=new TextView(this);playIcon.setText("▶");playIcon.setTextSize(26);playIcon.setGravity(Gravity.CENTER);playIcon.setTextColor(Color.WHITE);
         playIcon.setBackground(StudioUi.shape(this,0x88000000,0,36));playIcon.setPadding(dp(4),0,0,0);
         frame.addView(playIcon,new FrameLayout.LayoutParams(dp(72),dp(72),Gravity.CENTER));
@@ -523,14 +548,27 @@ public class MainActivity extends Activity {
             public double duration() { return Math.max(0, seconds(end) - seconds(start)); }
             public void error(String message) { note(message); }
             public void pause() { if (player != null && player.isPlaying()) player.pause(); }
+            public void peek(double value) {
+                if (!ready || working) return;
+                if (player.isPlaying()) player.pause();
+                player.seekTo((int)Math.round((seconds(start) + value) * 1000));
+                updateOverlay((int)Math.round((seconds(start) + value) * 1000));
+            }
         };
         editor = new CaptionEditor(this, captionHost);
         phraseCard = new PhraseCard(this, captionHost);
         LinearLayout.LayoutParams phraseParams = new LinearLayout.LayoutParams(-1, -2);
         phraseParams.bottomMargin = StudioUi.dp(this, 12);
         layout.addView(phraseCard, phraseAt, phraseParams);
+        // The strip of phrases over a ruler of seconds: see every phrase and move where each starts and ends.
+        captionTimeline = new CaptionTimeline(this, captionHost, i -> editor.edit(i));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, dp(112)); tlp.bottomMargin = dp(6);
+        layout.addView(captionTimeline, phraseAt, tlp);
+        TextView tlHint = new TextView(this); tlHint.setText("Desliza para moverte · con dos dedos acercas · arrastra la orilla entre dos frases · toca una frase para corregirla");
+        tlHint.setTextSize(12); tlHint.setTextColor(StudioUi.MUTED); tlHint.setPadding(dp(2), 0, dp(2), dp(12));
+        layout.addView(tlHint, phraseAt + 1);
         LinearLayout captionTools=page(layout);
-        button(captionTools,"Ver todas las frases",()->editor.setVisibility(editor.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+        button(captionTools,"Ver la lista de frases",()->editor.setVisibility(editor.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
         captionTools.addView(editor);editor.setVisibility(android.view.View.GONE);
         caption.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int c, int f) {}
@@ -1342,7 +1380,10 @@ public class MainActivity extends Activity {
         hookOverlay=new TextView(this);hookOverlay.setGravity(Gravity.CENTER);hookOverlay.setTextColor(Color.WHITE);
         hookOverlay.setTypeface(StudioUi.black(this));hookOverlay.setShadowLayer(dp(3),0,dp(1),0xcc000000);hookOverlay.setPadding(dp(10),0,dp(10),0);
         hookOverlay.setVisibility(android.view.View.GONE);
+        dimView=new android.view.View(this);dimView.setBackgroundColor(0x8c000000);dimView.setVisibility(android.view.View.GONE);
+        previewFrame.addView(dimView,new FrameLayout.LayoutParams(-1,-1));
         previewFrame.addView(hookOverlay,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+        dragVertically(hookOverlay,true);
         // Tabs
         LinearLayout tabs=new LinearLayout(this);tabs.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,22));tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(48));tp.topMargin=dp(12);editStage.addView(tabs,tp);
@@ -1377,30 +1418,91 @@ public class MainActivity extends Activity {
         layoutEditRow();
     }
 
-    /** A big title for the first 2 seconds of the clip, as a hook. Editable and optional. */
+    private static final float[] POSITIONS={ClipLook.TOP,ClipLook.MIDDLE,ClipLook.BOTTOM};
+    private static final String[] POSITION_NAMES={"Arriba","En medio","Abajo"};
+    private static final int[] CAPTION_BACKS={0,0xcc000000,0xccffffff,0xcc0b9e8f,0xcc7a1f2b,0xcc10253b};
+    private static final String[] CAPTION_BACK_NAMES={"Del estilo","Negro","Blanco","Turquesa","Vino","Azul"};
+    private static int nearest(float pos){int best=0;for(int i=1;i<POSITIONS.length;i++)if(Math.abs(POSITIONS[i]-pos)<Math.abs(POSITIONS[best]-pos))best=i;return Math.abs(POSITIONS[best]-pos)<0.08f?best:-1;}
+    private boolean keyboardShown;
+    private void keyboardChanged(boolean open){
+        if(previewFrame==null||editStage==null||activePage!=editPage)return;
+        int h=(int)(getResources().getDisplayMetrics().heightPixels*(open?0.20f:0.40f));
+        android.view.ViewGroup.LayoutParams lp=previewFrame.getLayoutParams();lp.height=h;lp.width=h*9/16;previewFrame.requestLayout();
+        if(!open)return;
+        scroll.postDelayed(()->{android.view.View f=getCurrentFocus();if(f==null)return;
+            android.graphics.Rect r=new android.graphics.Rect();f.getDrawingRect(r);
+            try{scroll.offsetDescendantRectToMyCoords(f,r);}catch(Exception e){return;}
+            scroll.smoothScrollTo(0,Math.max(0,r.bottom-scroll.getHeight()+dp(24)));},120);
+    }
+    private boolean draggingText;private CaptionTimeline captionTimeline;
+    /** Drag the title or the subtitles up and down on the video (never sideways, never past the safe margin). A tap still plays/pauses. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void dragVertically(android.view.View v,boolean isTitle){
+        final float[] down=new float[2];final boolean[] moved=new boolean[1];
+        v.setOnTouchListener((view,e)->{
+            int h=previewFrame==null?0:previewFrame.getHeight();if(h==0||working)return false;
+            switch(e.getActionMasked()){
+                case android.view.MotionEvent.ACTION_DOWN:down[0]=e.getRawY();down[1]=view.getTranslationY();moved[0]=false;
+                    view.getParent().requestDisallowInterceptTouchEvent(true);return true;
+                case android.view.MotionEvent.ACTION_MOVE:{float dy=e.getRawY()-down[0];
+                    if(!moved[0]&&Math.abs(dy)<dp(6))return true;
+                    if(!moved[0]){moved[0]=true;draggingText=true;StudioUi.haptic(view,false);}
+                    float pos=ClipLook.safe(-(down[1]+dy)*2f/h);view.setTranslationY(-pos*h/2f);
+                    if(isTitle)look.titlePos=pos;else look.captionPos=pos;return true;}
+                case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:
+                    view.getParent().requestDisallowInterceptTouchEvent(false);
+                    if(moved[0]){draggingText=false;
+                        // Snap to Arriba / En medio / Abajo when close.
+                        for(float snap:POSITIONS)if(Math.abs((isTitle?look.titlePos:look.captionPos)-snap)<0.06f){if(isTitle)look.titlePos=snap;else look.captionPos=snap;}
+                        paintHook();lookChanged();}
+                    else if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP)previewFrame.performClick();
+                    return true;
+                default:return true;
+            }
+        });
+    }
+    private void lookChanged(){if(player!=null)updateOverlay(player.getCurrentPosition());if(!restoring&&!applyingHistory)autosave();}
+
+    /** Title (start, end or always), where it sits, and where the subtitles sit, with their background. */
     private void buildHookControls(LinearLayout looks){
-        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));
-        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(16);looks.addView(card,cp);
-        hookSwitch=new Switch(this);
-        StudioUi.toggle(card,"Título al inicio","Se ve grande los primeros 2 segundos, como gancho.",hookSwitch);
-        if(card.getChildCount()>0&&!(card.getChildAt(0)instanceof LinearLayout))card.getChildAt(0).setVisibility(android.view.View.GONE);
+        LinearLayout card=StudioUi.section(looks,"Título",null);
+        titleModePills=StudioUi.choice(card,"Mostrar el título",null,new String[]{"No","Al inicio","Al final","Todo el tiempo"},look.titleMode,i->{
+            look.titleMode=i;paintHook();lookChanged();
+            if(i!=ClipLook.TITLE_OFF&&player!=null&&ready&&!restoring){double d=seconds(end)-seconds(start);
+                player.seekTo((int)((seconds(start)+(i==ClipLook.TITLE_END?Math.max(0,d-ClipLook.TITLE_SECONDS):0))*1000));player.start();}});
+        titleExtras=new LinearLayout(this);titleExtras.setOrientation(LinearLayout.VERTICAL);card.addView(titleExtras);
         hookField=StudioUi.edit(this);hookField.setSingleLine(false);hookField.setMaxLines(3);hookField.setHint("Escribe el título");
-        hookField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|InputType.TYPE_TEXT_FLAG_MULTI_LINE);StudioUi.field(hookField);
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.setMargins(dp(16),0,dp(16),dp(16));card.addView(hookField,hp);
-        hookSwitch.setOnCheckedChangeListener((b,c)->{hookOn=c;hookField.setVisibility(c?android.view.View.VISIBLE:android.view.View.GONE);
-            if(!restoring&&!applyingHistory){autosave();if(c&&player!=null){player.seekTo((int)(seconds(start)*1000));player.start();}}});
+        hookField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        StudioUi.fieldRow(titleExtras,"Texto del título",null,hookField);
         hookField.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence t,int a,int b,int c){}
             public void onTextChanged(CharSequence t,int a,int b,int c){}
-            public void afterTextChanged(android.text.Editable e){hookTitle=e.toString();if(!restoring&&!applyingHistory)autosave();}
+            public void afterTextChanged(android.text.Editable e){look.title=e.toString();lookChanged();}
         });
-        hookField.setVisibility(android.view.View.GONE);
+        titlePosPills=StudioUi.choice(titleExtras,"Posición del título","También puedes arrastrarlo hacia arriba o abajo sobre el video.",POSITION_NAMES,nearest(look.titlePos),
+            i->{look.titlePos=POSITIONS[i];lookChanged();});
+        dimSwitch=new Switch(this);
+        StudioUi.toggle(titleExtras,"Oscurecer el video detrás","Al inicio o al final, el video se oscurece un poco para que el título resalte.",dimSwitch);
+        dimSwitch.setOnCheckedChangeListener((b,c)->{look.dim=c;lookChanged();});
+        LinearLayout subs=StudioUi.section(looks,"Subtítulos en el video",null);
+        capPosPills=StudioUi.choice(subs,"Posición","También puedes arrastrarlos hacia arriba o abajo sobre el video.",POSITION_NAMES,nearest(look.captionPos),
+            i->{look.captionPos=POSITIONS[i];lookChanged();});
+        capBgPills=StudioUi.choice(subs,"Color del fondo","El recuadro detrás de las letras.",CAPTION_BACK_NAMES,0,i->{look.captionBackground=CAPTION_BACKS[i]==0?0:(look.captionBackground>>>24==0?CAPTION_BACKS[i]:(CAPTION_BACKS[i]&0xffffff)|(look.captionBackground&0xff000000));lookChanged();});
+        StudioUi.choice(subs,"Transparencia del fondo",null,new String[]{"Sólido","Medio","Suave"},1,i->{
+            if(look.captionBackground==0)return;int a=i==0?0xf0:i==1?0xcc:0x80;look.captionBackground=(look.captionBackground&0xffffff)|(a<<24);lookChanged();});
+        paintHook();
     }
     private void paintHook(){
-        if(hookSwitch==null)return;
+        if(hookField==null)return;
         boolean was=restoring;restoring=true;
-        hookSwitch.setChecked(hookOn);if(!hookField.getText().toString().equals(hookTitle))hookField.setText(hookTitle);
-        hookField.setVisibility(hookOn?android.view.View.VISIBLE:android.view.View.GONE);
+        if(titleModePills!=null)titleModePills.accept(look.titleMode);
+        if(!hookField.getText().toString().equals(look.title))hookField.setText(look.title);
+        titleExtras.setVisibility(look.titleMode==ClipLook.TITLE_OFF?android.view.View.GONE:android.view.View.VISIBLE);
+        if(titlePosPills!=null)titlePosPills.accept(nearest(look.titlePos));
+        if(capPosPills!=null)capPosPills.accept(nearest(look.captionPos));
+        if(capBgPills!=null){int idx=0;for(int i=1;i<CAPTION_BACKS.length;i++)if((CAPTION_BACKS[i]&0xffffff)==(look.captionBackground&0xffffff)&&look.captionBackground!=0)idx=i;capBgPills.accept(idx);}
+        dimSwitch.setChecked(look.dim);
+        ((android.view.View)dimSwitch.getParent()).setVisibility(look.titleMode==ClipLook.TITLE_ALWAYS?android.view.View.GONE:android.view.View.VISIBLE);
         restoring=was;
     }
 
@@ -1408,7 +1510,7 @@ public class MainActivity extends Activity {
     private final java.util.ArrayDeque<Bundle> undoStack=new java.util.ArrayDeque<>(),redoStack=new java.util.ArrayDeque<>();
     private Bundle historyNow;private boolean applyingHistory;
     private static String historyKey(Bundle b){
-        return b.getString("start")+"|"+b.getString("end")+"|"+b.getString("caption")+"|"+b.getInt("colorValue")+"|"+b.getInt("style")+"|"+b.getInt("font")+"|"+b.getString("hookTitle")+"|"+b.getBoolean("hookOn");
+        return b.getString("start")+"|"+b.getString("end")+"|"+b.getString("caption")+"|"+b.getInt("colorValue")+"|"+b.getInt("style")+"|"+b.getInt("font")+"|"+ClipLook.read(b).key();
     }
     private void recordHistory(Bundle now){
         if(applyingHistory)return;
@@ -1429,7 +1531,7 @@ public class MainActivity extends Activity {
             start.setText(b.getString("start"));end.setText(b.getString("end"));caption.setText(b.getString("caption"));
             captionColor=b.getInt("colorValue",captionColor);if(colorRow!=null)colorRow.select(captionColor);
             style.setSelection(b.getInt("style"));font.setSelection(b.getInt("font"));
-            hookTitle=b.getString("hookTitle","");hookOn=b.getBoolean("hookOn");paintHook();
+            look=ClipLook.read(b);paintHook();
             refreshCaptions();if(player!=null)updateOverlay(player.getCurrentPosition());
             historyNow=b;autosave();
         }finally{applyingHistory=false;paintHistory();}
@@ -1506,6 +1608,27 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);p.leftMargin=dp(4);p.rightMargin=dp(4);box.addView(e,p);
         controls.add(e);
         return e;
+    }
+    private LinearLayout nudgeGroup(boolean isStart){
+        LinearLayout g=new LinearLayout(this);g.setGravity(Gravity.CENTER);
+        g.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,14));
+        TextView minus=nudgeButton("−0.1"),here=nudgeButton(isStart?"Inicio aquí":"Fin aquí"),plus=nudgeButton("+0.1");
+        here.setTextColor(StudioUi.ACCENT);
+        minus.setOnClickListener(v->nudgeTrim(isStart,-0.1));plus.setOnClickListener(v->nudgeTrim(isStart,0.1));
+        here.setOnClickListener(v->{if(!ready||working)return;double now=player.getCurrentPosition()/1000.0;
+            if(isStart)applyTrim(Math.min(now,seconds(end)-0.3),seconds(end));else applyTrim(seconds(start),Math.max(now,seconds(start)+0.3));
+            StudioUi.haptic(v,false);});
+        g.addView(minus,new LinearLayout.LayoutParams(dp(48),dp(44)));g.addView(here,new LinearLayout.LayoutParams(0,dp(44),1));g.addView(plus,new LinearLayout.LayoutParams(dp(48),dp(44)));
+        return g;
+    }
+    private TextView nudgeButton(String text){
+        TextView t=new TextView(this);t.setText(text);t.setTextSize(13);t.setGravity(Gravity.CENTER);t.setTextColor(StudioUi.TEXT);
+        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setSingleLine(true);StudioUi.pressable(t);controls.add(t);return t;
+    }
+    private void nudgeTrim(boolean isStart,double by){
+        if(!ready||working)return;double a=seconds(start),b=seconds(end);
+        if(isStart){a=Math.max(0,Math.min(b-0.3,a+by));applyTrim(a,b);player.seekTo((int)(a*1000));}
+        else{b=Math.max(a+0.3,b+by);applyTrim(a,b);player.seekTo((int)(Math.max(a,b-1.5)*1000));}
     }
     private static String clockFine(double s){
         if(s<0)s=0;int m=(int)(s/60);double r=s-m*60;
@@ -1757,7 +1880,8 @@ public class MainActivity extends Activity {
         lastExportUri=null;
         double oldA=seconds(start),oldB=seconds(end);
         List<Captions.Cue> adjusted=Collections.emptyList();
-        boolean extendsRange=a<oldA-.01||b>oldB+.01;
+        // A few tenths more is fine (fine trim): the subtitles keep their times. More than that needs new subtitles.
+        boolean extendsRange=a<oldA-.6||b>oldB+.6;
         try{if(!extendsRange)adjusted=Captions.slice(cues(),a-oldA,b-oldA);}catch(Exception ignored){}
         adjustingTrim=true;
         start.setText(String.format(Locale.US,"%.3f",a));end.setText(String.format(Locale.US,"%.3f",b));
@@ -1770,7 +1894,9 @@ public class MainActivity extends Activity {
         if(lastExportUri==null){note("Exporta el clip primero.");return;}
         ShareTargets.video(this,lastExportUri);
     }
+    private String clipYoutube, clipOrigin;
     private void loadSource(Uri uri, Bundle state) {
+        if (state == null) { clipYoutube = null; clipOrigin = null; }
         waveformVersion++;lastExportUri=null;
         source = uri;
         ready = false;
@@ -2195,20 +2321,26 @@ public class MainActivity extends Activity {
         try { previewCues = cues(); }
         catch (Exception e) { previewCues = Collections.emptyList(); }
         editor.refresh();
+        if (captionTimeline != null) captionTimeline.refresh();
     }
 
     private void updateOverlay(int position) {
         if (style == null || color == null) return;
         int mode = style.getSelectedItemPosition();
-        overlay.setText(CaptionStyle.render(previewCues, position / 1000.0 - seconds(start),
-                chosenColor(), mode, CaptionStyle.previewPx(overlay), font.getSelectedItemPosition()));
+        double t=position/1000.0-seconds(start),duration=seconds(end)-seconds(start);
+        overlay.setText(CaptionStyle.render(previewCues, t,
+                chosenColor(), mode, CaptionStyle.previewPx(overlay), font.getSelectedItemPosition(), look.captionBackground));
         overlay.setBackgroundColor(Color.TRANSPARENT);
+        int frameH=previewFrame==null?0:previewFrame.getHeight();
+        if(frameH>0&&!draggingText)overlay.setTranslationY(-ClipLook.safe(look.captionPos)*frameH/2f);
         if(hookOverlay!=null){
-            boolean show=hookOn&&!hookTitle.trim().isEmpty()&&position/1000.0-seconds(start)<HOOK_SECONDS;
+            boolean show=look.titleVisible(t,duration),alone=look.titleAlone(t,duration);
             hookOverlay.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);
-            overlay.setVisibility(show?android.view.View.INVISIBLE:android.view.View.VISIBLE);
-            if(show){hookOverlay.setText(hookTitle.trim());
-                hookOverlay.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,Math.max(1,previewFrame.getWidth()*HOOK_PX/1080f));}
+            overlay.setVisibility(alone?android.view.View.INVISIBLE:android.view.View.VISIBLE);
+            if(dimView!=null)dimView.setVisibility(alone&&look.dim?android.view.View.VISIBLE:android.view.View.GONE);
+            if(show){hookOverlay.setText(look.title.trim());
+                hookOverlay.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,Math.max(1,previewFrame.getWidth()*HOOK_PX/1080f));
+                if(frameH>0&&!draggingText)hookOverlay.setTranslationY(-ClipLook.safe(look.titlePos)*frameH/2f);}
         }
     }
     static final double HOOK_SECONDS=2.0;static final int HOOK_PX=92;
@@ -2480,7 +2612,7 @@ public class MainActivity extends Activity {
     private void startExport(Uri uri, double a, double b, List<Captions.Cue> parsed,
                              int tint, int mode, int fontIndex, FaceCrop crop, boolean sample) {
         try {
-            exporter.hook(hookOn?hookTitle:"").start(uri, a, b, parsed, tint, mode, fontIndex, crop, sample, new ExportEngine.Listener() {
+            exporter.look(look).start(uri, a, b, parsed, tint, mode, fontIndex, crop, sample, new ExportEngine.Listener() {
                 @Override public void progress(String message, int percent) {
                     if (isDestroyed()) return;
                     progressPanel.show(message, percent);
@@ -2528,8 +2660,10 @@ public class MainActivity extends Activity {
         if(lastExportUri!=null)out.putString("exportUri",lastExportUri.toString());
         if(openProjectName!=null)out.putString("openProjectName",openProjectName);
         out.putString("clipTitle",activeTitle);out.putString("clipReason",activeReason);out.putString("clipGroup",activeGroup);
-        out.putString("hookTitle",hookTitle);out.putBoolean("hookOn",hookOn);
-        out.putString("youtube", youtube.getText().toString());
+        look.write(out);
+        // The clip keeps the class it came from, whatever is typed in "Nuevo proyecto" meanwhile.
+        out.putString("youtube", clipYoutube != null ? clipYoutube : youtube.getText().toString());
+        if (clipOrigin != null && !clipOrigin.isEmpty()) out.putString("origin", clipOrigin);
         out.putInt("color", color.getSelectedItemPosition());
         out.putInt("colorValue", captionColor);
         out.putInt("style", style.getSelectedItemPosition());
@@ -2559,11 +2693,12 @@ public class MainActivity extends Activity {
     private void restore(Bundle state) {
         restoring = true;
         activeTitle=state.getString("clipTitle","");activeReason=state.getString("clipReason","");activeGroup=state.getString("clipGroup","");
-        hookTitle=state.getString("hookTitle","");hookOn=state.getBoolean("hookOn",false);paintHook();resetHistory();
+        look=ClipLook.read(state);paintHook();resetHistory();
         searchResult = null;
         start.setText(state.getString("start", "0"));
         end.setText(state.getString("end", "60"));
         caption.setText(state.getString("caption", ""));
+        clipYoutube = state.getString("youtube", "");clipOrigin = state.getString("origin", "");
         youtube.setText(state.getString("youtube", ""));
         color.setSelection(state.getInt("color", 0));
         captionColor = CaptionColors.resolve(state);

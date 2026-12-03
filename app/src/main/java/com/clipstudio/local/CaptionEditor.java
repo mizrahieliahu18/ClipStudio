@@ -18,6 +18,8 @@ final class CaptionEditor extends LinearLayout {
         double duration();
         void error(String message);
         default void pause() { }
+        /** Show this moment without playing (while dragging). */
+        default void peek(double seconds) { seek(seconds); }
     }
 
     private final Host host;
@@ -107,7 +109,7 @@ final class CaptionEditor extends LinearLayout {
         return Double.parseDouble(field.getText().toString().trim());
     }
 
-    private void edit(int index) {
+    void edit(int index) {
         if (busy) return;
         List<Captions.Cue> list;
         try { list = new ArrayList<>(host.read()); }

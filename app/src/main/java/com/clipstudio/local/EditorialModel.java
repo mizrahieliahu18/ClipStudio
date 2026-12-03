@@ -70,6 +70,11 @@ final class EditorialModel implements AutoCloseable {
     }
 
     private String style = "";
+    /** "870 MB" / "2.6 GB" for download messages. */
+    static String size(long bytes) {
+        return bytes >= 1_000_000_000L ? String.format(java.util.Locale.US, "%.1f GB", bytes / 1e9) : Math.round(bytes / 1e6) + " MB";
+    }
+
     String generate(String instruction, String source, int limit) throws Exception {
         return generateWithRole(instruction,source,limit,"Eres un editor profesional de textos en español. Devuelve solo la redacción solicitada, sin explicación del proceso. "
                 + "El estilo dicta la forma, nunca el contenido: cita solo lo que está en la fuente. " + style);
@@ -161,7 +166,7 @@ final class EditorialModel implements AutoCloseable {
                     received += n;
                     if (total > 0) {
                         int p = (int)Math.min(100,100 * received / total);
-                        if (p != last) { status.set("Descargando modelo editorial: " + p + "%"); last = p; }
+                        if (p != last) { status.set("Bajando la IA que escribe el Word (solo la primera vez) · " + size(received) + " de " + size(total)); last = p; }
                     }
                 }
                 out.getFD().sync();

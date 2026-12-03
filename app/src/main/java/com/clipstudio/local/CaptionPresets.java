@@ -19,7 +19,7 @@ final class CaptionPresets extends LinearLayout {
                 LinearLayout card=new LinearLayout(c);card.setOrientation(VERTICAL);card.setPadding(StudioUi.dp(c,8),StudioUi.dp(c,6),StudioUi.dp(c,8),StudioUi.dp(c,6));
                 LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(StudioUi.dp(c,3),StudioUi.dp(c,3),StudioUi.dp(c,3),StudioUi.dp(c,3));line.addView(card,p);
                 TextView preview=new TextView(c);cards[i]=preview;preview.setGravity(Gravity.CENTER);preview.setTextSize(19);
-                preview.setBackground(StudioUi.shape(c,Color.BLACK,StudioUi.BORDER,10));
+                preview.setBackground(StudioUi.shape(c,NEUTRAL,StudioUi.LIGHT?0xffb5b9c0:0xff5a5f66,10));
                 List<Captions.Cue> sample=Collections.singletonList(new Captions.Cue(0,3,"Una gran enseñanza"));
                 preview.setText(CaptionStyle.render(sample,1.1,COLORS[i]==4?0xff67d8ff:Color.WHITE,MODES[i],0,FONTS[i]));
                 card.addView(preview,new LayoutParams(-1,StudioUi.dp(c,84)));
@@ -29,5 +29,9 @@ final class CaptionPresets extends LinearLayout {
             }
         }
     }
-    void highlight(int mode){for(int i=0;i<cards.length;i++)if(cards[i]!=null)cards[i].setBackground(StudioUi.shape(getContext(),Color.BLACK,MODES[i]==mode?StudioUi.BRAND_MINT:StudioUi.BORDER,10));}
+    /** A plain mid-grey: black blocks and white letters both stand out on it, in light and dark mode. */
+    static final int NEUTRAL=0xff7d828a;
+    void highlight(int mode){for(int i=0;i<cards.length;i++)if(cards[i]!=null){
+        android.graphics.drawable.GradientDrawable g=StudioUi.shape(getContext(),NEUTRAL,0,10);
+        g.setStroke(StudioUi.dp(getContext(),MODES[i]==mode?3:1),MODES[i]==mode?StudioUi.ACCENT:(StudioUi.LIGHT?0xffb5b9c0:0xff5a5f66));cards[i].setBackground(g);}}
 }

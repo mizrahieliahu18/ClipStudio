@@ -133,15 +133,46 @@ final class ProjectFolders {
             x.source = p.key; x.created = p.folder.lastModified();
             list.add(x); known.add(k); changed = true;
         }
-        for (String name : drafts.names()) {
+        // Repair: a clip that lost its class link (older versions) goes back with the clips made with it.
+        Map<String, String[]> groupSource = new HashMap<>();
+        Map<String, Bundle> loaded = new LinkedHashMap<>();
+        for (String name : drafts.names()) { try { Bundle b = drafts.load(name); if (b != null) loaded.put(name, b); } catch (Exception ignored) { } }
+        List<String> names = new ArrayList<>(loaded.keySet());
+        for (String name : names) {
             try {
-                Bundle s = drafts.load(name);
-                if (s == null) continue;
+                Bundle s = loaded.get(name);
+                if (s.getString("clipGroup", "").isEmpty()) continue;
+                if (!s.getString("youtube", "").isEmpty() || !s.getString("origin", "").isEmpty())
+                    groupSource.put(s.getString("clipGroup"), new String[]{s.getString("youtube", ""), s.getString("origin", "")});
+            } catch (Exception ignored) { }
+        }
+        Set<String> used = new HashSet<>();
+        for (String name : names) {
+            try {
+                Bundle s = loaded.get(name);
+                String[] home = groupSource.get(s.getString("clipGroup", ""));
+                if (home != null && s.getString("youtube", "").isEmpty() && s.getString("origin", "").isEmpty()) {
+                    s.putString("youtube", home[0]);
+                    if (!home[1].isEmpty()) s.putString("origin", home[1]);
+                    drafts.save(name, s);
+                }
+                used.add(draftKey(s));
+            } catch (Exception ignored) { }
+        }
+        for (EditorialProject.Summary p : EditorialProject.summaries(c)) used.add(key(p.key));
+        // Folders the app made by itself that ended up empty go away.
+        for (Iterator<Folder> it = list.iterator(); it.hasNext(); ) {
+            Folder f = it.next();
+            if (f.id.startsWith("auto-") && f.name.startsWith("Video ") && !used.contains(f.key())) { it.remove(); known.remove(f.key()); changed = true; }
+        }
+        for (String name : names) {
+            try {
+                Bundle s = loaded.get(name);
                 String k = draftKey(s);
                 if (k.isEmpty() || known.contains(k)) continue;
                 Folder x = new Folder();
                 x.id = "auto-" + Math.abs(k.hashCode());
-                x.name = "Video " + (unnamed++);
+                x.name = autoName(c, s, unnamed++);
                 String yt = s.getString("youtube", "");
                 x.source = yt.isEmpty() ? (s.getString("origin", "").isEmpty() ? s.getString("source", "") : s.getString("origin", "")) : yt;
                 x.created = System.currentTimeMillis();
@@ -151,6 +182,23 @@ final class ProjectFolders {
         if (changed) try { write(c, list); } catch (Exception ignored) { }
         list.sort((a, b) -> Long.compare(b.created, a.created));
         return list;
+    }
+
+    /** A real name for a project the app found by itself: the video's title or file name, else the date. */
+    private static String autoName(Context c, Bundle s, int n) {
+        String title = s.getString("clipTitle", "").trim();
+        String src = s.getString("origin", "").isEmpty() ? s.getString("source", "") : s.getString("origin", "");
+        try {
+            Uri u = Uri.parse(src);
+            String file = null;
+            if ("content".equals(u.getScheme())) try (android.database.Cursor q = c.getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (q != null && q.moveToFirst()) file = q.getString(0);
+            }
+            if (file == null && u.getLastPathSegment() != null && !"file".equals(u.getScheme())) file = u.getLastPathSegment();
+            if (file != null && !file.matches("(?i)(clip|audio|video)[-_]?\\d.*")) return file.replaceAll("\\.[A-Za-z0-9]{2,4}$", "").replace('_', ' ').trim();
+        } catch (Exception ignored) { }
+        if (!title.isEmpty()) return title;
+        return "Clase del " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(new java.util.Date());
     }
 
     static List<String> clips(DraftStore drafts, Folder f) {

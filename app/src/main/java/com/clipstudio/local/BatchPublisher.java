@@ -76,7 +76,7 @@ final class BatchPublisher {
         Handler main=new Handler(Looper.getMainLooper());
         main.post(()->{
             try{
-                ExportEngine engine=new ExportEngine(c).hook(state.getBoolean("hookOn",false)?state.getString("hookTitle",""):"");active.set(engine);
+                ExportEngine engine=new ExportEngine(c).look(ClipLook.read(state));active.set(engine);
                 engine.startNamed(source,a,b,captions,tint,state.getInt("style",3),state.getInt("font",3),null,false,name,new ExportEngine.Listener(){
                     public void progress(String text,int p){progress.set(text);}
                     public void saved(Uri uri){saved.set(uri);}

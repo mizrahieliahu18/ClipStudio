@@ -35,6 +35,12 @@ final class CaptionStyle {
 
     static SpannableString render(List<Captions.Cue> cues, double seconds,
                                   int tint, int mode, int pixelSize, int font) {
+        return render(cues, seconds, tint, mode, pixelSize, font, 0);
+    }
+
+    /** @param background subtitle block color chosen by the user (ARGB), or 0 for the style's own. */
+    static SpannableString render(List<Captions.Cue> cues, double seconds,
+                                  int tint, int mode, int pixelSize, int font, int background) {
         Captions.Cue cue = Captions.current(cues, seconds);
         if (cue == null) return new SpannableString("");
         String wrapped = Captions.wrap(cue.text);
@@ -50,7 +56,8 @@ final class CaptionStyle {
         result.setSpan(montserrat != null ? new TypefaceSpan(montserrat) : new TypefaceSpan(family), 0, result.length(), 0);
         if (pixelSize > 0) result.setSpan(new AbsoluteSizeSpan(pixelSize), 0, result.length(), 0);
         if (mode == 1 || karaoke) result.setSpan(new StyleSpan(Typeface.BOLD), 0, result.length(), 0);
-        if (mode == 2) result.setSpan(new BackgroundColorSpan(0xbb000000), 0, result.length(), 0);
+        if (mode == 2 || (background != 0 && mode != POP))
+            result.setSpan(new BackgroundColorSpan(background != 0 ? background : 0xbb000000), 0, result.length(), 0);
         result.setSpan(new Shadow(pixelSize > 0 ? 5f : 3f), 0, result.length(), 0);
         if (karaoke) {
             int active = Captions.activeWord(cue, seconds);
@@ -60,7 +67,7 @@ final class CaptionStyle {
                 if (index++ == active) {
                     // Color only: changing the word's size moved the line breaks (tested on device).
                     result.setSpan(new ForegroundColorSpan(highlight), matcher.start(), matcher.end(), 0);
-                    if (mode == POP) result.setSpan(new BackgroundColorSpan(0xcc151515),
+                    if (mode == POP) result.setSpan(new BackgroundColorSpan(background != 0 ? background : 0xcc151515),
                             matcher.start(), matcher.end(), 0);
                     break;
                 }

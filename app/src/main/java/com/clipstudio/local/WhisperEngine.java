@@ -116,10 +116,13 @@ final class WhisperEngine {
         int threads = threadsNow();
         status.set("Whisper: preparando transcripción…");
         NativeProgress progress = new NativeProgress(status);
-        byte[] result = transcribeNative(model.getAbsolutePath(), samples, threads, progress, language, ClassLanguage.whisperPrompt(language));
+        byte[] result = transcribeNative(model.getAbsolutePath(), samples, threads, progress, language, ClassLanguage.whisperPrompt(context, language));
         if (progress.error != null) throw progress.error;
         if (result == null) throw new IOException("Whisper no devolvió resultado.");
-        return new String(result, StandardCharsets.UTF_8).trim();
+        String raw = new String(result, StandardCharsets.UTF_8).trim();
+        // Each phrase starts and ends with the voice; pauses stay empty.
+        try { return Captions.serialize(Captions.tighten(Captions.parse(raw, samples.length / 16000.0), samples, 16000)); }
+        catch (Exception e) { return raw; }
     }
 
     private static File verifiedModel(Context c, Model m, YouTubeEngine.Status status) throws Exception {
@@ -138,7 +141,7 @@ final class WhisperEngine {
         File tmp = File.createTempFile("whisper-", ".part", c.getFilesDir());
         HttpURLConnection connection = null;
         try {
-            status.set("Descargando el modelo para escuchar (solo la primera vez)…");
+            status.set("Bajando el modelo para escuchar " + (m == Model.HEBREW ? "en hebreo" : "la clase") + " (solo la primera vez)…");
             URL url = new URL("https://huggingface.co/" + m.repo + "/resolve/"
                     + m.revision + "/" + m.fileName);
             connection = (HttpURLConnection) url.openConnection();
@@ -154,7 +157,8 @@ final class WhisperEngine {
                     if (total > 0) {
                         int percent = (int)Math.min(100, 100 * received / total);
                         if (percent != previous) {
-                            status.set("Descargando el modelo para escuchar (" + percent + "%)");
+                            status.set("Bajando el modelo para escuchar " + (m == Model.HEBREW ? "en hebreo" : "la clase") + " (solo la primera vez) · "
+                                    + EditorialModel.size(received) + " de " + EditorialModel.size(total));
                             previous = percent;
                         }
                     }

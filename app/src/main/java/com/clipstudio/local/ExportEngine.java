@@ -61,9 +61,16 @@ final class ExportEngine {
     private static final int OUTPUT_HEIGHT = 1920;
     private static final int CAPTION_FONT_SIZE = 64;
 
-    private String hook = "";
-    /** Big title over the first 2 seconds (empty = none). */
-    ExportEngine hook(String title) { hook = title == null ? "" : title.trim(); return this; }
+    private ClipLook look = new ClipLook();
+    /** Old callers: a big title over the first 2 seconds (empty = none). */
+    ExportEngine hook(String title) {
+        look = new ClipLook();
+        look.title = title == null ? "" : title.trim();
+        look.titleMode = look.title.isEmpty() ? ClipLook.TITLE_OFF : ClipLook.TITLE_START;
+        return this;
+    }
+    /** Title (start / end / always), positions, darkening and subtitle background. */
+    ExportEngine look(ClipLook value) { look = value == null ? new ClipLook() : value; return this; }
 
     void start(Uri source, double start, double end, List<Captions.Cue> cues,
                int tint, int mode, int font, FaceCrop crop, boolean preview, Listener callback) throws Exception {
@@ -86,29 +93,52 @@ final class ExportEngine {
         if (!cues.isEmpty()) {
             // Drawn by us at the full frame width and centered, exactly like the preview.
             // (Media3's TextOverlay measured the spans differently and shifted lines off the left edge.)
+            final ClipLook l = look;
+            final double duration = end - start;
+            final android.graphics.Bitmap empty = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888);
+            empty.eraseColor(0);
             androidx.media3.effect.BitmapOverlay dynamic = new androidx.media3.effect.BitmapOverlay() {
                 private String lastKey;
                 private android.graphics.Bitmap last;
-                private android.graphics.Bitmap hookBitmap;
                 @Override public android.graphics.Bitmap getBitmap(long us) {
-                    if (!hook.isEmpty() && us < 2_000_000L) {
-                        if (hookBitmap == null) hookBitmap = CaptionBitmap.title(hook, OUTPUT_WIDTH, 92, StudioUi.blackIfLoaded());
-                        return hookBitmap;
-                    }
-                    SpannableString text = CaptionStyle.render(cues, us / 1000000.0, tint, mode, CAPTION_FONT_SIZE, font);
-                    Captions.Cue now = Captions.current(cues, us / 1000000.0);
-                    String key = text.toString() + "|" + (now == null ? -1 : Captions.activeWord(now, us / 1000000.0));
+                    double t = us / 1000000.0;
+                    if (l.titleAlone(t, duration)) return empty;
+                    SpannableString text = CaptionStyle.render(cues, t, tint, mode, CAPTION_FONT_SIZE, font, l.captionBackground);
+                    Captions.Cue now = Captions.current(cues, t);
+                    String key = text.toString() + "|" + (now == null ? -1 : Captions.activeWord(now, t));
                     if (last != null && key.equals(lastKey)) return last;
                     lastKey = key;
                     last = CaptionBitmap.draw(text, OUTPUT_WIDTH, CAPTION_FONT_SIZE);
                     return last;
                 }
                 @Override public OverlaySettings getOverlaySettings(long us) {
-                    if (!hook.isEmpty() && us < 2_000_000L) return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, 0f).build();
-                    return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.65f).build();
+                    return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, ClipLook.safe(l.captionPos)).build();
                 }
             };
-            effects.add(new OverlayEffect(Collections.singletonList(dynamic)));
+            androidx.media3.effect.BitmapOverlay title = new androidx.media3.effect.BitmapOverlay() {
+                private android.graphics.Bitmap plain, darkened;
+                private boolean dark(double t) { return l.dim && l.titleAlone(t, duration); }
+                @Override public android.graphics.Bitmap getBitmap(long us) {
+                    double t = us / 1000000.0;
+                    if (!l.titleVisible(t, duration)) return empty;
+                    if (plain == null) plain = CaptionBitmap.title(l.title, OUTPUT_WIDTH, 92, StudioUi.blackIfLoaded());
+                    if (!dark(t)) return plain;
+                    if (darkened == null) {
+                        // Full frame: a soft dark veil with the title where it was placed.
+                        darkened = android.graphics.Bitmap.createBitmap(OUTPUT_WIDTH, OUTPUT_HEIGHT, android.graphics.Bitmap.Config.ARGB_8888);
+                        darkened.eraseColor(0x8c000000);
+                        float cy = OUTPUT_HEIGHT / 2f * (1 - ClipLook.safe(l.titlePos));
+                        new android.graphics.Canvas(darkened).drawBitmap(plain, 0, cy - plain.getHeight() / 2f, null);
+                    }
+                    return darkened;
+                }
+                @Override public OverlaySettings getOverlaySettings(long us) {
+                    double t = us / 1000000.0;
+                    float y = l.titleVisible(t, duration) && !dark(t) ? ClipLook.safe(l.titlePos) : 0f;
+                    return new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, y).build();
+                }
+            };
+            effects.add(new OverlayEffect(java.util.Arrays.<androidx.media3.effect.TextureOverlay>asList(dynamic, title)));
         }
         EditedMediaItem edited = new EditedMediaItem.Builder(item)
                 .setEffects(new Effects(Collections.emptyList(), effects)).build();

@@ -116,7 +116,9 @@ public final class ProcessingService extends Service {
         lastWrite=now;
         String eta="";
         if(overall!=null){
-            int pct=overall.update(text,now);eta=JobProgress.eta(overall.minutesLeft(now));
+            int pct=overall.update(text,now);
+            // One-time downloads and first openings have no fair time estimate: say what happens, no "faltan 29 min".
+            eta=text.contains("primera vez")?"":JobProgress.eta(overall.minutesLeft(now));
             try{job.data.put("overall",overall.fraction());job.data.put("eta",eta);job.data.put("overallPercent",pct);}catch(Exception ignored){}
         }
         try{job.update("running",text);}catch(Exception e){throw new IllegalStateException("No se pudo guardar el avance.",e);}

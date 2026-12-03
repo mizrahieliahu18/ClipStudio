@@ -21,6 +21,27 @@ final class ClassLanguage {
     static String word(String code) { return code.equals("en") ? "inglés" : code.equals("he") ? "hebreo" : "español"; }
 
     /** Spelling hint so Whisper writes Torah terms correctly in that language. */
+    /**
+     * The spelling hint plus the user's own words (Ajustes › Diccionario de palabras), theirs first:
+     * Whisper then writes those names the way this person does. Kept short (Whisper reads ~200 tokens).
+     */
+    static String whisperPrompt(Context c, String code) {
+        String base = whisperPrompt(code);
+        if (c == null || "he".equals(code)) return base;
+        String rules = c.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getString("dictionary", "");
+        java.util.LinkedHashSet<String> mine = new java.util.LinkedHashSet<>();
+        for (String line : rules.split("\\r?\\n")) {
+            int i = line.indexOf('=');
+            String to = i < 0 ? "" : line.substring(i + 1).trim();
+            if (to.length() > 1 && to.length() < 30 && !base.contains(to)) mine.add(to);
+        }
+        if (mine.isEmpty()) return base;
+        String extra = String.join(", ", mine);
+        if (extra.length() > 380) extra = extra.substring(0, extra.lastIndexOf(", ", 380));
+        int dot = base.indexOf(". ");
+        return dot < 0 ? extra + ". " + base : base.substring(0, dot + 2) + extra + ", " + base.substring(dot + 2);
+    }
+
     static String whisperPrompt(String code) {
         switch (code) {
             case "en": return "Torah class in English. Hashem, Torah, Parasha, Haftarah, Sefardim, Ashkenazim, Chazal, Rashi, Rambam, Ramban, "
