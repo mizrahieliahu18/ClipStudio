@@ -125,6 +125,7 @@ public class MainActivity extends Activity {
         setTheme(R.style.ClipStudioTheme);
         super.onCreate(state);
         StudioUi.applyTheme(this);
+        ClassLanguage.current(this);
         if(Onboarding.needed(this))getWindow().getDecorView().post(()->Onboarding.show(this));
         getWindow().getDecorView().setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         exporter = new ExportEngine(this);
@@ -344,6 +345,9 @@ public class MainActivity extends Activity {
         styleRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);paintStyleRow();
         StudioUi.item(word,"Redacción con Gemini","…",this::editGemini);
         geminiRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);paintGemini();
+        Switch mobile=new Switch(this);mobile.setChecked(NetworkGate.mobileAllowed(this));
+        mobile.setOnCheckedChangeListener((v,checked)->NetworkGate.setMobileAllowed(this,checked));
+        StudioUi.toggle(word,"Descargar IA con datos móviles","Apagado: las descargas grandes (más de 150 MB) esperan a que tengas Wi-Fi.",mobile);
         StudioUi.choice(word,"IA del teléfono","Automática usa Gemma 4 si tu teléfono tiene memoria suficiente (descarga 2.6 GB una vez).",
             new String[]{"Automática","Gemma 4","Ligera"},GemmaWriter.choice(this),i->GemmaWriter.setChoice(this,i));
         Switch strict=new Switch(this);strict.setChecked(writing.getBoolean("strict",false));
@@ -1160,7 +1164,7 @@ public class MainActivity extends Activity {
     private TextView dots(Runnable action){
         TextView d=new TextView(this);d.setText("⋮");d.setTextSize(22);d.setTextColor(StudioUi.MUTED);
         d.setGravity(android.view.Gravity.CENTER);d.setContentDescription("Más opciones");
-        d.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(this,40),StudioUi.dp(this,44)));
+        d.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(this,48),StudioUi.dp(this,48)));
         d.setBackground(StudioUi.shape(this,0x00000000,0,22));d.setClickable(true);
         if(action!=null)d.setOnClickListener(v->{if(!working){menuAnchor=v;action.run();}});
         StudioUi.pressable(d);

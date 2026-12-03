@@ -376,9 +376,12 @@ final class CaptionDictionary {
         return out;
     }
 
+    /** Language of the class being subtitled; the built-in Spanish spellings only apply to Spanish. */
+    static volatile String classLanguage = "es";
+
     static String apply(String transcript, String rules, double duration) {
         final String user = rules == null ? "" : rules;
-        rules = DEFAULT_RULES + "\n" + user;
+        rules = "es".equals(classLanguage) ? DEFAULT_RULES + "\n" + user : user;
         List<Pattern> patterns = new ArrayList<>();
         List<String> replacements = new ArrayList<>();
         for (String line : rules.split("\\r?\\n")) {

@@ -16,7 +16,8 @@ import org.json.JSONObject;
  * The key stays only on this phone (never synced, never in backups).
  */
 final class GeminiWriter {
-    private static final String[] MODELS = {"gemini-flash-latest", "gemini-3.8-flash", "gemini-2.5-flash"};
+    // Aliases follow Google's current models; Flash-Lite has the largest free daily quota, so it is the last resort.
+    private static final String[] MODELS = {"gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"};
     private static final String PREFS = "gemini";
 
     static String key(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("key", "").trim(); }

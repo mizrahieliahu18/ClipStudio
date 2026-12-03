@@ -152,9 +152,22 @@ final class EditorialDocx {
     }
 
     private static void paragraph(StringBuilder out, String style, String text) {
-        out.append("<w:p><w:pPr><w:pStyle w:val=\"").append(style)
-                .append("\"/></w:pPr><w:r><w:t xml:space=\"preserve\">")
+        boolean rtl = rtl(text);
+        out.append("<w:p><w:pPr><w:pStyle w:val=\"").append(style).append("\"/>")
+                .append(rtl ? "<w:bidi/>" : "")
+                .append("</w:pPr><w:r>").append(rtl ? "<w:rPr><w:rtl/></w:rPr>" : "")
+                .append("<w:t xml:space=\"preserve\">")
                 .append(escape(text)).append("</w:t></w:r></w:p>");
+    }
+
+    /** Hebrew paragraphs read right to left in Word. Decided by the first letter of the paragraph. */
+    static boolean rtl(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch >= 0x0590 && ch <= 0x05FF) return true;
+            if (Character.isLetter(ch)) return false;
+        }
+        return false;
     }
 
     private static String escape(String text) {

@@ -198,7 +198,7 @@ final class AutoClipEngine {
                 }
                 if(b<=a||b-a>limit+.02)throw new IOException("Intervalo inválido.");
                 String raw=WhisperEngine.transcribe(c,uri,a,b,model,t->status.set(prefix+t));
-                List<Captions.Cue> captions=Captions.readable(Captions.parse(CaptionDictionary.apply(raw,rules,b-a),b-a));
+                ClassLanguage.current(c);List<Captions.Cue> captions=Captions.readable(Captions.parse(CaptionDictionary.apply(raw,rules,b-a),b-a));
                 if(captions.isEmpty())throw new IOException("No se detectaron subtítulos.");
                 Bundle state=new Bundle(defaults);
                 state.remove("suggestions");state.remove("activeUrl");state.remove("openProjectName");

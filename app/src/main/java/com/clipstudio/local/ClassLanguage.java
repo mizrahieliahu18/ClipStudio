@@ -8,7 +8,9 @@ final class ClassLanguage {
     static final String[] NAMES = {"Español", "Inglés", "Hebreo"};
 
     static String current(Context c) {
-        return c.getSharedPreferences("language", Context.MODE_PRIVATE).getString("class", "es");
+        String code = c.getSharedPreferences("language", Context.MODE_PRIVATE).getString("class", "es");
+        CaptionDictionary.classLanguage = code;
+        return code;
     }
     static int index(Context c) { return indexOf(current(c)); }
     static int indexOf(String code) { for (int i = 0; i < CODES.length; i++) if (CODES[i].equals(code)) return i; return 0; }

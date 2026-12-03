@@ -118,6 +118,7 @@ final class WhisperEngine {
             }
             if (!model.delete()) throw new IOException("No se pudo eliminar el modelo dañado.");
         }
+        NetworkGate.waitForWifi(c, m == Model.TURBO ? 574_000_000L : m == Model.HEBREW ? 874_000_000L : 0, status);
         File tmp = File.createTempFile("whisper-", ".part", c.getFilesDir());
         HttpURLConnection connection = null;
         try {

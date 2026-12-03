@@ -136,6 +136,7 @@ final class EditorialModel implements AutoCloseable {
         if (c.getFilesDir().getUsableSpace() < Math.max(0, expectedSize + 200000000L - existing)) {
             throw new IOException("Libera espacio para descargar el modelo de IA.");
         }
+        NetworkGate.waitForWifi(c, expectedSize - existing, status);
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
