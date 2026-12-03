@@ -92,7 +92,7 @@ final class BookletEditor {
         fd.setText("Sale abajo en cada hoja, junto al número de página.");
         fd.setTextSize(13); fd.setTextColor(StudioUi.MUTED); fd.setPadding(0, StudioUi.dp(a, 2), 0, StudioUi.dp(a, 8));
         foot.addView(fd);
-        EditText field = new EditText(a);
+        EditText field = StudioUi.edit(a);
         field.setSingleLine(true); field.setText(d.footer); field.setHint("Ej.: nombre de tu kehilá");
         StudioUi.field(field);
         field.addTextChangedListener(new TextWatcher() {

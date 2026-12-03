@@ -75,7 +75,9 @@ public class MainActivity extends Activity {
     private Uri automaticLocal;
     private TextView jobStatus;
     private StudioUi.TabBar tabBar;
-    private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow,syncRow,syncOffRow;
+    private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow,syncRow;
+    private Switch driveSwitch;private boolean paintingSync;
+    private static int restoreSettingsScroll=-1;
     private long lastQuietSync;
     private LinearLayout geminiRow;
     private boolean testingKey;
@@ -88,7 +90,7 @@ public class MainActivity extends Activity {
     private CaptionStudio captionStudio;
     private int shownPartial;
     private String lastJobResult="";
-    private Switch batchMode, batchBrief;
+    private CheckBox wantClips,wantMp4,wantWord,wantBrief;private TextView planAll;private Button createButton;
     private EditText batchTitle;
     private final Runnable jobPoll=new Runnable(){public void run(){refreshJob();handler.postDelayed(this,1000);}};
     private Switch editorialRanking;
@@ -147,6 +149,7 @@ public class MainActivity extends Activity {
             if(screen==1)showPage(createPage);else if(screen==2)showPage(editPage);else if(screen==3)showLibrary();else if(screen==4)showPage(settingsPage);
         }
         if (fresh) restoreWizard();
+        if(restoreSettingsScroll>=0){int y=restoreSettingsScroll;restoreSettingsScroll=-1;showPage(settingsPage);scroll.postDelayed(()->scroll.scrollTo(0,y),80);}
         handler.post(previewLoop);
         handler.post(jobPoll);
         new Thread(() -> YouTubeEngine.updateDaily(getApplicationContext()), "yt-dlp-update").start();
@@ -198,7 +201,7 @@ public class MainActivity extends Activity {
         homePage.addView(heroCard(),new LinearLayout.LayoutParams(-1,-2));
         // Quick actions: small, equal, quiet.
         LinearLayout quick=new LinearLayout(this);quick.setPadding(0,dp(12),0,0);quick.setBaselineAligned(false);
-        quick.addView(quickAction(R.drawable.ic_clip,"Solo clips",()->{if(batchMode!=null)batchMode.setChecked(false);showPage(createPage);}),quickParams(0));
+        quick.addView(quickAction(R.drawable.ic_clip,"Solo clips",()->{setPlan(true,false,false,false);showPage(createPage);}),quickParams(0));
         quick.addView(quickAction(R.drawable.ic_doc,"Solo Word",this::openEditorial),quickParams(1));
         quick.addView(quickAction(R.drawable.ic_tab_projects,"Proyectos",this::showFolders),quickParams(2));
         homePage.addView(quick,new LinearLayout.LayoutParams(-1,-2));
@@ -228,13 +231,13 @@ public class MainActivity extends Activity {
 
         StudioUi.heading(createPage,"Nuevo proyecto");
         createLabel("Nombre del proyecto");
-        projectName=new EditText(this);projectName.setSingleLine(true);projectName.setHint("");
+        projectName=StudioUi.edit(this);projectName.setSingleLine(true);projectName.setHint("");
         projectName.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);addControl(createPage,projectName);
         createLabel("Video de la clase");
         // One card, two ways in: paste a YouTube link, or pick a video from the phone.
         LinearLayout videoCard=new LinearLayout(this);videoCard.setOrientation(LinearLayout.VERTICAL);
         videoCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,StudioUi.RADIUS));
-        youtube=new EditText(this);youtube.setSingleLine(true);youtube.setHint("Pega el enlace de YouTube");
+        youtube=StudioUi.edit(this);youtube.setSingleLine(true);youtube.setHint("Pega el enlace de YouTube");
         youtube.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         youtube.setTextSize(16);youtube.setTextColor(StudioUi.TEXT);youtube.setHintTextColor(StudioUi.MUTED);youtube.setBackground(null);
         youtube.setPadding(dp(16),0,dp(16),0);
@@ -282,7 +285,21 @@ public class MainActivity extends Activity {
         clipCount.setSelection(3);clipCount.setVisibility(android.view.View.GONE);
         clipDuration=spinner(createPage,new String[]{"15 segundos","30 segundos","45 segundos","60 segundos","90 segundos","120 segundos","180 segundos"});
         clipDuration.setSelection(3);clipDuration.setVisibility(android.view.View.GONE);
-        LinearLayout clipsCard=StudioUi.section(createPage,"Clips",null);
+        // What to make with this class: tick any mix; the app does it all in order without asking again.
+        LinearLayout plan=StudioUi.section(createPage,"¿Qué quieres hacer con esta clase?",null);
+        wantClips=new CheckBox(this);wantMp4=new CheckBox(this);wantWord=new CheckBox(this);wantBrief=new CheckBox(this);
+        StudioUi.check(plan,"Clips","Los mejores momentos, en vertical y con subtítulos.",wantClips,false);
+        StudioUi.check(plan,"Guardar los clips en MP4","Listos en tu Galería para compartir.",wantMp4,true);
+        StudioUi.check(plan,"Word de la clase","La clase completa, escrita y ordenada.",wantWord,false);
+        StudioUi.check(plan,"Folleto semanal","Versión para imprimir, con tu diseño.",wantBrief,false);
+        TextView all=new TextView(this);all.setText("Marcar todo");all.setTextSize(15);all.setTextColor(StudioUi.ACCENT);
+        all.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));all.setGravity(Gravity.CENTER_VERTICAL);
+        all.setPadding(dp(16),0,dp(16),0);all.setMinHeight(dp(52));
+        all.setOnClickListener(v->{boolean every=wantClips.isChecked()&&wantMp4.isChecked()&&wantWord.isChecked()&&wantBrief.isChecked();
+            for(CheckBox b:new CheckBox[]{wantClips,wantMp4,wantWord,wantBrief})b.setChecked(!every);});
+        StudioUi.divider(plan);plan.addView(all,new LinearLayout.LayoutParams(-1,-2));planAll=all;
+        LinearLayout clipsWrap=page(createPage);
+        LinearLayout clipsCard=StudioUi.section(clipsWrap,"Clips",null);
         countPills=StudioUi.choice(clipsCard,"Cantidad","Cuántos momentos buscar en la clase.",COUNT_LABELS,pillFor(COUNT_POS,3),
                 i->{clipCount.setSelection(COUNT_POS[i]);saveWizard();});
         durationPills=StudioUi.choice(clipsCard,"Duración máxima","Cada clip dura como mucho esto.",DURATION_LABELS,pillFor(DURATION_POS,3),
@@ -294,21 +311,30 @@ public class MainActivity extends Activity {
                 PICKER_LABELS,Math.max(0,java.util.Arrays.asList(PICKER_KEYS).indexOf(savedPicker)),
                 i->{pickerChoice=PICKER_KEYS[i];getSharedPreferences("wizard",MODE_PRIVATE).edit().putString("picker",pickerChoice).apply();
                     if(i==0&&GeminiWriter.key(this).isEmpty()){note("Para usar Gemini, pon tu clave en Ajustes → Redacción con Gemini.");editGemini();}});
-        LinearLayout moreOptions=page(createPage);moreOptions.setVisibility(android.view.View.GONE);
-        final LinearLayout[] moreRowRef=new LinearLayout[1];
-        LinearLayout moreRow=StudioUi.row(this,"Más opciones","Tema, hacer todo solo y edición manual",()->{
-            boolean show=moreOptions.getVisibility()!=android.view.View.VISIBLE;
-            moreOptions.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.enter(moreOptions,true);
-            android.view.View chevron=moreRowRef[0].getChildAt(1);chevron.animate().rotation(show?90:0).setDuration(200).setInterpolator(StudioUi.EASE_OUT).start();});
-        moreRowRef[0]=moreRow;
-        createPage.removeView(moreOptions);StudioUi.add(createPage,moreRow);createPage.addView(moreOptions);
-        semanticFocus=new EditText(this);semanticFocus.setHint("Tema de interés (opcional)");addControl(moreOptions,semanticFocus);
-        batchMode=new Switch(this);batchMode.setText("Hacer todo solo: clips, MP4 y Word");addControl(moreOptions,batchMode);label(moreOptions,"Para dejarlo procesando (por ejemplo, de noche): crea los clips, los exporta en MP4 y además genera el Word de la clase.");
-        batchBrief=new Switch(this);batchBrief.setText("Incluir también el folleto semanal (Word corto)");batchBrief.setVisibility(android.view.View.GONE);addControl(moreOptions,batchBrief);
-        batchTitle=new EditText(this);batchTitle.setSingleLine(true);batchTitle.setHint("Título para el Word (opcional)");addControl(moreOptions,batchTitle);batchTitle.setVisibility(android.view.View.GONE);
-        batchMode.setOnCheckedChangeListener((v,checked)->{int visibility=checked?android.view.View.VISIBLE:android.view.View.GONE;batchBrief.setVisibility(visibility);batchTitle.setVisibility(visibility);});
-        button(moreOptions,"Edición manual",()->{openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
-        button(createPage,"Crear clips",this::generateAutomatic);
+        // Optional extras, in one card like the rest of the screen.
+        LinearLayout moreWrap=page(createPage);
+        LinearLayout more=StudioUi.section(moreWrap,"Opcional",null);
+        semanticFocus=StudioUi.edit(this);semanticFocus.setSingleLine(true);semanticFocus.setHint("Ej.: Shabat, Teshubá…");
+        StudioUi.fieldRow(more,"Tema de interés","Para que los clips se enfoquen en ese tema.",semanticFocus);
+        batchTitle=StudioUi.edit(this);batchTitle.setSingleLine(true);batchTitle.setHint("Si lo dejas vacío: «Conferencia»");
+        StudioUi.fieldRow(more,"Título del Word","Aparece arriba del documento y del folleto.",batchTitle);
+        StudioUi.item(more,"Edición manual","Elige tú el momento exacto, sin IA.",()->{if(working)return;openProjectName=null;activeTitle="";activeReason="";activeGroup="";if(automaticLocal!=null){loadSource(automaticLocal,null);showPage(editPage);}else chooseVideo();});
+        controls.add(semanticFocus);controls.add(batchTitle);
+        android.widget.CompoundButton.OnCheckedChangeListener planChanged=(v,checked)->{
+            if(v==wantClips&&!checked&&wantMp4.isChecked())wantMp4.setChecked(false);
+            if(v==wantMp4&&checked&&!wantClips.isChecked())wantClips.setChecked(true);
+            ((android.view.View)wantMp4.getParent()).setAlpha(wantClips.isChecked()?1f:0.45f);
+            clipsWrap.setVisibility(wantClips.isChecked()?android.view.View.VISIBLE:android.view.View.GONE);
+            batchTitle.setVisibility(wantWord.isChecked()||wantBrief.isChecked()?android.view.View.VISIBLE:android.view.View.GONE);
+            ((android.view.View)batchTitle.getParent()).setVisibility(batchTitle.getVisibility());
+            boolean every=wantClips.isChecked()&&wantMp4.isChecked()&&wantWord.isChecked()&&wantBrief.isChecked();
+            planAll.setText(every?"Desmarcar todo":"Marcar todo");
+            if(createButton!=null)createButton.setText(planLabel());
+            saveWizard();};
+        for(CheckBox b:new CheckBox[]{wantClips,wantMp4,wantWord,wantBrief})b.setOnCheckedChangeListener(planChanged);
+        Button go=new Button(this);go.setText("Empezar");StudioUi.button(go,true);go.setOnClickListener(v->{if(!working)generateAutomatic();});
+        LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,dp(56));gp.topMargin=dp(20);createPage.addView(go,gp);controls.add(go);createButton=go;
+        planChanged.onCheckedChanged(wantClips,wantClips.isChecked());
 
         StudioUi.heading(resultsPage,"Tus clips");
         resultSummary=new TextView(this);resultSummary.setTextColor(StudioUi.MUTED);StudioUi.add(resultsPage,resultSummary);
@@ -357,17 +383,26 @@ public class MainActivity extends Activity {
 
         LinearLayout look=StudioUi.section(settingsPage,"Apariencia",null);
         StudioUi.choice(look,"Tema","Automático sigue el modo de tu teléfono.",new String[]{"Automático","Oscuro","Claro"},StudioUi.appearance(this),
-            i->{if(i==StudioUi.appearance(this))return;StudioUi.setAppearance(this,i);getWindow().getDecorView().postDelayed(this::recreate,180);});
+            i->{if(i==StudioUi.appearance(this))return;StudioUi.setAppearance(this,i);
+                // Same place in Ajustes after the colors change: remember where we were.
+                restoreSettingsScroll=scroll.getScrollY();getWindow().getDecorView().postDelayed(this::recreate,180);});
+        Switch haptics=new Switch(this);haptics.setChecked(StudioUi.hapticsOn(this));
+        haptics.setOnCheckedChangeListener((v,checked)->{StudioUi.setHaptics(this,checked);if(checked)StudioUi.haptic(v,true);});
+        StudioUi.toggle(look,"Vibración al tocar","Una vibración corta al apretar botones y opciones.",haptics);
         LinearLayout sync=StudioUi.section(settingsPage,"Sincronización","Tus proyectos iguales en el teléfono y la tablet.");
-        StudioUi.item(sync,"Google Drive","…",this::syncTapped);
+        // One switch: on = connect (asks for the Google account the first time); off = stop syncing here.
+        driveSwitch=new Switch(this);driveSwitch.setChecked(DriveSync.enabled(this));
+        driveSwitch.setOnCheckedChangeListener((v,checked)->{
+            if(paintingSync)return;
+            if(checked){syncTapped();return;}
+            Sheet off=new Sheet(this);off.setTitle("¿Dejar de sincronizar?").setMessage("Tus proyectos se quedan en este aparato y en Drive. Solo dejan de sincronizarse aquí.")
+                .setNegativeButton("Cancelar",(d,w)->paintSync(null)).setPositiveButton("Dejar de sincronizar",(d,w)->{DriveSync.disable(this);paintSync(null);});
+            off.setOnCancelListener(d->paintSync(null));off.show();});
+        StudioUi.toggle(sync,"Sincronizar con Google Drive","…",driveSwitch);
         syncRow=(LinearLayout)sync.getChildAt(sync.getChildCount()-1);
-        StudioUi.item(sync,"Desconectar","Deja de sincronizar en este aparato. No borra nada.",()->{
-            new Sheet(this).setTitle("¿Desconectar Google Drive?").setMessage("Tus proyectos se quedan en este aparato y en Drive. Solo dejan de sincronizarse aquí.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Desconectar",(d,w)->{DriveSync.disable(this);paintSync(null);}).show();});
-        syncOffRow=(LinearLayout)sync.getChildAt(sync.getChildCount()-1);
         paintSync(null);
         LinearLayout storage=StudioUi.section(settingsPage,"Almacenamiento",null);
-        StudioUi.item(storage,"Modelos descargados","Ve cuánto ocupa cada IA y borra las que no uses.",this::manageModels);
+        StudioUi.item(storage,"IA descargadas","Para qué sirve cada una, cuánto ocupa y borrar las que no uses.",this::manageModels);
         StudioUi.item(storage,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",this::backupMenu);
 
         TextView back=new TextView(this);back.setText("‹  Proyecto");back.setTextSize(15);back.setTextColor(StudioUi.ACCENT);
@@ -463,7 +498,7 @@ public class MainActivity extends Activity {
         layout = workspace.second;
         StudioUi.heading(layout, "Subtítulos");
         final int phraseAt = layout.getChildCount();
-        caption = new EditText(this);
+        caption = StudioUi.edit(this);
         caption.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         caption.setMinLines(3);
         caption.setHint("0 | 3 | Primera frase\n3 | 6 | Segunda frase");
@@ -585,11 +620,14 @@ public class MainActivity extends Activity {
         readyCard.removeAllViews();readyCard.setGravity(Gravity.CENTER_VERTICAL);
         readyCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.ACCENT,18));readyCard.setPadding(dp(16),dp(14),dp(8),dp(14));
         String kind=j.data.optString("kind"),name=j.data.optString("title",j.data.optString("projectName",""));
-        String what=kind.equals("word")?"Tu Word":kind.equals("batch")?"Tus clips y tu Word":"Tus clips";
+        String what=kind.equals("word")?"Tu Word":"Tus clips";
+        if(kind.equals("batch")){boolean c=j.data.optBoolean("wantClips",true),w=j.data.optBoolean("wantWord",true),b=j.data.optBoolean("brief");
+            what=c&&(w||b)?"Tus clips y tu "+(w?"Word":"folleto"):c?"Tus clips":w&&b?"Tu Word y tu folleto":w?"Tu Word":"Tu folleto";}
+        final boolean single=what.startsWith("Tu ")&&!what.contains(" y ");
         TextView dot=new TextView(this);dot.setText("✓");dot.setTextSize(16);dot.setGravity(Gravity.CENTER);dot.setTextColor(StudioUi.ON_ACCENT);
         dot.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,16));readyCard.addView(dot,new LinearLayout.LayoutParams(dp(32),dp(32)));
         LinearLayout t=new LinearLayout(this);t.setOrientation(LinearLayout.VERTICAL);t.setPadding(dp(12),0,dp(8),0);
-        TextView a=new TextView(this);a.setText(what+(name.isEmpty()?"":" de "+name)+(kind.equals("batch")?" están listos":kind.equals("word")?" está listo":" están listos"));
+        TextView a=new TextView(this);a.setText(what+(name.isEmpty()?"":" de "+name)+(single?" está listo":" están listos"));
         a.setTextSize(15);a.setTextColor(StudioUi.TEXT);a.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));a.setMaxLines(2);t.addView(a);
         TextView b=new TextView(this);b.setText("Toca para abrir");b.setTextSize(13);b.setTextColor(StudioUi.MUTED);t.addView(b);
         readyCard.addView(t,new LinearLayout.LayoutParams(0,-2,1));
@@ -598,7 +636,7 @@ public class MainActivity extends Activity {
         readyCard.addView(x,new LinearLayout.LayoutParams(dp(48),dp(48)));
         readyCard.setOnClickListener(v->{
             getSharedPreferences("home",MODE_PRIVATE).edit().putString("readyAck",j.id).apply();readyCard.setVisibility(android.view.View.GONE);
-            if(kind.equals("word")&&!j.data.optString("editorialFolder").isEmpty()){Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);}
+            if((kind.equals("word")||(kind.equals("batch")&&!j.data.optBoolean("wantClips",true)))&&!j.data.optString("editorialFolder").isEmpty()){Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);}
             else{String src=j.data.optString("url").isEmpty()?j.data.optString("local"):j.data.optString("url");
                 for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(f.key().equals(ProjectFolders.key(src))){showFolder(f);return;}
                 showFolders();}
@@ -634,7 +672,7 @@ public class MainActivity extends Activity {
         go.setTextColor(StudioUi.ON_ACCENT);go.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,24));go.setPadding(dp(22),0,dp(22),0);
         content.addView(go,new LinearLayout.LayoutParams(-2,dp(48)));
         hero.addView(content,new FrameLayout.LayoutParams(-1,-2));
-        hero.setClickable(true);hero.setOnClickListener(v->{if(!working){if(batchMode!=null)batchMode.setChecked(true);showPage(createPage);}});
+        hero.setClickable(true);hero.setOnClickListener(v->{if(!working)showPage(createPage);});
         StudioUi.pressable(hero);controls.add(hero);
         return hero;
     }
@@ -693,7 +731,7 @@ public class MainActivity extends Activity {
             d.put("name",projectName.getText().toString().trim());d.put("youtube",youtube.getText().toString().trim());
             d.put("local",automaticLocal==null?"":automaticLocal.toString());
             d.put("count",clipCount.getSelectedItemPosition());d.put("duration",clipDuration.getSelectedItemPosition());
-            d.put("focus",semanticFocus.getText().toString());d.put("batch",batchMode.isChecked());d.put("brief",batchBrief.isChecked());
+            d.put("focus",semanticFocus.getText().toString());d.put("plan",planBits());d.put("batch",true);
             CreateDrafts.save(this,d);
         }catch(Exception ignored){}
     }
@@ -704,7 +742,7 @@ public class MainActivity extends Activity {
         youtube.setText(d.optString("youtube"));
         if(!d.optString("local").isEmpty()){automaticLocal=Uri.parse(d.optString("local"));localName.setText("Video del borrador");}
         clipCount.setSelection(d.optInt("count",3));clipDuration.setSelection(d.optInt("duration",3));syncPills();
-        semanticFocus.setText(d.optString("focus"));batchMode.setChecked(d.optBoolean("batch"));batchBrief.setChecked(d.optBoolean("brief"));
+        semanticFocus.setText(d.optString("focus"));if(d.has("plan"))planFromBits(d.optInt("plan"));
         skipDraftAsk=true;showPage(createPage);skipDraftAsk=false;
     }
     /** Leaving "Nuevo proyecto" with something written: keep it as a draft or discard it. */
@@ -788,6 +826,18 @@ public class MainActivity extends Activity {
         card.setFocusable(true);card.setClickable(true);controls.add(card);
         card.setOnClickListener(v->{if(!working)action.run();});StudioUi.pressable(card);StudioUi.add(parent,card);
     }
+    private int planBits(){return (wantClips.isChecked()?1:0)|(wantMp4.isChecked()?2:0)|(wantWord.isChecked()?4:0)|(wantBrief.isChecked()?8:0);}
+    private void planFromBits(int b){setPlan((b&1)!=0,(b&2)!=0,(b&4)!=0,(b&8)!=0);}
+    private void setPlan(boolean clips,boolean mp4,boolean word,boolean brief){
+        if(wantClips==null)return;wantClips.setChecked(clips);wantMp4.setChecked(mp4&&clips);wantWord.setChecked(word);wantBrief.setChecked(brief);}
+    private String planLabel(){
+        java.util.List<String> p=new java.util.ArrayList<>();
+        if(wantClips.isChecked())p.add(wantMp4.isChecked()?"clips en MP4":"clips");
+        if(wantWord.isChecked())p.add("Word");if(wantBrief.isChecked())p.add("folleto");
+        if(p.isEmpty())return "Empezar";
+        String j=p.size()==1?p.get(0):String.join(", ",p.subList(0,p.size()-1))+" y "+p.get(p.size()-1);
+        return "Hacer "+j;
+    }
     private void openEditorial() {
         if(ProcessingService.running){jobMenu();return;}
         autosave();
@@ -824,8 +874,11 @@ public class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putInt("model",model.getSelectedItemPosition()).putBoolean("semantic",ai).apply();
         try{
             org.json.JSONObject options=new org.json.JSONObject();
-            options.put("kind",batchMode.isChecked()?"batch":"clips");
-            options.put("brief",batchBrief.isChecked());options.put("redact",true);
+            if(!wantClips.isChecked()&&!wantWord.isChecked()&&!wantBrief.isChecked()){note("Marca al menos una opción: clips, Word o folleto.");return;}
+            options.put("kind","batch");
+            options.put("wantClips",wantClips.isChecked());options.put("wantMp4",wantMp4.isChecked()&&wantClips.isChecked());
+            options.put("wantWord",wantWord.isChecked());options.put("brief",wantBrief.isChecked());options.put("redact",true);
+            options.put("language",ClassLanguage.current(this));
             options.put("title",batchTitle.getText().toString().trim().isEmpty()?"Conferencia":batchTitle.getText().toString().trim());
             options.put("local",uri==null?"":uri.toString());options.put("url",url);
             options.put("count",count);options.put("limit",limit);options.put("focus",focus);
@@ -916,12 +969,12 @@ public class MainActivity extends Activity {
         int quality=getPreferences(MODE_PRIVATE).getInt("model",2);
         for(int i=0;i<names.length;i++){
             String n=candidates[i].getName(),size=android.text.format.Formatter.formatFileSize(this,candidates[i].length()),label,note;boolean obsolete=false;
-            if(n.contains("tiny")){label="Subtítulos · Rápida";note=quality==0?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=0;}
-            else if(n.contains("base")){label="Subtítulos · Normal";note=quality==1?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=1;}
-            else if(n.contains("ivrit")){label="Escuchar en hebreo";note="Para clases en hebreo";}
-            else if(n.contains("turbo")){label="Subtítulos · Máxima";note=quality==3?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=3;}
-            else if(n.contains("small")){label="Subtítulos · Precisa";note=quality==2?"La que usas ahora · recomendada":"Recomendada para nombres hebreos";}
-            else if(n.startsWith("gemma-4")){label="Redacción Gemma 4";note="Escribe el Word sin internet (la mejor del teléfono)";}
+            if(n.contains("tiny")){label="Transcripción · Español e inglés · Rápida";note=quality==0?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=0;}
+            else if(n.contains("base")){label="Transcripción · Español e inglés · Normal";note=quality==1?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=1;}
+            else if(n.contains("ivrit")){label="Transcripción · Hebreo";note="Solo para clases en hebreo · si no las haces, puedes borrarla";}
+            else if(n.contains("turbo")){label="Transcripción · Español e inglés · Máxima";note=quality==3?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=3;}
+            else if(n.contains("small")){label="Transcripción · Español e inglés · Precisa";note=quality==2?"La que usas ahora · recomendada":"Recomendada para nombres hebreos";}
+            else if(n.startsWith("gemma-4")){label="Redacción del Word · todos los idiomas";note="Escribe el Word y el folleto sin internet";}
             else if(n.startsWith("Qwen3-")){label="Redacción anterior";note="Ya no se usa · bórrala";obsolete=true;}
             else if(n.contains("2B")){label="Redacción en el teléfono";note="Escribe el Word sin internet y revisa clips";}
             else if(n.contains("4B")){label="Redacción fina";note="Solo si activas «Redacción fina»";}
@@ -930,7 +983,7 @@ public class MainActivity extends Activity {
             names[i]=label+" · "+size+(note.isEmpty()?"":"\n"+note);
             checked[i]=obsolete;
         }
-        new Sheet(this).setTitle("Modelos descargados").setMessage("Marcados: los que ya no usas. Si borras uno que necesitas, se descarga otra vez solo.")
+        new Sheet(this).setTitle("IA descargadas").setMessage("Marca las que quieras borrar. Si después la necesitas, se descarga otra vez sola.")
             .setMultiChoiceItems(names,checked,(d,i,value)->checked[i]=value)
             .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{
                 if(ProcessingService.running||working){note("Hay procesamiento activo.");return;}
@@ -1331,7 +1384,7 @@ public class MainActivity extends Activity {
         hookSwitch=new Switch(this);
         StudioUi.toggle(card,"Título al inicio","Se ve grande los primeros 2 segundos, como gancho.",hookSwitch);
         if(card.getChildCount()>0&&!(card.getChildAt(0)instanceof LinearLayout))card.getChildAt(0).setVisibility(android.view.View.GONE);
-        hookField=new EditText(this);hookField.setSingleLine(false);hookField.setMaxLines(3);hookField.setHint("Escribe el título");
+        hookField=StudioUi.edit(this);hookField.setSingleLine(false);hookField.setMaxLines(3);hookField.setHint("Escribe el título");
         hookField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|InputType.TYPE_TEXT_FLAG_MULTI_LINE);StudioUi.field(hookField);
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.setMargins(dp(16),0,dp(16),dp(16));card.addView(hookField,hp);
         hookSwitch.setOnCheckedChangeListener((b,c)->{hookOn=c;hookField.setVisibility(c?android.view.View.VISIBLE:android.view.View.GONE);
@@ -1434,7 +1487,7 @@ public class MainActivity extends Activity {
     private EditText trimBox(String label){
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView l=new TextView(this);l.setText(label);l.setTextSize(11);l.setTextColor(StudioUi.MUTED);l.setGravity(Gravity.CENTER);box.addView(l);
-        EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(StudioUi.TEXT);e.setGravity(Gravity.CENTER);
+        EditText e=StudioUi.edit(this);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(StudioUi.TEXT);e.setGravity(Gravity.CENTER);
         e.setFontFeatureSettings("tnum");e.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,12));
         e.setPadding(dp(6),dp(8),dp(6),dp(8));e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
@@ -1506,7 +1559,7 @@ public class MainActivity extends Activity {
     }
 
     private void renameFolder(ProjectFolders.Folder f){
-        EditText text=new EditText(this);text.setSingleLine(true);text.setText(f.name);StudioUi.field(text);
+        EditText text=StudioUi.edit(this);text.setSingleLine(true);text.setText(f.name);StudioUi.field(text);
         new Sheet(this).setTitle("Nombre del proyecto").setView(text).setNegativeButton("Cancelar",null)
             .setPositiveButton("Guardar",(d,w)->{String v=text.getText().toString().trim();if(v.isEmpty())return;
                 try{ProjectFolders.rename(this,f.id,v);f.name=v;if(currentFolder==null)showFolders();else showFolder(f);}catch(Exception e){note("No se pudo cambiar el nombre.");}}).show();
@@ -1584,7 +1637,7 @@ public class MainActivity extends Activity {
     }
 
     private EditText number(LinearLayout layout, String value, boolean control) {
-        EditText e = new EditText(this);
+        EditText e = StudioUi.edit(this);
         e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         e.setText(value);
         if (control) addControl(layout, e);
@@ -1814,6 +1867,7 @@ public class MainActivity extends Activity {
         if(syncState!=null){syncState.setTextColor(ok?StudioUi.ACCENT:Sheet.DANGER);
             syncState.setText(ok?"¡Conectado! "+message+"\nDesde ahora se sincroniza solo al abrir y cerrar la app.":message);}
         paintSync(ok?null:message);
+        if(!ok&&!DriveSync.enabled(this)&&driveSwitch!=null){paintingSync=true;driveSwitch.setChecked(false);paintingSync=false;}
         if(ok&&!message.startsWith("Todo")&&syncState==null){
             ProjectFolders.Folder arrived=null;
             for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(foldersBefore!=null&&!foldersBefore.contains(f.id)){arrived=f;break;}
@@ -1832,13 +1886,11 @@ public class MainActivity extends Activity {
         if(syncRow==null)return;
         boolean on=DriveSync.enabled(this);
         long last=DriveSync.prefs(this).getLong("last",0);
-        String detail=override!=null?override:!on?"Desactivado · toca para conectar tu cuenta"
-            :last==0?"Conectado · toca para sincronizar":"Conectado · "+ago(last)+" · toca para sincronizar ahora";
+        String detail=override!=null?override:!on?"Apagado · enciéndelo para usar tus proyectos en otro aparato"
+            :last==0?"Encendido · se sincroniza al abrir y cerrar la app":"Encendido · última vez "+ago(last);
         LinearLayout texts=(LinearLayout)syncRow.getChildAt(0);
         if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(detail);
-        syncOffRow.setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);
-        android.view.View divider=syncOffRow.getParent()instanceof LinearLayout?((LinearLayout)syncOffRow.getParent()).getChildAt(((LinearLayout)syncOffRow.getParent()).indexOfChild(syncOffRow)-1):null;
-        if(divider!=null&&!(divider instanceof LinearLayout))divider.setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);
+        if(driveSwitch!=null&&override==null&&driveSwitch.isChecked()!=on){paintingSync=true;driveSwitch.setChecked(on);paintingSync=false;}
     }
     private static String ago(long when){
         long m=(System.currentTimeMillis()-when)/60000;
@@ -1861,6 +1913,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onPause(){
         super.onPause();
+        StudioUi.cancelAutofill(this);
         // Leaving the app (or turning off the screen) stops the sound.
         try{if(player!=null)player.pause();}catch(Exception ignored){}
         try{if(captionStudio!=null)captionStudio.stop();}catch(Exception ignored){}
@@ -2207,8 +2260,7 @@ public class MainActivity extends Activity {
             .putInt("count", clipCount.getSelectedItemPosition())
             .putInt("duration", clipDuration.getSelectedItemPosition())
             .putString("focus", semanticFocus.getText().toString())
-            .putBoolean("batch", batchMode.isChecked())
-            .putBoolean("brief", batchBrief.isChecked())
+            .putInt("plan", planBits())
             .putString("title", batchTitle.getText().toString())
             .apply();
     }
@@ -2224,8 +2276,7 @@ public class MainActivity extends Activity {
         clipDuration.setSelection(w.getInt("duration", 3));
         syncPills();
         semanticFocus.setText(w.getString("focus", ""));
-        batchMode.setChecked(w.getBoolean("batch", false));
-        batchBrief.setChecked(w.getBoolean("brief", false));
+        planFromBits(w.getInt("plan", 15));
         batchTitle.setText(w.getString("title", ""));
     }
 
@@ -2247,7 +2298,7 @@ public class MainActivity extends Activity {
         form.addView(card,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout mine=new LinearLayout(this);mine.setOrientation(LinearLayout.VERTICAL);
         TextView l=new TextView(this);l.setText("Mi estilo");l.setTextSize(13);l.setTextColor(StudioUi.MUTED);l.setPadding(dp(4),dp(18),0,dp(8));mine.addView(l);
-        EditText text=new EditText(this);text.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        EditText text=StudioUi.edit(this);text.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         text.setMinLines(6);text.setGravity(Gravity.TOP);text.setText(WritingStyle.own(this));
         text.setHint("Cómo quieres que escriba: tono, si habla de «nosotros» o «yo», cómo citar, largo de los párrafos…");
         StudioUi.field(text);mine.addView(text);
@@ -2356,7 +2407,7 @@ public class MainActivity extends Activity {
     private EditText dictionaryField(LinearLayout form,String label,String hint){
         TextView l=new TextView(this);l.setText(label);l.setTextSize(13);l.setTextColor(StudioUi.MUTED);
         l.setPadding(dp(4),form.getChildCount()==0?0:dp(12),0,dp(6));form.addView(l);
-        EditText e=new EditText(this);e.setSingleLine(true);e.setHint(hint);StudioUi.field(e);e.setTextSize(17);
+        EditText e=StudioUi.edit(this);e.setSingleLine(true);e.setHint(hint);StudioUi.field(e);e.setTextSize(17);
         e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         form.addView(e,new LinearLayout.LayoutParams(-1,dp(54)));
         return e;

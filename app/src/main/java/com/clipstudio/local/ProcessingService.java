@@ -143,11 +143,15 @@ public final class ProcessingService extends Service {
             boolean online=uri==null;
             WhisperEngine.Model model=WhisperEngine.Model.valueOf(d.optString("model","BASE"));
             boolean batch=kind.equals("batch");
-            boolean doClips=(kind.equals("clips")||batch)&&!d.optBoolean("clipsDone"),doWord=(kind.equals("word")||batch)&&!d.optBoolean("wordDone");
-            overall=new JobProgress(kind.equals("clips")||batch,kind.equals("word")||batch,d.optBoolean("brief"),batch||kind.equals("export"),online);
+            // A "batch" is the plan chosen in Nuevo proyecto: any mix of clips, MP4, Word and folleto.
+            boolean wantClips=!batch||d.optBoolean("wantClips",true),wantMp4=!batch||d.optBoolean("wantMp4",true),wantWord=!batch||d.optBoolean("wantWord",true);
+            boolean wantBrief=d.optBoolean("brief");
+            boolean wordStage=kind.equals("word")||(batch&&(wantWord||wantBrief));
+            boolean doClips=(kind.equals("clips")||(batch&&wantClips))&&!d.optBoolean("clipsDone"),doWord=wordStage&&!d.optBoolean("wordDone");
+            overall=new JobProgress(kind.equals("clips")||(batch&&wantClips),wordStage,wantBrief,(batch&&wantMp4&&wantClips)||kind.equals("export"),online);
             overall.restore(d.optDouble("overall",0));
             if(!doClips)overall.wordPart();
-            if((kind.equals("clips")||batch)&&!d.optBoolean("clipsDone")){
+            if(doClips){
                 Bundle defaults=new Bundle();
                 defaults.putInt("style",3);defaults.putInt("font",3);defaults.putInt("model",model.ordinal());
                 final JSONObject live=d;final ProcessingJob liveJob=job;
@@ -161,7 +165,7 @@ public final class ProcessingService extends Service {
                 if(r.names.isEmpty())throw new IOException(r.summary());
                 d.put("clipsDone",true);job.save();message=r.summary();
             }
-            if((kind.equals("word")||batch)&&!d.optBoolean("wordDone")){
+            if(doWord){
                 overall.wordPart();
                 String method=d.optString("method","whisper");
                 if(method.equals("auto")||batch)method="whisper";
@@ -174,20 +178,23 @@ public final class ProcessingService extends Service {
                 project.transcribe(this::status);
                 check();
                 if(d.optBoolean("redact",true)){
-                    project.draft(d.optBoolean("brief")&&!batch,this::status);
-                    if(batch&&d.optBoolean("brief"))project.draft(true,this::status);
+                    if(!batch)project.draft(wantBrief,this::status);
+                    else{if(wantWord)project.draft(false,this::status);if(wantBrief)project.draft(true,this::status);}
                 }
                 d.put("editorialFolder",project.folder.getName());
                 d.put("wordDone",true);job.save();
             }
             if(batch||kind.equals("export")){
+                java.util.List<String> formats=new java.util.ArrayList<>();
+                if(batch&&wantWord)formats.add("full");
+                if(batch&&wantBrief)formats.add("brief");
                 org.json.JSONObject published=d.optJSONObject("published");
                 if(published==null){published=new org.json.JSONObject();d.put("published",published);}
-                if(batch){
+                if(batch&&!formats.isEmpty()){
                     EditorialProject project=null;
                     for(EditorialProject p:EditorialProject.library(this))if(p.folder.getName().equals(d.optString("editorialFolder"))){project=p;break;}
                     if(project==null)throw new IOException("No se encontró el proyecto Word.");
-                    for(String format:d.optBoolean("brief")?new String[]{"full","brief"}:new String[]{"full"}){
+                    for(String format:formats){
                         check();
                         if(!published.has(format)){
                             status("Guardando "+(format.equals("brief")?"folleto":"documento Word")+"…");
@@ -196,7 +203,7 @@ public final class ProcessingService extends Service {
                         }
                     }
                 }
-                List<String> names=job.clips();
+                List<String> names=batch&&!(wantMp4&&wantClips)?new java.util.ArrayList<>():job.clips();
                 DraftStore drafts=new DraftStore(this);
                 for(int i=0;i<names.size();i++){
                     check();String name=names.get(i);
@@ -210,7 +217,13 @@ public final class ProcessingService extends Service {
                     }
                     clip.putString("exportUri",published.getString(name));drafts.save(name,clip);
                 }
-                if(batch)message=names.size()+" MP4 guardados en Galería/Derashtudio · Word en Descargas/Derashtudio. "+d.optString("clipsSummary");
+                if(batch){
+                    StringBuilder m=new StringBuilder();
+                    if(!names.isEmpty())m.append(names.size()).append(" MP4 guardados en Galería/Derashtudio");
+                    else if(wantClips)m.append("Clips listos para revisar");
+                    if(!formats.isEmpty())m.append(m.length()>0?" · ":"").append(formats.size()==2?"Word y folleto":formats.contains("brief")?"Folleto":"Word").append(" en Descargas/Derashtudio");
+                    message=m+". "+d.optString("clipsSummary");
+                }
                 else message=names.size()+" MP4 guardados en Galería/Derashtudio.";
             }
             else if(kind.equals("word"))message=d.optBoolean("redact",true)?"Borrador editorial listo para revisión.":"Transcripción guardada.";

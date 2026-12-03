@@ -134,7 +134,7 @@ final class CaptionColors {
             d.setStroke(StudioUi.dp(c, 1), StudioUi.TRACK);
             preview.setBackground(d);
             form.addView(preview, new LinearLayout.LayoutParams(StudioUi.dp(c, 40), StudioUi.dp(c, 40)));
-            EditText code = new EditText(c);
+            EditText code = StudioUi.edit(c);
             code.setSingleLine(true);
             code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
             code.setText(hex(selected));

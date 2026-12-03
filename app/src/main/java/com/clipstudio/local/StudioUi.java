@@ -93,6 +93,26 @@ final class StudioUi {
     static boolean motion() {
         return android.animation.ValueAnimator.areAnimatorsEnabled();
     }
+    static boolean hapticsOn(Context c) { return c.getSharedPreferences("home", Context.MODE_PRIVATE).getBoolean("haptics", true); }
+    static void setHaptics(Context c, boolean on) { c.getSharedPreferences("home", Context.MODE_PRIVATE).edit().putBoolean("haptics", on).apply(); }
+    /**
+     * A short, clearly felt click. Uses the vibrator directly: many phones (Samsung included) mute
+     * View haptics unless "touch feedback" is on, so the app's own switch decides instead.
+     */
+    static void haptic(View v, boolean strong) {
+        Context c = v.getContext();
+        if (!hapticsOn(c)) return;
+        try {
+            android.os.Vibrator vib;
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                vib = ((android.os.VibratorManager) c.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator();
+            } else vib = (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+            if (vib == null || !vib.hasVibrator()) return;
+            if (android.os.Build.VERSION.SDK_INT >= 29)
+                vib.vibrate(android.os.VibrationEffect.createPredefined(strong ? android.os.VibrationEffect.EFFECT_HEAVY_CLICK : android.os.VibrationEffect.EFFECT_CLICK));
+            else vib.vibrate(android.os.VibrationEffect.createOneShot(strong ? 30 : 18, 200));
+        } catch (Exception ignored) { }
+    }
     /** Button press: scale 0.97 in 100 ms + light haptic. Never consumes the touch. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     static void pressable(View v) {
@@ -100,7 +120,7 @@ final class StudioUi {
             if (!view.isEnabled()) return false;
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
-                    view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    haptic(view, false);
                     if (motion()) view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(100).setInterpolator(EASE_OUT).start();
                     break;
                 case android.view.MotionEvent.ACTION_UP:
@@ -136,9 +156,7 @@ final class StudioUi {
     }
     /** Something finished well: short confirm vibration + a gentle pulse. */
     static void success(View v) {
-        if (android.os.Build.VERSION.SDK_INT >= 30)
-            v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
-        else v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        haptic(v, true);
         if (!motion()) return;
         v.animate().cancel();
         v.setScaleX(0.98f); v.setScaleY(0.98f);
@@ -173,6 +191,17 @@ final class StudioUi {
         b.setElevation(0);
         b.setStateListAnimator(null);
         pressable(b);
+    }
+    /** Text box that never takes part in autofill ("save as profile / password"). */
+    static EditText edit(Context c) {
+        EditText e = new EditText(c);
+        e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        return e;
+    }
+    /** Drops any pending autofill session so no "save?" prompt appears when leaving a screen. */
+    static void cancelAutofill(android.app.Activity a) {
+        try { android.view.autofill.AutofillManager m = a.getSystemService(android.view.autofill.AutofillManager.class); if (m != null) m.cancel(); }
+        catch (Exception ignored) { }
     }
     static void field(EditText e) {
         Context c = e.getContext();
@@ -278,8 +307,10 @@ final class StudioUi {
         ProgressPanel(Context c) {
             super(c);
             setOrientation(VERTICAL);
-            setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
-            setBackgroundColor(BG);
+            setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 12));
+            // A raised card that never melts into the page: its own fill and a visible border.
+            setBackground(shape(c, LIGHT ? 0xffffffff : 0xff1c1c1e, LIGHT ? 0xffcfcfd6 : 0xff3a3a3c, 16));
+            setElevation(dp(c, LIGHT ? 3 : 0));
             message = new TextView(c);
             message.setTextSize(13);
             message.setTextColor(TEXT);
@@ -458,7 +489,7 @@ final class StudioUi {
         return card;
     }
 
-    private static void divider(LinearLayout card) {
+    static void divider(LinearLayout card) {
         if (card.getChildCount() == 0) return;
         Context c = card.getContext();
         View line = new View(c);
@@ -496,13 +527,50 @@ final class StudioUi {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(c, 64));
         row.setPadding(dp(c, 16), dp(c, 12), dp(c, 12), dp(c, 12));
-        row.addView(texts(c, title, detail), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
+        tp.rightMargin = dp(c, 12);
+        row.addView(texts(c, title, detail), tp);
         toggle.setText("");
         if (toggle instanceof android.widget.Switch) styleSwitch((android.widget.Switch) toggle);
         if (toggle.getParent() != null) ((ViewGroup) toggle.getParent()).removeView(toggle);
-        row.addView(toggle, new LinearLayout.LayoutParams(-2, -2));
-        row.setOnClickListener(v -> toggle.toggle());
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
+        sp.gravity = Gravity.CENTER_VERTICAL;
+        row.addView(toggle, sp);
+        row.setOnClickListener(v -> { haptic(v, false); toggle.toggle(); });
         card.addView(row);
+    }
+
+    /** A tick-box row; {@code sub} indents it under the row above (an option of that option). */
+    static void check(LinearLayout card, String title, String detail, CheckBox box, boolean sub) {
+        Context c = card.getContext();
+        divider(card);
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(c, 60));
+        row.setPadding(dp(c, sub ? 44 : 8), dp(c, 8), dp(c, 16), dp(c, 8));
+        box.setText("");
+        box.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}}, new int[]{ACCENT, MUTED}));
+        box.setClickable(false);
+        row.addView(box, new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
+        row.addView(texts(c, title, detail), new LinearLayout.LayoutParams(0, -2, 1));
+        row.setClickable(true);
+        row.setOnClickListener(v -> { haptic(v, false); box.toggle(); });
+        card.addView(row);
+    }
+    /** Label + explanation above a text box, inside a card. */
+    static void fieldRow(LinearLayout card, String title, String detail, EditText field) {
+        Context c = card.getContext();
+        divider(card);
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 14));
+        box.addView(texts(c, title, detail));
+        field(field);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(c, 10);
+        box.addView(field, p);
+        card.addView(box);
     }
 
     /**
@@ -548,7 +616,7 @@ final class StudioUi {
         @Override public void setVisibility(int v) { super.setVisibility(GONE); if (selector != null) selector.setVisibility(v); }
         @Override public void setEnabled(boolean e) { super.setEnabled(e); if (selector != null) selector.setAlpha(e ? 1f : 0.45f); }
     }
-    private static android.graphics.drawable.Drawable chevron(Context c) {
+    static android.graphics.drawable.Drawable chevron(Context c) {
         android.graphics.drawable.Drawable d = new android.graphics.drawable.Drawable() {
             final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override public void draw(android.graphics.Canvas canvas) {
@@ -565,27 +633,34 @@ final class StudioUi {
         return d;
     }
 
-    /** Switch drawn in the app's own style: pill track, round thumb, accent when on. */
+    /**
+     * Switch drawn in the app's own style, readable in light and dark: off = outlined track with a
+     * visible grey knob; on = accent track with a large knob. Never a blank grey blob.
+     */
     static void styleSwitch(android.widget.Switch sw) {
         Context c = sw.getContext();
+        int offStroke = LIGHT ? 0xff8a8a93 : 0xff8c8c8c;
         android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable();
-        GradientDrawable on = shape(c, ACCENT, 0, 16); on.setSize(dp(c, 52), dp(c, 32));
-        GradientDrawable off = shape(c, TRACK, 0, 16); off.setSize(dp(c, 52), dp(c, 32));
+        GradientDrawable on = shape(c, ACCENT, 0, 16); on.setStroke(dp(c, 2), ACCENT); on.setSize(dp(c, 52), dp(c, 32));
+        GradientDrawable off = shape(c, LIGHT ? 0xffeeeef2 : 0xff262626, 0, 16); off.setStroke(dp(c, 2), offStroke); off.setSize(dp(c, 52), dp(c, 32));
         track.addState(new int[]{android.R.attr.state_checked}, on); track.addState(new int[]{}, off);
         android.graphics.drawable.StateListDrawable thumb = new android.graphics.drawable.StateListDrawable();
         GradientDrawable tOn = new GradientDrawable(); tOn.setShape(GradientDrawable.OVAL); tOn.setColor(ON_ACCENT);
-        tOn.setSize(dp(c, 32), dp(c, 32)); tOn.setStroke(dp(c, 4), ACCENT);
-        GradientDrawable tOff = new GradientDrawable(); tOff.setShape(GradientDrawable.OVAL); tOff.setColor(0xffd4d4d4);
-        tOff.setSize(dp(c, 32), dp(c, 32)); tOff.setStroke(dp(c, 4), TRACK);
-        thumb.addState(new int[]{android.R.attr.state_checked}, tOn); thumb.addState(new int[]{}, tOff);
+        tOn.setSize(dp(c, 24), dp(c, 24));
+        GradientDrawable tOff = new GradientDrawable(); tOff.setShape(GradientDrawable.OVAL); tOff.setColor(offStroke);
+        tOff.setSize(dp(c, 16), dp(c, 16));
+        thumb.addState(new int[]{android.R.attr.state_checked}, new android.graphics.drawable.InsetDrawable(tOn, dp(c, 4)));
+        thumb.addState(new int[]{}, new android.graphics.drawable.InsetDrawable(tOff, dp(c, 8)));
         sw.setTrackDrawable(track); sw.setThumbDrawable(thumb);
         sw.setTrackTintList(null); sw.setThumbTintList(null);
         sw.setShowText(false);
+        sw.setSwitchMinWidth(dp(c, 52));
+        sw.setOnClickListener(v -> haptic(v, false));
     }
 
     /** Rounded search field with a magnifier; calls back on every change (accent-insensitive callers). */
     static EditText search(Context c, String hint, java.util.function.Consumer<String> changed) {
-        EditText e = new EditText(c);
+        EditText e = edit(c);
         e.setSingleLine(true);
         e.setHint(hint);
         e.setTextSize(16);
@@ -643,10 +718,19 @@ final class StudioUi {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 14));
         box.addView(texts(c, title, detail));
-        // Four or more pills with big system text go in two rows, so no word is cut.
+        // Pills per row: as many as fit with their full text at 14 sp; the rest wrap to new rows.
         float scale = c.getResources().getConfiguration().fontScale;
-        int widthDp = c.getResources().getConfiguration().screenWidthDp;
-        int perRow = options.length > 3 && (scale > 1.1f || widthDp < 380) ? (options.length + 1) / 2 : options.length;
+        int widthDp = Math.min(640, c.getResources().getConfiguration().screenWidthDp) - 64;
+        android.graphics.Paint measure = new android.graphics.Paint();
+        measure.setTextSize(14 * scale * c.getResources().getDisplayMetrics().density);
+        float widest = 0;
+        for (String o : options) widest = Math.max(widest, measure.measureText(o));
+        int pillPx = Math.round(widest) + dp(c, 28);
+        int availPx = dp(c, Math.max(200, widthDp));
+        int perRow = options.length;
+        while (perRow > 1 && perRow * pillPx + (perRow - 1) * dp(c, 8) > availPx) perRow--;
+        int rows = (options.length + perRow - 1) / perRow;
+        perRow = (options.length + rows - 1) / rows; // balanced rows: 2+2, not 3+1
         LinearLayout pills = null;
         java.util.List<TextView> all = new java.util.ArrayList<>();
         for (int i = 0; i < options.length; i++) {
@@ -661,16 +745,18 @@ final class StudioUi {
             pill.setText(options[i]);
             pill.setTextSize(14);
             pill.setGravity(Gravity.CENTER);
-            pill.setSingleLine(true);
-            pill.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-            pill.setPadding(dp(c, 6), 0, dp(c, 6), 0);
+            pill.setMaxLines(2);
+            pill.setPadding(dp(c, 10), dp(c, 6), dp(c, 10), dp(c, 6));
             pill.setMinHeight(dp(c, 44));
             pill.setClickable(true);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Math.round(dp(c, 44) * Math.max(1f, scale)), 1);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
             if (i % perRow > 0) p.leftMargin = dp(c, 8);
             pills.addView(pill, p);
             all.add(pill);
-            pill.setOnClickListener(v -> { v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); paintPills(all, index); picked.accept(index); });
+            if (i == options.length - 1) for (int k = (i % perRow) + 1; k < perRow; k++) {
+                View spacer = new View(c); LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, 1, 1); sp.leftMargin = dp(c, 8); pills.addView(spacer, sp);
+            }
+            pill.setOnClickListener(v -> { paintPills(all, index); picked.accept(index); });
             pressable(pill);
         }
         paintPills(all, selected);
@@ -688,12 +774,17 @@ final class StudioUi {
         }
     }
 
+    private static LinearLayout.LayoutParams cardParams(Context c) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.leftMargin = dp(c, 12); p.rightMargin = dp(c, 12); p.topMargin = dp(c, 6); p.bottomMargin = dp(c, 6);
+        return p;
+    }
     static LinearLayout shell(android.app.Activity a, ScrollView scroll, ProgressPanel progress, View bottom) {
         LinearLayout root = shell(a, scroll, progress);
         if (bottom != null) {
             // Progress sits right above the tab bar, where the thumb already is.
             root.removeView(progress);
-            root.addView(progress, new LinearLayout.LayoutParams(-1, -2));
+            root.addView(progress, cardParams(a));
             View line = new View(a);
             line.setBackgroundColor(BORDER);
             root.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(a, 1) / 2)));
@@ -706,8 +797,11 @@ final class StudioUi {
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.addView(progress, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(progress, cardParams(a));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        // Class details are not a login: never offer to save them as a profile or password.
+        root.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        a.getWindow().getDecorView().setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         scroll.setFillViewport(true);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {

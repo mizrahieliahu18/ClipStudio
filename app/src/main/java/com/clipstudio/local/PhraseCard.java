@@ -36,7 +36,7 @@ final class PhraseCard extends LinearLayout {
         counter.setTextColor(StudioUi.MUTED);
         addView(counter);
 
-        text = new EditText(c);
+        text = StudioUi.edit(c);
         text.setTextSize(18);
         text.setTextColor(StudioUi.TEXT);
         text.setHint("Aquí aparece la frase que se escucha");

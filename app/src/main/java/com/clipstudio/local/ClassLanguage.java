@@ -49,12 +49,19 @@ final class ClassLanguage {
         android.widget.TextView v = new android.widget.TextView(c);
         v.setTextSize(15); v.setTextColor(StudioUi.TEXT);
         v.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-        v.setText(NAMES[index(c)] + "  ⌄");
+        v.setText(NAMES[index(c)]);
         r.addView(v);
+        // Same chevron as every other row in the app.
+        android.widget.ImageView chev = new android.widget.ImageView(c);
+        chev.setImageResource(R.drawable.ic_chevron);
+        chev.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.MUTED));
+        android.widget.LinearLayout.LayoutParams cp = new android.widget.LinearLayout.LayoutParams(StudioUi.dp(c, 20), StudioUi.dp(c, 20));
+        cp.leftMargin = StudioUi.dp(c, 6);
+        r.addView(chev, cp);
         r.setContentDescription("Idioma de la clase");
         r.setClickable(true);
         r.setOnClickListener(x -> new Sheet(c).setTitle("¿En qué idioma se da la clase?")
-                .setItems(NAMES, (d, i) -> { set(c, i); v.setText(NAMES[i] + "  ⌄"); }).show());
+                .setItems(NAMES, (d, i) -> { set(c, i); v.setText(NAMES[i]); }).show());
         StudioUi.pressable(r);
         return r;
     }

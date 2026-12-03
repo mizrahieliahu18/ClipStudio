@@ -120,7 +120,7 @@ final class CaptionEditor extends LinearLayout {
         if (index < 0 && position >= duration) position = Math.max(0, duration - 1);
         LinearLayout form = new LinearLayout(getContext());
         form.setOrientation(VERTICAL);
-        EditText text = new EditText(getContext());
+        EditText text = StudioUi.edit(getContext());
         StudioUi.field(text);
         text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         text.setHint("Texto de la frase");
@@ -163,7 +163,7 @@ final class CaptionEditor extends LinearLayout {
         label.setText(title);
         label.setTextSize(13); label.setTextColor(StudioUi.MUTED); label.setPadding(StudioUi.dp(getContext(), 4), StudioUi.dp(getContext(), 12), 0, StudioUi.dp(getContext(), 6));
         form.addView(label);
-        EditText e = new EditText(getContext());
+        EditText e = StudioUi.edit(getContext());
         e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         e.setText(String.format(Locale.US, "%.2f", value));
         StudioUi.field(e);

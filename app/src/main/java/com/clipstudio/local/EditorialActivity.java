@@ -62,7 +62,7 @@ public final class EditorialActivity extends Activity {
         // Same card as "Nuevo proyecto": paste a YouTube link, or pick a file from the phone.
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, StudioUi.RADIUS));
-        link = new EditText(this); link.setSingleLine(true); link.setHint("Enlace de YouTube, Spotify o Apple Podcasts");
+        link = StudioUi.edit(this); link.setSingleLine(true); link.setHint("Enlace de YouTube, Spotify o Apple Podcasts");
         link.setText(getIntent().getStringExtra("url") == null ? "" : getIntent().getStringExtra("url"));
         link.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         link.setTextSize(16); link.setTextColor(StudioUi.TEXT); link.setHintTextColor(StudioUi.MUTED); link.setBackground(null);
@@ -313,7 +313,7 @@ public final class EditorialActivity extends Activity {
         return t;
     }
     private EditText field(String hint, String initial, boolean multi) {
-        EditText e = new EditText(this);
+        EditText e = StudioUi.edit(this);
         e.setHint(hint);
         e.setText(initial == null ? "" : initial);
         e.setInputType(InputType.TYPE_CLASS_TEXT | (multi ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
@@ -683,6 +683,7 @@ public final class EditorialActivity extends Activity {
         out.putBoolean("exportBooklet", exportBooklet);
         out.putString("exportTitle", exportTitle);
     }
+    @Override protected void onPause() { super.onPause(); StudioUi.cancelAutofill(this); }
     @Override protected void onStop() { saveEdit(); super.onStop(); }
     @Override public void onBackPressed() {
         if (working&&ProcessingService.running) { finish(); return; }
