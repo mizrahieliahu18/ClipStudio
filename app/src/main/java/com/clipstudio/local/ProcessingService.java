@@ -93,6 +93,7 @@ public final class ProcessingService extends Service {
         try{
             int type=Build.VERSION.SDK_INT>=35?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING:ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
             startForeground(NOTIFICATION,notification("Preparando conferencia…",true),type);
+            if(WhisperEngine.power==null)WhisperEngine.power=(android.os.PowerManager)getSystemService(POWER_SERVICE);
             PowerManager pm=getSystemService(PowerManager.class);
             wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Derashtudio:processing");
             wake.setReferenceCounted(false);wake.acquire(6*60*60*1000L);

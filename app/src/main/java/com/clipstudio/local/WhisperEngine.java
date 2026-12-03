@@ -45,12 +45,27 @@ final class WhisperEngine {
      * With the app on screen, 4 threads use the fast cores. In the background Samsung moves the
      * app to 2-3 slow cores; more threads than cores make ggml's spin-waits stall almost to zero.
      */
+    static volatile android.os.PowerManager power;
+
+    /**
+     * Threads for the AI: 4 while the phone is cool, even with the app in the background (the work runs in a
+     * foreground service), fewer as it heats up so it does not throttle or drain the battery.
+     */
     static int threadsNow() {
         int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
-        android.app.ActivityManager.RunningAppProcessInfo me = new android.app.ActivityManager.RunningAppProcessInfo();
-        android.app.ActivityManager.getMyMemoryState(me);
-        boolean visible = me.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE;
-        return Math.max(1, Math.min(visible ? 4 : 2, cores));
+        int want = 4;
+        android.os.PowerManager pm = power;
+        if (pm != null) {
+            int t = pm.getCurrentThermalStatus();
+            if (t >= android.os.PowerManager.THERMAL_STATUS_SEVERE) want = 1;
+            else if (t >= android.os.PowerManager.THERMAL_STATUS_MODERATE) want = 2;
+            else if (t >= android.os.PowerManager.THERMAL_STATUS_LIGHT) want = 3;
+        } else {
+            android.app.ActivityManager.RunningAppProcessInfo me = new android.app.ActivityManager.RunningAppProcessInfo();
+            android.app.ActivityManager.getMyMemoryState(me);
+            if (me.importance > android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) want = 2;
+        }
+        return Math.max(1, Math.min(want, cores));
     }
     private static native byte[] transcribeNative(String path, float[] pcm, int threads, NativeProgress callback, String language, String hint);
     private static final class NativeProgress {
@@ -97,6 +112,7 @@ final class WhisperEngine {
         float[] samples = AudioDecoder.read(context, source, a, b, status);
         File model = verifiedModel(context, selected, status);
         loadLibrary();
+        if (power == null) power = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
         int threads = threadsNow();
         status.set("Whisper: preparando transcripción…");
         NativeProgress progress = new NativeProgress(status);
