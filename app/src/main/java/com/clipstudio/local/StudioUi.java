@@ -603,7 +603,7 @@ final class StudioUi {
         // The box sits on the same line as the title (not centered between title and explanation).
         row.setGravity(Gravity.TOP);
         row.setMinimumHeight(dp(c, 60));
-        row.setPadding(dp(c, sub ? 40 : 10), dp(c, 12), dp(c, 16), dp(c, 12));
+        row.setPadding(dp(c, 10), dp(c, 12), dp(c, 16), dp(c, 12)); // all boxes in one column
         box.setText("");
         box.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}}, new int[]{ACCENT, MUTED}));
         box.setClickable(false);
