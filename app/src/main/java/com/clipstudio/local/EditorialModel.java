@@ -62,7 +62,7 @@ final class EditorialModel implements AutoCloseable {
     EditorialModel(Context c,YouTubeEngine.Status status,boolean clips)throws Exception {
         // Avoid keeping two large native models resident at once.
         WhisperEngine.release();
-        System.loadLibrary("clipeditor");
+        NativeLibs.load("clipeditor");
         file = download(c,status,clips?CLIP_FILE:FILE,clips?CLIP_URL:URL,clips?CLIP_SHA:SHA,clips?1280835840L:2740937888L);
         for (String old : OLD) { new File(c.getFilesDir(), old).delete(); new File(c.getFilesDir(), old + ".part").delete(); }
         threads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors()));

@@ -73,7 +73,7 @@ final class WhisperEngine {
 
     private static synchronized void loadLibrary() {
         if (!loaded) {
-            System.loadLibrary("clipwhisper");
+            NativeLibs.load("clipwhisper");
             loaded = true;
         }
     }
