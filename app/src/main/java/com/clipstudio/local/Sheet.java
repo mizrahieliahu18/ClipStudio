@@ -35,6 +35,8 @@ final class Sheet extends Dialog {
     private final List<Object[]> buttons = new ArrayList<>(); // {label, listener, which, autoDismiss}
     private LinearLayout panel;
     private boolean closing;
+    private boolean cancelable = true;
+    @Override public void setCancelable(boolean flag) { cancelable = flag; super.setCancelable(flag); }
 
     Sheet(Context context) {
         super(context);
@@ -107,19 +109,24 @@ final class Sheet extends Dialog {
         panel = new LinearLayout(c);
         panel.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        // Liquid glass: translucent panel over a blurred screen (real blur on Android 12+).
-        bg.setColor(android.os.Build.VERSION.SDK_INT >= 31 ? (StudioUi.SURFACE & 0x00ffffff) | 0xe0000000 : StudioUi.SURFACE);
+        // Solid panel: with the blur off (battery saver, some Samsung settings) a see-through panel let the
+        // screen behind show through the text.
+        bg.setColor(StudioUi.SURFACE | 0xff000000);
         bg.setStroke(Math.max(1, StudioUi.dp(c, 1) / 2), StudioUi.LIGHT ? 0x14000000 : 0x24ffffff);
         float r = StudioUi.dp(c, 28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         panel.setBackground(bg);
         panel.setPadding(pad, StudioUi.dp(c, 10), pad, StudioUi.dp(c, 18));
 
+        // The bar on top: drag it (or the title) down to close, like any bottom sheet.
+        FrameLayout grip = new FrameLayout(c);
         View handle = new View(c);
         handle.setBackground(StudioUi.shape(c, StudioUi.TRACK, 0, 3));
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(StudioUi.dp(c, 36), StudioUi.dp(c, 4));
-        hp.gravity = Gravity.CENTER_HORIZONTAL; hp.bottomMargin = StudioUi.dp(c, 18);
-        panel.addView(handle, hp);
+        grip.addView(handle, new FrameLayout.LayoutParams(StudioUi.dp(c, 36), StudioUi.dp(c, 4), Gravity.CENTER));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, StudioUi.dp(c, 30));
+        hp.bottomMargin = StudioUi.dp(c, 4);
+        panel.addView(grip, hp);
+        dragToClose(grip);
 
         LinearLayout body = new LinearLayout(c);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -130,6 +137,7 @@ final class Sheet extends Dialog {
             t.setTextColor(StudioUi.TEXT);
             t.setTypeface(StudioUi.display(c));
             body.addView(t);
+            dragToClose(t);
         }
         if (message != null && message.length() > 0) {
             TextView m = new TextView(c);
@@ -239,6 +247,34 @@ final class Sheet extends Dialog {
         FrameLayout root = new FrameLayout(c);
         root.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void dragToClose(View area) {
+        final float[] start = new float[2];
+        area.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    start[0] = e.getRawY(); start[1] = System.nanoTime();
+                    panel.animate().cancel();
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    panel.setTranslationY(Math.max(0, e.getRawY() - start[0]));
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL: {
+                    float dy = Math.max(0, e.getRawY() - start[0]);
+                    double ms = Math.max(1, (System.nanoTime() - start[1]) / 1e6);
+                    // A long pull or a quick flick closes; a small pull springs back.
+                    if (dy > panel.getHeight() * 0.25f || (dy > StudioUi.dp(c, 24) && dy / ms > 0.6)) {
+                        if (cancelable) { cancel(); return true; }
+                    }
+                    panel.animate().translationY(0).setDuration(200).setInterpolator(StudioUi.EASE_OUT).start();
+                    return true;
+                }
+                default: return false;
+            }
+        });
     }
 
     private LinearLayout.LayoutParams weight(boolean gap) {
