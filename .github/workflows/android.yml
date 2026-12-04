@@ -94,10 +94,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          # Build 177 is version 1.7.7. The tag keeps "build177" so copies that look for it still find updates.
+          VERSION=$(echo "${{ github.run_number }}" | sed 's/./&./g; s/\.$//')
           TAG="v${VERSION}-build${{ github.run_number }}"
           cp app/build/outputs/apk/release/app-release.apk "Derashtudio-${VERSION}.apk"
           git log -1 --pretty=%B > notes.txt
           gh release create "$TAG" "Derashtudio-${VERSION}.apk" \
-            --title "Derashtudio ${VERSION} (build ${{ github.run_number }})" \
+            --title "Derashtudio ${VERSION}" \
             --notes-file notes.txt --target "${{ github.sha }}" --latest

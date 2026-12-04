@@ -31,6 +31,9 @@ final class Updater {
         catch (Exception e) { return 0; }
     }
 
+    /** 177 → "1.7.7". */
+    static String dotted(long build) { return String.join(".", String.valueOf(build).split("")); }
+
     static final class Release { long build; String url; long size; String tag; }
 
     static long buildOf(String tag) {
@@ -62,7 +65,7 @@ final class Updater {
                 if (!manual && now - prefs(c).getLong(key, 0) < 24L * 60 * 60 * 1000) return;
                 prefs(c).edit().putLong(key, now).apply();
                 new Sheet(a).setTitle("Hay una versión nueva")
-                        .setMessage("Versión " + found.build + " · " + Math.max(1, Math.round(found.size / 1_000_000.0)) + " MB. Toca Actualizar, espera la descarga y toca el archivo. Tus proyectos se quedan igual.")
+                        .setMessage("Versión " + dotted(found.build) + " · " + Math.max(1, Math.round(found.size / 1_000_000.0)) + " MB. Toca Actualizar, espera la descarga y toca el archivo. Tus proyectos se quedan igual.")
                         .setNegativeButton("Ahora no", null)
                         .setPositiveButton("Actualizar", (d, w) -> download(a, found)).show();
             });

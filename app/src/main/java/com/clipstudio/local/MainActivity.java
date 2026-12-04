@@ -445,7 +445,7 @@ public class MainActivity extends Activity {
         paintSync(null);
         StudioUi.item(sync,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",this::backupMenu);
         LinearLayout about=StudioUi.section(settingsPage,"Versión","Derashtudio se actualiza solo.");
-        StudioUi.item(about,"Buscar actualización","Tienes la versión "+Updater.installed(this)+".",()->Updater.check(this,true));
+        StudioUi.item(about,"Buscar actualización","Tienes la versión "+Updater.dotted(Updater.installed(this))+".",()->Updater.check(this,true));
 
         LinearLayout back=StudioUi.back(this,"Proyecto",()->{if(working)return;autosave();if(libraryKind!=null)showLibrary(libraryKind);else if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
         editPage.addView(back,new LinearLayout.LayoutParams(-2,-2));
