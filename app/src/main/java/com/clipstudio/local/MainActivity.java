@@ -434,6 +434,8 @@ public class MainActivity extends Activity {
         syncRow=(LinearLayout)sync.getChildAt(sync.getChildCount()-1);
         paintSync(null);
         StudioUi.item(sync,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",this::backupMenu);
+        LinearLayout about=StudioUi.section(settingsPage,"Versión","Derashtudio se actualiza solo.");
+        StudioUi.item(about,"Buscar actualización","Tienes la versión "+Updater.installed(this)+".",()->Updater.check(this,true));
 
         LinearLayout back=StudioUi.back(this,"Proyecto",()->{if(working)return;autosave();if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
         editPage.addView(back,new LinearLayout.LayoutParams(-2,-2));
@@ -2396,7 +2398,7 @@ public class MainActivity extends Activity {
         DriveSync.quiet(this,this::syncDone);
     }
     @Override protected void onResume(){
-        super.onResume();quietSync(false);paintPlanDesign();
+        super.onResume();quietSync(false);paintPlanDesign();Updater.resume(this);Updater.check(this,false);
         // If Android (e.g. Samsung's battery saver) killed the work mid-way, continue where it stopped.
         try{ProcessingJob j=ProcessingJob.read(this);
             if(j!=null&&!ProcessingService.running&&("running".equals(j.data.optString("state"))||"queued".equals(j.data.optString("state")))){
