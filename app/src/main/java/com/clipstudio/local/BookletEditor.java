@@ -84,12 +84,24 @@ public final class BookletEditor extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         build(list);
         // Like the clip editor: scrolling down the settings shrinks the page, so more of the menu shows.
+        // Two sizes with a short animation (following every pixel made the page and the list push each other and shake):
+        // small as soon as you scroll down, full again only back at the very top.
         final int fullH = pageH, smallH = Math.round(pageH * 0.45f);
+        final boolean[] small = {false};
         scroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
-            int target = Math.max(smallH, fullH - sy);
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) page.getLayoutParams();
-            if (lp.height != target) { lp.height = target; page.setLayoutParams(lp); }
-            hint.setVisibility(target < fullH * 0.8f ? View.GONE : View.VISIBLE);
+            boolean want = small[0] ? sy > 0 : sy > dp(24);
+            if (want == small[0]) return;
+            small[0] = want;
+            int from = page.getHeight(), to = want ? smallH : fullH;
+            android.animation.ValueAnimator anim = android.animation.ValueAnimator.ofInt(from, to);
+            anim.setDuration(220);
+            anim.setInterpolator(StudioUi.EASE_OUT);
+            anim.addUpdateListener(x -> {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) page.getLayoutParams();
+                lp.height = (int) x.getAnimatedValue(); page.setLayoutParams(lp);
+            });
+            anim.start();
+            hint.setVisibility(want ? View.GONE : View.VISIBLE);
         });
 
         setContentView(root);
