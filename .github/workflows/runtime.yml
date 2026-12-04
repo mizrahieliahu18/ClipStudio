@@ -1,8 +1,7 @@
 name: Android runtime validation
+# Emulator tests: long (20+ minutes). Run by hand before a big release, not on every push.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 permissions:
   contents: read
 jobs:

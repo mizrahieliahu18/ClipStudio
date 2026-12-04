@@ -7,6 +7,8 @@ permissions:
   contents: write
 jobs:
   build:
+    # Builds only to publish ([firmar] in the commit) or by hand; quick checks go through "Revisión rápida".
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[firmar]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
