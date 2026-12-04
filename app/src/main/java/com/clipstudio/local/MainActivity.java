@@ -935,7 +935,6 @@ public class MainActivity extends Activity {
         return "Hacer "+j;
     }
     private void openEditorial() {
-        if(ProcessingService.running){jobMenu();return;}
         autosave();
         Intent intent=new Intent(this,EditorialActivity.class);
         intent.putExtra("url",youtube.getText().toString());
@@ -981,9 +980,18 @@ public class MainActivity extends Activity {
             options.put("count",count);options.put("limit",limit);options.put("focus",focus);
             options.put("dictionary",rules);options.put("semantic",ai);options.put("deep",deep);options.put("picker",pickerChoice);
             options.put("model",selected.name());
-            autosave();ProcessingJob.create(this,options);startProcessing();
+            autosave();submit(options);
             CreateDrafts.delete(this,editingDraftId);clearCreateForm();showPage(homePage);
         }catch(Exception e){note(e.getMessage());jobMenu();}
+    }
+    /** Starts the job, or puts it in line when another one is running or waiting to be resumed. */
+    private void submit(org.json.JSONObject options)throws Exception{
+        if(ProcessingJob.occupied(this)){
+            int place=ProcessingJob.enqueue(this,options);
+            Popup.show(this,true,"Quedó en la fila",place==1?"Empieza en cuanto termine la tarea de ahora.":"Va en el lugar "+place+". Empieza cuando terminen las de antes.","Entendido",null,null,null);
+            refreshJob();return;
+        }
+        ProcessingJob.create(this,options);startProcessing();
     }
     private void startProcessing(){
         ProcessingService.start(this);
@@ -1046,14 +1054,14 @@ public class MainActivity extends Activity {
             // One number for the whole project (never goes back) + time left; the stage text loses its own percent.
             if(j.data.has("overallPercent")){int pct=j.data.optInt("overallPercent");
                 String stage=message.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim();
-                progressPanel.show(pct+"% · "+j.data.optString("eta","calculando tiempo")+"\n"+stage,pct);}
+                progressPanel.show(pct+"% · "+j.data.optString("eta","calculando tiempo")+queueNote()+"\n"+stage,pct);}
             else progressPanel.show(message);}
         else if(!working&&j.pending()){
             // Any unfinished job shows here with its way back, also one cut off when Android closed the app
             // (it stays marked "running" though nothing is running).
             // A job stopped by an error also stays on screen with its way back (it used to vanish after an update).
             int pct=j.data.optInt("overallPercent",-1);
-            progressPanel.paused((state.equals("error")?"Se detuvo por un error":state.equals("paused")?"En pausa":"Se interrumpió")+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar",Math.max(0,pct));}
+            progressPanel.paused((state.equals("error")?"Se detuvo por un error":state.equals("paused")?"En pausa":"Se interrumpió")+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar"+queueNote(),Math.max(0,pct));}
         else if(!working){progressPanel.busy(false);}
         if(state.equals("error")&&!working&&!("err"+j.id+j.data.optString("message")).equals(lastErrorShown)){
             lastErrorShown="err"+j.id+j.data.optString("message");
@@ -1123,10 +1131,13 @@ public class MainActivity extends Activity {
         ProcessingJob j=ProcessingJob.read(this);
         if(j==null){note("No hay una tarea pendiente.");return;}
         String message=j.data.optString("message");
-        Sheet d=new Sheet(this).setTitle("Procesamiento").setMessage(message).setNeutralButton("Cerrar",null);
+        org.json.JSONArray line=ProcessingJob.queue(this);
+        Sheet d=new Sheet(this).setTitle("Procesamiento").setMessage(message+(line.length()>0?"\n\nEn la fila: "+queueTitles(line):"")).setNeutralButton("Cerrar",null);
         if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->{ProcessingService.pause(this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());});
         else if(j.pending())d.setPositiveButton("Reanudar",(x,w)->{try{startProcessing();}catch(Exception e){note(e.getMessage());}})
-                .setNegativeButton("Descartar",(x,w)->{try{ProcessingJob.discard(this);}catch(Exception e){note(e.getMessage());}});
+                .setNegativeButton("Descartar",(x,w)->{try{ProcessingJob.discard(this);if(ProcessingJob.queue(this).length()>0)startProcessing();}catch(Exception e){note(e.getMessage());}});
+        if(line.length()>0&&!j.pending()&&!ProcessingService.running)d.setPositiveButton("Empezar la fila",(x,w)->startProcessing());
+        if(line.length()>0)d.setNeutralButton("Ver la fila",(x,w)->showQueue());
         else if(!j.clips().isEmpty())d.setPositiveButton("Ver clips",(x,w)->showResults(j.clips(),message));
         if(!ProcessingService.running&&!j.data.optString("editorialFolder").isEmpty()&&!j.pending())d.setNegativeButton("Abrir Word",(x,w)->{Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));
                 if(!j.data.optBoolean("wantWord",true)&&j.data.optBoolean("brief"))i.putExtra("completedOutput","brief");startActivity(i);});
@@ -1134,6 +1145,26 @@ public class MainActivity extends Activity {
         d.show();
     }
     private void showLibrary(){ showFolders(); }
+    private String queueNote(){int n=ProcessingJob.queue(this).length();return n==0?"":" · "+n+" en la fila";}
+    private static String queueTitles(org.json.JSONArray q){
+        StringBuilder b=new StringBuilder();
+        for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);if(o==null)continue;if(b.length()>0)b.append(", ");
+            b.append(o.optString("title",o.optString("kind").equals("export")?"Exportar clips":"Tarea"));}
+        return b.toString();
+    }
+    /** The jobs waiting their turn; tap one to take it out of the line. */
+    private void showQueue(){
+        org.json.JSONArray q=ProcessingJob.queue(this);
+        if(q.length()==0){note("No hay nada en la fila.");return;}
+        CharSequence[] items=new CharSequence[q.length()];
+        for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);String k=o==null?"":o.optString("kind");
+            String what=k.equals("export")?"Exportar clips":k.equals("word")?"Word":"Clase";
+            items[i]=(i+1)+". "+(o==null?"Tarea":o.optString("title",what))+" · "+what;}
+        new Sheet(this).setTitle("En la fila").setMessage("Se hacen en este orden, una tras otra. Toca una para quitarla.").setItems(items,(x,w)->
+            new Sheet(this).setTitle("¿Quitar de la fila?").setMessage(items[w].toString()).setNegativeButton("Cancelar",null)
+                .setPositiveButton("Quitar",(y,z)->{try{ProcessingJob.unqueue(this,w);refreshJob();}catch(Exception e){note(e.getMessage());}}).show())
+            .setNegativeButton("Cerrar",null).show();
+    }
 
     /** Projects tab: one card per video, with its cover, name and what it contains. */
     private LinearLayout folderGrid;
@@ -2022,12 +2053,12 @@ public class MainActivity extends Activity {
     }
     private void exportAll() {
         if(generatedNames.isEmpty()){note("No hay clips para exportar.");return;}
-        if(working||ProcessingService.running){jobMenu();return;}
+        if(working)return;
         autosave();
         try{
             org.json.JSONObject options=new org.json.JSONObject();
             options.put("kind","export");options.put("clips",new org.json.JSONArray(generatedNames));
-            ProcessingJob.create(this,options);startProcessing();showPage(homePage);
+            submit(options);showPage(homePage);
         }catch(Exception e){note(e.getMessage());jobMenu();}
     }
     private int dp(int n) {

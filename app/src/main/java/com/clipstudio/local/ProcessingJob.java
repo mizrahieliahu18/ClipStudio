@@ -31,6 +31,41 @@ final class ProcessingJob {
         options.put("state","queued");options.put("message","Preparando tarea…");
         ProcessingJob j=new ProcessingJob(c,options);j.save();return j;
     }
+    // ---------- the line of jobs waiting their turn ----------
+    private static File queueFile(Context c){return new File(c.getFilesDir(),"processing-queue.json");}
+    /** Something is running or waiting to be resumed: a new job goes in line instead of being refused. */
+    static boolean occupied(Context c){ProcessingJob j=read(c);return ProcessingService.running||(j!=null&&j.pending());}
+    static synchronized JSONArray queue(Context c){
+        try{return new JSONArray(new String(new AtomicFile(queueFile(c)).readFully(),StandardCharsets.UTF_8));}catch(Exception e){return new JSONArray();}
+    }
+    private static void saveQueue(Context c,JSONArray q)throws IOException{
+        AtomicFile f=new AtomicFile(queueFile(c));FileOutputStream out=null;
+        try{out=f.startWrite();out.write(q.toString().getBytes(StandardCharsets.UTF_8));f.finishWrite(out);}
+        catch(IOException e){if(out!=null)f.failWrite(out);throw e;}
+    }
+    /** @return its place in line (1 = next). */
+    static synchronized int enqueue(Context c,JSONObject options)throws Exception{
+        JSONArray q=queue(c);options.put("queuedAt",System.currentTimeMillis());q.put(options);saveQueue(c,q);return q.length();
+    }
+    static synchronized void unqueue(Context c,int index)throws Exception{
+        JSONArray q=queue(c),out=new JSONArray();
+        for(int i=0;i<q.length();i++)if(i!=index)out.put(q.get(i));
+        saveQueue(c,out);
+    }
+    /** The current job is finished or discarded: the next in line becomes the current job. */
+    static synchronized ProcessingJob promote(Context c)throws Exception{
+        ProcessingJob current=read(c);
+        if(current!=null&&current.pending())return null;
+        JSONArray q=queue(c);
+        if(q.length()==0)return null;
+        JSONObject next=q.getJSONObject(0);
+        JSONArray rest=new JSONArray();for(int i=1;i<q.length();i++)rest.put(q.get(i));
+        saveQueue(c,rest);
+        next.put("id",Long.toString(System.currentTimeMillis()));
+        next.put("state","queued");next.put("message","Preparando tarea…");
+        ProcessingJob j=new ProcessingJob(c,next);j.save();return j;
+    }
+
     boolean pending(){String s=data.optString("state");return s.equals("queued")||s.equals("running")||s.equals("paused")||s.equals("error");}
     void save()throws IOException {
         synchronized(ProcessingJob.class){

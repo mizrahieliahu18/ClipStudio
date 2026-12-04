@@ -74,6 +74,17 @@ final class JobProgress {
             double inner = percent >= 0 ? percent / 100.0 : 0;
             return Math.min(1, (i - 1 + inner) / n);
         }
+        // "Redactando el Word · sección 3 de 8": the sections count even before their own percent arrives
+        // (without it the number stood still for minutes and the time left never came).
+        if (phase.equals("write")) {
+            Matcher sec = OF.matcher(text);
+            if (sec.find()) {
+                int i = Integer.parseInt(sec.group(1)), n = Math.max(1, Integer.parseInt(sec.group(2)));
+                boolean ready = text.toLowerCase(Locale.ROOT).contains("lista");
+                double inner = !ready && percent >= 0 ? percent / 100.0 : 0;
+                return Math.min(1, ((ready ? i : i - 1) + inner) / n);
+            }
+        }
         if (phase.equals("brief") && text.toLowerCase(Locale.ROOT).contains("uniendo"))
             return 0.7 + 0.3 * Math.max(0, percent) / 100.0;
         if (phase.equals("brief") && percent >= 0) return 0.7 * percent / 100.0;
@@ -102,6 +113,15 @@ final class JobProgress {
         if (startedAt < 0 || elapsed < 45_000 || done < 0.02) return -1;
         double left = elapsed * (1 - best) / done;
         return (int) Math.max(1, Math.round(left / 60_000.0));
+    }
+
+    /** Minutes since this run started (shown while the time left is not known yet). */
+    int elapsedMinutes(long nowMs) { return startedAt < 0 ? 0 : (int) ((nowMs - startedAt) / 60_000); }
+
+    /** Time left, or how long it has been working when that is not known yet. */
+    static String eta(int minutes, int elapsed) {
+        if (minutes < 0 && elapsed >= 3) return "lleva " + elapsed + " min";
+        return eta(minutes);
     }
 
     static String eta(int minutes) {

@@ -33,4 +33,12 @@ public class JobProgressChecks {
         assertEquals("falta 1 h 10 min", JobProgress.eta(70));
         assertEquals("calculando tiempo", JobProgress.eta(-1));
     }
+
+    @Test public void wordSectionsMoveTheBar() {
+        JobProgress p = new JobProgress(false, true, false, false, true);
+        int a = p.update("Redactando el Word · sección 2 de 8", 0);
+        int b = p.update("Redactando el Word · sección 5 de 8", 1000);
+        assertTrue("sections count: " + a + " → " + b, b > a);
+        assertEquals("lleva 4 min", JobProgress.eta(-1, 4));
+    }
 }

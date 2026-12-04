@@ -58,7 +58,7 @@ public final class ProcessingService extends Service {
         PendingIntent pi=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=new Notification.Builder(this,active?CHANNEL:DONE_CHANNEL)
             .setContentTitle(active?"Derashtudio está trabajando":doneTitle(message))
-            .setContentText(active?stage(message)+(overall==null?"":" · "+(int)Math.floor(overall.fraction()*100)+"% · "+JobProgress.eta(overall.minutesLeft(SystemClock.elapsedRealtime()))):message)
+            .setContentText(active?stage(message)+(overall==null?"":" · "+(int)Math.floor(overall.fraction()*100)+"% · "+JobProgress.eta(overall.minutesLeft(SystemClock.elapsedRealtime()),overall.elapsedMinutes(SystemClock.elapsedRealtime()))):message)
             .setSmallIcon(R.drawable.ic_stat_derash).setContentIntent(pi).setOnlyAlertOnce(active).setOngoing(active)
             .setAutoCancel(!active).setShowWhen(!active);
         if(active){
@@ -91,6 +91,8 @@ public final class ProcessingService extends Service {
         }
         if(running)return START_STICKY;
         job=ProcessingJob.read(this);
+        // Nothing left to resume: take the next job waiting in line.
+        if(job==null||!job.pending()){try{ProcessingJob next=ProcessingJob.promote(this);if(next!=null)job=next;}catch(Exception ignored){}}
         boolean restarted=intent==null;
         if(job==null||!job.pending()||(restarted&&"paused".equals(job.data.optString("state")))){
             startForeground(NOTIFICATION,notification("No hay tareas pendientes.",true));stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return START_NOT_STICKY;
@@ -124,7 +126,7 @@ public final class ProcessingService extends Service {
         if(overall!=null){
             int pct=overall.update(text,now);
             // One-time downloads and first openings have no fair time estimate: say what happens, no "faltan 29 min".
-            eta=text.contains("primera vez")?"":JobProgress.eta(overall.minutesLeft(now));
+            eta=text.contains("primera vez")?"":JobProgress.eta(overall.minutesLeft(now),overall.elapsedMinutes(now));
             try{job.data.put("overall",overall.fraction());job.data.put("eta",eta);job.data.put("overallPercent",pct);}catch(Exception ignored){}
         }
         try{job.update("running",text);}catch(Exception e){throw new IllegalStateException("No se pudo guardar el avance.",e);}
@@ -260,6 +262,22 @@ public final class ProcessingService extends Service {
                     return;
                 }
                 retries=0;
+                // Done: the next job in line starts right away, in the same session.
+                if(finalState.equals("done")&&!pause&&!timeout){
+                    try{ProcessingJob next=ProcessingJob.promote(this);
+                        if(next!=null){
+                            job=next;overall=null;lastStage="";lastEta="";
+                            NotificationManager nm=getSystemService(NotificationManager.class);
+                            nm.notify(DONE_NOTIFICATION,notification(result,false));
+                            nm.notify(NOTIFICATION,notification("Empezando la siguiente tarea de la fila…",true));
+                            try{PowerManager pm=getSystemService(PowerManager.class);wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Derashtudio:processing");
+                                wake.setReferenceCounted(false);wake.acquire(6*60*60*1000L);}catch(Exception ignored){}
+                            job.update("running","Empezando la siguiente tarea de la fila…");
+                            worker.execute(this::execute);
+                            return;
+                        }
+                    }catch(Exception ignored){}
+                }
                 running=false;
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 NotificationManager nm=getSystemService(NotificationManager.class);

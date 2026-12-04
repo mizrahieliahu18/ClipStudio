@@ -447,6 +447,13 @@ public final class EditorialActivity extends Activity {
             getSharedPreferences("writing", MODE_PRIVATE).edit().putString("lastAuthor", speaker.trim()).apply();
             options.put("author",speaker);options.put("date",when);options.put("writer",writerChoice==null?"gemini":writerChoice);
             ProjectFolders.ensure(this,source,heading);
+            if(ProcessingJob.occupied(this)){
+                // Another job is running or waiting: this one goes in line and starts by itself after.
+                int place=ProcessingJob.enqueue(this,options);
+                Popup.show(this,true,"Quedó en la fila",place==1?"Empieza en cuanto termine la tarea de ahora.":"Va en el lugar "+place+". Empieza cuando terminen las de antes.",
+                        "Ir al inicio",this::finish,null,null);
+                return;
+            }
             ProcessingJob j=ProcessingJob.create(this,options);observedJob=j.id;
             ProcessingService.start(this);
             j.data.put("message","Preparando…");showCard(j,true);
@@ -455,6 +462,8 @@ public final class EditorialActivity extends Activity {
         }catch(Exception e){note(e.getMessage());}
     }
     // ---------- one clear card while the class is processed in the background ----------
+    /** "Hacer otra": the form stays open to put another class in line while one is running. */
+    private boolean newWhileBusy;
     private LinearLayout progressCard,cardButtons;private TextView cardTitle,cardStage,cardPercent,cardEta;private ProgressBar cardBar;
     private void buildProgressCard(LinearLayout root){
         progressCard=new LinearLayout(this);progressCard.setOrientation(LinearLayout.VERTICAL);
@@ -505,6 +514,7 @@ public final class EditorialActivity extends Activity {
             if(running){
                 cardButton("Pausar",false,()->{ProcessingService.pause(this);cardTitle.setText("Pausando…");cardEta.setText("");
                     cardBar.setProgressTintList(android.content.res.ColorStateList.valueOf(StudioUi.MUTED));});
+                cardButton("Hacer otra",false,()->{newWhileBusy=true;hideCard();setupPage.setVisibility(View.VISIBLE);});
                 cardButton("Ir al inicio",true,this::finish);
             }else{
                 cardButton("Descartar",false,()->new Sheet(this).setTitle("¿Descartar esta tarea?").setMessage("Se detiene por completo. Lo ya transcrito se queda guardado en el proyecto.")
@@ -543,6 +553,8 @@ public final class EditorialActivity extends Activity {
                 return;
             }
         }
+        if(ProcessingService.running&&newWhileBusy){int pct=j.data.optInt("overallPercent",-1);progressPanel.busy(true);
+            progressPanel.show("Trabajando en otra clase…"+(pct>=0?" "+pct+"%":""),pct);return;}
         if(ProcessingService.running){showCard(j,true);observedJob=j.id;return;}
         String st=j.data.optString("state");
         if(j.pending()){
