@@ -46,6 +46,7 @@ final class ClipLook {
         l.captionAlpha = b.getInt("capAlpha", -1);
         l.speed = Math.max(0.5f, Math.min(2f, b.getFloat("speed", 1f)));
         l.captionScale = Math.max(0.6f, Math.min(1.8f, b.getFloat("capScale", 1f)));
+        l.frameX = b.getFloat("frameX", -1f);
         return l;
     }
 
@@ -60,9 +61,13 @@ final class ClipLook {
         b.putInt("capAlpha", captionAlpha);
         b.putFloat("speed", speed);
         b.putFloat("capScale", captionScale);
+        b.putFloat("frameX", frameX);
     }
 
-    String key() { return titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground + "|" + speed + "|" + captionScale + "|" + captionAlpha; }
+    /** Where the speaker is, left to right (0..1): the vertical crop is centered there. -1 not looked yet, -2 no face. */
+    float frameX = -1f;
+
+    String key() { return frameX + "|" + titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground + "|" + speed + "|" + captionScale + "|" + captionAlpha; }
 
     /** Is the title on screen at this second of a clip that lasts {@code duration}? */
     boolean titleVisible(double t, double duration) {

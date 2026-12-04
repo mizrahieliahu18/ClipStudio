@@ -57,7 +57,7 @@ public final class BookletEditor extends Activity {
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setGravity(Gravity.NO_GRAVITY);
         bar.setPadding(dp(16), dp(8), dp(16), dp(4));
-        bar.addView(StudioUi.back(this, "Ajustes", this::finish));
+        bar.addView(StudioUi.back(this, "Ajustes", this::close));
         TextView title = new TextView(this);
         title.setText("Diseño del folleto"); title.setTextSize(28); title.setTextColor(StudioUi.TEXT);
         title.setTypeface(StudioUi.display(this)); title.setPadding(dp(2), dp(10), 0, 0);
@@ -211,8 +211,9 @@ public final class BookletEditor extends Activity {
         steps.addView(pagesValue, new LinearLayout.LayoutParams(0, -2, 1));
         steps.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
         pages.addView(steps, new LinearLayout.LayoutParams(-1, -2));
+        // 1 → 8 hojas, then "Sin límite" as the top step.
         minus.setOnClickListener(v -> { d.maxPages = d.maxPages == 0 ? 8 : Math.max(1, d.maxPages - 1); paintPages(); BookletDesign.save(this, d); });
-        plus.setOnClickListener(v -> { d.maxPages = d.maxPages == 0 ? 0 : d.maxPages >= 8 ? 0 : d.maxPages + 1; paintPages(); BookletDesign.save(this, d); });
+        plus.setOnClickListener(v -> { if (d.maxPages != 0) d.maxPages = d.maxPages >= 8 ? 0 : d.maxPages + 1; paintPages(); BookletDesign.save(this, d); });
         StudioUi.divider(paper);
         paper.addView(pages);
         paintPages();
@@ -242,8 +243,7 @@ public final class BookletEditor extends Activity {
             name.setTypeface(preview(names[i]));
             row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
             TextView mark = new TextView(this);
-            mark.setText("✓"); mark.setTextSize(18); mark.setTextColor(StudioUi.ACCENT);
-            row.addView(mark);
+            row.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
             marks.add(mark);
             row.setClickable(true);
             row.setOnClickListener(v -> { StudioUi.haptic(v, false); d.font = k; d.customFont = ""; changed(); paintFonts.run(); });
@@ -262,7 +262,7 @@ public final class BookletEditor extends Activity {
         LinearLayout otherRow = (LinearLayout) fonts.getChildAt(fonts.getChildCount() - 1);
         paintFonts = () -> {
             boolean custom = d.customFont != null && !d.customFont.trim().isEmpty();
-            for (int i = 0; i < marks.size(); i++) marks.get(i).setVisibility(!custom && i == d.font ? View.VISIBLE : View.INVISIBLE);
+            for (int i = 0; i < marks.size(); i++) StudioUi.mark(marks.get(i), !custom && i == d.font);
             StudioUi.rowDetailIn(otherRow, custom ? "Usando: " + d.customFont : "Escribe el nombre de cualquier letra");
         };
         paintFonts.run();
@@ -277,6 +277,25 @@ public final class BookletEditor extends Activity {
             public void afterTextChanged(Editable s) { d.footer = s.toString(); changed(); }
         });
         StudioUi.fieldRow(foot, "Texto", "Sale abajo en cada hoja, junto al número de página.", field);
+
+        // Done: saves and goes back to Ajustes with a soft fade.
+        android.widget.Button save = new android.widget.Button(this);
+        save.setText("Guardar diseño");
+        StudioUi.button(save, true);
+        StudioUi.pressable(save, true);
+        save.setOnClickListener(v -> {
+            BookletDesign.save(this, d);
+            Snack.show(this, "Diseño guardado", null, null);
+            v.postDelayed(this::close, 350);
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(52));
+        sp.topMargin = dp(28);
+        list.addView(save, sp);
+    }
+
+    private void close() {
+        finish();
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
 
     private TextView stepper(String label) {

@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
     private List<String> generatedNames = new ArrayList<>();
     private Switch semanticSearch;
     private EditText semanticFocus;
+    private static final int AUDIO_DELAY_MS = 220;
     private final Runnable stopAtEnd = () -> { if (player != null && ready && boundedPlayback && player.isPlaying()) player.pause(); };
     private final Runnable previewLoop = new Runnable() {
         @Override public void run() {
@@ -124,11 +125,13 @@ public class MainActivity extends Activity {
                 if(playIcon!=null)playIcon.setVisibility(player.isPlaying()?android.view.View.GONE:android.view.View.VISIBLE);
                 if(startBox!=null&&!startBox.hasFocus())startBox.setText(clockFine(seconds(start)));
                 if(endBox!=null&&!endBox.hasFocus())endBox.setText(clockFine(seconds(end)));
-                updateOverlay(position);
+                // The screen shows the words a little before the speaker is heard (sound comes out later than
+                // the player reports); the subtitles wait that moment so they match the voice.
+                updateOverlay(player.isPlaying() ? Math.max(0, position - (int) (AUDIO_DELAY_MS * (look != null && look.speed > 0 ? look.speed : 1f))) : position);
                 if (phraseCard != null) phraseCard.follow(position / 1000.0 - seconds(start));
                 if (captionTimeline != null && activePage == editPage) captionTimeline.follow(position / 1000.0 - seconds(start));
             }
-            handler.postDelayed(this, 100);
+            handler.postDelayed(this, player != null && player.isPlaying() ? 40 : 100);
         }
     };
 
@@ -313,9 +316,9 @@ public class MainActivity extends Activity {
         // Which saved folleto design this class uses.
         StudioUi.item(plan,"Diseño del folleto","",()->{
             java.util.List<String[]> designs=BookletDesign.list(this);CharSequence[] items=new CharSequence[designs.size()+1];
-            for(int k=0;k<designs.size();k++)items[k]=(designs.get(k)[0].equals(chosenDesign())?"✓  ":"      ")+designs.get(k)[1];
+            int chosen=0;for(int k=0;k<designs.size();k++){items[k]=designs.get(k)[1];if(designs.get(k)[0].equals(chosenDesign()))chosen=k;}
             items[designs.size()]="Editar diseños…";
-            new Sheet(this).setTitle("Diseño del folleto").setItems(items,(d,w)->{
+            new Sheet(this).setTitle("Diseño del folleto").setChoices(designs.size(),chosen).setItems(items,(d,w)->{
                 if(w==designs.size()){BookletEditor.open(this);return;}
                 getSharedPreferences("wizard",MODE_PRIVATE).edit().putString("design",designs.get(w)[0]).apply();paintPlanDesign();}).show();});
         planDesignRow=(LinearLayout)plan.getChildAt(plan.getChildCount()-1);
@@ -703,8 +706,7 @@ public class MainActivity extends Activity {
         if(kind.equals("batch")){boolean c=j.data.optBoolean("wantClips",true),w=j.data.optBoolean("wantWord",true),b=j.data.optBoolean("brief");
             what=c&&(w||b)?"Tus clips y tu "+(w?"Word":"folleto"):c?"Tus clips":w&&b?"Tu Word y tu folleto":w?"Tu Word":"Tu folleto";}
         final boolean single=what.startsWith("Tu ")&&!what.contains(" y ");
-        TextView dot=new TextView(this);dot.setText("✓");dot.setTextSize(16);dot.setGravity(Gravity.CENTER);dot.setTextColor(StudioUi.ON_ACCENT);
-        dot.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,16));readyCard.addView(dot,new LinearLayout.LayoutParams(dp(32),dp(32)));
+        android.view.View dot=new android.view.View(this);StudioUi.mark(dot,true);readyCard.addView(dot,new LinearLayout.LayoutParams(dp(32),dp(32)));
         LinearLayout t=new LinearLayout(this);t.setOrientation(LinearLayout.VERTICAL);t.setPadding(dp(12),0,dp(8),0);
         TextView a=new TextView(this);a.setText(what+(name.isEmpty()?"":" de "+name)+(single?" está listo":" están listos"));
         a.setTextSize(15);a.setTextColor(StudioUi.TEXT);a.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));a.setMaxLines(2);t.addView(a);
@@ -2302,7 +2304,7 @@ public class MainActivity extends Activity {
     private final Bundle carried=new Bundle();
     private static final String[] CARRY={"segA","segB"};
     private void loadSource(Uri uri, Bundle state) {
-        if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); }
+        if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); look.frameX = -1; player.setFocusX(-1); }
         waveformVersion++;lastExportUri=null;
         source = uri;
         ready = false;
@@ -2322,6 +2324,7 @@ public class MainActivity extends Activity {
             }
             refreshCaptions();
             loadWaveform();
+            ensureFrame();
             autosave();
             if (!working) progressPanel.show("Video listo · " + (m.getDuration() / 1000) + " s");
         });
@@ -2331,6 +2334,16 @@ public class MainActivity extends Activity {
             return true;
         });
         player.setVideoURI(uri);
+    }
+
+    /** Clips made before framing existed: find the speaker once, then the preview and the export center on them. */
+    private void ensureFrame(){
+        if(look.frameX!=-1f||source==null)return;
+        final Uri uri=source;final double a=seconds(start),b=seconds(end);
+        worker.execute(()->{
+            float x=FaceCrop.findX(this,uri,a,b);
+            runOnUiThread(()->{if(isDestroyed()||!uri.equals(source))return;look.frameX=x;player.setFocusX(x);autosave();});
+        });
     }
 
     // ---------- Gemini (optional) ----------
@@ -3105,7 +3118,7 @@ public class MainActivity extends Activity {
         Bundle state = fromCloud(original);
         restoring = true;
         activeTitle=state.getString("clipTitle","");activeReason=state.getString("clipReason","");activeGroup=state.getString("clipGroup","");
-        look=ClipLook.read(state);paintHook();resetHistory();
+        look=ClipLook.read(state);paintHook();resetHistory();player.setFocusX(look.frameX);
         searchResult = null;
         start.setText(state.getString("start", "0"));
         end.setText(state.getString("end", "60"));

@@ -105,6 +105,55 @@ final class FaceCrop implements MatrixTransformation {
         return new FaceCrop(ts, px, py, found);
     }
 
+    /** A still crop centered on {@code x} (0 = left edge, 1 = right edge of the video). */
+    static FaceCrop fixed(float x) {
+        return new FaceCrop(new long[]{0}, new float[]{x}, new float[]{.5f}, true);
+    }
+
+    /**
+     * Where the speaker usually is, left to right (0..1), from a few frames of the clip; -2 if no face was seen.
+     * A wide class video cropped to vertical used to keep the middle, which is often the wall next to the rabbi.
+     */
+    static float findX(Context context, Uri uri, double start, double end) {
+        List<Float> found = new ArrayList<>();
+        try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
+            retriever.setDataSource(context, uri);
+            int count = 8;
+            for (int i = 0; i < count; i++) {
+                double t = start + (end - start) * (i + .5) / count;
+                Bitmap frame = null, rgb = null;
+                try {
+                    frame = retriever.getScaledFrameAtTime(Math.round(t * 1000000), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480);
+                    if (frame == null) continue;
+                    int width = frame.getWidth() & ~1, height = frame.getHeight();
+                    if (width < 2 || height < 2) continue;
+                    Bitmap even = width == frame.getWidth() ? frame : Bitmap.createScaledBitmap(frame, width, height, true);
+                    rgb = even.copy(Bitmap.Config.RGB_565, false);
+                    if (even != frame) even.recycle();
+                    if (rgb == null) continue;
+                    FaceDetector.Face[] faces = new FaceDetector.Face[5];
+                    int total = new FaceDetector(width, height, 5).findFaces(rgb, faces);
+                    float best = -1, bx = -1;
+                    PointF point = new PointF();
+                    for (int j = 0; j < total; j++) {
+                        FaceDetector.Face f = faces[j];
+                        if (f == null || f.confidence() < .35f) continue;
+                        // The biggest face: the one speaking at the front, not the audience.
+                        if (f.eyesDistance() > best) { best = f.eyesDistance(); f.getMidPoint(point); bx = point.x / width; }
+                    }
+                    if (bx >= 0) found.add(bx);
+                } catch (Exception ignored) {
+                } finally {
+                    if (rgb != null) rgb.recycle();
+                    if (frame != null) frame.recycle();
+                }
+            }
+        } catch (Exception e) { return -2; }
+        if (found.isEmpty()) return -2;
+        java.util.Collections.sort(found);
+        return found.get(found.size() / 2);
+    }
+
     @Override public Size configure(int width, int height) {
         float aspect = (float) width / height;
         float target = 9f / 16f;

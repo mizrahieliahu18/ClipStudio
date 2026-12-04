@@ -115,7 +115,8 @@ final class BookletDesign {
         d.marginTop = Math.min(0.25f, d.marginTop); d.marginBottom = Math.min(0.25f, d.marginBottom);
         if (d.marginLeft + d.marginRight > 0.45f) { float k = 0.45f / (d.marginLeft + d.marginRight); d.marginLeft *= k; d.marginRight *= k; }
         if (d.marginTop + d.marginBottom > 0.45f) { float k = 0.45f / (d.marginTop + d.marginBottom); d.marginTop *= k; d.marginBottom *= k; }
-        d.maxPages = p.getInt("maxPages", 0);
+        // Counts up from 2 pages; "Sin límite" comes after 8 (0 = no limit).
+        d.maxPages = p.getInt("pages", 2);
         d.columns = p.getInt("columns", 0);
         File f = logoFile(c, id);
         if (f.isFile() && !p.getBoolean("logoTrimmed", false)) { trim(f); p.edit().putBoolean("logoTrimmed", true).apply(); }
@@ -143,7 +144,7 @@ final class BookletDesign {
                 .putFloat("logoX", d.logoX).putFloat("logoScale", d.logoScale)
                 .putInt("paper", d.paper).putBoolean("landscape", d.landscape)
                 .putFloat("mL", d.marginLeft).putFloat("mR", d.marginRight).putFloat("mT", d.marginTop).putFloat("mB", d.marginBottom)
-                .putBoolean("symmetric", d.symmetric).putInt("maxPages", d.maxPages).putInt("columns", d.columns).apply();
+                .putBoolean("symmetric", d.symmetric).putInt("pages", d.maxPages).putInt("columns", d.columns).apply();
     }
 
     /** Copies the chosen picture as a small PNG (max 700 px), keeping transparency. */

@@ -227,7 +227,10 @@ final class AutoClipEngine {
                 state.putString("source",uri.toString());
                 state.putString("start",Double.toString(a));state.putString("end",Double.toString(b));
                 state.putString("caption",Captions.serialize(captions));
-                state.putString("clipTitle",s.getString("title"));state.putString("clipReason",s.getString("reason"));if(!s.optString("hook").isEmpty()){state.putString("hookTitle",s.optString("hook"));state.putBoolean("hookOn",true);}
+                state.putString("clipTitle",s.getString("title"));state.putString("clipReason",s.getString("reason"));if(!s.optString("hook").isEmpty()){state.putString("hookTitle",s.optString("hook"));}
+                // The suggested title waits in "Título" until you turn it on: it never appears in the video by itself.
+                state.putInt("hookMode",ClipLook.TITLE_OFF);state.putBoolean("hookOn",false);
+                state.putFloat("frameX",FaceCrop.findX(c,uri,a,b));
                 state.putString("clipGroup",jobId);state.putString("youtube",online?url:"");
                 if(segA>=0){state.putString("segA",Double.toString(segA));state.putString("segB",Double.toString(segB));}
                 state.putInt("position",(int)(a*1000));state.putBoolean("interrupted",false);

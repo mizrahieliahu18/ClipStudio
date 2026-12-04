@@ -677,9 +677,10 @@ public final class EditorialActivity extends Activity {
         java.util.List<String[]> all = BookletDesign.list(this);
         String now = design().id;
         CharSequence[] items = new CharSequence[all.size() + 1];
-        for (int i = 0; i < all.size(); i++) items[i] = (all.get(i)[0].equals(now) ? "✓  " : "      ") + all.get(i)[1];
+        int chosen = 0;
+        for (int i = 0; i < all.size(); i++) { items[i] = all.get(i)[1]; if (all.get(i)[0].equals(now)) chosen = i; }
         items[all.size()] = "Editar diseños…";
-        new Sheet(this).setTitle("Diseño del folleto").setItems(items, (d, w) -> {
+        new Sheet(this).setTitle("Diseño del folleto").setChoices(all.size(), chosen).setItems(items, (d, w) -> {
             if (w == all.size()) { BookletEditor.open(this); return; }
             try { project.state.put("design", all.get(w)[0]); project.save(); } catch (Exception ignored) { }
             paintDesignRow();

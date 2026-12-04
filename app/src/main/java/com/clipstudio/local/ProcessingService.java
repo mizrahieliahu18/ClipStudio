@@ -59,7 +59,7 @@ public final class ProcessingService extends Service {
         Notification.Builder b=new Notification.Builder(this,active?CHANNEL:DONE_CHANNEL)
             .setContentTitle(active?"Derashtudio está trabajando":doneTitle(message))
             .setContentText(active?stage(message)+(overall==null?"":" · "+(int)Math.floor(overall.fraction()*100)+"% · "+JobProgress.eta(overall.minutesLeft(SystemClock.elapsedRealtime()))):message)
-            .setSmallIcon(android.R.drawable.ic_menu_manage).setContentIntent(pi).setOnlyAlertOnce(active).setOngoing(active)
+            .setSmallIcon(R.drawable.ic_stat_derash).setContentIntent(pi).setOnlyAlertOnce(active).setOngoing(active)
             .setAutoCancel(!active).setShowWhen(!active);
         if(active){
             b.setCategory(Notification.CATEGORY_PROGRESS);

@@ -189,13 +189,9 @@ final class Sheet extends Dialog {
                     marks.add(mark);
                     paint(mark, checked[i]);
                 } else if (i < choiceCount) {
-                    TextView ring = new TextView(c);
+                    View ring = new View(c);
                     boolean on = i == choiceSelected;
-                    ring.setGravity(Gravity.CENTER);
-                    ring.setTextSize(13);
-                    ring.setText(on ? "✓" : "");
-                    ring.setTextColor(StudioUi.ON_ACCENT);
-                    ring.setBackground(on ? StudioUi.shape(c, StudioUi.ACCENT, 0, 12) : StudioUi.shape(c, 0x00000000, StudioUi.TRACK, 12));
+                    StudioUi.mark(ring, on);
                     row.addView(ring, new LinearLayout.LayoutParams(StudioUi.dp(c, 24), StudioUi.dp(c, 24)));
                     if (on) label.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
                 } else {
@@ -324,9 +320,5 @@ final class Sheet extends Dialog {
         return t;
     }
 
-    private void paint(TextView mark, boolean on) {
-        mark.setText(on ? "✓" : "");
-        mark.setTextColor(StudioUi.ON_ACCENT);
-        mark.setBackground(on ? StudioUi.shape(c, StudioUi.ACCENT, 0, 12) : StudioUi.shape(c, 0x00000000, 0xff555555, 12));
-    }
+    private void paint(TextView mark, boolean on) { mark.setText(""); StudioUi.mark(mark, on); }
 }

@@ -45,8 +45,12 @@ final class VerticalPreview extends TextureView implements TextureView.SurfaceTe
         float scale=Math.max(vw/videoWidth,vh/videoHeight);
         Matrix matrix=new Matrix();
         matrix.setScale(videoWidth*scale/vw,videoHeight*scale/vh,vw/2,vh/2);
+        // Same framing as the export: centered on the speaker, never past the edge of the video.
+        if(focusX>=0){float w=videoWidth*scale,spare=(w-vw)/2;matrix.postTranslate(Math.max(-spare,Math.min(spare,(.5f-focusX)*w)),0);}
         setTransform(matrix);
     }
+    private float focusX=-1;
+    void setFocusX(float x){focusX=x;crop();}
     private void releasePlayer(){
         prepared=false;
         if(player!=null){player.release();player=null;}

@@ -96,6 +96,8 @@ final class ExportEngine {
             sonic.setSpeed(speed); sonic.setPitch(1f);
             audio.add(sonic);
         }
+        // Not following the face: still centered on the speaker (found when the clip was made), not on the middle.
+        if ((crop == null || !crop.foundFace()) && look.frameX >= 0) crop = FaceCrop.fixed(look.frameX);
         if (crop != null && crop.foundFace()) effects.add(crop);
         else effects.add(Presentation.createForWidthAndHeight(OUTPUT_WIDTH, OUTPUT_HEIGHT,
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));

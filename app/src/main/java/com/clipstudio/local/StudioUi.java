@@ -595,6 +595,29 @@ final class StudioUi {
     }
 
     /** A tick-box row; {@code sub} indents it under the row above (an option of that option). */
+    /** The app's one "chosen" mark: turquoise circle with a white ✓; an empty ring when not chosen. */
+    static android.graphics.drawable.Drawable circleMark(Context c, boolean on) {
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        if (!on) { ring.setColor(0x00000000); ring.setStroke(dp(c, 2), TRACK); return ring; }
+        ring.setColor(ACCENT);
+        android.graphics.drawable.Drawable tick = c.getDrawable(R.drawable.ic_check).mutate();
+        tick.setTint(ON_ACCENT);
+        android.graphics.drawable.LayerDrawable both = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{ring, tick});
+        int inset = dp(c, 3);
+        both.setLayerInset(1, inset, inset, inset, inset);
+        return both;
+    }
+    /** Same mark as a check box button (checked / not checked). */
+    static android.graphics.drawable.Drawable circleCheck(Context c) {
+        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_checked}, circleMark(c, true));
+        s.addState(new int[]{}, circleMark(c, false));
+        return s;
+    }
+    /** Puts the mark on a small view (lists of options). */
+    static void mark(View v, boolean on) { v.setBackground(circleMark(v.getContext(), on)); }
+
     static void check(LinearLayout card, String title, String detail, CheckBox box, boolean sub) {
         Context c = card.getContext();
         divider(card);
@@ -605,11 +628,13 @@ final class StudioUi {
         row.setMinimumHeight(dp(c, 60));
         row.setPadding(dp(c, 10), dp(c, 12), dp(c, 16), dp(c, 12)); // all boxes in one column
         box.setText("");
-        box.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}}, new int[]{ACCENT, MUTED}));
+        box.setButtonTintList(null);
+        box.setButtonDrawable(null);
+        box.setBackground(circleCheck(c));
         box.setClickable(false);
         box.setMinWidth(0); box.setMinHeight(0); box.setPadding(0, 0, 0, 0);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(c, 32), dp(c, 32));
-        bp.topMargin = -dp(c, 5); bp.rightMargin = dp(c, 8);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24));
+        bp.topMargin = 0; bp.leftMargin = dp(c, 4); bp.rightMargin = dp(c, 12);
         row.addView(box, bp);
         row.addView(texts(c, title, detail), new LinearLayout.LayoutParams(0, -2, 1));
         row.setClickable(true);
