@@ -198,6 +198,7 @@ public class MainActivity extends Activity {
         status = progressPanel.message;
         tabBar = new StudioUi.TabBar(this);
         shellRoot = StudioUi.shell(this, scroll, progressPanel, tabBar);
+        progressPanel.onCancel(this::confirmCancel);
         progressPanel.setOnClickListener(v -> {
             if (working) { new Sheet(this).setTitle("¿Cancelar?").setMessage("Se detiene lo que se está haciendo en esta pantalla. Lo guardado no se pierde.")
                     .setNegativeButton("Seguir esperando", null).setPositiveButton("Cancelar", (d, w) -> cancelTask()).show(); return; }
@@ -1050,7 +1051,10 @@ public class MainActivity extends Activity {
         }
         if(j==null)return;
         jobStatus.setText(message);
-        if(ProcessingService.running&&!working){progressPanel.busy(true);
+        if(ProcessingService.running&&!working&&ProcessingService.stopping){
+            progressPanel.paused(ProcessingService.cancelAfterStop?"Cancelando…":"Pausando… lo avanzado queda guardado",Math.max(0,j.data.optInt("overallPercent",0)));
+            progressPanel.cancelVisible(false);}
+        else if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.cancelVisible(true);
             // One number for the whole project (never goes back) + time left; the stage text loses its own percent.
             if(j.data.has("overallPercent")){int pct=j.data.optInt("overallPercent");
                 String stage=message.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim();
@@ -1061,8 +1065,9 @@ public class MainActivity extends Activity {
             // (it stays marked "running" though nothing is running).
             // A job stopped by an error also stays on screen with its way back (it used to vanish after an update).
             int pct=j.data.optInt("overallPercent",-1);
+            progressPanel.cancelVisible(true);
             progressPanel.paused((state.equals("error")?"Se detuvo por un error":state.equals("paused")?"En pausa":"Se interrumpió")+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar"+queueNote(),Math.max(0,pct));}
-        else if(!working){progressPanel.busy(false);}
+        else if(!working){progressPanel.busy(false);progressPanel.clearStopped();progressPanel.cancelVisible(false);}
         if(state.equals("error")&&!working&&!("err"+j.id+j.data.optString("message")).equals(lastErrorShown)){
             lastErrorShown="err"+j.id+j.data.optString("message");
             Popup.show(this,false,"Se detuvo por un error",message.replace(" · Puedes reanudar desde Inicio.",""),"Reanudar",
@@ -1133,9 +1138,9 @@ public class MainActivity extends Activity {
         String message=j.data.optString("message");
         org.json.JSONArray line=ProcessingJob.queue(this);
         Sheet d=new Sheet(this).setTitle("Procesamiento").setMessage(message+(line.length()>0?"\n\nEn la fila: "+queueTitles(line):"")).setNeutralButton("Cerrar",null);
-        if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->{ProcessingService.pause(this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());});
+        if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->{ProcessingService.pause(this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());progressPanel.cancelVisible(false);});
         else if(j.pending())d.setPositiveButton("Reanudar",(x,w)->{try{startProcessing();}catch(Exception e){note(e.getMessage());}})
-                .setNegativeButton("Descartar",(x,w)->{try{ProcessingJob.discard(this);if(ProcessingJob.queue(this).length()>0)startProcessing();}catch(Exception e){note(e.getMessage());}});
+                .setNegativeButton("Descartar",(x,w)->{try{ProcessingService.cancel(this);progressPanel.clearStopped();refreshJob();}catch(Exception e){note(e.getMessage());}});
         if(line.length()>0&&!j.pending()&&!ProcessingService.running)d.setPositiveButton("Empezar la fila",(x,w)->startProcessing());
         if(line.length()>0)d.setNeutralButton("Ver la fila",(x,w)->showQueue());
         else if(!j.clips().isEmpty())d.setPositiveButton("Ver clips",(x,w)->showResults(j.clips(),message));
@@ -1145,6 +1150,13 @@ public class MainActivity extends Activity {
         d.show();
     }
     private void showLibrary(){ showFolders(); }
+    private void confirmCancel(){
+        new Sheet(this).setTitle("¿Cancelar esta tarea?").setMessage("Se detiene y se quita. Lo que ya quedó guardado en el proyecto se conserva."+(ProcessingJob.queue(this).length()>0?" Luego empieza la siguiente de la fila.":""))
+            .setNegativeButton("Seguir",null).setPositiveButton("Cancelar tarea",(d,w)->{
+                try{ProcessingService.cancel(this);}catch(Exception e){note(e.getMessage());}
+                if(ProcessingService.running)progressPanel.paused("Cancelando…",progressPanel.bar.getProgress());else progressPanel.clearStopped();
+                progressPanel.cancelVisible(false);refreshJob();}).show();
+    }
     private String queueNote(){int n=ProcessingJob.queue(this).length();return n==0?"":" · "+n+" en la fila";}
     private static String queueTitles(org.json.JSONArray q){
         StringBuilder b=new StringBuilder();

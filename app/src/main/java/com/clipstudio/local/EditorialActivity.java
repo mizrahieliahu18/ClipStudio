@@ -518,7 +518,7 @@ public final class EditorialActivity extends Activity {
                 cardButton("Ir al inicio",true,this::finish);
             }else{
                 cardButton("Descartar",false,()->new Sheet(this).setTitle("¿Descartar esta tarea?").setMessage("Se detiene por completo. Lo ya transcrito se queda guardado en el proyecto.")
-                    .setNegativeButton("Cancelar",null).setPositiveButton("Descartar",(d,w)->{try{ProcessingJob.discard(this);}catch(Exception e){note(e.getMessage());}hideCard();}).show());
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Descartar",(d,w)->{try{ProcessingService.cancel(this);}catch(Exception e){note(e.getMessage());}hideCard();progressPanel.clearStopped();}).show());
                 cardButton("Reanudar",true,()->{ProcessingService.start(this);cardTitle.setText("Reanudando…");});
             }
         }
@@ -555,7 +555,9 @@ public final class EditorialActivity extends Activity {
         }
         if(ProcessingService.running&&newWhileBusy){int pct=j.data.optInt("overallPercent",-1);progressPanel.busy(true);
             progressPanel.show("Trabajando en otra clase…"+(pct>=0?" "+pct+"%":""),pct);return;}
-        if(ProcessingService.running){showCard(j,true);observedJob=j.id;return;}
+        if(ProcessingService.running){showCard(j,true);observedJob=j.id;
+            if(ProcessingService.stopping){cardTitle.setText(ProcessingService.cancelAfterStop?"Cancelando…":"Pausando…");cardEta.setText("");}
+            return;}
         String st=j.data.optString("state");
         if(j.pending()){
             showCard(j,false);

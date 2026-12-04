@@ -37,8 +37,18 @@ public final class ProcessingService extends Service {
         Intent i=new Intent(c,ProcessingService.class).setAction(START);
         c.startForegroundService(i);
     }
+    /** Set the moment "Pausar" or "Cancelar" is tapped, until the work has really stopped (the screen says "Pausando…"). */
+    static volatile boolean stopping=false;
+    /** "Cancelar": once stopped, the job is discarded instead of left paused. */
+    static volatile boolean cancelAfterStop=false;
     static void pause(Context c){
-        if(running)c.startService(new Intent(c,ProcessingService.class).setAction(PAUSE));
+        if(running){stopping=true;c.startService(new Intent(c,ProcessingService.class).setAction(PAUSE));}
+    }
+    /** Stops and throws the job away (what was already saved in the project stays). The next one in line starts. */
+    static void cancel(Context c)throws Exception{
+        if(running){cancelAfterStop=true;pause(c);return;}
+        ProcessingJob.discard(c);
+        if(ProcessingJob.queue(c).length()>0)start(c);
     }
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
@@ -86,7 +96,6 @@ public final class ProcessingService extends Service {
             pause=true;YouTubeEngine.stopDownloads();
             // Stop right away, not at the end of the block being transcribed (that could take minutes).
             if(running)WhisperEngine.abort();
-            try{if(job!=null&&running)job.update("running","Pausando… lo avanzado queda guardado");}catch(Exception ignored){}
             return START_NOT_STICKY;
         }
         if(running)return START_STICKY;
@@ -97,7 +106,7 @@ public final class ProcessingService extends Service {
         if(job==null||!job.pending()||(restarted&&"paused".equals(job.data.optString("state")))){
             startForeground(NOTIFICATION,notification("No hay tareas pendientes.",true));stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return START_NOT_STICKY;
         }
-        pause=false;timeout=false;running=true;
+        pause=false;timeout=false;running=true;stopping=false;cancelAfterStop=false;
         try{
             int type=Build.VERSION.SDK_INT>=35?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING:ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
             startForeground(NOTIFICATION,notification("Preparando conferencia…",true),type);
@@ -241,6 +250,7 @@ public final class ProcessingService extends Service {
         }catch(CancellationException e){state="paused";message="Tarea pausada. Reanuda desde Inicio.";}
         catch(Exception|LinkageError e){state=pause||timeout?"paused":"error";message=(state.equals("paused")?"Tarea pausada.":"Error: "+e.getMessage())+" · Puedes reanudar desde Inicio.";}
         finally{
+            if(cancelAfterStop&&state.equals("paused")){state="discarded";message="Tarea cancelada. Lo ya guardado en el proyecto se conserva.";}
             if(timeout){state="paused";message="Android limitó el tiempo de procesamiento. Abre Derashtudio para reanudar.";}
             try{job.update(state,message);}catch(Exception ignored){}
             final String result=message,finalState=state;
@@ -262,13 +272,16 @@ public final class ProcessingService extends Service {
                     return;
                 }
                 retries=0;
-                // Done: the next job in line starts right away, in the same session.
-                if(finalState.equals("done")&&!pause&&!timeout){
+                boolean cancelled=finalState.equals("discarded");
+                stopping=false;cancelAfterStop=false;
+                // Done (or cancelled): the next job in line starts right away, in the same session.
+                if((finalState.equals("done")&&!pause&&!timeout)||cancelled){
+                    pause=false;
                     try{ProcessingJob next=ProcessingJob.promote(this);
                         if(next!=null){
                             job=next;overall=null;lastStage="";lastEta="";
                             NotificationManager nm=getSystemService(NotificationManager.class);
-                            nm.notify(DONE_NOTIFICATION,notification(result,false));
+                            if(!cancelled)nm.notify(DONE_NOTIFICATION,notification(result,false));
                             nm.notify(NOTIFICATION,notification("Empezando la siguiente tarea de la fila…",true));
                             try{PowerManager pm=getSystemService(PowerManager.class);wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Derashtudio:processing");
                                 wake.setReferenceCounted(false);wake.acquire(6*60*60*1000L);}catch(Exception ignored){}
@@ -283,7 +296,7 @@ public final class ProcessingService extends Service {
                 NotificationManager nm=getSystemService(NotificationManager.class);
                 nm.cancel(NOTIFICATION);
                 // A pause you asked for needs no notification; only results and real stops do.
-                if(!(finalState.equals("paused")&&!timeout))nm.notify(DONE_NOTIFICATION,notification(result,false));
+                if(!(finalState.equals("paused")&&!timeout)&&!cancelled)nm.notify(DONE_NOTIFICATION,notification(result,false));
                 stopSelf();
             });
         }

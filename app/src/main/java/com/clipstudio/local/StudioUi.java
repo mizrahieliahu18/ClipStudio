@@ -344,6 +344,13 @@ final class StudioUi {
     static final class ProgressPanel extends LinearLayout {
         final TextView message;
         final ProgressBar bar;
+        final TextView cancel;
+        private Runnable onCancel;
+        /** Shows "Cancelar" while a background job is running or stopped; null hides it. */
+        void onCancel(Runnable r) { onCancel = r; cancel.setOnClickListener(r == null ? null : v -> r.run()); }
+        void cancelVisible(boolean on) { cancel.setVisibility(on && onCancel != null ? VISIBLE : GONE); }
+        /** Nothing left to show (the job was discarded or finished): the red stopped card goes away. */
+        void clearStopped() { if (alerting) { alert(false); cancelVisible(false); if (!busy) setVisibility(GONE); } }
         private boolean busy;
         private static final Pattern PERCENT = Pattern.compile("(?<!\\d)(\\d{1,3})\\s*%");
         ProgressPanel(Context c) {
@@ -359,7 +366,17 @@ final class StudioUi {
             message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             message.setMaxLines(2);
             message.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            addView(message, new LayoutParams(-1, -2));
+            LinearLayout top = new LinearLayout(c);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(message, new LayoutParams(0, -2, 1));
+            // "Cancelar" right on the bar: stops the job and throws it away (asks first).
+            cancel = new TextView(c);
+            cancel.setText("Cancelar"); cancel.setTextSize(13); cancel.setTextColor(ALERT);
+            cancel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            cancel.setPadding(dp(c, 12), dp(c, 6), 0, dp(c, 6));
+            cancel.setVisibility(GONE);
+            top.addView(cancel);
+            addView(top, new LayoutParams(-1, -2));
             bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
