@@ -145,7 +145,13 @@ public final class EditorialActivity extends Activity {
         layout=documentPage;
         // Document: shown as a printed page; "Editar" swaps it for the editable text.
         LinearLayout top = new LinearLayout(this); top.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        LinearLayout backDoc = StudioUi.back(this, "Datos de la clase", () -> { if (!working) { saveEdit(); showDocument(false); } });
+        // Opened from a project: the arrow goes back to that project, not to the "new class" form.
+        boolean fromProject = getIntent().getStringExtra("completedFolder") != null;
+        LinearLayout backDoc = StudioUi.back(this, fromProject ? "Proyecto" : "Datos de la clase", () -> {
+            if (working) return;
+            saveEdit();
+            if (fromProject) finish(); else showDocument(false);
+        });
         top.addView(backDoc, new LinearLayout.LayoutParams(0, -2, 1));
         editToggle = new TextView(this); editToggle.setText("Editar"); editToggle.setTextSize(15); editToggle.setGravity(android.view.Gravity.CENTER);
         editToggle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
