@@ -444,7 +444,7 @@ public class MainActivity extends Activity {
         LinearLayout about=StudioUi.section(settingsPage,"Versión","Derashtudio se actualiza solo.");
         StudioUi.item(about,"Buscar actualización","Tienes la versión "+Updater.installed(this)+".",()->Updater.check(this,true));
 
-        LinearLayout back=StudioUi.back(this,"Proyecto",()->{if(working)return;autosave();if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
+        LinearLayout back=StudioUi.back(this,"Proyecto",()->{if(working)return;autosave();if(libraryKind!=null)showLibrary(libraryKind);else if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
         editPage.addView(back,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout editHead=new LinearLayout(this);editHead.setGravity(Gravity.CENTER_VERTICAL);
         TextView editTitle=new TextView(this);editTitle.setText("Editar clip");editTitle.setTextSize(28);editTitle.setTextColor(StudioUi.TEXT);editTitle.setTypeface(StudioUi.display(this));
@@ -879,7 +879,10 @@ public class MainActivity extends Activity {
         int clipsTotal=drafts.names().length,docs=0;
         for(ProjectFolders.Folder f:list)if(ProjectFolders.hasDocument(this,f,"full"))docs++;
         String[][] stats={{String.valueOf(list.size()),list.size()==1?"proyecto":"proyectos"},{String.valueOf(clipsTotal),clipsTotal==1?"clip":"clips"},{String.valueOf(docs),docs==1?"documento":"documentos"}};
-        for(int i=0;i<3;i++){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(10);statsRow.addView(stat(stats[i][0],stats[i][1]),p);}
+        Runnable[] opens={this::showFolders,()->showLibrary("clips"),()->showLibrary("docs")};
+        for(int i=0;i<3;i++){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(10);
+            android.view.View st=stat(stats[i][0],stats[i][1]);final Runnable go=opens[i];
+            st.setClickable(true);st.setOnClickListener(v->{if(!working)go.run();});StudioUi.pressable(st);statsRow.addView(st,p);}
         statsLabel.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);statsRow.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
         for(int i=0;i<Math.min(6,list.size());i++){
             ProjectFolders.Folder f=list.get(i);
@@ -1121,7 +1124,7 @@ public class MainActivity extends Activity {
     /** Projects tab: one card per video, with its cover, name and what it contains. */
     private LinearLayout folderGrid;
     private void showFolders(){
-        foldersPage.removeAllViews();currentFolder=null;folderGrid=null;cloudIcons.clear();
+        foldersPage.removeAllViews();currentFolder=null;folderGrid=null;cloudIcons.clear();libraryKind=null;
         LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
         TextView ht=new TextView(this);ht.setText("Proyectos");ht.setTextSize(24);ht.setTextColor(StudioUi.TEXT);ht.setTypeface(StudioUi.display(this));
         head.addView(ht,new LinearLayout.LayoutParams(0,-2,1));
@@ -1269,7 +1272,7 @@ public class MainActivity extends Activity {
 
     /** Inside a project: cover, name and the three sections. */
     private void showFolder(ProjectFolders.Folder f){
-        currentFolder=f;folderPage.removeAllViews();cloudIcons.clear();
+        currentFolder=f;folderPage.removeAllViews();cloudIcons.clear();libraryKind=null;
         folderPage.addView(coverView(f,16,9));
         LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         header.setPadding(0,StudioUi.dp(this,14),0,StudioUi.dp(this,16));
@@ -1293,6 +1296,32 @@ public class MainActivity extends Activity {
         documentRow(f,"full","Word","Documento completo de la clase");
         documentRow(f,"brief","Folleto","Versión corta para imprimir");
         showPage(folderPage);
+    }
+
+    /** From "Tu biblioteca": only clips, or only documents, grouped by project. */
+    private String libraryKind;
+    private void showLibrary(String kind){
+        boolean clipsOnly=kind.equals("clips");
+        folderPage.removeAllViews();cloudIcons.clear();
+        folderPage.addView(StudioUi.back(this,"Inicio",()->{libraryKind=null;showPage(homePage);}),new LinearLayout.LayoutParams(-2,-2));
+        TextView title=new TextView(this);title.setText(clipsOnly?"Clips":"Documentos");title.setTextSize(28);title.setTextColor(StudioUi.TEXT);
+        title.setTypeface(StudioUi.display(this));title.setPadding(0,dp(10),0,dp(6));folderPage.addView(title);
+        boolean any=false;
+        for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts)){
+            List<String> clips=clipsOnly?ProjectFolders.clips(drafts,f):new ArrayList<>();
+            boolean full=!clipsOnly&&ProjectFolders.hasDocument(this,f,"full"),brief=!clipsOnly&&ProjectFolders.hasDocument(this,f,"brief");
+            if(clipsOnly?clips.isEmpty():!full&&!brief)continue;
+            any=true;
+            TextView head=new TextView(this);head.setText(f.name+"  ›");head.setTextSize(18);head.setTextColor(StudioUi.TEXT);
+            head.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));head.setPadding(dp(4),dp(18),0,dp(10));
+            head.setOnClickListener(v->{if(!working)showFolder(f);});folderPage.addView(head);
+            currentFolder=f;
+            if(clipsOnly){LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);folderPage.addView(group);for(String clip:clips)clipItem(group,clip);}
+            else{if(full)documentRow(f,"full","Word","Documento completo de la clase");if(brief)documentRow(f,"brief","Folleto","Versión corta para imprimir");}
+        }
+        currentFolder=null;libraryKind=kind;
+        if(!any)label(folderPage,clipsOnly?"Todavía no hay clips.":"Todavía no hay documentos.");
+        showPage(folderPage);StudioUi.stagger(folderPage);
     }
 
     private void clipItem(LinearLayout list,String clip){
@@ -1814,7 +1843,10 @@ public class MainActivity extends Activity {
         };
         e.setOnEditorActionListener((v,id,ev)->{apply.run();e.clearFocus();
             ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(),0);return true;});
-        e.setOnFocusChangeListener((v,f)->{if(!f)apply.run();});
+        // Tap = the whole time is selected, ready to type over. The keyboard opening shrinks the video and moves the
+        // box, which used to drop the selection: it is selected again once the layout settles.
+        e.setOnFocusChangeListener((v,f)->{if(!f)apply.run();else{e.postDelayed(()->{if(e.hasFocus())e.selectAll();},120);e.postDelayed(()->{if(e.hasFocus())e.selectAll();},400);}});
+        e.setOnClickListener(v->{if(e.hasFocus())e.selectAll();});
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);p.leftMargin=dp(4);p.rightMargin=dp(4);box.addView(e,p);
         controls.add(e);
         return e;
@@ -3109,7 +3141,9 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if(working){note("Hay una operación en curso.");return;}
         autosave();
+        if(activePage==editPage&&libraryKind!=null){showLibrary(libraryKind);return;}
         if(activePage==editPage&&currentFolder!=null){showFolder(currentFolder);return;}
+        if(activePage==folderPage&&libraryKind!=null){libraryKind=null;showPage(homePage);return;}
         if(activePage==editPage||activePage==folderPage){showFolders();return;}
         if(activePage!=homePage){showPage(homePage);return;}super.onBackPressed();
     }
