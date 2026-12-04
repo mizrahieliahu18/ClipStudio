@@ -232,6 +232,17 @@ final class ProjectFolders {
         return false;
     }
 
+    /** Only the project's Word ("full") or folleto ("brief"); clips and transcription stay. */
+    static synchronized void deleteDocument(Context c, Folder f, String output) throws Exception {
+        for (EditorialProject.Summary p : EditorialProject.summaries(c)) if (key(p.key).equals(f.key()))
+            for (EditorialProject e : EditorialProject.byFolder(c, p.folder.getName())) e.clearOutput(output);
+    }
+
+    /** Only the project's clips (and their pictures). */
+    static synchronized void deleteClips(Context c, DraftStore drafts, Folder f) {
+        for (String name : clips(drafts, f)) { drafts.delete(name); thumbFile(c, "clip-" + name).delete(); }
+    }
+
     /** Deletes the folder with its clips, Word, folleto, transcripts and thumbnails. Gallery MP4s stay. */
     static synchronized void delete(Context c, DraftStore drafts, Folder f) throws Exception {
         for (String name : clips(drafts, f)) {

@@ -31,11 +31,15 @@ final class FaceCrop implements MatrixTransformation {
     boolean foundFace() { return foundFace; }
 
     static FaceCrop scan(Context context, Uri uri, double start, double end,
+                         YouTubeEngine.Status status) throws Exception { return scan(context, uri, start, end, -1, status); }
+
+    /** @param person where the chosen person is (0..1, -1 = not chosen): the face nearest to them is followed. */
+    static FaceCrop scan(Context context, Uri uri, double start, double end, float person,
                          YouTubeEngine.Status status) throws Exception {
         List<Long> times = new ArrayList<>();
         List<Float> xs = new ArrayList<>(), ys = new ArrayList<>();
-        float x = .5f, y = .5f;
-        boolean found = false;
+        float x = person >= 0 ? person : .5f, y = .5f;
+        boolean found = person >= 0;
         try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
             retriever.setDataSource(context, uri);
             double length = end - start;
@@ -46,7 +50,7 @@ final class FaceCrop implements MatrixTransformation {
                 Bitmap frame = null, rgb = null;
                 try {
                     frame = retriever.getScaledFrameAtTime(Math.round((start + t) * 1000000),
-                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480);
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 800, 800);
                     if (frame != null) {
                         int width = frame.getWidth() & ~1;
                         int height = frame.getHeight();
@@ -118,12 +122,12 @@ final class FaceCrop implements MatrixTransformation {
         List<Float> found = new ArrayList<>();
         try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
             retriever.setDataSource(context, uri);
-            int count = 8;
+            int count = 12;
             for (int i = 0; i < count; i++) {
                 double t = start + (end - start) * (i + .5) / count;
                 Bitmap frame = null, rgb = null;
                 try {
-                    frame = retriever.getScaledFrameAtTime(Math.round(t * 1000000), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480);
+                    frame = retriever.getScaledFrameAtTime(Math.round(t * 1000000), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 800, 800);
                     if (frame == null) continue;
                     int width = frame.getWidth() & ~1, height = frame.getHeight();
                     if (width < 2 || height < 2) continue;
@@ -137,7 +141,7 @@ final class FaceCrop implements MatrixTransformation {
                     PointF point = new PointF();
                     for (int j = 0; j < total; j++) {
                         FaceDetector.Face f = faces[j];
-                        if (f == null || f.confidence() < .35f) continue;
+                        if (f == null || f.confidence() < .3f) continue;
                         // The biggest face: the one speaking at the front, not the audience.
                         if (f.eyesDistance() > best) { best = f.eyesDistance(); f.getMidPoint(point); bx = point.x / width; }
                     }

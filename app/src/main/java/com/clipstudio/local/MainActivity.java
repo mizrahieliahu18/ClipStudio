@@ -1493,7 +1493,7 @@ public class MainActivity extends Activity {
                     if(w==0)pick.run();else{cover.delete();getSharedPreferences("covers",MODE_PRIVATE).edit().remove(f.key()).apply();if(fromList)showFolders();else showFolder(f);}}).show();
             else pick.run();
         });
-        labels.add("Eliminar proyecto");actions.add(()->confirmDeleteFolder(f));
+        labels.add("Eliminar…");actions.add(()->deleteFromProject(f));
         menu(menuAnchor,labels.toArray(new String[0]),actions.toArray(new Runnable[0]));
     }
 
@@ -1758,7 +1758,10 @@ public class MainActivity extends Activity {
         if(styleCardView.getParent()!=null)((android.view.ViewGroup)styleCardView.getParent()).removeView(styleCardView);
         LinearLayout.LayoutParams scp=new LinearLayout.LayoutParams(-1,-2);scp.topMargin=dp(24);looks.addView(styleCardView,scp);
         LinearLayout face=StudioUi.section(looks,"Encuadre",null);
-        StudioUi.toggle(face,"Seguir la cara del rabino","Para videos horizontales. Revisa con «Ver muestra real».",faceTracking);
+        StudioUi.item(face,"Persona en el centro","",this::pickPerson);
+        personRow=(LinearLayout)face.getChildAt(face.getChildCount()-1);
+        paintPersonRow();
+        StudioUi.toggle(face,"Seguir a la persona","Para videos horizontales: el cuadro se mueve con ella. Revisa con «Ver muestra real».",faceTracking);
         // Hidden pieces that other code still reads (spinners).
         for(android.view.View v:keep)if(v!=head&&v!=presets&&v!=colorRow&&v!=backLineView&&v!=styleCardView&&v.getParent()==null){v.setVisibility(android.view.View.GONE);looks.addView(v);}
         paintHook();
@@ -1943,8 +1946,22 @@ public class MainActivity extends Activity {
     }
 
     private void editMenu(){
-        menu(menuAnchor,new String[]{"Guardar ahora","Inicio y fin exactos","Volver a generar subtítulos","Actualizar onda","Compartir el último MP4"},
-            new Runnable[]{this::saveProject,this::exactTrim,this::transcribe,this::loadWaveform,this::shareLastExport});
+        menu(menuAnchor,new String[]{"Guardar ahora","Inicio y fin exactos","Volver a generar subtítulos","Actualizar onda","Compartir el último MP4","Eliminar el clip"},
+            new Runnable[]{this::saveProject,this::exactTrim,this::transcribe,this::loadWaveform,this::shareLastExport,this::deleteOpenClip});
+    }
+    /** The clip on screen: deleted after asking, then back to its project. */
+    private void deleteOpenClip(){
+        if(working||openProjectName==null)return;
+        String clip=openProjectName;
+        ProjectFolders.Folder owner=currentFolder;
+        if(owner==null)for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(ProjectFolders.clips(drafts,f).contains(clip)){owner=f;break;}
+        final ProjectFolders.Folder f=owner;
+        new Sheet(this).setTitle("¿Eliminar el clip?")
+            .setMessage("Se borra este clip y sus subtítulos. Si ya lo exportaste, el MP4 de la galería se queda.")
+            .setNegativeButton("Cancelar",null)
+            .setPositiveButton("Eliminar",(d,w)->{try{player.stopPlayback();}catch(Exception ignored){}
+                drafts.delete(clip);ProjectFolders.thumbFile(this,"clip-"+clip).delete();openProjectName=null;source=null;ready=false;
+                note("Clip eliminado");if(f!=null)showFolder(f);else showFolders();}).show();
     }
     /** Exact start/end in seconds, for the rare case the waveform is not precise enough. */
     private void exactTrim(){
@@ -1964,6 +1981,27 @@ public class MainActivity extends Activity {
         sheet.show();
     }
 
+    /** From the project: choose what to delete — clips, Word, folleto, or the whole project. */
+    private void deleteFromProject(ProjectFolders.Folder f){
+        java.util.List<String> labels=new java.util.ArrayList<>();java.util.List<Runnable> actions=new java.util.ArrayList<>();
+        int clips=ProjectFolders.clips(drafts,f).size();
+        if(clips>0){labels.add(clips==1?"Solo el clip":"Solo los "+clips+" clips");actions.add(()->confirmPart(f,"clips",clips==1?"el clip":"los "+clips+" clips"));}
+        if(ProjectFolders.hasDocument(this,f,"full")){labels.add("Solo el Word");actions.add(()->confirmPart(f,"full","el Word"));}
+        if(ProjectFolders.hasDocument(this,f,"brief")){labels.add("Solo el folleto");actions.add(()->confirmPart(f,"brief","el folleto"));}
+        labels.add("Todo el proyecto");actions.add(()->confirmDeleteFolder(f));
+        new Sheet(this).setTitle("Eliminar de «"+f.name+"»").setItems(labels.toArray(new CharSequence[0]),(d,w)->actions.get(w).run()).show();
+    }
+    private void confirmPart(ProjectFolders.Folder f,String part,String what){
+        new Sheet(this).setTitle("¿Eliminar "+what+"?")
+            .setMessage(part.equals("clips")?"El Word, el folleto y la transcripción se quedan. Los MP4 de la galería también.":"Lo demás del proyecto se queda, y la clase transcrita también: lo puedes rehacer.")
+            .setNegativeButton("Cancelar",null)
+            .setPositiveButton("Eliminar",(d,w)->{
+                try{if(part.equals("clips")){ProjectFolders.deleteClips(this,drafts,f);openProjectName=null;}else ProjectFolders.deleteDocument(this,f,part);
+                    note(Character.toUpperCase(what.charAt(0))+what.substring(1)+(what.startsWith("los")?" eliminados":" eliminado"));
+                    if(currentFolder!=null)showFolder(f);else showFolders();}
+                catch(Exception e){note("No se pudo eliminar.");}
+            }).show();
+    }
     private void confirmDeleteFolder(ProjectFolders.Folder f){
         int clips=ProjectFolders.clips(drafts,f).size();
         new Sheet(this).setTitle("¿Eliminar «"+f.name+"»?")
@@ -2396,13 +2434,58 @@ public class MainActivity extends Activity {
         player.setVideoURI(uri);
     }
 
+    private LinearLayout personRow;
+    private void paintPersonRow(){if(personRow!=null)StudioUi.rowDetailIn(personRow,look.frameX>=0?"Elegida · toca para cambiar":"Toca para elegir a quien habla");}
+
+    /** "Toca a la persona que habla": a frame of the class with the vertical box over the chosen person. */
+    private void pickPerson(){
+        if(source==null||!ready||working)return;
+        final Uri uri=source;final double t=(seconds(start)+seconds(end))/2;
+        progressPanel.show("Abriendo el video…");
+        worker.execute(()->{
+            android.graphics.Bitmap frame=null;
+            try(android.media.MediaMetadataRetriever m=new android.media.MediaMetadataRetriever()){
+                m.setDataSource(this,uri);frame=m.getScaledFrameAtTime(Math.round(t*1000000),android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,1280,1280);
+            }catch(Exception ignored){}
+            final android.graphics.Bitmap f=frame;
+            runOnUiThread(()->{progressPanel.show("");if(isDestroyed())return;if(f==null){note("No se pudo leer el video.");return;}showPersonPicker(f);});
+        });
+    }
+    private void showPersonPicker(android.graphics.Bitmap frame){
+        final float[] sel={look.frameX>=0?look.frameX:.5f};
+        android.view.View pick=new android.view.View(this){
+            final android.graphics.Paint shade=new android.graphics.Paint(),line=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            {shade.setColor(0x99000000);line.setStyle(android.graphics.Paint.Style.STROKE);line.setStrokeWidth(dp(3));line.setColor(StudioUi.ACCENT);}
+            @Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);setMeasuredDimension(width,Math.round(width*frame.getHeight()/(float)frame.getWidth()));}
+            @Override protected void onDraw(android.graphics.Canvas c){
+                int w=getWidth(),h=getHeight();
+                c.drawBitmap(frame,null,new android.graphics.Rect(0,0,w,h),null);
+                // What the vertical clip keeps: a 9:16 box the height of the picture, around the chosen person.
+                float bw=Math.min(w,h*9f/16f),cx=Math.max(bw/2,Math.min(w-bw/2,sel[0]*w));
+                c.drawRect(0,0,cx-bw/2,h,shade);c.drawRect(cx+bw/2,0,w,h,shade);
+                c.drawRoundRect(cx-bw/2+dp(2),dp(2),cx+bw/2-dp(2),h-dp(2),dp(8),dp(8),line);
+            }
+            @Override public boolean onTouchEvent(android.view.MotionEvent e){
+                getParent().requestDisallowInterceptTouchEvent(true);
+                sel[0]=Math.max(0,Math.min(1,e.getX()/getWidth()));invalidate();
+                if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP)StudioUi.haptic(this,false);
+                return true;
+            }
+        };
+        new Sheet(this).setTitle("Toca a la persona que habla")
+            .setMessage("El clip vertical se centra en ella. Con «Seguir a la persona» encendido, el cuadro la sigue a ella y no a otras caras.")
+            .setView(pick).setNegativeButton("Cancelar",null)
+            .setPositiveButton("Listo",(d,w)->{look.frameX=sel[0];player.setFocusX(sel[0]);paintPersonRow();lookChanged();}).show();
+    }
+
     /** Clips made before framing existed: find the speaker once, then the preview and the export center on them. */
     private void ensureFrame(){
-        if(look.frameX!=-1f||source==null)return;
+        // -1: never looked. -2: an older search found nobody (it looked at small pictures): try once more. -3: nobody.
+        if((look.frameX!=-1f&&look.frameX!=-2f)||source==null)return;
         final Uri uri=source;final double a=seconds(start),b=seconds(end);
         worker.execute(()->{
-            float x=FaceCrop.findX(this,uri,a,b);
-            runOnUiThread(()->{if(isDestroyed()||!uri.equals(source))return;look.frameX=x;player.setFocusX(x);autosave();});
+            float found=FaceCrop.findX(this,uri,a,b);final float x=found<0?-3f:found;
+            runOnUiThread(()->{if(isDestroyed()||!uri.equals(source))return;look.frameX=x;player.setFocusX(x);paintPersonRow();autosave();});
         });
     }
 
@@ -3076,7 +3159,7 @@ public class MainActivity extends Activity {
         worker.execute(() -> {
             FaceCrop crop = null;
             try {
-                crop = FaceCrop.scan(this, uri, a, b, this::note);
+                crop = FaceCrop.scan(this, uri, a, b, look.frameX, this::note);
             } catch (Exception e) {
                 android.util.Log.w("ClipStudio", "Face tracking; centered fallback", e);
             }
@@ -3178,7 +3261,7 @@ public class MainActivity extends Activity {
         Bundle state = fromCloud(original);
         restoring = true;
         activeTitle=state.getString("clipTitle","");activeReason=state.getString("clipReason","");activeGroup=state.getString("clipGroup","");
-        look=ClipLook.read(state);paintHook();resetHistory();player.setFocusX(look.frameX);
+        look=ClipLook.read(state);paintHook();resetHistory();player.setFocusX(look.frameX);paintPersonRow();
         searchResult = null;
         start.setText(state.getString("start", "0"));
         end.setText(state.getString("end", "60"));

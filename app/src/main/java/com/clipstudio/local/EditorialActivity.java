@@ -775,29 +775,20 @@ public final class EditorialActivity extends Activity {
         } catch (Exception e) { note(e.getMessage()); }
     }
 
+    /** Deletes what is on screen: this Word or this folleto. (The whole project is deleted from the project's menu.) */
     private void deleteMenu() {
         if (project == null) return;
-        boolean hasBrief = !project.text("brief").trim().isEmpty() || project.state.has("briefEdited");
-        CharSequence[] items = hasBrief && !briefShown()
-                ? new CharSequence[]{"Eliminar el Word", "Eliminar el Word y el folleto", "Eliminar todo (también la transcripción)"}
-                : new CharSequence[]{"Eliminar el " + what(), "Eliminar todo (también la transcripción)"};
-        new Sheet(this).setTitle("Eliminar").setMessage("Los clips de esta clase no se tocan.").setItems(items, (d, w) -> {
-            boolean everything = w == items.length - 1;
-            String label = items[w].toString();
-            new Sheet(this).setTitle("¿" + label + "?").setMessage(everything ? "Se borra también la transcripción: para volver a tenerlo habría que transcribir la clase otra vez." : "Puedes volver a hacerlo con Rehacer o desde Nuevo proyecto.")
-                    .setNegativeButton("Cancelar", null).setPositiveButton("Eliminar", (x, y) -> {
-                        try {
-                            if (everything) { deleteRecursively(project.folder); project = null; finish(); return; }
-                            boolean brief = briefShown() || w == 1;
-                            if (brief) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
-                            if (!briefShown()) { project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited"); }
-                            project.save();
-                            body.setText("");
-                            Snack.show(this, label.replace("Eliminar", "Eliminado").replace("el Word y el folleto", "Word y folleto"), null, null);
-                            finish();
-                        } catch (Exception e) { note(e.getMessage()); }
-                    }).show();
-        }).show();
+        String output = briefShown() ? "brief" : "full";
+        new Sheet(this).setTitle("¿Eliminar el " + what() + "?")
+                .setMessage("Se borra solo el " + what() + ". La clase transcrita se queda: puedes volver a hacerlo con Rehacer.")
+                .setNegativeButton("Cancelar", null).setPositiveButton("Eliminar", (x, y) -> {
+                    try {
+                        project.clearOutput(output);
+                        body.setText("");
+                        Snack.show(this, briefShown() ? "Folleto eliminado" : "Word eliminado", null, null);
+                        finish();
+                    } catch (Exception e) { note(e.getMessage()); }
+                }).show();
     }
 
     private static void deleteRecursively(java.io.File f) {

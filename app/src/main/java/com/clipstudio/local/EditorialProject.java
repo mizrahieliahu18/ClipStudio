@@ -75,6 +75,13 @@ final class EditorialProject {
     }
 
     String text(String name) { return state.optString(name, ""); }
+
+    /** Deletes the Word ("full") or the folleto ("brief") with its edits; the transcription stays for "Rehacer". */
+    void clearOutput(String output) throws Exception {
+        if ("brief".equals(output)) { state.put("brief", ""); state.put("briefs", new JSONArray()); state.remove("briefEdited"); }
+        else { state.put("full", ""); state.put("drafts", new JSONArray()); state.remove("fullEdited"); }
+        save();
+    }
     String language() { return state.optString("language", "es"); }
 
     /** Light view of a saved class: source and title only. */
