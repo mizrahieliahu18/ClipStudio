@@ -537,23 +537,33 @@ public final class EditorialActivity extends Activity {
             String done=inlineJob;inlineJob=null;
             if(j.id.equals(done)&&"done".equals(j.data.optString("state"))){
                 String folder=j.data.optString("editorialFolder");boolean brief=j.data.optBoolean("brief");
-                Snack.show(this,brief?"Folleto listo":"Listo",brief?"Abrir":null,brief?()->{
-                    for(EditorialProject p:EditorialProject.byFolder(this,folder)){saveEdit();project=p;currentKey=p.key;selectedOutput="brief";
-                        output.setSelection(1);body.setText(editedText(p,"brief"));showDocument(true);break;}}:null);
+                Runnable openBrief=()->{for(EditorialProject p:EditorialProject.byFolder(this,folder)){saveEdit();project=p;currentKey=p.key;selectedOutput="brief";
+                        output.setSelection(1);body.setText(editedText(p,"brief"));showDocument(true);break;}};
+                Popup.show(this,true,brief?"Tu folleto está listo":"Listo",null,brief?"Ver folleto":"Ver",brief?openBrief:null,"Ir al inicio",this::finish);
                 return;
             }
         }
         if(ProcessingService.running){showCard(j,true);observedJob=j.id;return;}
-        if(j.pending()&&"paused".equals(j.data.optString("state"))){showCard(j,false);return;}
+        String st=j.data.optString("state");
+        if(j.pending()&&("paused".equals(st)||"error".equals(st))){
+            showCard(j,false);
+            // Stopped by an error while you were here: said in the middle of the screen, with the way back.
+            if("error".equals(st)&&j.id.equals(observedJob)){observedJob="";
+                Popup.show(this,false,"Se detuvo por un error",j.data.optString("message").replace(" · Puedes reanudar desde Inicio.",""),
+                        "Reanudar",()->{ProcessingService.start(this);cardTitle.setText("Reanudando…");},"Cerrar",null);}
+            return;}
         hideCard();
         if(working)busy(false);
         if(j.id.equals(observedJob)){
-            observedJob="";note(j.data.optString("message"));
+            observedJob="";
             String folder=j.data.optString("editorialFolder");
             if(!folder.isEmpty())for(EditorialProject p:EditorialProject.byFolder(this,folder)){
                 project=p;currentKey=p.key;selectedOutput=j.data.optBoolean("brief")?"brief":"full";
                 body.setText(editedText(p,selectedOutput));showDocument(true);break;
             }
+            // Finished: the document opens and a card in the middle says so (the form never stays on screen).
+            boolean brief=j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",true);
+            Popup.show(this,true,brief?"Tu folleto está listo":"Tu Word está listo",null,"Ver",null,"Ir al inicio",this::finish);
         }
     }
     private String editedText(EditorialProject p, String kind) {

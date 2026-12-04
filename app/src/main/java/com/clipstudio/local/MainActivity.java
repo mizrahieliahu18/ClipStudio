@@ -1053,14 +1053,23 @@ public class MainActivity extends Activity {
             int pct=j.data.optInt("overallPercent",-1);
             progressPanel.paused((state.equals("error")?"Se detuvo por un error":"En pausa")+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar",Math.max(0,pct));}
         else if(!working){progressPanel.busy(false);}
+        if(state.equals("error")&&!working&&!("err"+j.id+j.data.optString("message")).equals(lastErrorShown)){
+            lastErrorShown="err"+j.id+j.data.optString("message");
+            Popup.show(this,false,"Se detuvo por un error",message.replace(" · Puedes reanudar desde Inicio.",""),"Reanudar",
+                    ()->{try{startProcessing();}catch(Exception e){note(e.getMessage());}},"Después",null);
+        }
         // A finished job is shown once, not every time the app opens.
         if(lastJobResult==null)lastJobResult=getSharedPreferences("home",MODE_PRIVATE).getString("lastShownJob","");
         if(state.equals("done")&&!j.id.equals(lastJobResult)){
             lastJobResult=j.id;getSharedPreferences("home",MODE_PRIVATE).edit().putString("lastShownJob",j.id).apply();quietSync(true);
             if(!j.clips().isEmpty()&&!working&&activePage==homePage)showResults(j.clips(),message);
-            else if(!working)note(cleanSummary(message));
+            else if(!working){String kind=j.data.optString("kind");
+                String what=kind.equals("word")?(j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",true)?"Tu folleto está listo":"Tu Word está listo"):"Listo";
+                Popup.show(this,true,what,cleanSummary(message),"Ver",()->{if(j.data.optString("editorialFolder").isEmpty())return;
+                    Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);},"Cerrar",null);}
         }
     }
+    private String lastErrorShown="";
     private void manageModels(){
         if(working||ProcessingService.running){note("Pausa el procesamiento antes de administrar los modelos.");return;}
         File[] candidates=ModelStorage.files(this);

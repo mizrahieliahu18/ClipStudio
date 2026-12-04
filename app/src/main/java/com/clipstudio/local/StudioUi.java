@@ -337,6 +337,9 @@ final class StudioUi {
         }
     }
 
+    /** Stopped or failed work. */
+    static final int ALERT = 0xffe5383b;
+
     /** Progress remains above the scrolling content. Percentages come only from real counters. */
     static final class ProgressPanel extends LinearLayout {
         final TextView message;
@@ -394,11 +397,23 @@ final class StudioUi {
             message.setText(text);
             bar.setVisibility(VISIBLE);
             bar.setIndeterminate(false);
-            bar.setProgressTintList(ColorStateList.valueOf(MUTED));
+            // Stopped (paused or error) stands out in red: intense red edge, pale red inside.
+            alert(true);
+            bar.setProgressTintList(ColorStateList.valueOf(ALERT));
             bar.setProgress(Math.max(0, Math.min(100, percent)));
+        }
+        private boolean alerting;
+        private void alert(boolean on) {
+            if (alerting == on) return;
+            alerting = on;
+            Context c = getContext();
+            setBackground(on ? shape(c, LIGHT ? 0xffffecec : 0xff3a1416, ALERT, 16)
+                    : shape(c, LIGHT ? 0xffffffff : 0xff1c1c1e, LIGHT ? 0xffcfcfd6 : 0xff3a3a3c, 16));
+            if (on) ((GradientDrawable) getBackground()).setStroke(dp(c, 2), ALERT);
         }
         void show(String text, int percent) {
             if ((text == null || text.trim().isEmpty()) && !busy) { setVisibility(GONE); return; }
+            alert(false);
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
             setVisibility(VISIBLE);
             removeCallbacks(hide);
