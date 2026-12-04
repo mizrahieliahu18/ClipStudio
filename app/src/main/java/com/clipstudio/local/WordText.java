@@ -51,10 +51,26 @@ final class WordText {
     /** Text without any * marks (for headings and titles, which have their own look). */
     static String marksOff(String text) { return text.replace("**", "").replace("*", ""); }
 
+    private static final java.util.regex.Pattern HEBREW_FIRST = java.util.regex.Pattern.compile(
+            "([\\u0590-\\u05FF][\\u0590-\\u05FF\\s״׳'\"־]*[\\u0590-\\u05FF])\\s*\\(\\s*(\\*{0,2})([^()*\\u0590-\\u05FF]+?)\\*{0,2}\\s*\\)");
+    private static final java.util.regex.Pattern RAV = java.util.regex.Pattern.compile("(?<!\\p{L})Rav(?!\\p{L})");
+
+    /**
+     * "הקדוש ברוך הוא (Hakadosh Baruj Hu)" → "*Hakadosh Baruj Hu* (הקדוש ברוך הוא)": the word you read first,
+     * the Hebrew after in parentheses. And "Rav" is written "Rab".
+     */
+    static String tidy(String text) {
+        java.util.regex.Matcher m = HEBREW_FIRST.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement("*" + m.group(3).trim() + "* (" + m.group(1).trim() + ")"));
+        m.appendTail(out);
+        return RAV.matcher(out.toString()).replaceAll("Rab");
+    }
+
     /** The paragraph split into pieces: italic / bold where the marks were, Hebrew apart. */
     static List<Piece> pieces(String text) {
         List<Piece> out = new ArrayList<>();
-        String t = quotes(text);
+        String t = quotes(startsHebrew(text) ? text : tidy(text));
         boolean italic = false, bold = false;
         StringBuilder run = new StringBuilder();
         for (int i = 0; i < t.length(); i++) {
@@ -95,6 +111,12 @@ final class WordText {
             } else plain.append(s.charAt(i++));
         }
         if (plain.length() > 0) out.add(new Piece(plain.toString(), italic, bold, false));
+    }
+
+    /** A Hebrew paragraph (first letter Hebrew) keeps its own order. */
+    static boolean startsHebrew(String text) {
+        for (int i = 0; i < text.length(); i++) { char c = text.charAt(i); if (hebrew(c)) return true; if (Character.isLetter(c)) return false; }
+        return false;
     }
 
     static boolean hebrew(char c) { return c >= 0x0590 && c <= 0x05FF; }

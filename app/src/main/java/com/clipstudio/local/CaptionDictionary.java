@@ -190,6 +190,7 @@ final class CaptionDictionary {
         "chumash = Jumash",
         "rabi = Rabí",
         "rabbi = Rabí",
+        "rav = Rab",
         "rabeinu = Rabenu",
         "rabbanim = Rabanim",
         "mashgiaj = Mashguiaj",

@@ -56,7 +56,9 @@ final class GeminiWriter {
 
     /** How the text may be marked: the Word turns *x* into italics; nothing else should appear as symbols. */
     static final String FORMAT = "- Formato: solo '## ' para subtítulos y *asteriscos* para cursiva de palabras en hebreo transliterado (*Tov*). "
-            + "No uses ###, negritas, listas con guiones ni otros símbolos. Comillas siempre “ ”, nunca « ».\n";
+            + "No uses ###, negritas, listas con guiones ni otros símbolos. Comillas siempre “ ”, nunca « ».\n"
+            + "- No escribas letras hebreas: solo la transliteración. Si de verdad hace falta el hebreo, va después y entre paréntesis: *Hakadosh Baruj Hu* (הקדוש ברוך הוא).\n"
+            + "- Escribe siempre «Rab» con B (Rab Shaul, el Rab), nunca «Rav».\n";
 
     static String brief(String key, String full) throws Exception { return brief(key, full, "es", 0); }
     static String brief(String key, String full, String language) throws Exception { return brief(key, full, language, 0); }
