@@ -285,9 +285,10 @@ final class ProjectFolders {
         File cache = thumbFile(c, "clip-" + name);
         Bitmap cached = cache.isFile() ? BitmapFactory.decodeFile(cache.getAbsolutePath()) : null;
         if (cached != null) return cached;
+        Bundle here = CloudMedia.forPlayback(c, name, state);
         double start = 0;
-        try { start = Double.parseDouble(state.getString("start", "0")); } catch (Exception ignored) { }
-        Bitmap made = frame(c, state.getString("source", ""), start + 1);
+        try { start = Double.parseDouble(here.getString("start", "0")); } catch (Exception ignored) { }
+        Bitmap made = frame(c, here.getString("source", ""), start + 1);
         if (made != null) save(made, cache);
         return made;
     }

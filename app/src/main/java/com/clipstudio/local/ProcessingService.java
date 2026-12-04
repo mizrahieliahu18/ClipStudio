@@ -215,7 +215,7 @@ public final class ProcessingService extends Service {
                     if(!published.has(name)){
                         final String prefix="Exportando clip "+(i+1)+"/"+names.size()+" · ";
                         status(prefix+"Preparando MP4");
-                        Uri file=BatchPublisher.video(this,clip,job.id,i,t->status(prefix+t),this::check);
+                        Uri file=BatchPublisher.video(this,CloudMedia.forPlayback(this,name,clip),job.id,i,t->status(prefix+t),this::check);
                         published.put(name,file.toString());job.save();
                     }
                     clip.putString("exportUri",published.getString(name));drafts.save(name,clip);

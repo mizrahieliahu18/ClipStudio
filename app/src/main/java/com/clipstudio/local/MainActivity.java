@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
         exporter = new ExportEngine(this);
         drafts = new DraftStore(this);
         buildUi();
+        CloudMedia.listen(()->{if(!isDestroyed()){refreshCloudIcons();paintSync(null);}});
         boolean fresh = state == null;
         if (state == null) {
             try { state = drafts.load("autosave"); }
@@ -1111,7 +1112,7 @@ public class MainActivity extends Activity {
     /** Projects tab: one card per video, with its cover, name and what it contains. */
     private LinearLayout folderGrid;
     private void showFolders(){
-        foldersPage.removeAllViews();currentFolder=null;folderGrid=null;
+        foldersPage.removeAllViews();currentFolder=null;folderGrid=null;cloudIcons.clear();
         LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
         TextView ht=new TextView(this);ht.setText("Proyectos");ht.setTextSize(24);ht.setTextColor(StudioUi.TEXT);ht.setTypeface(StudioUi.display(this));
         head.addView(ht,new LinearLayout.LayoutParams(0,-2,1));
@@ -1165,6 +1166,8 @@ public class MainActivity extends Activity {
             name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,StudioUi.dp(this,8),0,0);texts.addView(name);
             TextView meta=new TextView(this);meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);meta.setText(folderSummary(f));texts.addView(meta);
             info.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+            LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(22),dp(22));ip.topMargin=dp(10);
+            info.addView(cloudIcon(()->folderCloud(f)),ip);
             info.addView(dots(()->folderMenu(f,true)));
             card.addView(info);
             card.setClickable(true);card.setOnClickListener(v->{if(!working)showFolder(f);});StudioUi.pressable(card);
@@ -1208,8 +1211,41 @@ public class MainActivity extends Activity {
         };
         cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         cover.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,14));cover.setClipToOutline(true);
-        Thumbs.into(cover,()->ProjectFolders.cover(getApplicationContext(),f));
+        DraftStore store=drafts;android.content.Context app=getApplicationContext();
+        Thumbs.into(cover,()->{
+            android.graphics.Bitmap b=ProjectFolders.cover(app,f);
+            // The class is on the other device: the first clip's picture (from its cloud piece) stands in.
+            if(b==null)for(String clip:ProjectFolders.clips(store,f)){try{b=ProjectFolders.clipCover(app,clip,store.load(clip));}catch(Exception ignored){}if(b!=null)break;}
+            return b;});
         return cover;
+    }
+
+    /** Cloud icon: ✓ everything is in the cloud, ↑ still uploading, ↓ in the cloud but not on this device yet. */
+    private final List<Object[]> cloudIcons=new ArrayList<>();
+    private android.widget.ImageView cloudIcon(java.util.function.Supplier<CloudMedia.State> state){
+        android.widget.ImageView v=new android.widget.ImageView(this);v.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        cloudIcons.add(new Object[]{v,state});paintCloud(v,state.get());return v;
+    }
+    private void paintCloud(android.widget.ImageView v,CloudMedia.State s){
+        if(s==CloudMedia.State.OFF||s==CloudMedia.State.MISSING){v.setVisibility(android.view.View.GONE);return;}
+        v.setVisibility(android.view.View.VISIBLE);
+        v.setImageResource(s==CloudMedia.State.DONE?R.drawable.ic_cloud_done:s==CloudMedia.State.UPLOADING?R.drawable.ic_cloud_up:R.drawable.ic_cloud_down);
+        v.setColorFilter(s==CloudMedia.State.DONE?StudioUi.MUTED:StudioUi.ACCENT);
+        v.setContentDescription(s==CloudMedia.State.DONE?"Guardado en la nube":s==CloudMedia.State.UPLOADING?"Falta subir a la nube":"En la nube, sin bajar a este aparato");
+    }
+    @SuppressWarnings("unchecked")
+    private void refreshCloudIcons(){
+        for(Object[] o:cloudIcons)paintCloud((android.widget.ImageView)o[0],((java.util.function.Supplier<CloudMedia.State>)o[1]).get());
+    }
+    /** A project's icon sums up its clips. */
+    private CloudMedia.State folderCloud(ProjectFolders.Folder f){
+        boolean any=false,up=false,down=false;
+        for(String clip:ProjectFolders.clips(drafts,f)){
+            CloudMedia.State s;try{s=CloudMedia.state(this,clip,drafts.load(clip));}catch(Exception e){continue;}
+            if(s==CloudMedia.State.OFF)return s;
+            if(s==CloudMedia.State.UPLOADING)up=true;else if(s==CloudMedia.State.IN_CLOUD)down=true;else if(s==CloudMedia.State.DONE)any=true;
+        }
+        return up?CloudMedia.State.UPLOADING:down?CloudMedia.State.IN_CLOUD:any?CloudMedia.State.DONE:CloudMedia.State.OFF;
     }
 
     private String folderSummary(ProjectFolders.Folder f){
@@ -1224,7 +1260,7 @@ public class MainActivity extends Activity {
 
     /** Inside a project: cover, name and the three sections. */
     private void showFolder(ProjectFolders.Folder f){
-        currentFolder=f;folderPage.removeAllViews();
+        currentFolder=f;folderPage.removeAllViews();cloudIcons.clear();
         folderPage.addView(coverView(f,16,9));
         LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         header.setPadding(0,StudioUi.dp(this,14),0,StudioUi.dp(this,16));
@@ -1265,8 +1301,11 @@ public class MainActivity extends Activity {
             TextView t=new TextView(this);t.setText(title);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setMaxLines(2);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));texts.addView(t);
             double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
             String first="";try{List<Captions.Cue> cs=Captions.parse(state.getString("caption",""),b-a);if(!cs.isEmpty())first=cs.get(0).text;}catch(Exception ignored){}
-            TextView d=new TextView(this);d.setText(Math.round(b-a)+" s"+(first.isEmpty()?"":" · "+first));d.setTextSize(13);d.setTextColor(StudioUi.MUTED);d.setMaxLines(2);d.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(d);
+            CloudMedia.State cloudState=CloudMedia.state(this,clip,state);
+            String where=cloudState==CloudMedia.State.IN_CLOUD?"En la nube · se baja al abrirlo":cloudState==CloudMedia.State.MISSING?"El video está en el otro aparato":"";
+            TextView d=new TextView(this);d.setText(where.isEmpty()?Math.round(b-a)+" s"+(first.isEmpty()?"":" · "+first):where);d.setTextSize(13);d.setTextColor(StudioUi.MUTED);d.setMaxLines(2);d.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(d);
             item.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+            item.addView(cloudIcon(()->{try{return CloudMedia.state(this,clip,drafts.load(clip));}catch(Exception e){return CloudMedia.State.OFF;}}),new LinearLayout.LayoutParams(dp(22),dp(22)));
             Runnable open=()->{if(working)return;openClip(clip,state);};
             final ProjectFolders.Folder owner=currentFolder;
             TextView up=new TextView(this),down=new TextView(this);
@@ -2120,6 +2159,31 @@ public class MainActivity extends Activity {
     private boolean recovering;
     private void recoverSource(Bundle state){
         source=null;ready=false;recovering=true;try{player.stopPlayback();}catch(Exception ignored){}
+        String clip=openProjectName;
+        if(clip!=null&&DriveSync.enabled(this)&&!cloudTried.contains(clip)){
+            // First choice: the clip's own piece in the cloud.
+            cloudTried.add(clip);
+            if(!begin()){note("Espera a que termine lo que se está procesando.");return;}
+            progressPanel.show("Bajando este clip de la nube…");
+            DriveSync.token(this,(token,error)->{
+                if(token==null){endRecover();cloudTried.remove(clip);recoverOther(state);return;}
+                new Thread(()->{
+                    CloudMedia.Local got=null;
+                    try{got=CloudMedia.fetchNow(this,token,clip,p->runOnUiThread(()->progressPanel.show("Bajando este clip de la nube… "+p+"%")));}
+                    catch(Exception ignored){}
+                    final boolean ok=got!=null;
+                    runOnUiThread(()->{endRecover();
+                        if(clip.equals(openProjectName)){if(ok){recovering=false;restore(state);}else recoverOther(state);}
+                        cloudTried.remove(clip);});
+                },"clip-cloud").start();
+            });
+            return;
+        }
+        recoverOther(state);
+    }
+    private final java.util.Set<String> cloudTried=new java.util.HashSet<>();
+    private void recoverOther(Bundle state){
+        source=null;ready=false;recovering=true;
         String url=state.getString("youtube","");
         double a=parseD(state.getString("segA",""),-1),b=parseD(state.getString("segB",""),-1);
         if(!url.isEmpty()&&a>=0&&b>a){
@@ -2137,13 +2201,15 @@ public class MainActivity extends Activity {
             },"clip-recover").start();
             return;
         }
+        boolean sync=DriveSync.enabled(this);
+        String wait="Abre Derashtudio en el aparato donde se hizo, con Wi-Fi: el clip se sube solo a la nube. Luego vuelve a abrirlo aquí.";
         if(!url.isEmpty()){
-            new Sheet(this).setTitle("Este clip se hizo en otro aparato").setMessage("Se hizo con una versión anterior de la app y no se puede bajar aquí. Ábrelo en el aparato donde se hizo; los clips nuevos ya se abren en cualquier aparato.")
+            new Sheet(this).setTitle("Este clip aún no está en la nube").setMessage(sync?wait:"Enciende la sincronización con Google Drive en Ajustes, en los dos aparatos, y los clips pasan solos de uno a otro.")
                 .setPositiveButton("Entendido",null).show();
             return;
         }
         pendingRecover=state;
-        new Sheet(this).setTitle("Elige el video de este clip").setMessage("El clip se hizo con un video que está en el otro aparato. Elige ese mismo video aquí y el clip queda igual.")
+        new Sheet(this).setTitle(sync?"Este clip aún no está en la nube":"Elige el video de este clip").setMessage(sync?wait+"\n\nO elige aquí el mismo video y el clip queda igual.":"El clip se hizo con un video que está en el otro aparato. Elige ese mismo video aquí y el clip queda igual.")
             .setNegativeButton("Ahora no",null).setPositiveButton("Elegir video",(d,w)->{
                 Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("video/*");
                 startActivityForResult(i,PICK_RECOVER);}).show();
@@ -2152,12 +2218,50 @@ public class MainActivity extends Activity {
         if(isDestroyed())return;working=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         for(android.view.View control:controls)control.setEnabled(true);editor.setBusy(false);progressPanel.busy(false);
     }
+    /** If the clip's video is not here but its cloud piece is, the editor works on the piece. */
+    private Bundle fromCloud(Bundle state){
+        canonicalSource=null;sourceOffset=0;fragmentUri=null;
+        carried.clear();for(String k:CARRY)if(state.containsKey(k))carried.putString(k,state.getString(k));
+        String saved=state.getString("source");String clip=openProjectName!=null?openProjectName:state.getString("openProjectName");
+        if(saved==null||clip==null||available(Uri.parse(saved)))return state;
+        CloudMedia.Local piece=CloudMedia.local(this,clip);
+        if(piece==null)return state;
+        double off=piece.offset;
+        Bundle out=new Bundle(state);
+        fragmentUri=Uri.fromFile(piece.file);canonicalSource=saved;sourceOffset=off;
+        out.putString("source",fragmentUri.toString());
+        out.putString("start",fmt(Math.max(0,CloudMedia.num(state.getString("start","0"))-off)));
+        out.putString("end",fmt(Math.max(0,CloudMedia.num(state.getString("end","0"))-off)));
+        out.putInt("position",(int)Math.max(0,state.getInt("position",0)-off*1000));
+        return out;
+    }
+    /** Back to the original video's timeline before saving. */
+    private void toCanonical(Bundle out){
+        for(String k:CARRY)if(carried.containsKey(k)&&!out.containsKey(k))out.putString(k,carried.getString(k));
+        if(canonicalSource==null||fragmentUri==null||source==null||!source.equals(fragmentUri))return;
+        out.putString("source",canonicalSource);
+        out.putString("start",fmt(CloudMedia.num(out.getString("start","0"))+sourceOffset));
+        out.putString("end",fmt(CloudMedia.num(out.getString("end","0"))+sourceOffset));
+        out.putInt("position",(int)(out.getInt("position",0)+sourceOffset*1000));
+    }
+    private static String fmt(double v){
+        String t=String.format(java.util.Locale.US,"%.3f",v);
+        t=t.replaceAll("0+$","");if(t.endsWith("."))t=t.substring(0,t.length()-1);return t;
+    }
     private Bundle pendingRecover;private static final int PICK_RECOVER=94;
     private static double parseD(String v,double d){try{return Double.parseDouble(v);}catch(Exception e){return d;}}
     private String trimBase;private double trimBaseA,trimBaseB;private boolean trimAsked;
     private String clipYoutube, clipOrigin;
+    /**
+     * A clip opened from its cloud piece: the player shows the piece, but the clip is saved with the original
+     * video and its times in that video (the piece starts {@code sourceOffset} seconds into it).
+     */
+    private String canonicalSource;private double sourceOffset;private Uri fragmentUri;
+    /** Clip data the editor does not show but must keep (where the clip is in the class). */
+    private final Bundle carried=new Bundle();
+    private static final String[] CARRY={"segA","segB"};
     private void loadSource(Uri uri, Bundle state) {
-        if (state == null) { clipYoutube = null; clipOrigin = null; }
+        if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); }
         waveformVersion++;lastExportUri=null;
         source = uri;
         ready = false;
@@ -2252,7 +2356,7 @@ public class MainActivity extends Activity {
         if(isDestroyed())return;
         if(!ok&&syncState==null&&DriveSync.enabled(this))Snack.show(this,"No se pudo sincronizar.","Reintentar",()->DriveSync.connect(this,true,this::syncDone));
         if(syncState!=null){syncState.setTextColor(ok?StudioUi.ACCENT:Sheet.DANGER);
-            syncState.setText(ok?"¡Conectado! "+message+"\nDesde ahora se sincroniza solo al abrir y cerrar la app.":message);}
+            syncState.setText(ok?"¡Conectado! "+message+"\nDesde ahora se sincroniza solo al abrir y cerrar la app. Los videos de los clips suben y bajan con Wi-Fi.":message);}
         paintSync(ok?null:message);
         if(!ok&&!DriveSync.enabled(this)&&driveSwitch!=null){paintingSync=true;driveSwitch.setChecked(false);paintingSync=false;}
         if(ok&&!message.startsWith("Todo")&&syncState==null){
@@ -2273,7 +2377,8 @@ public class MainActivity extends Activity {
         if(syncRow==null)return;
         boolean on=DriveSync.enabled(this);
         long last=DriveSync.prefs(this).getLong("last",0);
-        String detail=override!=null?override:!on?"Apagado · enciéndelo para usar tus proyectos en otro aparato"
+        String cloud=CloudMedia.status();
+        String detail=override!=null?override:on&&CloudMedia.busy()&&!cloud.isEmpty()?cloud:!on?"Apagado · enciéndelo para usar tus proyectos en otro aparato"
             :last==0?"Encendido · se sincroniza al abrir y cerrar la app":"Encendido · última vez "+ago(last);
         LinearLayout texts=(LinearLayout)syncRow.getChildAt(0);
         if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(detail);
@@ -2951,10 +3056,12 @@ public class MainActivity extends Activity {
             }
             out.putParcelableArrayList("suggestions", list);
         }
+        toCanonical(out);
         return out;
     }
 
-    private void restore(Bundle state) {
+    private void restore(Bundle original) {
+        Bundle state = fromCloud(original);
         restoring = true;
         activeTitle=state.getString("clipTitle","");activeReason=state.getString("clipReason","");activeGroup=state.getString("clipGroup","");
         look=ClipLook.read(state);paintHook();resetHistory();

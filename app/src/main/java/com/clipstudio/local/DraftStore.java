@@ -9,6 +9,10 @@ import org.json.*;
 
 final class DraftStore {
     private final File folder;
+    /** Keys saved in their own fields; the rest go in the typed "x" extras. */
+    private static final Set<String> FIXED = new HashSet<>(Arrays.asList("source", "start", "end", "caption", "youtube", "activeUrl",
+            "clipTitle", "clipReason", "clipGroup", "openProjectName", "exportUri", "color", "style", "model", "position", "faceTracking",
+            "font", "duration", "interrupted", "semanticResult", "suggestions"));
 
     DraftStore(Context context) {
         folder = new File(context.getFilesDir(), "projects");
@@ -41,6 +45,18 @@ final class DraftStore {
             }
         }
         json.put("suggestions", suggestions);
+        // Everything else the editor keeps (title, speed, letter size and position, background, the class the
+        // clip came from...) travels as typed extras, so nothing set in the editor is lost on reopening.
+        JSONObject extras = new JSONObject();
+        for (String key : state.keySet()) {
+            if (FIXED.contains(key)) continue;
+            Object v = state.get(key);
+            String t = v instanceof String ? "s" : v instanceof Integer ? "i" : v instanceof Long ? "l" : v instanceof Float ? "f"
+                    : v instanceof Double ? "d" : v instanceof Boolean ? "b" : null;
+            if (t == null) continue;
+            extras.put(key, new JSONArray().put(t).put(v instanceof Float ? (double) (Float) v : v));
+        }
+        json.put("x", extras);
         android.util.AtomicFile file = new android.util.AtomicFile(new File(folder, name + ".json"));
         FileOutputStream out = null;
         try {
@@ -81,6 +97,21 @@ final class DraftStore {
                 list.add(b);
             }
             state.putParcelableArrayList("suggestions", list);
+        }
+        JSONObject extras = json.optJSONObject("x");
+        if (extras != null) for (Iterator<String> it = extras.keys(); it.hasNext(); ) {
+            String key = it.next();
+            JSONArray v = extras.optJSONArray(key);
+            if (v == null || v.length() < 2 || FIXED.contains(key)) continue;
+            switch (v.optString(0)) {
+                case "s": state.putString(key, v.optString(1)); break;
+                case "i": state.putInt(key, v.optInt(1)); break;
+                case "l": state.putLong(key, v.optLong(1)); break;
+                case "f": state.putFloat(key, (float) v.optDouble(1)); break;
+                case "d": state.putDouble(key, v.optDouble(1)); break;
+                case "b": state.putBoolean(key, v.optBoolean(1)); break;
+                default: break;
+            }
         }
         return state;
     }

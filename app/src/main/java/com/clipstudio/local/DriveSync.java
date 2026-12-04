@@ -29,8 +29,8 @@ import org.json.JSONObject;
 /**
  * Keeps phone and tablet in step through a hidden folder of the user's own Google Drive
  * (appDataFolder: only Derashtudio can see it). Syncs the light data — clips with their
- * subtitles, project folders, Word/folleto and transcripts, dictionary and style — never videos
- * or AI models. Three-way: each file remembers how it was at the last sync, so edits on either
+ * subtitles, project folders, Word/folleto and transcripts, dictionary and style; then {@link CloudMedia}
+ * moves each clip's own piece of video. Never whole classes or AI models. Three-way: each file remembers how it was at the last sync, so edits on either
  * side and deletions travel; when both changed, folders merge and anything else keeps the newest.
  */
 final class DriveSync {
@@ -142,7 +142,25 @@ final class DriveSync {
             } finally { running = false; }
             final boolean result = ok; final String text = message;
             main.post(() -> done.done(result, text));
+            // Then the videos: each clip's piece goes up from the device that has the class and down to the others.
+            if (ok && !CloudMedia.busy()) new Thread(() -> CloudMedia.sync(c, token), "cloud-media").start();
         }, "drive-sync").start();
+    }
+
+    interface Token { void token(String token, String error); }
+
+    /** A Drive access token without showing anything (for downloading one clip on demand). */
+    static void token(Activity a, Token t) {
+        if (!enabled(a)) { t.token(null, "La sincronización está apagada."); return; }
+        com.google.android.gms.auth.api.identity.AuthorizationRequest request =
+                com.google.android.gms.auth.api.identity.AuthorizationRequest.builder()
+                        .setRequestedScopes(Collections.singletonList(new com.google.android.gms.common.api.Scope(SCOPE))).build();
+        com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(a).authorize(request)
+                .addOnSuccessListener(result -> {
+                    if (result.hasResolution() || result.getAccessToken() == null) t.token(null, "Vuelve a conectar Google Drive en Ajustes.");
+                    else t.token(result.getAccessToken(), null);
+                })
+                .addOnFailureListener(e -> t.token(null, explain(e)));
     }
 
     // ---------- sync ----------
