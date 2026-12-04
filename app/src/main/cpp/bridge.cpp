@@ -1,6 +1,7 @@
 #include <jni.h>
 #include "whisper.h"
 #include <algorithm>
+#include <atomic>
 #include <iomanip>
 #include <mutex>
 #include <sstream>
@@ -13,6 +14,10 @@ namespace {
 std::mutex model_mutex;
 whisper_context* context = nullptr;
 std::string loaded_path;
+// Set by "Pausar": stops Whisper in the middle of a block instead of at its end.
+std::atomic<bool> abort_requested{false};
+bool should_abort(void*) { return abort_requested.load(); }
+bool keep_encoding(whisper_context*, whisper_state*, void*) { return !abort_requested.load(); }
 struct ProgressData { JNIEnv* env; jobject callback; jmethodID method; };
 void report_progress(whisper_context*, whisper_state*, int value, void* opaque) {
     auto* p = static_cast<ProgressData*>(opaque);
@@ -39,6 +44,11 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_clipstudio_local_WhisperEngine_releaseNative(JNIEnv*, jclass) {
     std::lock_guard<std::mutex> lock(model_mutex);
     release_model();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_clipstudio_local_WhisperEngine_abortNative(JNIEnv*, jclass, jboolean value) {
+    abort_requested.store(value == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
@@ -79,6 +89,10 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
     params.token_timestamps = true;
     // No "[Música]" / "(aplausos)" style tokens invented in pauses.
     params.suppress_nst = true;
+    params.abort_callback = should_abort;
+    params.abort_callback_user_data = nullptr;
+    params.encoder_begin_callback = keep_encoding;
+    params.encoder_begin_callback_user_data = nullptr;
     ProgressData progress{env, callback, nullptr};
     if (callback) {
         jclass cls = env->GetObjectClass(callback);
@@ -89,6 +103,7 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
         params.progress_callback_user_data = &progress;
     }
     if (whisper_full(context, params, samples.data(), n) != 0) {
+        if (abort_requested.load()) return fail(env, "Procesamiento pausado");
         release_model();
         return fail(env, "Whisper no pudo transcribir.");
     }

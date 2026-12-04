@@ -81,6 +81,10 @@ final class WhisperEngine {
         }
     }
     private static native void releaseNative();
+    private static native void abortNative(boolean value);
+    private static volatile boolean aborted;
+    /** "Pausar": stops the block being transcribed right away (what was finished stays saved). */
+    static void abort() { aborted = true; try { loadLibrary(); abortNative(true); } catch (Throwable ignored) { } }
     private static boolean loaded;
     private static String verifiedPath;
     private static long verifiedLength;
@@ -116,7 +120,15 @@ final class WhisperEngine {
         int threads = threadsNow();
         status.set("Whisper: preparando transcripción…");
         NativeProgress progress = new NativeProgress(status);
-        byte[] result = transcribeNative(model.getAbsolutePath(), samples, threads, progress, language, ClassLanguage.whisperPrompt(context, language));
+        aborted = false;
+        abortNative(false);
+        byte[] result;
+        try { result = transcribeNative(model.getAbsolutePath(), samples, threads, progress, language, ClassLanguage.whisperPrompt(context, language)); }
+        catch (RuntimeException e) {
+            if (aborted) throw new java.util.concurrent.CancellationException("Procesamiento pausado");
+            throw e;
+        }
+        if (aborted) throw new java.util.concurrent.CancellationException("Procesamiento pausado");
         if (progress.error != null) throw progress.error;
         if (result == null) throw new IOException("Whisper no devolvió resultado.");
         String raw = new String(result, StandardCharsets.UTF_8).trim();

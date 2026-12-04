@@ -82,7 +82,13 @@ public final class ProcessingService extends Service {
         return "¡Listo!";
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        if(intent!=null&&PAUSE.equals(intent.getAction())){pause=true;YouTubeEngine.stopDownloads();return START_NOT_STICKY;}
+        if(intent!=null&&PAUSE.equals(intent.getAction())){
+            pause=true;YouTubeEngine.stopDownloads();
+            // Stop right away, not at the end of the block being transcribed (that could take minutes).
+            if(running)WhisperEngine.abort();
+            try{if(job!=null&&running)job.update("running","Pausando… lo avanzado queda guardado");}catch(Exception ignored){}
+            return START_NOT_STICKY;
+        }
         if(running)return START_STICKY;
         job=ProcessingJob.read(this);
         boolean restarted=intent==null;
