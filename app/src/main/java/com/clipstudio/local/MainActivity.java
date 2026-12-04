@@ -101,14 +101,21 @@ public class MainActivity extends Activity {
     private List<String> generatedNames = new ArrayList<>();
     private Switch semanticSearch;
     private EditText semanticFocus;
+    private final Runnable stopAtEnd = () -> { if (player != null && ready && boundedPlayback && player.isPlaying()) player.pause(); };
     private final Runnable previewLoop = new Runnable() {
         @Override public void run() {
             if (player != null && ready) {
                 int position = player.getCurrentPosition();
                 int stop = (int)(seconds(end) * 1000);
-                if (boundedPlayback && player.isPlaying() && stop > 0 && position >= stop) {
-                    player.pause();
+                if (boundedPlayback && player.isPlaying() && stop > 0) {
+                    // This loop runs every 100 ms (125 ms of video at 1.25×): the stop is timed to the exact Fin.
+                    float speed = look != null && look.speed > 0 ? look.speed : 1f;
+                    int left = stop - position;
+                    handler.removeCallbacks(stopAtEnd);
+                    if (left <= 10) player.pause();
+                    else if (left < 100 * speed + 120) handler.postDelayed(stopAtEnd, Math.max(0, (long) ((left - 10) / speed)));
                 }
+                if (boundedPlayback && !player.isPlaying() && stop > 0 && position > stop) position = stop;
                 if (!seeking) timeline.setProgress(position);
                 if(waveform!=null)waveform.position(position/1000.0);
                 // Running clock with tenths, in the same time as the Inicio / Fin boxes: pause and read the exact second.
