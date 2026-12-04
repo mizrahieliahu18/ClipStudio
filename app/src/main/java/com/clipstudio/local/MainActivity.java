@@ -1054,7 +1054,7 @@ public class MainActivity extends Activity {
         if(ProcessingService.running&&!working&&ProcessingService.stopping){
             progressPanel.paused(ProcessingService.cancelAfterStop?"Cancelando…":"Pausando… lo avanzado queda guardado",Math.max(0,j.data.optInt("overallPercent",0)));
             progressPanel.cancelVisible(false);}
-        else if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.cancelVisible(true);
+        else if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.cancelVisible(true);askPerson(j);
             // One number for the whole project (never goes back) + time left; the stage text loses its own percent.
             if(j.data.has("overallPercent")){int pct=j.data.optInt("overallPercent");
                 String stage=message.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim();
@@ -2452,7 +2452,12 @@ public class MainActivity extends Activity {
         });
     }
     private void showPersonPicker(android.graphics.Bitmap frame){
-        final float[] sel={look.frameX>=0?look.frameX:.5f};
+        showPersonPicker(frame,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla",
+            "El clip vertical se centra en ella. Con «Seguir a la persona» encendido, el cuadro la sigue a ella y no a otras caras.",
+            x->{look.frameX=x;player.setFocusX(x);paintPersonRow();lookChanged();},null);
+    }
+    private void showPersonPicker(android.graphics.Bitmap frame,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
+        final float[] sel={start};
         android.view.View pick=new android.view.View(this){
             final android.graphics.Paint shade=new android.graphics.Paint(),line=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             {shade.setColor(0x99000000);line.setStyle(android.graphics.Paint.Style.STROKE);line.setStrokeWidth(dp(3));line.setColor(StudioUi.ACCENT);}
@@ -2472,10 +2477,27 @@ public class MainActivity extends Activity {
                 return true;
             }
         };
-        new Sheet(this).setTitle("Toca a la persona que habla")
-            .setMessage("El clip vertical se centra en ella. Con «Seguir a la persona» encendido, el cuadro la sigue a ella y no a otras caras.")
-            .setView(pick).setNegativeButton("Cancelar",null)
-            .setPositiveButton("Listo",(d,w)->{look.frameX=sel[0];player.setFocusX(sel[0]);paintPersonRow();lookChanged();}).show();
+        Sheet sheet=new Sheet(this).setTitle(title).setMessage(message).setView(pick)
+            .setNegativeButton(skip==null?"Cancelar":"Que la app la busque",skip==null?null:(d,w)->skip.run())
+            .setPositiveButton("Listo",(d,w)->done.accept(sel[0]));
+        if(skip!=null)sheet.setCancelable(false);
+        sheet.show();
+    }
+
+    /** While clips are being made: asked once, as soon as a picture of the class is ready. */
+    private final java.util.Set<String> personAsked=new java.util.HashSet<>();
+    private void askPerson(ProcessingJob j){
+        if(working||j==null||personAsked.contains(j.id)||PersonPicker.answered(this,j.id))return;
+        java.io.File f=PersonPicker.frame(this,j.id);
+        if(!f.isFile())return;
+        android.graphics.Bitmap frame=android.graphics.BitmapFactory.decodeFile(f.getPath());
+        if(frame==null)return;
+        personAsked.add(j.id);
+        final String id=j.id;
+        showPersonPicker(frame,.5f,"Selecciona a la persona que habla",
+            "Tócala en la imagen. Todos los clips de esta clase se centran en ella. Mientras tanto, la clase se sigue procesando.",
+            x->{PersonPicker.choose(this,id,x);note("Listo: los clips se centran en ella.");},
+            ()->PersonPicker.choose(this,id,-2f));
     }
 
     /** Clips made before framing existed: find the speaker once, then the preview and the export center on them. */

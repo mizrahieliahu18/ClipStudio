@@ -171,6 +171,9 @@ public final class ProcessingService extends Service {
             overall.restore(d.optDouble("overall",0));
             if(!doClips)overall.wordPart();
             if(doClips){
+                // First rule for clips: a picture of the class is readied so you can tap the person who speaks.
+                final Uri pu=uri;final String pUrl=url;final String pJob=job.id;
+                new Thread(()->PersonPicker.prepare(getApplicationContext(),pJob,pu,pUrl),"person-frame").start();
                 Bundle defaults=new Bundle();
                 defaults.putInt("style",3);defaults.putInt("font",3);defaults.putInt("model",model.ordinal());
                 final JSONObject live=d;final ProcessingJob liveJob=job;
