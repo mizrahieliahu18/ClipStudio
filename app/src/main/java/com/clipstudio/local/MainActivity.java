@@ -304,12 +304,12 @@ public class MainActivity extends Activity {
         StudioUi.check(plan,"Folleto semanal","Versión para imprimir, con tu diseño.",wantBrief,false);
         // Which saved folleto design this class uses.
         StudioUi.item(plan,"Diseño del folleto","",()->{
-            java.util.List<String[]> all=BookletDesign.list(this);CharSequence[] items=new CharSequence[all.size()+1];
-            for(int k=0;k<all.size();k++)items[k]=(all.get(k)[0].equals(chosenDesign())?"✓  ":"      ")+all.get(k)[1];
-            items[all.size()]="Editar diseños…";
+            java.util.List<String[]> designs=BookletDesign.list(this);CharSequence[] items=new CharSequence[designs.size()+1];
+            for(int k=0;k<designs.size();k++)items[k]=(designs.get(k)[0].equals(chosenDesign())?"✓  ":"      ")+designs.get(k)[1];
+            items[designs.size()]="Editar diseños…";
             new Sheet(this).setTitle("Diseño del folleto").setItems(items,(d,w)->{
-                if(w==all.size()){BookletEditor.open(this);return;}
-                getSharedPreferences("wizard",MODE_PRIVATE).edit().putString("design",all.get(w)[0]).apply();paintPlanDesign();}).show();});
+                if(w==designs.size()){BookletEditor.open(this);return;}
+                getSharedPreferences("wizard",MODE_PRIVATE).edit().putString("design",designs.get(w)[0]).apply();paintPlanDesign();}).show();});
         planDesignRow=(LinearLayout)plan.getChildAt(plan.getChildCount()-1);
         TextView markAll=new TextView(this);markAll.setText("Marcar todo");markAll.setTextSize(15);markAll.setTextColor(StudioUi.ACCENT);
         markAll.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));markAll.setGravity(Gravity.CENTER_VERTICAL);
