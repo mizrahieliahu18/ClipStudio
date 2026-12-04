@@ -49,8 +49,8 @@ final class EditorialDocx {
             for (String line : body.split("\\r?\\n")) {
                 String s = line.trim();
                 if (s.isEmpty()) continue;
-                if (s.startsWith("# ")) paragraph(doc, "Heading1", s.substring(2));
-                else if (s.startsWith("## ")) paragraph(doc, "Heading1", s.substring(3));
+                String h = WordText.heading(s);
+                if (h != null) paragraph(doc, "Heading1", h);
                 else paragraph(doc, "Normal", s);
             }
             doc.append("<w:sectPr><w:pgSz w:w=\"").append(booklet ? "8391" : "12240")
@@ -214,8 +214,8 @@ final class EditorialDocx {
             for (String line : body.split("\\r?\\n")) {
                 String s = line.trim();
                 if (s.isEmpty()) continue;
-                if (s.startsWith("# ")) paragraph(doc, "Heading1", s.substring(2));
-                else if (s.startsWith("## ")) paragraph(doc, "Heading1", s.substring(3));
+                String h = WordText.heading(s);
+                if (h != null) paragraph(doc, "Heading1", h);
                 else paragraph(doc, "Normal", s);
             }
             doc.append("<w:sectPr>").append(page).append(cols > 1 ? "<w:type w:val=\"continuous\"/><w:cols w:num=\"" + cols + "\" w:space=\"454\"/>" : "")
@@ -229,12 +229,17 @@ final class EditorialDocx {
         boolean red = text.startsWith("!! ");
         if (red) text = text.substring(3);
         boolean rtl = rtl(text);
-        String rPr = (rtl ? "<w:rtl/>" : "") + (red ? "<w:color w:val=\"C00000\"/>" : "");
         out.append("<w:p><w:pPr><w:pStyle w:val=\"").append(style).append("\"/>")
-                .append(rtl ? "<w:bidi/>" : "")
-                .append("</w:pPr><w:r>").append(rPr.isEmpty() ? "" : "<w:rPr>" + rPr + "</w:rPr>")
-                .append("<w:t xml:space=\"preserve\">")
-                .append(escape(text)).append("</w:t></w:r></w:p>");
+                .append(rtl ? "<w:bidi/>" : "").append("</w:pPr>");
+        // The AI's *cursiva* / **negrita** marks become real formatting, « » become “ ”, Hebrew gets its own piece.
+        boolean plainStyle = style.equals("Normal");
+        for (WordText.Piece p : WordText.pieces(plainStyle ? text : WordText.marksOff(text))) {
+            String rPr = (p.hebrew || rtl ? "<w:rtl/>" : "") + (p.bold && plainStyle ? "<w:b/>" : "") + (p.italic && plainStyle ? "<w:i/>" : "")
+                    + (red ? "<w:color w:val=\"C00000\"/>" : "");
+            out.append("<w:r>").append(rPr.isEmpty() ? "" : "<w:rPr>" + rPr + "</w:rPr>")
+                    .append("<w:t xml:space=\"preserve\">").append(escape(p.text)).append("</w:t></w:r>");
+        }
+        out.append("</w:p>");
     }
 
     /** Hebrew paragraphs read right to left in Word. Decided by the first letter of the paragraph. */

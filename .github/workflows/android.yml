@@ -41,7 +41,7 @@ jobs:
       - name: Validate Word package
         run: |
           mkdir -p /tmp/clipstudio-tests
-          javac -d /tmp/clipstudio-tests app/src/main/java/com/clipstudio/local/EditorialDocx.java tests/EditorialDocxChecks.java
+          javac -d /tmp/clipstudio-tests app/src/main/java/com/clipstudio/local/EditorialDocx.java app/src/main/java/com/clipstudio/local/WordText.java tests/EditorialDocxChecks.java
           java -cp /tmp/clipstudio-tests com.clipstudio.local.EditorialDocxChecks
       - name: Android layout and persistence tests
         run: gradle --no-daemon testDebugUnitTest

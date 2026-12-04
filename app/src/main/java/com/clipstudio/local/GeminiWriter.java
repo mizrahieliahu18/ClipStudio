@@ -44,6 +44,7 @@ final class GeminiWriter {
                 + "- Conserva todas las enseñanzas, preguntas, respuestas, historias y ejemplos, en su orden.\n"
                 + "- Corrige el habla oral (muletillas, repeticiones, frases cortadas) sin cambiar el sentido.\n"
                 + "- Organiza en secciones con subtítulos en formato '## Subtítulo'. Sin tiempos ni marcas.\n"
+                + FORMAT
                 + "- Respeta la escritura de los términos hebreos según este diccionario (forma correcta a la derecha):\n"
                 + (dictionary == null ? "" : dictionary) + "\n"
                 + (style == null || style.trim().isEmpty() ? "" : "- Estilo: " + style.trim() + "\n")
@@ -52,6 +53,10 @@ final class GeminiWriter {
                 + "TRANSCRIPCIÓN:\n" + transcript;
         return generate(key, prompt);
     }
+
+    /** How the text may be marked: the Word turns *x* into italics; nothing else should appear as symbols. */
+    static final String FORMAT = "- Formato: solo '## ' para subtítulos y *asteriscos* para cursiva de palabras en hebreo transliterado (*Tov*). "
+            + "No uses ###, negritas, listas con guiones ni otros símbolos. Comillas siempre “ ”, nunca « ».\n";
 
     static String brief(String key, String full) throws Exception { return brief(key, full, "es", 0); }
     static String brief(String key, String full, String language) throws Exception { return brief(key, full, language, 0); }
@@ -66,6 +71,7 @@ final class GeminiWriter {
                 + "- Nunca quites una idea importante." + (words > 0 ? " Si con todas pasarías de " + words + " palabras, pon primero lo esencial y "
                 + "empieza con '!! ' cada párrafo que sobraría (así la persona decide después si lo deja)." : "") + "\n"
                 + "- Sigue el orden de la clase, con subtítulos '## '. Bien redactado, sin repeticiones.\n"
+                + FORMAT
                 + "- No agregues nada que no esté en el texto. Responde solo con el folleto.\n\nCLASE:\n" + full);
     }
 

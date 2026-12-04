@@ -37,4 +37,19 @@ public class LanguageChecks {
         assertEquals("español", ClassLanguage.word("es"));
         assertEquals(2, ClassLanguage.indexOf("he"));
     }
+
+    @Test public void wordTextTurnsMarksIntoFormatting() {
+        java.util.List<WordText.Piece> p = WordText.pieces("Es una *Segulá* y «bueno» **mucho**");
+        StringBuilder all = new StringBuilder();
+        boolean italicSegula = false, boldMucho = false;
+        for (WordText.Piece x : p) { all.append(x.text); if (x.text.equals("Segulá") && x.italic) italicSegula = true; if (x.text.equals("mucho") && x.bold) boldMucho = true; }
+        org.junit.Assert.assertEquals("Es una Segulá y “bueno” mucho", all.toString());
+        org.junit.Assert.assertTrue(italicSegula && boldMucho);
+        org.junit.Assert.assertEquals("1. Saber perdonar", WordText.heading("### 1. Saber *perdonar*"));
+        org.junit.Assert.assertNull(WordText.heading("#hashtag"));
+        boolean hebrewApart = false;
+        for (WordText.Piece x : WordText.pieces("Dios (הקדוש ברוך הוא) creó")) if (x.hebrew && x.text.equals("הקדוש ברוך הוא")) hebrewApart = true;
+        org.junit.Assert.assertTrue(hebrewApart);
+        org.junit.Assert.assertEquals("“hola”", WordText.quotes("\"hola\""));
+    }
 }
