@@ -224,8 +224,8 @@ public final class EditorialActivity extends Activity {
         LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 52), 1); half2.leftMargin = StudioUi.dp(this, 10);
         pair.addView(remove, half2);
         actions.addView(saveOpen, new LinearLayout.LayoutParams(-1, StudioUi.dp(this, 54)));
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, -2); pp.topMargin = StudioUi.dp(this, 10);
-        actions.addView(pair, pp);
+        LinearLayout.LayoutParams pairP = new LinearLayout.LayoutParams(-1, -2); pairP.topMargin = StudioUi.dp(this, 10);
+        actions.addView(pair, pairP);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2); ap.topMargin = StudioUi.dp(this, 4);
         layout.addView(actions, ap);
         controls.add(saveOpen); controls.add(redo); controls.add(remove);
