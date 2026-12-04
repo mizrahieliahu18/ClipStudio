@@ -1048,10 +1048,12 @@ public class MainActivity extends Activity {
                 String stage=message.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim();
                 progressPanel.show(pct+"% · "+j.data.optString("eta","calculando tiempo")+"\n"+stage,pct);}
             else progressPanel.show(message);}
-        else if(!working&&j.pending()&&(state.equals("paused")||state.equals("error"))){
+        else if(!working&&j.pending()){
+            // Any unfinished job shows here with its way back, also one cut off when Android closed the app
+            // (it stays marked "running" though nothing is running).
             // A job stopped by an error also stays on screen with its way back (it used to vanish after an update).
             int pct=j.data.optInt("overallPercent",-1);
-            progressPanel.paused((state.equals("error")?"Se detuvo por un error":"En pausa")+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar",Math.max(0,pct));}
+            progressPanel.paused((state.equals("error")?"Se detuvo por un error":state.equals("paused")?"En pausa":"Se interrumpió")+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar",Math.max(0,pct));}
         else if(!working){progressPanel.busy(false);}
         if(state.equals("error")&&!working&&!("err"+j.id+j.data.optString("message")).equals(lastErrorShown)){
             lastErrorShown="err"+j.id+j.data.optString("message");

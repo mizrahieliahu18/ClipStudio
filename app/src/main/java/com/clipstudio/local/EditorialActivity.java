@@ -545,7 +545,7 @@ public final class EditorialActivity extends Activity {
         }
         if(ProcessingService.running){showCard(j,true);observedJob=j.id;return;}
         String st=j.data.optString("state");
-        if(j.pending()&&("paused".equals(st)||"error".equals(st))){
+        if(j.pending()){
             showCard(j,false);
             // Stopped by an error while you were here: said in the middle of the screen, with the way back.
             if("error".equals(st)&&j.id.equals(observedJob)){observedJob="";
