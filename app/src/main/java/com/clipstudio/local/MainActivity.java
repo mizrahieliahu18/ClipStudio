@@ -2106,6 +2106,54 @@ public class MainActivity extends Activity {
         if(lastExportUri==null){note("Exporta el clip primero.");return;}
         ShareTargets.video(this,lastExportUri);
     }
+    /** Is this video on this device? (a clip made on the phone points to the phone's files) */
+    private boolean available(Uri u){
+        try{
+            if("file".equals(u.getScheme()))return u.getPath()!=null&&new java.io.File(u.getPath()).isFile();
+            try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(u,"r")){return fd!=null;}
+        }catch(Exception e){return false;}
+    }
+    /**
+     * The clip came from another device (Drive sync syncs edits, never videos): a YouTube clip downloads its
+     * piece of the class again here; a clip from a phone video asks for the same video on this device.
+     */
+    private boolean recovering;
+    private void recoverSource(Bundle state){
+        source=null;ready=false;recovering=true;try{player.stopPlayback();}catch(Exception ignored){}
+        String url=state.getString("youtube","");
+        double a=parseD(state.getString("segA",""),-1),b=parseD(state.getString("segB",""),-1);
+        if(!url.isEmpty()&&a>=0&&b>a){
+            String name=openProjectName;
+            if(!begin()){note("Espera a que termine lo que se está procesando.");return;}
+            progressPanel.show("Bajando el video de este clip (se hizo en otro aparato)…");
+            new Thread(()->{
+                try{
+                    java.io.File f=YouTubeEngine.download(this,url,a,b,t->runOnUiThread(()->progressPanel.show(t)));
+                    state.putString("source",Uri.fromFile(f).toString());
+                    if(name!=null)drafts.save(name,state);
+                    runOnUiThread(()->{endRecover();if(name!=null&&name.equals(openProjectName)){recovering=false;restore(state);}});
+                }catch(Exception e){runOnUiThread(()->{endRecover();
+                    note("No se pudo bajar el video de este clip. Revisa tu internet y vuelve a abrirlo.");});}
+            },"clip-recover").start();
+            return;
+        }
+        if(!url.isEmpty()){
+            new Sheet(this).setTitle("Este clip se hizo en otro aparato").setMessage("Se hizo con una versión anterior de la app y no se puede bajar aquí. Ábrelo en el aparato donde se hizo; los clips nuevos ya se abren en cualquier aparato.")
+                .setPositiveButton("Entendido",null).show();
+            return;
+        }
+        pendingRecover=state;
+        new Sheet(this).setTitle("Elige el video de este clip").setMessage("El clip se hizo con un video que está en el otro aparato. Elige ese mismo video aquí y el clip queda igual.")
+            .setNegativeButton("Ahora no",null).setPositiveButton("Elegir video",(d,w)->{
+                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("video/*");
+                startActivityForResult(i,PICK_RECOVER);}).show();
+    }
+    private void endRecover(){
+        if(isDestroyed())return;working=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        for(android.view.View control:controls)control.setEnabled(true);editor.setBusy(false);progressPanel.busy(false);
+    }
+    private Bundle pendingRecover;private static final int PICK_RECOVER=94;
+    private static double parseD(String v,double d){try{return Double.parseDouble(v);}catch(Exception e){return d;}}
     private String trimBase;private double trimBaseA,trimBaseB;private boolean trimAsked;
     private String clipYoutube, clipOrigin;
     private void loadSource(Uri uri, Bundle state) {
@@ -2261,6 +2309,11 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if(request==92){if(result==RESULT_OK&&data!=null)setCover(data.getData());return;}
+        if(request==PICK_RECOVER){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&pendingRecover!=null){
+            try{getContentResolver().takePersistableUriPermission(data.getData(),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+            pendingRecover.putString("source",data.getData().toString());
+            try{if(openProjectName!=null)drafts.save(openProjectName,pendingRecover);}catch(Exception ignored){}
+            Bundle s2=pendingRecover;pendingRecover=null;recovering=false;restore(s2);}return;}
         if(request==BookletEditor.PICK_LOGO){if(result==RESULT_OK&&data!=null)BookletEditor.picked(this,data.getData());return;}
         if(request==DriveSync.REQUEST){if(result==RESULT_OK)DriveSync.onResult(this,data,this::syncDone);else syncDone(false,"No se dio el permiso de Google. Vuelve a intentarlo y toca «Permitir».");return;}
         if ((request == 81 || request == 82) && result == RESULT_OK && data != null && data.getData() != null) {
@@ -2591,6 +2644,8 @@ public class MainActivity extends Activity {
     private long lastSaveWarn;
     private void autosave() {
         if (restoring || drafts == null || caption == null || (source != null && !ready)) return;
+        // A clip whose video is not on this device yet is never saved over (it would lose its video).
+        if (source == null && openProjectName != null && recovering) return;
         try { Bundle saved=snapshot();drafts.save("autosave",saved);if(openProjectName!=null)drafts.save(openProjectName,saved);recordHistory(saved); }
         catch (Exception e) { android.util.Log.w("ClipStudio", "Autoguardado", e); }
     }
@@ -2926,6 +2981,8 @@ public class MainActivity extends Activity {
             searchResult = new YouTubeEngine.Search(state.getDouble("duration"), suggestions, state.getBoolean("semanticResult"));
         }
         String saved = state.getString("source");
+        if (saved != null && !available(Uri.parse(saved))) { recoverSource(state); restoring = false; return; }
+        recovering = false;
         if (saved != null) {loadSource(Uri.parse(saved), state);String exported=state.getString("exportUri","");if(!exported.isEmpty())lastExportUri=Uri.parse(exported);}
         else { source = null; ready = false; player.stopPlayback(); }
         refreshCaptions();

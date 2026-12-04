@@ -200,7 +200,7 @@ final class AutoClipEngine {
             String prefix="Clip "+(i+1)+"/"+plan.length()+" · ";
             status.set(prefix+"Preparando fragmento");
             try{
-                Uri uri=local;double a=s.getDouble("a"),b=s.getDouble("b");
+                Uri uri=local;double a=s.getDouble("a"),b=s.getDouble("b");double segA=-1,segB=-1;
                 if(online){
                     // YouTube connections sometimes drop: try up to three times before giving up on this clip.
                     File file=null;Exception last=null;
@@ -215,6 +215,7 @@ final class AutoClipEngine {
                         meta.setDataSource(c,uri);
                         duration=Long.parseLong(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))/1000.0;
                     }
+                    segA=a;segB=b; // where the fragment is in the class: another device downloads it again from here
                     b=Math.min(duration,b-a);a=0;
                 }
                 if(b<=a||b-a>limit+.02)throw new IOException("Intervalo inválido.");
@@ -228,6 +229,7 @@ final class AutoClipEngine {
                 state.putString("caption",Captions.serialize(captions));
                 state.putString("clipTitle",s.getString("title"));state.putString("clipReason",s.getString("reason"));if(!s.optString("hook").isEmpty()){state.putString("hookTitle",s.optString("hook"));state.putBoolean("hookOn",true);}
                 state.putString("clipGroup",jobId);state.putString("youtube",online?url:"");
+                if(segA>=0){state.putString("segA",Double.toString(segA));state.putString("segB",Double.toString(segB));}
                 state.putInt("position",(int)(a*1000));state.putBoolean("interrupted",false);
                 store.save(name,state);result.names.add(name);
                 java.util.function.Consumer<List<String>> listener=partial;if(listener!=null)listener.accept(new ArrayList<>(result.names));
