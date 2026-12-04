@@ -208,8 +208,27 @@ public final class EditorialActivity extends Activity {
                 .setPositiveButton("Guardar", (d, w) -> { WordFeedback.rate(this, project.folder.getName(), -1, why.getText().toString()); paintThumbs(); }).show(); });
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.topMargin = StudioUi.dp(this, 8); rp.bottomMargin = StudioUi.dp(this, 12);
         layout.addView(rate, rp);
-        button("Guardar en Word (.docx)", this::export);
-        button("Abrir en Google Docs", this::openInDocs);
+        // Three clear actions: save or open it, make it again, delete it.
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        Button saveOpen = new Button(this); saveOpen.setText("Guardar o abrir"); StudioUi.button(saveOpen, true); StudioUi.pressable(saveOpen, true);
+        saveOpen.setOnClickListener(v -> { if (!working) saveOrOpen(); });
+        LinearLayout pair = new LinearLayout(this);
+        Button redo = new Button(this); redo.setText("Rehacer"); StudioUi.button(redo, false); StudioUi.pressable(redo);
+        redo.setOnClickListener(v -> { if (!working) redoMenu(); });
+        Button remove = new Button(this); remove.setText("Eliminar"); StudioUi.button(remove, false); StudioUi.pressable(remove);
+        remove.setTextColor(StudioUi.ALERT);
+        remove.setOnClickListener(v -> { if (!working) deleteMenu(); });
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 52), 1);
+        pair.addView(redo, half);
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 52), 1); half2.leftMargin = StudioUi.dp(this, 10);
+        pair.addView(remove, half2);
+        actions.addView(saveOpen, new LinearLayout.LayoutParams(-1, StudioUi.dp(this, 54)));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, -2); pp.topMargin = StudioUi.dp(this, 10);
+        actions.addView(pair, pp);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2); ap.topMargin = StudioUi.dp(this, 4);
+        layout.addView(actions, ap);
+        controls.add(saveOpen); controls.add(redo); controls.add(remove);
         // Other tools, each with a line that says what it does.
         LinearLayout tools = StudioUi.section(layout, "Más herramientas", null);
         StudioUi.item(tools, "Ver lo que se dijo", "La transcripción tal cual, sin redactar.", () -> { if (!working) showTranscript(); });
@@ -631,6 +650,7 @@ public final class EditorialActivity extends Activity {
                 TextView text = new TextView(this);
                 text.setText(project.sectionReview(i));
                 text.setTextIsSelectable(true);
+                text.setTextColor(StudioUi.TEXT); text.setTextSize(15); text.setLineSpacing(0, 1.2f);
                 text.setPadding(20, 12, 20, 12);
                 ScrollView scroll = new ScrollView(this);
                 scroll.addView(text);
@@ -662,8 +682,128 @@ public final class EditorialActivity extends Activity {
         Intent result = new Intent();
         if(project.state.optBoolean("youtube"))result.putExtra("clipUrl",project.key);
         else result.putExtra("clipLocal",Uri.parse(project.key));
-        setResult(RESULT_OK, result);
+        // Opened from a project (not "for a result"): the answer went nowhere and nothing happened. Now it goes to Inicio.
+        if (getCallingActivity() == null) {
+            result.setClass(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(result);
+        } else setResult(RESULT_OK, result);
         finish();
+    }
+
+    // ---------- Guardar o abrir · Rehacer · Eliminar ----------
+    private boolean briefShown() { return "brief".equals(selectedOutput); }
+    private String what() { return briefShown() ? "folleto" : "Word"; }
+
+    private void saveOrOpen() {
+        if (body.getText().toString().trim().isEmpty()) { note("No hay documento todavía."); return; }
+        new Sheet(this).setTitle("Guardar o abrir").setItems(new CharSequence[]{"Guardar en el teléfono (Word)", "Abrir en Google Docs"}, (d, w) -> {
+            if (w == 0) export(); else openInDocs();
+        }).show();
+    }
+
+    private void redoMenu() {
+        if (project == null) return;
+        if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar la transcripción."); return; }
+        new Sheet(this).setTitle("Rehacer el " + what())
+                .setMessage("Se vuelve a escribir a partir de la misma clase; no se transcribe otra vez.")
+                .setItems(new CharSequence[]{"Rehacer igual", "Con otros ajustes"}, (d, w) -> { if (w == 0) redo(null, null, -1); else redoSettings(); }).show();
+    }
+
+    /** Different settings before writing again: what to redo, who writes, folleto design and page limit. */
+    private void redoSettings() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final String[] target = {briefShown() ? "brief" : "full"};
+        final String[] writer = {project.state.optString("writerChoice", "gemini")};
+        final String[] designId = {design().id};
+        final int[] pages = {BookletDesign.load(this, designId[0]).maxPages};
+        LinearLayout card = StudioUi.section(box, null, null);
+        StudioUi.choice(card, "Qué rehacer", null, new String[]{"Folleto", "Word completo"}, target[0].equals("brief") ? 0 : 1, i -> target[0] = i == 0 ? "brief" : "full");
+        StudioUi.choice(card, "Quién escribe", null, new String[]{"Gemini", "IA del teléfono"}, writer[0].equals("phone") ? 1 : 0, i -> writer[0] = i == 1 ? "phone" : "gemini");
+        java.util.List<String[]> all = BookletDesign.list(this);
+        String[] names = new String[all.size()];
+        int chosen = 0;
+        for (int i = 0; i < all.size(); i++) { names[i] = all.get(i)[1]; if (all.get(i)[0].equals(designId[0])) chosen = i; }
+        if (names.length > 1) StudioUi.choice(card, "Diseño del folleto", null, names, chosen, i -> designId[0] = all.get(i)[0]);
+        String[] pageNames = {"1", "2", "3", "4", "6", "8", "Sin límite"};
+        int[] pageValues = {1, 2, 3, 4, 6, 8, 0};
+        int pi = 6;
+        for (int i = 0; i < pageValues.length; i++) if (pageValues[i] == pages[0]) pi = i;
+        StudioUi.choice(card, "Hojas del folleto", null, pageNames, pi, i -> pages[0] = pageValues[i]);
+        ScrollView sc = new ScrollView(this); sc.addView(box);
+        new Sheet(this).setTitle("Rehacer con otros ajustes").setView(sc).setNegativeButton("Cancelar", null)
+                .setPositiveButton("Rehacer", (d, w) -> {
+                    // The page limit belongs to the design: saved there, so the next folletos use it too.
+                    BookletDesign.Design ds = BookletDesign.load(this, designId[0]);
+                    if (ds.maxPages != pages[0]) { ds.maxPages = pages[0]; BookletDesign.save(this, ds); }
+                    selectedOutput = target[0];
+                    redo(writer[0], designId[0], pages[0]);
+                }).show();
+    }
+
+    /** Clears the chosen text (and its edits) and writes it again from the saved transcription. */
+    private void redo(String writer, String designId, int pages) {
+        try {
+            saveEdit();
+            boolean brief = briefShown();
+            if (brief) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
+            else {
+                project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited");
+                project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited");
+            }
+            if (writer != null) project.state.put("writerChoice", writer);
+            if (designId != null) project.state.put("design", designId);
+            project.save();
+            org.json.JSONObject options = new org.json.JSONObject();
+            boolean yt = project.state.optBoolean("youtube");
+            options.put("kind", "word"); options.put("url", yt ? project.key : ""); options.put("local", yt ? "" : project.key);
+            options.put("method", project.state.optString("method", "whisper")); options.put("model", project.state.optString("model", "BASE"));
+            options.put("brief", brief); options.put("redact", true); options.put("dictionary", project.state.optString("dictionary"));
+            options.put("title", title.getText().toString().trim().isEmpty() ? "Conferencia" : title.getText().toString().trim());
+            options.put("author", author.getText().toString()); options.put("date", date.getText().toString());
+            options.put("writer", project.state.optString("writerChoice", "gemini"));
+            if (!project.state.optString("design").isEmpty()) options.put("design", project.state.optString("design"));
+            if (ProcessingJob.occupied(this)) {
+                int place = ProcessingJob.enqueue(this, options);
+                Popup.show(this, true, "Quedó en la fila", place == 1 ? "Se rehace en cuanto termine la tarea de ahora." : "Va en el lugar " + place + ".", "Entendido", null, null, null);
+                body.setText(""); return;
+            }
+            ProcessingJob j = ProcessingJob.create(this, options); observedJob = j.id;
+            ProcessingService.start(this);
+            body.setText("");
+            j.data.put("message", "Rehaciendo el " + what() + "…"); showCard(j, true);
+        } catch (Exception e) { note(e.getMessage()); }
+    }
+
+    private void deleteMenu() {
+        if (project == null) return;
+        boolean hasBrief = !project.text("brief").trim().isEmpty() || project.state.has("briefEdited");
+        CharSequence[] items = hasBrief && !briefShown()
+                ? new CharSequence[]{"Eliminar el Word", "Eliminar el Word y el folleto", "Eliminar todo (también la transcripción)"}
+                : new CharSequence[]{"Eliminar el " + what(), "Eliminar todo (también la transcripción)"};
+        new Sheet(this).setTitle("Eliminar").setMessage("Los clips de esta clase no se tocan.").setItems(items, (d, w) -> {
+            boolean everything = w == items.length - 1;
+            String label = items[w].toString();
+            new Sheet(this).setTitle("¿" + label + "?").setMessage(everything ? "Se borra también la transcripción: para volver a tenerlo habría que transcribir la clase otra vez." : "Puedes volver a hacerlo con Rehacer o desde Nuevo proyecto.")
+                    .setNegativeButton("Cancelar", null).setPositiveButton("Eliminar", (x, y) -> {
+                        try {
+                            if (everything) { deleteRecursively(project.folder); project = null; finish(); return; }
+                            boolean brief = briefShown() || w == 1;
+                            if (brief) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
+                            if (!briefShown()) { project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited"); }
+                            project.save();
+                            body.setText("");
+                            Snack.show(this, label.replace("Eliminar", "Eliminado").replace("el Word y el folleto", "Word y folleto"), null, null);
+                            finish();
+                        } catch (Exception e) { note(e.getMessage()); }
+                    }).show();
+        }).show();
+    }
+
+    private static void deleteRecursively(java.io.File f) {
+        java.io.File[] in = f.listFiles();
+        if (in != null) for (java.io.File x : in) deleteRecursively(x);
+        f.delete();
     }
 
     private void showTranscript() {
@@ -672,6 +812,7 @@ public final class EditorialActivity extends Activity {
             TextView t = new TextView(this);
             t.setText(project.transcript());
             t.setTextIsSelectable(true);
+            t.setTextColor(StudioUi.TEXT); t.setTextSize(15); t.setLineSpacing(0, 1.2f);
             t.setPadding(20, 12, 20, 12);
             ScrollView s = new ScrollView(this);
             s.addView(t);

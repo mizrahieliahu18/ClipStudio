@@ -1511,7 +1511,10 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Editar clip: fixed video on top, three tabs below ----------
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleShared(intent);}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);
+        // "Hacer clips de esta clase" from a Word opened in a project.
+        if(intent!=null&&(intent.hasExtra("clipUrl")||intent.hasExtra("clipLocal"))){onActivityResult(73,RESULT_OK,intent);return;}
+        handleShared(intent);}
 
     /** Links shared from YouTube, Spotify or Apple Podcasts ("Compartir → Derashtudio"). Only http(s) links are used. */
     private void handleShared(Intent intent){
