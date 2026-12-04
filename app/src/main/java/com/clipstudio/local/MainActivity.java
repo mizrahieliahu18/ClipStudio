@@ -2456,13 +2456,18 @@ public class MainActivity extends Activity {
             "El clip vertical se centra en ella. Con «Seguir a la persona» encendido, el cuadro la sigue a ella y no a otras caras.",
             x->{look.frameX=x;player.setFocusX(x);paintPersonRow();lookChanged();},null);
     }
-    private void showPersonPicker(android.graphics.Bitmap frame,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
-        final float[] sel={start};
+    private void showPersonPicker(android.graphics.Bitmap one,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
+        showPersonPicker(java.util.Collections.singletonList(one),start,title,message,done,skip);
+    }
+    /** Several pictures: "Otra imagen" moves to the next moment of the class (for intros where the person is not seen yet). */
+    private void showPersonPicker(java.util.List<android.graphics.Bitmap> frames,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
+        final float[] sel={start};final int[] at={0};
         android.view.View pick=new android.view.View(this){
             final android.graphics.Paint shade=new android.graphics.Paint(),line=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             {shade.setColor(0x99000000);line.setStyle(android.graphics.Paint.Style.STROKE);line.setStrokeWidth(dp(3));line.setColor(StudioUi.ACCENT);}
-            @Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);setMeasuredDimension(width,Math.round(width*frame.getHeight()/(float)frame.getWidth()));}
+            @Override protected void onMeasure(int w,int h){android.graphics.Bitmap frame=frames.get(at[0]);int width=MeasureSpec.getSize(w);setMeasuredDimension(width,Math.round(width*frame.getHeight()/(float)frame.getWidth()));}
             @Override protected void onDraw(android.graphics.Canvas c){
+                android.graphics.Bitmap frame=frames.get(at[0]);
                 int w=getWidth(),h=getHeight();
                 c.drawBitmap(frame,null,new android.graphics.Rect(0,0,w,h),null);
                 // What the vertical clip keeps: a 9:16 box the height of the picture, around the chosen person.
@@ -2477,7 +2482,16 @@ public class MainActivity extends Activity {
                 return true;
             }
         };
-        Sheet sheet=new Sheet(this).setTitle(title).setMessage(message).setView(pick)
+        android.view.View content=pick;
+        if(frames.size()>1){
+            LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.addView(pick);
+            TextView other=new TextView(this);other.setGravity(Gravity.CENTER);other.setTextSize(16);other.setTextColor(StudioUi.ACCENT);
+            other.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));other.setPadding(0,dp(14),0,dp(4));
+            other.setText("Otra imagen  ›   (1 de "+frames.size()+")");
+            other.setOnClickListener(v->{at[0]=(at[0]+1)%frames.size();other.setText("Otra imagen  ›   ("+(at[0]+1)+" de "+frames.size()+")");pick.requestLayout();pick.invalidate();StudioUi.haptic(v,false);});
+            box.addView(other);content=box;
+        }
+        Sheet sheet=new Sheet(this).setTitle(title).setMessage(message).setView(content)
             .setNegativeButton(skip==null?"Cancelar":"Que la app la busque",skip==null?null:(d,w)->skip.run())
             .setPositiveButton("Listo",(d,w)->done.accept(sel[0]));
         if(skip!=null)sheet.setCancelable(false);
@@ -2488,14 +2502,15 @@ public class MainActivity extends Activity {
     private final java.util.Set<String> personAsked=new java.util.HashSet<>();
     private void askPerson(ProcessingJob j){
         if(working||j==null||personAsked.contains(j.id)||PersonPicker.answered(this,j.id))return;
-        java.io.File f=PersonPicker.frame(this,j.id);
-        if(!f.isFile())return;
-        android.graphics.Bitmap frame=android.graphics.BitmapFactory.decodeFile(f.getPath());
-        if(frame==null)return;
+        java.util.List<java.io.File> files=PersonPicker.frames(this,j.id);
+        if(files.isEmpty())return;
+        java.util.List<android.graphics.Bitmap> frames=new java.util.ArrayList<>();
+        for(java.io.File f:files){android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath());if(b!=null)frames.add(b);}
+        if(frames.isEmpty())return;
         personAsked.add(j.id);
         final String id=j.id;
-        showPersonPicker(frame,.5f,"Selecciona a la persona que habla",
-            "Tócala en la imagen. Todos los clips de esta clase se centran en ella. Mientras tanto, la clase se sigue procesando.",
+        showPersonPicker(frames,.5f,"Selecciona a la persona que habla",
+            "Si no sale (una intro, un título), toca «Otra imagen». Tócala en la imagen: todos los clips de esta clase se centran en ella. La clase se sigue procesando.",
             x->{PersonPicker.choose(this,id,x);note("Listo: los clips se centran en ella.");},
             ()->PersonPicker.choose(this,id,-2f));
     }
