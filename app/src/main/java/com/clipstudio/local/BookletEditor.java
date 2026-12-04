@@ -115,11 +115,12 @@ public final class BookletEditor extends Activity {
     private void designMenu() {
         java.util.List<String[]> all = BookletDesign.list(this);
         java.util.List<CharSequence> items = new java.util.ArrayList<>();
-        for (String[] x : all) items.add((x[0].equals(d.id) ? "✓  " : "      ") + x[1]);
+        int selected = 0;
+        for (int i = 0; i < all.size(); i++) { items.add(all.get(i)[1]); if (all.get(i)[0].equals(d.id)) selected = i; }
         items.add("+  Nuevo diseño");
         items.add("Cambiar el nombre de «" + d.name + "»");
         if (all.size() > 1) items.add("Borrar «" + d.name + "»");
-        new Sheet(this).setTitle("Tus diseños").setItems(items.toArray(new CharSequence[0]), (x, w) -> {
+        new Sheet(this).setTitle("Tus diseños").setChoices(all.size(), selected).setItems(items.toArray(new CharSequence[0]), (x, w) -> {
             if (w < all.size()) { if (!all.get(w)[0].equals(d.id)) { BookletDesign.save(this, d); BookletDesign.setActive(this, all.get(w)[0]); recreate(); } return; }
             int k = w - all.size();
             if (k == 0) askName("Nombre del nuevo diseño", "", name -> { BookletDesign.save(this, d);
@@ -136,11 +137,15 @@ public final class BookletEditor extends Activity {
         new Sheet(this).setTitle(title).setView(field).setNegativeButton("Cancelar", null)
                 .setPositiveButton("Guardar", (x, w) -> { String n = field.getText().toString().trim(); if (!n.isEmpty()) done.accept(n); }).show();
     }
-    private void paintDesignRow() { if (designRow != null) StudioUi.rowDetailIn(designRow, d.name + " · toca para cambiar, crear otro o renombrar"); }
+    private void paintDesignRow() {
+        if (designRow == null) return;
+        ((TextView) ((LinearLayout) designRow.getChildAt(0)).getChildAt(0)).setText(d.name);
+        StudioUi.rowDetailIn(designRow, "Cambiar, crear o renombrar");
+    }
 
     private void build(LinearLayout list) {
         LinearLayout which = StudioUi.section(list, "Diseño", null);
-        StudioUi.item(which, "Diseño que estás editando", "", this::designMenu);
+        StudioUi.item(which, d.name, "", this::designMenu);
         designRow = (LinearLayout) which.getChildAt(which.getChildCount() - 1);
         paintDesignRow();
         // Logo and background sheet.

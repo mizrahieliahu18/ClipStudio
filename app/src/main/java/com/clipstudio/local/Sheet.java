@@ -49,6 +49,9 @@ final class Sheet extends Dialog {
     Sheet setMessage(CharSequence m) { message = m; return this; }
     Sheet setView(View v) { custom = v; return this; }
     Sheet setItems(CharSequence[] list, DialogInterface.OnClickListener l) { items = list; itemListener = l; return this; }
+    /** The first {@code count} items are options to pick from: a ring on the right, filled with ✓ on the chosen one. */
+    Sheet setChoices(int count, int selected) { choiceCount = count; choiceSelected = selected; return this; }
+    private int choiceCount = 0, choiceSelected = -1;
     Sheet setMultiChoiceItems(CharSequence[] list, boolean[] state, DialogInterface.OnMultiChoiceClickListener l) {
         items = list; checked = state; multiListener = l; return this;
     }
@@ -185,6 +188,16 @@ final class Sheet extends Dialog {
                     row.addView(mark, new LinearLayout.LayoutParams(StudioUi.dp(c, 24), StudioUi.dp(c, 24)));
                     marks.add(mark);
                     paint(mark, checked[i]);
+                } else if (i < choiceCount) {
+                    TextView ring = new TextView(c);
+                    boolean on = i == choiceSelected;
+                    ring.setGravity(Gravity.CENTER);
+                    ring.setTextSize(13);
+                    ring.setText(on ? "✓" : "");
+                    ring.setTextColor(StudioUi.ON_ACCENT);
+                    ring.setBackground(on ? StudioUi.shape(c, StudioUi.ACCENT, 0, 12) : StudioUi.shape(c, 0x00000000, StudioUi.TRACK, 12));
+                    row.addView(ring, new LinearLayout.LayoutParams(StudioUi.dp(c, 24), StudioUi.dp(c, 24)));
+                    if (on) label.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
                 } else {
                     TextView chevron = new TextView(c);
                     chevron.setText("›");
