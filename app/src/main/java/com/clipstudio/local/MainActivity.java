@@ -2151,7 +2151,8 @@ public class MainActivity extends Activity {
     }
 
     private void loadWaveform(){
-        if(!ready||source==null||waveform==null||activePage!=editPage||ProcessingService.running)return;
+        // Also while a class is being processed (it used to stay empty then): it only reads a few minutes of audio.
+        if(!ready||source==null||waveform==null||activePage!=editPage)return;
         final Uri uri=source;final int version=++waveformVersion;
         double a=seconds(start),b=seconds(end),duration=player.getDuration()/1000.0;
         if(a<0||b<=a||duration<=0)return;
@@ -2159,6 +2160,7 @@ public class MainActivity extends Activity {
         if(r<=l)return;
         waveform.loading(l,r,a,b);
         waveformWorker.execute(()->{
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             try{float[] peaks=WaveformTrim.peaks(AudioDecoder.read(this,uri,l,r,text->{if(version!=waveformVersion)throw new java.util.concurrent.CancellationException();}),120);
                 runOnUiThread(()->{if(!isDestroyed()&&version==waveformVersion)waveform.setPeaks(peaks);});
             }catch(Exception|LinkageError e){runOnUiThread(()->{if(!isDestroyed()&&version==waveformVersion)waveform.unavailable();});}
