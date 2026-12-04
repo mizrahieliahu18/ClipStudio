@@ -65,6 +65,7 @@ public final class BookletEditor extends Activity {
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
         page = new Page(this, d, () -> BookletDesign.save(this, d));
+        page.onLongLogo = this::logoMenu;
         int pageH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.42f);
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, pageH);
         pp.topMargin = dp(4);
@@ -82,6 +83,14 @@ public final class BookletEditor extends Activity {
         scroll.addView(list);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         build(list);
+        // Like the clip editor: scrolling down the settings shrinks the page, so more of the menu shows.
+        final int fullH = pageH, smallH = Math.round(pageH * 0.45f);
+        scroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
+            int target = Math.max(smallH, fullH - sy);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) page.getLayoutParams();
+            if (lp.height != target) { lp.height = target; page.setLayoutParams(lp); }
+            hint.setVisibility(target < fullH * 0.8f ? View.GONE : View.VISIBLE);
+        });
 
         setContentView(root);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -136,12 +145,7 @@ public final class BookletEditor extends Activity {
         paintDesignRow();
         // Logo and background sheet.
         LinearLayout images = StudioUi.section(list, "Imágenes", null);
-        StudioUi.item(images, "Logo", "", () -> {
-            if (d.logo != null) new Sheet(this).setTitle("Logo").setItems(new CharSequence[]{"Cambiar imagen", "Quitar logo"}, (x, w) -> {
-                if (w == 0) pick(PICK_LOGO, "image/*"); else { BookletDesign.removeLogo(this, d.id); reload(); }
-            }).show();
-            else pick(PICK_LOGO, "image/*");
-        });
+        StudioUi.item(images, "Logo", "", this::logoMenu);
         logoRow = (LinearLayout) images.getChildAt(images.getChildCount() - 1);
         StudioUi.item(images, "Hoja de fondo", "", () -> {
             if (d.background != null) new Sheet(this).setTitle("Hoja de fondo").setItems(new CharSequence[]{"Cambiar diseño", "Quitar fondo"}, (x, w) -> {
@@ -300,6 +304,13 @@ public final class BookletEditor extends Activity {
         return Typeface.create("serif", Typeface.NORMAL);
     }
 
+    private void logoMenu() {
+        if (d.logo != null) new Sheet(this).setTitle("Logo").setItems(new CharSequence[]{"Cambiar imagen", "Quitar logo"}, (x, w) -> {
+            if (w == 0) pick(PICK_LOGO, "image/*"); else { BookletDesign.removeLogo(this, d.id); reload(); }
+        }).show();
+        else pick(PICK_LOGO, "image/*");
+    }
+
     private void reload() {
         BookletDesign.Design n = BookletDesign.load(this, d.id);
         d.logo = n.logo; d.logoW = n.logoW; d.logoH = n.logoH; d.background = n.background;
@@ -359,6 +370,16 @@ public final class BookletEditor extends Activity {
         private int dragging;
         private float lastX, startScale = 1f, startW = 1f, startX, anchorX;
         private boolean anchorLeft;
+        /** Holding a finger on the logo: change it or remove it. */
+        Runnable onLongLogo;
+        private float downX, downY;
+        private final Runnable longPress = () -> {
+            if (dragging != 5 && dragging != 6) return;
+            dragging = 0;
+            StudioUi.haptic(this, true);
+            invalidate();
+            if (onLongLogo != null) onLongLogo.run();
+        };
 
         Page(Context c, BookletDesign.Design d, Runnable saved) {
             super(c); this.d = d; this.saved = saved;
@@ -370,7 +391,8 @@ public final class BookletEditor extends Activity {
                 }
             });
         }
-        void reset() { logoBytes = null; backBytes = null; }
+        /** Forget the drawn images (also when one was removed: the old picture used to stay on the page). */
+        void reset() { logoBytes = null; backBytes = null; logo = null; background = null; }
 
         private float px(float dpv) { return dpv * getResources().getDisplayMetrics().density; }
 
@@ -508,13 +530,16 @@ public final class BookletEditor extends Activity {
                     }
                     // Touching the logo moves the logo, even where it touches a margin line.
                     if (best != 6 && !logoRect.isEmpty() && logoRect.contains(x, y)) best = 5;
-                    dragging = best; lastX = x;
+                    dragging = best; lastX = x; downX = x; downY = y;
+                    removeCallbacks(longPress);
+                    if (best == 5 || best == 6) postDelayed(longPress, android.view.ViewConfiguration.getLongPressTimeout());
                     if (best != 0) StudioUi.haptic(this, false);
                     invalidate();
                     return true;
                 }
                 case MotionEvent.ACTION_MOVE: {
-                    if (e.getPointerCount() > 1 || pinch.isInProgress()) { dragging = 0; invalidate(); return true; }
+                    if (Math.hypot(x - downX, y - downY) > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()) removeCallbacks(longPress);
+                    if (e.getPointerCount() > 1 || pinch.isInProgress()) { removeCallbacks(longPress); dragging = 0; invalidate(); return true; }
                     // Limits: the text always keeps at least 55% of the width and 55% of the height of the page.
                     float min = 0.02f, side = 0.25f, together = 0.45f;
                     switch (dragging) {
@@ -545,6 +570,7 @@ public final class BookletEditor extends Activity {
                 }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    removeCallbacks(longPress);
                     getParent().requestDisallowInterceptTouchEvent(false);
                     // Snap the logo to left / center / right when it is close.
                     if (dragging == 5) for (float snap : new float[]{0f, 0.5f, 1f}) if (Math.abs(d.logoX - snap) < 0.04f) d.logoX = snap;

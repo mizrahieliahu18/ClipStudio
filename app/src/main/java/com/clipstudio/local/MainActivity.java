@@ -530,7 +530,7 @@ public class MainActivity extends Activity {
         frame.addView(playIcon,new FrameLayout.LayoutParams(dp(72),dp(72),Gravity.CENTER));
         frame.setOnClickListener(v->playButton.performClick());
         // Speed, right on the video: tap to change 1× → 1.25× → 1.5× → 1.75×.
-        speedChip=new TextView(this);speedChip.setTextSize(14);speedChip.setTextColor(Color.WHITE);speedChip.setGravity(Gravity.CENTER);
+        speedChip=new TextView(this);speedChip.setTextSize(14);speedChip.setTextColor(Color.WHITE);speedChip.setGravity(Gravity.CENTER);speedChip.setSingleLine(true);speedChip.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         speedChip.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));speedChip.setBackground(StudioUi.shape(this,0x99000000,0x66ffffff,16));
         speedChip.setPadding(dp(12),0,dp(12),0);speedChip.setContentDescription("Velocidad del video");
         FrameLayout.LayoutParams scp0=new FrameLayout.LayoutParams(-2,dp(34),Gravity.TOP|Gravity.END);scp0.topMargin=dp(10);scp0.rightMargin=dp(10);
