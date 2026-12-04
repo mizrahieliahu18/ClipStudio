@@ -207,30 +207,11 @@ public final class BookletEditor extends Activity {
 
         // Color.
         LinearLayout colorCard = StudioUi.section(list, "Color de títulos", null);
-        LinearLayout colors = new LinearLayout(this);
-        colors.setPadding(dp(12), dp(14), dp(12), dp(14));
-        View[] dots = new View[BookletDesign.COLORS.length];
-        Runnable paintDots = () -> {
-            for (int i = 0; i < dots.length; i++) {
-                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-                g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-                g.setColor(BookletDesign.COLORS[i]);
-                if (BookletDesign.COLORS[i] == d.color) g.setStroke(dp(3), StudioUi.ACCENT);
-                else g.setStroke(dp(1), StudioUi.LIGHT ? 0xffcfcfd6 : 0xff5a5a5a);
-                dots[i].setBackground(g);
-            }
-        };
-        for (int i = 0; i < dots.length; i++) {
-            final int k = i;
-            View v = new View(this);
-            v.setContentDescription(BookletDesign.COLOR_NAMES[i]);
-            v.setOnClickListener(x -> { StudioUi.haptic(x, false); d.color = BookletDesign.COLORS[k]; paintDots.run(); changed(); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
-            lp.leftMargin = lp.rightMargin = dp(5);
-            colors.addView(v, lp);
-            dots[i] = v;
-        }
-        paintDots.run();
+        // Ready colors, the codes you saved, and "+" to type any HEX code (it stays saved).
+        CaptionColors.Row colors = new CaptionColors.Row(this, BookletDesign.COLORS, BookletDesign.COLOR_NAMES, "booklet",
+                value -> { d.color = value; changed(); });
+        colors.select(d.color);
+        colors.setPadding(dp(8), dp(8), dp(8), dp(8));
         colorCard.addView(colors);
 
         // Letter: real names, each shown in its own style.

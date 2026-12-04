@@ -28,20 +28,22 @@ final class CaptionColors {
         return LEGACY[Math.max(0, Math.min(LEGACY.length - 1, state.getInt("color", 0)))];
     }
 
-    static List<Integer> saved(Context c) {
+    static List<Integer> saved(Context c) { return saved(c, "saved"); }
+    static List<Integer> saved(Context c, String key) {
         List<Integer> out = new ArrayList<>();
-        for (String v : prefs(c).getString("saved", "").split(",")) {
+        for (String v : prefs(c).getString(key, "").split(",")) {
             try { if (!v.isEmpty()) out.add((int) Long.parseLong(v, 16)); } catch (NumberFormatException ignored) { }
         }
         return out;
     }
-    static void save(Context c, int color) {
-        List<Integer> list = saved(c);
+    static void save(Context c, int color) { save(c, "saved", color); }
+    static void save(Context c, String key, int color) {
+        List<Integer> list = saved(c, key);
         list.remove(Integer.valueOf(color));
         list.add(0, color);
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < Math.min(8, list.size()); i++) b.append(i > 0 ? "," : "").append(Integer.toHexString(list.get(i)));
-        prefs(c).edit().putString("saved", b.toString()).apply();
+        prefs(c).edit().putString(key, b.toString()).apply();
     }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("colors", Context.MODE_PRIVATE); }
 
@@ -53,10 +55,16 @@ final class CaptionColors {
         private final LinearLayout row;
         private final Listener listener;
         private int selected = Color.WHITE;
+        private final int[] palette;
+        private final String[] names;
+        private final String key;
 
-        Row(Context c, Listener listener) {
+        Row(Context c, Listener listener) { this(c, PALETTE, NAMES, "saved", listener); }
+        /** Same row with another palette; codes typed with "+" are kept under {@code key}. */
+        Row(Context c, int[] palette, String[] names, String key, Listener listener) {
             super(c);
             this.listener = listener;
+            this.palette = palette; this.names = names; this.key = key;
             setHorizontalScrollBarEnabled(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
             row = new LinearLayout(c);
@@ -74,13 +82,13 @@ final class CaptionColors {
             Context c = getContext();
             row.removeAllViews();
             List<Integer> all = new ArrayList<>();
-            for (int v : PALETTE) all.add(v);
-            List<Integer> mine = saved(c);
+            for (int v : palette) all.add(v);
+            List<Integer> mine = saved(c, key);
             for (int v : mine) if (!all.contains(v)) all.add(v);
             if (selected != NONE && !all.contains(selected)) all.add(selected);
             for (int i = 0; i < all.size(); i++) {
                 int value = all.get(i);
-                String name = i < NAMES.length ? NAMES[i] : "Color " + hex(value);
+                String name = i < names.length ? names[i] : "Color " + hex(value);
                 row.addView(swatch(c, value, name, value == selected));
             }
             FrameLayout add = new FrameLayout(c);
@@ -160,7 +168,7 @@ final class CaptionColors {
                     .setView(form).setNegativeButton("Cancelar", null).setPositiveManual("Usar color", () -> {
                 Integer v = parse(code.getText().toString());
                 if (v == null) { code.setError("Usa 6 caracteres, por ejemplo #FFD700"); return; }
-                save(c, v);
+                save(c, key, v);
                 selected = v;
                 rebuild();
                 listener.picked(v);
