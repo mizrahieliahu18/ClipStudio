@@ -232,6 +232,57 @@ final class ProjectFolders {
         return false;
     }
 
+    // ---------- Archivar: free the space a finished project takes, keeping everything you made ----------
+
+    /** Files of this project that can be brought back later: clip video pieces, cloud copies, the downloaded class audio. */
+    private static List<File> archivable(Context c, DraftStore drafts, Folder f) {
+        List<File> out = new ArrayList<>();
+        File app = c.getFilesDir();
+        for (String name : clips(drafts, f)) {
+            try {
+                android.os.Bundle s = drafts.load(name);
+                if (s == null) continue;
+                String src = s.getString("source", "");
+                Uri u = Uri.parse(src);
+                // Only a piece downloaded from YouTube (kept with where it is in the class), never your own videos.
+                boolean canComeBack = s.containsKey("segA") || CloudMedia.remote(c, name) != null;
+                if ("file".equals(u.getScheme()) && u.getPath() != null && u.getPath().startsWith(app.getPath()) && canComeBack) {
+                    File piece = new File(u.getPath());
+                    if (piece.isFile()) out.add(piece);
+                }
+                CloudMedia.Local l = CloudMedia.local(c, name);
+                if (l != null && CloudMedia.remote(c, name) != null) out.add(l.file);
+            } catch (Exception ignored) { }
+        }
+        for (EditorialProject.Summary p : EditorialProject.summaries(c))
+            if (key(p.key).equals(f.key())) { File audio = new File(p.folder, "conference.audio"); if (audio.isFile()) out.add(audio); }
+        return out;
+    }
+
+    /** What archiving would free, in bytes. */
+    static long archivableBytes(Context c, DraftStore drafts, Folder f) {
+        long total = 0;
+        for (File x : archivable(c, drafts, f)) total += x.length();
+        return total;
+    }
+
+    /** Deletes the heavy files; on opening a clip again, its piece downloads by itself (YouTube or your Drive). */
+    static synchronized long archive(Context c, DraftStore drafts, Folder f) {
+        long freed = 0;
+        for (String name : clips(drafts, f)) CloudMedia.archived(c, name, true);
+        for (File x : archivable(c, drafts, f)) {
+            long size = x.length();
+            if (x.delete()) freed += size;
+            File parent = x.getParentFile();
+            if (parent != null && parent.getName().startsWith("clip-")) { String[] left = parent.list(); if (left == null || left.length == 0) parent.delete(); }
+        }
+        return freed;
+    }
+
+    static String megabytes(long bytes) {
+        return bytes >= 1_000_000_000L ? String.format(java.util.Locale.US, "%.1f GB", bytes / 1e9) : Math.max(1, Math.round(bytes / 1e6)) + " MB";
+    }
+
     /** Only the project's Word ("full") or folleto ("brief"); clips and transcription stay. */
     static synchronized void deleteDocument(Context c, Folder f, String output) throws Exception {
         for (EditorialProject.Summary p : EditorialProject.summaries(c)) if (key(p.key).equals(f.key()))

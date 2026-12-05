@@ -1493,6 +1493,7 @@ public class MainActivity extends Activity {
                     if(w==0)pick.run();else{cover.delete();getSharedPreferences("covers",MODE_PRIVATE).edit().remove(f.key()).apply();if(fromList)showFolders();else showFolder(f);}}).show();
             else pick.run();
         });
+        labels.add("Archivar proyecto");actions.add(()->archiveProject(f));
         labels.add("Eliminar…");actions.add(()->deleteFromProject(f));
         menu(menuAnchor,labels.toArray(new String[0]),actions.toArray(new Runnable[0]));
     }
@@ -1981,6 +1982,30 @@ public class MainActivity extends Activity {
         sheet.show();
     }
 
+    /** Frees the space of a finished project; everything made stays, and the videos come back by themselves when opened. */
+    private void archiveProject(ProjectFolders.Folder f){
+        if(working)return;
+        progressPanel.show("Calculando espacio…");
+        worker.execute(()->{
+            long bytes=ProjectFolders.archivableBytes(this,drafts,f);
+            runOnUiThread(()->{progressPanel.show("");if(isDestroyed())return;
+                if(bytes<500_000){Popup.show(this,true,"Ya está archivado","Este proyecto casi no ocupa espacio.","Entendido",null,null,null);return;}
+                Runnable ask=()->new Sheet(this).setTitle("¿Archivar «"+f.name+"»?")
+                    .setMessage("Libera "+ProjectFolders.megabytes(bytes)+". Clips, subtítulos, Word y folleto se quedan; al abrir un clip, su video se vuelve a bajar solo.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Archivar",(d,w)->worker.execute(()->{
+                        if(f.source!=null&&openProjectName!=null&&ProjectFolders.clips(drafts,f).contains(openProjectName))runOnUiThread(()->{try{player.stopPlayback();}catch(Exception ignored){}});
+                        long freed=ProjectFolders.archive(this,drafts,f);
+                        runOnUiThread(()->{note("Proyecto archivado · "+ProjectFolders.megabytes(freed)+" libres");if(currentFolder!=null)showFolder(f);else showFolders();});
+                    })).show();
+                // The first time, what it is for, in plain words.
+                android.content.SharedPreferences hp=getSharedPreferences("home",MODE_PRIVATE);
+                if(!hp.getBoolean("archiveExplained",false)){hp.edit().putBoolean("archiveExplained",true).apply();
+                    Popup.show(this,true,"Archivar proyecto","Sirve para ahorrar espacio cuando ya terminaste: se borran los videos que la app bajó, y se queda todo lo que hiciste. Si después lo necesitas, ábrelo y se vuelve a preparar solo (necesita internet).","Seguir",ask,"Cancelar",null);}
+                else ask.run();
+            });
+        });
+    }
+
     /** From the project: choose what to delete — clips, Word, folleto, or the whole project. */
     private void deleteFromProject(ProjectFolders.Folder f){
         java.util.List<String> labels=new java.util.ArrayList<>();java.util.List<Runnable> actions=new java.util.ArrayList<>();
@@ -2099,6 +2124,7 @@ public class MainActivity extends Activity {
      * The clip already open comes back exactly as it was, undo history included.
      */
     private void openClip(String name,Bundle listed){
+        CloudMedia.archived(this,name,false);
         if(name.equals(openProjectName)&&source!=null){showPage(editPage);return;}
         autosave();
         Bundle fresh=null;try{fresh=drafts.load(name);}catch(Exception ignored){}
@@ -2462,6 +2488,7 @@ public class MainActivity extends Activity {
     /** Several pictures: "Otra imagen" moves to the next moment of the class (for intros where the person is not seen yet). */
     private void showPersonPicker(java.util.List<android.graphics.Bitmap> frames,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
         final float[] sel={start};final int[] at={0};
+        final Runnable refill=morePictures;morePictures=null;
         android.view.View pick=new android.view.View(this){
             final android.graphics.Paint shade=new android.graphics.Paint(),line=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             {shade.setColor(0x99000000);line.setStyle(android.graphics.Paint.Style.STROKE);line.setStrokeWidth(dp(3));line.setColor(StudioUi.ACCENT);}
@@ -2483,12 +2510,12 @@ public class MainActivity extends Activity {
             }
         };
         android.view.View content=pick;
-        if(frames.size()>1){
+        if(frames.size()>1||refill!=null){
             LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.addView(pick);
             TextView other=new TextView(this);other.setGravity(Gravity.CENTER);other.setTextSize(16);other.setTextColor(StudioUi.ACCENT);
             other.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));other.setPadding(0,dp(14),0,dp(4));
-            other.setText("Otra imagen  ›   (1 de "+frames.size()+")");
-            other.setOnClickListener(v->{at[0]=(at[0]+1)%frames.size();other.setText("Otra imagen  ›   ("+(at[0]+1)+" de "+frames.size()+")");pick.requestLayout();pick.invalidate();StudioUi.haptic(v,false);});
+            other.setText("Otra imagen  ›");
+            other.setOnClickListener(v->{if(refill!=null)refill.run();at[0]=(at[0]+1)%frames.size();other.setText("Otra imagen  ›   ("+(at[0]+1)+" de "+frames.size()+")");pick.requestLayout();pick.invalidate();StudioUi.haptic(v,false);});
             box.addView(other);content=box;
         }
         Sheet sheet=new Sheet(this).setTitle(title).setMessage(message).setView(content)
@@ -2500,15 +2527,19 @@ public class MainActivity extends Activity {
 
     /** While clips are being made: asked once, as soon as a picture of the class is ready. */
     private final java.util.Set<String> personAsked=new java.util.HashSet<>();
+    private Runnable morePictures;
     private void askPerson(ProcessingJob j){
         if(working||j==null||personAsked.contains(j.id)||PersonPicker.answered(this,j.id))return;
         java.util.List<java.io.File> files=PersonPicker.frames(this,j.id);
         if(files.isEmpty())return;
         java.util.List<android.graphics.Bitmap> frames=new java.util.ArrayList<>();
-        for(java.io.File f:files){android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath());if(b!=null)frames.add(b);}
+        java.util.Set<String> shown=new java.util.HashSet<>();
+        for(java.io.File f:files){android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath());if(b!=null){frames.add(b);shown.add(f.getName());}}
         if(frames.isEmpty())return;
         personAsked.add(j.id);
         final String id=j.id;
+        // More pictures keep arriving while the question is open: «Otra imagen» picks them up.
+        morePictures=()->{for(java.io.File f:PersonPicker.frames(this,id))if(shown.add(f.getName())){android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath());if(b!=null)frames.add(b);}};
         showPersonPicker(frames,.5f,"Selecciona a la persona que habla",
             "Si no sale (una intro, un título), toca «Otra imagen». Tócala en la imagen: todos los clips de esta clase se centran en ella. La clase se sigue procesando.",
             x->{PersonPicker.choose(this,id,x);note("Listo: los clips se centran en ella.");},

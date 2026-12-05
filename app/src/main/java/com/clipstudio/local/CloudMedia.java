@@ -74,6 +74,12 @@ final class CloudMedia {
 
     // ---------- state per clip ----------
 
+    /** Archived clips are not downloaded again in the background, only when you open them. */
+    static boolean archived(Context c, String clip) { return prefs(c).getBoolean("archived_" + clip, false); }
+    static void archived(Context c, String clip, boolean on) {
+        if (on) prefs(c).edit().putBoolean("archived_" + clip, true).apply(); else prefs(c).edit().remove("archived_" + clip).apply();
+    }
+
     static String remoteName(String clip) { return "media/" + clip + ".mp4"; }
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("cloudmedia", Context.MODE_PRIVATE); }
@@ -231,7 +237,7 @@ final class CloudMedia {
             Remote r = remote.get(clip);
             if (available(c, source)) {
                 if (!covers(r, source, a, b) && !failed(clip, source, a, b)) up.add(clip);
-            } else if (r != null) {
+            } else if (r != null && !archived(c, clip)) {
                 Local l = local(c, clip);
                 if (l == null || !l.file.getName().equals(clip + "_" + r.v + ".mp4")) down.add(clip);
             }

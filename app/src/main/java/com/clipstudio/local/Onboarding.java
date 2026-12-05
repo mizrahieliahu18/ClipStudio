@@ -8,12 +8,13 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Three short screens the first time the app opens. Can be skipped. */
+/** A few short screens the first time the app opens. Can be skipped. */
 final class Onboarding {
     private static final String[][] PAGES = {
             {"Clips con subtítulos", "Pega una clase de YouTube o elige un video. La app encuentra los mejores momentos y los convierte en clips verticales con subtítulos."},
             {"La clase, escrita", "Convierte la clase en un Word claro y ordenado, listo para leer o imprimir. También un folleto corto."},
-            {"Mejor con Gemini", "Opcional: conecta tu clave gratuita de Gemini y la redacción queda como libro. Sin internet, todo sigue funcionando en tu teléfono."}};
+            {"Mejor con Gemini", "Opcional: conecta tu clave gratuita de Gemini y la redacción queda como libro. Sin internet, todo sigue funcionando en tu teléfono."},
+            {"Ahorra espacio", "¿Terminaste un proyecto? Toca sus tres puntitos y elige «Archivar proyecto». Ocupa casi nada, y si lo vuelves a abrir, se prepara solo."}};
 
     static boolean needed(Context c) { return !c.getSharedPreferences("home", Context.MODE_PRIVATE).getBoolean("onboarded", false); }
 

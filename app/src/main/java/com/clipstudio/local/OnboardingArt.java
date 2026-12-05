@@ -32,7 +32,8 @@ final class OnboardingArt extends View {
         canvas.drawCircle(cx, cy, size * 0.46f, p);
         if (page == 0) clip(canvas, cx, cy, size);
         else if (page == 1) document(canvas, cx, cy, size);
-        else spark(canvas, cx, cy, size);
+        else if (page == 2) spark(canvas, cx, cy, size);
+        else archive(canvas, cx, cy, size);
     }
 
     private void round(Canvas c, float l, float t, float r, float b, float rad, int color) {
@@ -130,5 +131,41 @@ final class OnboardingArt extends View {
             float end = cx + w / 2f - (i == 2 ? w * 0.35f : 0);
             round(c, cx - w / 2f, top + i * line * 2.2f, end, top + i * line * 2.2f + line, dp(3), i == 0 ? StudioUi.TEXT : text);
         }
+    }
+
+    /** A project card with its ⋮ menu open and «Archivar proyecto» marked. */
+    private void archive(Canvas c, float cx, float cy, float s) {
+        float cw = s * 0.82f, ch = s * 0.34f;
+        float l = cx - cw / 2f, t = cy - s * 0.36f, r = cx + cw / 2f, b = t + ch;
+        int card = StudioUi.LIGHT ? 0xffffffff : 0xff1c1c1e, line = StudioUi.LIGHT ? 0xff9aa1ab : 0xff5c6370;
+        round(c, l, t, r, b, dp(16), card);
+        // Cover picture and two lines of text.
+        round(c, l + dp(10), t + dp(10), l + cw * 0.36f, b - dp(10), dp(10), 0xff3b4656);
+        p.setColor(0xff0f141b);
+        float px = l + cw * 0.2f;
+        c.drawCircle(px, t + ch * 0.42f, ch * 0.11f, p);
+        c.drawRoundRect(new RectF(px - ch * 0.2f, t + ch * 0.58f, px + ch * 0.2f, b - dp(10)), dp(10), dp(10), p);
+        float tx = l + cw * 0.42f;
+        round(c, tx, t + ch * 0.3f, r - cw * 0.2f, t + ch * 0.3f + dp(7), dp(3), StudioUi.TEXT);
+        round(c, tx, t + ch * 0.55f, r - cw * 0.3f, t + ch * 0.55f + dp(6), dp(3), line);
+        // The ⋮ button, pressed.
+        float dx = r - cw * 0.08f, dy = t + ch * 0.38f;
+        p.setColor((StudioUi.ACCENT & 0x00ffffff) | 0x44000000);
+        c.drawCircle(dx, dy + dp(4), dp(16), p);
+        p.setColor(StudioUi.TEXT);
+        for (int i = -1; i <= 1; i++) c.drawCircle(dx, dy + dp(4) + i * dp(6), dp(2.4f), p);
+        // The menu below it, with «Archivar proyecto» highlighted.
+        float ml = cx - cw * 0.08f, mt = b + dp(10), mr = r, row = s * 0.09f;
+        round(c, ml, mt, mr, mt + row * 4 + dp(12), dp(14), card);
+        for (int i = 0; i < 4; i++) {
+            float y = mt + dp(6) + i * row;
+            if (i == 2) round(c, ml + dp(6), y, mr - dp(6), y + row, dp(10), (StudioUi.ACCENT & 0x00ffffff) | 0x33000000);
+            round(c, ml + dp(16), y + row * 0.4f, i == 2 ? mr - dp(22) : mr - (i + 2) * dp(14), y + row * 0.6f, dp(3), i == 2 ? StudioUi.ACCENT : line);
+        }
+        // A finger pointing at it.
+        p.setColor(StudioUi.ACCENT);
+        float fy = mt + dp(6) + row * 2.5f;
+        c.drawCircle(ml - dp(14), fy, dp(7), p);
+        c.drawRoundRect(new RectF(ml - dp(40), fy - dp(3), ml - dp(14), fy + dp(3)), dp(3), dp(3), p);
     }
 }

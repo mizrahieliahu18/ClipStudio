@@ -45,29 +45,38 @@ final class PersonPicker {
         return x >= 0 ? x : FaceCrop.findX(c, uri, a, b);
     }
 
-    /** The pictures for the question, best first (the ones with a face). */
+    private static File numbered(Context c, String jobId, int i, String ext) {
+        return new File(frame(c, jobId).getPath().replace(".jpg", "_" + i + ext));
+    }
+
+    /** The pictures ready so far, the ones with a face first (more keep arriving while the question is open). */
     static java.util.List<File> frames(Context c, String jobId) {
-        java.util.List<File> out = new java.util.ArrayList<>();
-        if (!new File(frame(c, jobId).getPath() + ".done").isFile()) return out;
-        for (int i = 0; i < 6; i++) { File f = new File(frame(c, jobId).getPath().replace(".jpg", "_" + i + ".jpg")); if (f.isFile()) out.add(f); }
-        return out;
+        java.util.List<File> faces = new java.util.ArrayList<>(), rest = new java.util.ArrayList<>();
+        if (!new File(frame(c, jobId).getPath() + ".done").isFile()) return faces;
+        for (int i = 0; i < 6; i++) {
+            File f = numbered(c, jobId, i, ".jpg");
+            if (!f.isFile()) continue;
+            (numbered(c, jobId, i, ".face").isFile() ? faces : rest).add(f);
+        }
+        faces.addAll(rest);
+        return faces;
     }
 
     /**
      * Pictures from several moments of the class, so an intro or a title card does not leave you without the speaker:
-     * the video at 15 %, 30 %, 45 %, 60 % and 75 % (a few seconds downloaded each time for YouTube). The ones where a
-     * face is found come first. Background thread.
+     * the video at 15 %, 30 %, 45 %, 60 % and 75 % (a few seconds downloaded each time for YouTube). The question opens
+     * as soon as one picture shows a face; the others keep coming for «Otra imagen». Background thread.
      */
     static void prepare(Context c, String jobId, Uri local, String url) {
         File done = new File(frame(c, jobId).getPath() + ".done");
         if (done.isFile() || answered(c, jobId)) return;
-        java.util.List<Object[]> found = new java.util.ArrayList<>();
         double duration = local != null ? CloudMedia.duration(c, local) : -1;
         double[] moments = duration > 0
                 ? new double[]{duration * .15, duration * .30, duration * .45, duration * .60, duration * .75}
-                : new double[]{90, 300, 600, 900, 1500};
-        boolean vertical = false;
+                : new double[]{300, 90, 600, 900, 1500};
+        int saved = 0;
         for (double at : moments) {
+            if (answered(c, jobId)) return;
             File piece = null;
             try {
                 Uri source = local;
@@ -84,23 +93,18 @@ final class PersonPicker {
                     frame = m.getScaledFrameAtTime(Math.round(t * 1000000), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280, 1280);
                 }
                 if (frame == null) continue;
-                if (frame.getWidth() <= frame.getHeight()) { vertical = true; frame.recycle(); break; }
-                found.add(new Object[]{frame, hasFace(frame)});
+                // A vertical video has nothing to choose: the whole picture is the clip.
+                if (frame.getWidth() <= frame.getHeight()) { frame.recycle(); prefs(c).edit().putFloat(jobId, -2f).apply(); return; }
+                boolean face = hasFace(frame);
+                try (FileOutputStream o = new FileOutputStream(numbered(c, jobId, saved, ".jpg"))) { frame.compress(Bitmap.CompressFormat.JPEG, 85, o); }
+                frame.recycle();
+                if (face) numbered(c, jobId, saved, ".face").createNewFile();
+                saved++;
+                if (face && !done.isFile()) done.createNewFile();
             } catch (Exception ignored) {
             } finally { if (piece != null) piece.delete(); }
         }
-        // A vertical video has nothing to choose: the whole picture is the clip.
-        if (vertical) { prefs(c).edit().putFloat(jobId, -2f).apply(); return; }
-        found.sort((x, y) -> Boolean.compare((Boolean) y[1], (Boolean) x[1]));
-        int i = 0;
-        for (Object[] f : found) {
-            Bitmap b = (Bitmap) f[0];
-            try (FileOutputStream o = new FileOutputStream(new File(frame(c, jobId).getPath().replace(".jpg", "_" + (i++) + ".jpg")))) {
-                b.compress(Bitmap.CompressFormat.JPEG, 85, o);
-            } catch (Exception ignored) { }
-            b.recycle();
-        }
-        try { if (i > 0) done.createNewFile(); } catch (Exception ignored) { }
+        try { if (saved > 0 && !done.isFile()) done.createNewFile(); } catch (Exception ignored) { }
     }
 
     private static boolean hasFace(Bitmap frame) {
