@@ -198,28 +198,14 @@ final class Captions {
         float floor = sorted[Math.min(sorted.length - 1, sorted.length / 5)], loud = sorted[Math.min(sorted.length - 1, sorted.length * 9 / 10)];
         float threshold = Math.max(0.006f, Math.max(floor * 2.5f, floor + (loud - floor) * 0.12f));
         double step = 1.0 / 50;
+        // First the whole clip: Whisper's phrases are matched to the pauses heard in the audio (it often drifts a
+        // second or two ahead in a silence and stays ahead for several phrases).
+        input = alignToPauses(input, rms, threshold, step);
         List<Cue> out = new ArrayList<>();
         double previousEnd = 0;
         for (Cue original : input) {
             Cue c = original;
-            // Whisper sometimes places a whole phrase in a silence a second or two before it is said (and the
-            // phrases after it follow late). A phrase that is mostly silent moves to where the voice starts, its
-            // words with it; one that would begin before the previous ends moves after it.
             double span = c.end - c.start;
-            int a0 = (int) Math.floor(c.start / step), a1 = Math.min(frames - 1, (int) Math.ceil(c.end / step)), voiced = 0;
-            for (int f = Math.max(0, a0); f <= a1; f++) if (rms[f] > threshold) voiced++;
-            double fraction = a1 > a0 ? voiced / (double) (a1 - a0 + 1) : 1;
-            double base = Math.max(previousEnd, c.start);
-            // Only a phrase that is almost all silence, with the silence at its start, is moved (soft voices
-            // counted as silence used to push phrases late).
-            int headVoiced = 0, head = Math.max(1, (int) ((a1 - a0) * 0.6));
-            for (int f = Math.max(0, a0); f < Math.min(frames, a0 + head); f++) if (rms[f] > threshold) headVoiced++;
-            if (fraction < 0.15 && headVoiced <= head / 10) {
-                for (int f = (int) Math.floor(base / step); f < frames - 1 && f * step <= c.start + 2.5; f++)
-                    if (rms[f] > threshold && rms[f + 1] > threshold) { base = Math.max(base, f * step - 0.04); break; }
-            }
-            // Moved later, it is squeezed rather than pushed whole: the phrases after it stay where they are said.
-            if (base > c.start + 0.01) c = retime(c, base, Math.max(c.end, base + Math.min(span, 1.2)));
             String[] w = words(c.text);
             boolean exact = c.wordStarts != null && c.wordStarts.length == w.length && w.length > 0;
             double first = exact ? c.wordStarts[0] : c.start, last = exact ? c.wordStarts[w.length - 1] : c.start;
@@ -256,6 +242,163 @@ final class Captions {
     }
 
     /** Same phrase between new times; word timings stretch with it. */
+    /**
+     * Whole-clip alignment. Each pause in the voice (a quarter second or more) is matched to the gap between two
+     * words, preferring gaps after punctuation, keeping Whisper's drift steady from one match to the next and the
+     * speaking speed even between them. The words between two matched pauses are then laid over the voice heard
+     * there, in their own proportions. A clip whose pauses don't match anything keeps Whisper's times.
+     */
+    static List<Cue> alignToPauses(List<Cue> input, float[] rms, float threshold, double step) {
+        int frames = rms.length;
+        boolean[] v = new boolean[frames];
+        for (int f = 0; f < frames; f++) v[f] = rms[f] > threshold;
+        // Tiny holes inside a word are voice; tiny blips inside a silence are not.
+        for (int pass = 0; pass < 2; pass++) {
+            int f = 0;
+            while (f < frames) {
+                int g = f;
+                while (g < frames && v[g] == v[f]) g++;
+                if (pass == 0 && !v[f] && f > 0 && g < frames && g - f < 6) for (int k = f; k < g; k++) v[k] = true;
+                if (pass == 1 && v[f] && g - f < 5) for (int k = f; k < g; k++) v[k] = false;
+                f = g;
+            }
+        }
+        double[] cv = new double[frames + 1];
+        for (int f = 0; f < frames; f++) cv[f + 1] = cv[f] + (v[f] ? step : 0);
+        List<double[]> pauses = new ArrayList<>();
+        double firstVoice = -1, lastVoice = -1;
+        int f0 = 0;
+        while (f0 < frames) {
+            int g = f0;
+            while (g < frames && v[g] == v[f0]) g++;
+            if (v[f0]) { if (firstVoice < 0) firstVoice = f0 * step; lastVoice = g * step; }
+            else if (f0 > 0 && g < frames && (g - f0) * step >= 0.25) pauses.add(new double[]{f0 * step, g * step});
+            f0 = g;
+        }
+        if (firstVoice < 0 || pauses.isEmpty()) return input;
+        // Every word with its time (cues without word times share their span by letters).
+        List<String> word = new ArrayList<>();
+        List<Double> time = new ArrayList<>();
+        List<Integer> cueOf = new ArrayList<>();
+        for (int ci = 0; ci < input.size(); ci++) {
+            Cue c = input.get(ci);
+            String[] w = words(c.text);
+            boolean exact = c.wordStarts != null && c.wordStarts.length == w.length;
+            int letters = 0;
+            for (String x : w) letters += x.length() + 1;
+            int seen = 0;
+            for (int i = 0; i < w.length; i++) {
+                word.add(w[i]);
+                time.add(exact ? c.wordStarts[i] : c.start + (c.end - c.start) * seen / Math.max(1.0, letters));
+                cueOf.add(ci);
+                seen += w[i].length() + 1;
+            }
+        }
+        int n = word.size(), J = pauses.size();
+        if (n < 3 || n > 700 || J > 200) return input;
+        for (int i = 1; i < n; i++) if (time.get(i) < time.get(i - 1)) time.set(i, time.get(i - 1));
+        double[] chars = new double[n + 1];
+        for (int i = 0; i < n; i++) chars[i + 1] = chars[i] + word.get(i).length() + 1;
+        double lastEnd = Math.max(input.get(input.size() - 1).end, time.get(n - 1) + 0.3);
+        double voicedAll = voiced(cv, step, firstVoice, lastVoice);
+        if (voicedAll < 0.5) return input;
+        double rate = chars[n] / voicedAll;
+        int B = n - 1; // gap b sits between word b and word b + 1
+        // cost[j][b]: pause j matched to gap b. Start node: before the first word, at the first voice.
+        double[][] cost = new double[J][B];
+        int[][] fromJ = new int[J][B], fromB = new int[J][B];
+        for (double[] row : cost) java.util.Arrays.fill(row, Double.MAX_VALUE);
+        double[] skipPrefix = new double[J + 1];
+        for (int j = 0; j < J; j++) skipPrefix[j + 1] = skipPrefix[j] + 0.3 + 1.2 * Math.max(0, pauses.get(j)[1] - pauses.get(j)[0] - 0.3);
+        double drift0 = firstVoice - time.get(0);
+        for (int j = 0; j < J; j++) {
+            double p0 = pauses.get(j)[0], p1 = pauses.get(j)[1];
+            for (int b = 0; b < B; b++) {
+                double bt = time.get(b + 1);
+                String last = word.get(b);
+                double punct = ".,;:?!".indexOf(last.charAt(last.length() - 1)) >= 0 ? 0 : 0.45;
+                double best = Double.MAX_VALUE;
+                int bj = -2, bb = -2;
+                // From the start.
+                if (Math.abs(bt + drift0 - p1) <= 4) {
+                    double c = skipPrefix[j] + Math.abs(bt + drift0 - p1) * 0.5 + punct + speed(chars, cv, step, rate, 0, b + 1, firstVoice, p0);
+                    if (c < best) { best = c; bj = -1; bb = -1; }
+                }
+                for (int jj = Math.max(0, j - 8); jj < j; jj++) for (int ii = 0; ii < b; ii++) {
+                    if (cost[jj][ii] == Double.MAX_VALUE) continue;
+                    double drift = pauses.get(jj)[1] - time.get(ii + 1);
+                    double miss = Math.abs(bt + drift - p1);
+                    if (miss > 4) continue;
+                    double c = cost[jj][ii] + skipPrefix[j] - skipPrefix[jj + 1] + miss * 0.5 + punct
+                            + speed(chars, cv, step, rate, ii + 1, b + 1, pauses.get(jj)[1], p0);
+                    if (c < best) { best = c; bj = jj; bb = ii; }
+                }
+                cost[j][b] = best; fromJ[j][b] = bj; fromB[j][b] = bb;
+            }
+        }
+        // The end: the last matched pause up to the last voice.
+        double best = skipPrefix[J] + speed(chars, cv, step, rate, 0, n, firstVoice, lastVoice);
+        int ej = -1, eb = -1;
+        for (int j = 0; j < J; j++) for (int b = 0; b < B; b++) {
+            if (cost[j][b] == Double.MAX_VALUE) continue;
+            double c = cost[j][b] + skipPrefix[J] - skipPrefix[j + 1] + speed(chars, cv, step, rate, b + 1, n, pauses.get(j)[1], lastVoice);
+            if (c < best) { best = c; ej = j; eb = b; }
+        }
+        if (ej < 0) return input;
+        // Anchors: word index → when it starts, plus where the stretch before it ends.
+        List<int[]> path = new ArrayList<>();
+        for (int j = ej, b = eb; j >= 0; ) { path.add(0, new int[]{j, b}); int pj = fromJ[j][b], pb = fromB[j][b]; j = pj; b = pb; }
+        double[] fresh = new double[n];
+        int w0 = 0;
+        double t0 = Math.min(firstVoice, time.get(0) + 1.5);
+        if (firstVoice > time.get(0) + 1.5 || firstVoice < time.get(0) - 1.5) t0 = time.get(0);
+        for (int k = 0; k <= path.size(); k++) {
+            int w1 = k < path.size() ? path.get(k)[1] + 1 : n;
+            double t1 = k < path.size() ? pauses.get(path.get(k)[0])[0] : Math.max(lastVoice, Math.min(lastEnd, time.get(n - 1) + 0.3));
+            double from = time.get(w0), to = w1 < n ? time.get(w1) : Math.max(from + 0.01, lastEnd);
+            double total = voiced(cv, step, t0, t1);
+            for (int i = w0; i < w1; i++) {
+                double q = to > from ? (time.get(i) - from) / (to - from) : 0;
+                fresh[i] = total > 0.05 ? at(cv, step, t0, total * Math.max(0, Math.min(0.98, q))) : t0 + (t1 - t0) * q;
+            }
+            if (k < path.size()) { w0 = w1; t0 = pauses.get(path.get(k)[0])[1] - 0.04; }
+        }
+        for (int i = 1; i < n; i++) fresh[i] = Math.max(fresh[i], fresh[i - 1]);
+        List<Cue> out = new ArrayList<>();
+        for (int ci = 0, i = 0; ci < input.size(); ci++) {
+            Cue c = input.get(ci);
+            int first = i;
+            while (i < n && cueOf.get(i) == ci) i++;
+            if (i == first) { out.add(c); continue; }
+            double[] starts = java.util.Arrays.copyOfRange(fresh, first, i);
+            double start = starts[0];
+            double end = i < n ? Math.max(start + 0.3, fresh[i]) : Math.max(start + 0.3, Math.min(lastEnd, Math.max(lastVoice, starts[starts.length - 1] + 0.3)));
+            // A last phrase heard nowhere (Whisper inventing words in the closing silence) is dropped.
+            if (i == n && ci == input.size() - 1 && ci > 0 && start > lastVoice + 0.3) continue;
+            boolean exact = c.wordStarts != null && c.wordStarts.length == starts.length;
+            out.add(new Cue(start, end, c.text, exact ? starts : null));
+        }
+        return out;
+    }
+    private static double voiced(double[] cv, double step, double a, double b) {
+        int fa = (int) Math.max(0, Math.min(cv.length - 1, Math.floor(a / step))), fb = (int) Math.max(0, Math.min(cv.length - 1, Math.ceil(b / step)));
+        return fb > fa ? cv[fb] - cv[fa] : 0;
+    }
+    /** The moment where `amount` seconds of voice have passed since `a`. */
+    private static double at(double[] cv, double step, double a, double amount) {
+        int f = (int) Math.max(0, Math.min(cv.length - 1, Math.floor(a / step)));
+        double goal = cv[f] + amount;
+        while (f < cv.length - 1 && cv[f + 1] < goal) f++;
+        return Math.max(a, (f + 1) * step - step / 2);
+    }
+    /** How far the speaking speed of words [i0, i1) said in [a, b] is from the clip's own speed. */
+    private static double speed(double[] chars, double[] cv, double step, double rate, int i0, int i1, double a, double b) {
+        if (i1 <= i0) return b - a > 0.6 ? 1.0 : 0;
+        double heard = voiced(cv, step, a, b);
+        if (heard < 0.15) return 5.0;
+        return Math.abs(Math.log((chars[i1] - chars[i0]) / heard / rate)) * 1.2;
+    }
+
     static Cue retime(Cue c,double a,double b){
         double[] times=null;
         if(c.wordStarts!=null&&c.end>c.start){

@@ -40,6 +40,10 @@ public class MainActivity extends Activity {
     private boolean ready;
     private final List<android.view.View> controls = new ArrayList<>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    /** Quick picture grabs (Rehacer clip, elegir persona): never wait behind a long face scan of another clip. */
+    private final ExecutorService frameWorker = Executors.newSingleThreadExecutor();
+    /** Bumped when another video opens: the face scan of the old one stops. */
+    private volatile int trackGeneration;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ExportEngine exporter;
     private CaptionEditor editor;
@@ -1424,7 +1428,10 @@ public class MainActivity extends Activity {
             android.view.View clipDots=item.getChildAt(item.getChildCount()-1);
             clipDots.setOnClickListener(v->menu(v,new String[]{"Editar","Rehacer clip","Eliminar"},new Runnable[]{open,()->{if(working)return;redoAfterOpen=true;open.run();
                 // Already open and ready (no new loading): start right away.
-                if(redoAfterOpen&&ready&&source!=null&&clip.equals(openProjectName)){redoAfterOpen=false;handler.postDelayed(()->redoClip(false),300);}},()->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);}}));
+                if(redoAfterOpen&&ready&&source!=null&&clip.equals(openProjectName)){redoAfterOpen=false;handler.postDelayed(()->redoClip(false),300);}
+                // The video player can be slow to open while another clip is being redone: the picture for the person
+                // is read straight from the file, so it does not have to wait for the player.
+                handler.postDelayed(()->{if(redoAfterOpen&&source!=null&&clip.equals(openProjectName)){redoAfterOpen=false;redoAnyway=true;redoClip(false);}},2500);},()->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);}}));
             item.setClickable(true);item.setOnClickListener(v->open.run());StudioUi.pressable(item);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=StudioUi.dp(this,8);list.addView(item,p);
         }catch(Exception ignored){}
@@ -2027,21 +2034,23 @@ public class MainActivity extends Activity {
      */
     private void redoClip(){redoClip(true);}
     /** @param ask from the editor's menu it asks first; from the project's ⋮ it starts at once (you already chose it). */
-    private boolean redoStarting;
+    private boolean redoStarting,redoAnyway;
     private void redoClip(boolean ask){
         if(working||redoStarting||pickerOpen)return;
-        if(source==null||!ready){redoAfterOpen=true;return;}
+        if(source==null||(!ready&&!redoAnyway)){redoAfterOpen=true;return;}
+        redoAnyway=false;
         Runnable go=()->{
                 if(redoStarting)return;redoStarting=true;
+                progressPanel.show("Abriendo el video…");
                 final Uri uri=source;final double t=(seconds(start)+seconds(end))/2;
-                worker.execute(()->{
+                frameWorker.execute(()->{
                     android.graphics.Bitmap frame=null;
                     try(android.media.MediaMetadataRetriever m=new android.media.MediaMetadataRetriever()){
                         m.setDataSource(this,uri);frame=m.getScaledFrameAtTime(Math.round(t*1000000),android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,1280,1280);
                     }catch(Exception ignored){}
                     final android.graphics.Bitmap f=frame;
                     runOnUiThread(()->{
-                        redoStarting=false;
+                        redoStarting=false;progressPanel.show("");
                         if(uri.equals(source)&&!player.isPlaying())player.reload();
                         if(isDestroyed())return;
                         if(f==null||f.getWidth()<=f.getHeight()){redoInBackground();return;}
@@ -2548,7 +2557,7 @@ public class MainActivity extends Activity {
     private static final String[] CARRY={"segA","segB"};
     private void loadSource(Uri uri, Bundle state) {
         if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); look.frameX = -1; look.frameY = -1; look.zoom = -1; player.setFocus(-1, -1); }
-        waveformVersion++;lastExportUri=null;
+        waveformVersion++;lastExportUri=null;trackGeneration++;tracking=false;trackKey="";
         source = uri;
         ready = false;
         player.stopPlayback();
@@ -2589,7 +2598,7 @@ public class MainActivity extends Activity {
         if(source==null||!ready||working)return;
         final Uri uri=source;final double t=(seconds(start)+seconds(end))/2;
         progressPanel.show("Abriendo el video…");
-        worker.execute(()->{
+        frameWorker.execute(()->{
             android.graphics.Bitmap frame=null;
             try(android.media.MediaMetadataRetriever m=new android.media.MediaMetadataRetriever()){
                 m.setDataSource(this,uri);frame=m.getScaledFrameAtTime(Math.round(t*1000000),android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,1280,1280);
@@ -2750,11 +2759,13 @@ public class MainActivity extends Activity {
         if(key.equals(trackKey)||tracking)return;
         tracking=true;
         if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona…");
+        final int gen=trackGeneration;
         worker.execute(()->{
             FaceCrop t=null;
-            try{t=FaceCrop.scan(this,uri,a,b,person,x->{});}catch(Exception ignored){}
+            // Another clip opened meanwhile: stop looking at this one (it held up the next clip for a minute).
+            try{t=FaceCrop.scan(this,uri,a,b,person,x->{if(gen!=trackGeneration)throw new java.util.concurrent.CancellationException();});}catch(Exception ignored){}
             final FaceCrop track=t;
-            runOnUiThread(()->{tracking=false;if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Toca el video para reproducir o pausar");
+            runOnUiThread(()->{if(gen!=trackGeneration)return;tracking=false;if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Toca el video para reproducir o pausar");
                 if(uri.equals(source)&&!player.isPlaying())player.reload();
                 if(isDestroyed()||!uri.equals(source))return;
                 previewTrack=track!=null&&track.foundFace()?track:null;trackKey=key;
