@@ -132,8 +132,6 @@ final class GeminiWriter {
     static java.util.List<Line> transcribe(Context c, String key, android.net.Uri audio, double duration, String terms, String language, YouTubeEngine.Status status) throws Exception {
         // First choice: each five-minute stretch cut into its own small file and sent alone (only those minutes count
         // against the free allowance, and three go at once). Audio that can't be cut uses the whole-file way below.
-        java.util.List<Line> cut = transcribeCut(c, key, audio, duration, terms, language, status);
-        if (cut != null) return cut;
         String mime = c.getContentResolver().getType(audio);
         String path = audio.getPath() == null ? "" : audio.getPath().toLowerCase(java.util.Locale.ROOT);
         if (mime == null || mime.isEmpty()) mime = path.endsWith(".webm") ? "audio/webm" : path.endsWith(".mp3") || path.endsWith(".audio") ? "audio/mpeg" : path.endsWith(".mp4") ? "video/mp4" : "audio/mp4";
@@ -207,12 +205,8 @@ final class GeminiWriter {
                     status.set("Gemini está escuchando la clase · " + finished + " de " + parts + " partes (" + (10 + 90 * finished / parts) + "%)");
                 }
             } finally { pool.shutdownNow(); }
-            for (int part = 0; part < parts; part++) {
-                // Lines already said (in this part or the one before) are a loop, not the class: they go.
-                java.util.Set<String> said = new java.util.HashSet<>();
-                for (int k = Math.max(0, lines.size() - 40); k < lines.size(); k++) said.add(norm(lines.get(k).text));
-                for (Line l : got[part]) if (said.add(norm(l.text)) || norm(l.text).length() < 12) lines.add(l);
-            }
+            for (int part = 0; part < parts; part++) if (got[part] != null) lines.addAll(got[part]);
+            lines = join(lines);
             if (lines.size() < 3) throw new java.io.IOException("Gemini no devolvió la transcripción.");
             return lines;
         } finally {
@@ -221,22 +215,35 @@ final class GeminiWriter {
         }
     }
 
-    /** Cut into five-minute files, three at a time; null when the audio can't be cut (then the old way is used). */
-    private static java.util.List<Line> transcribeCut(Context c, String key, android.net.Uri audio, double duration, String terms, String language, YouTubeEngine.Status status) throws Exception {
-        int parts = (int) Math.max(1, Math.ceil(duration / PART));
+    /** Gets each part as soon as Gemini finishes it, so it is saved right away. */
+    interface PartSink { void done(int part, java.util.List<Line> lines) throws Exception; }
+
+    /**
+     * Cut into five-minute files, three at a time. Each part is handed to {@code sink} the moment it is ready (and
+     * saved there); parts in {@code skip} were heard before and are not asked again. A part that fails or keeps
+     * coming back in a loop is left out (its text is never guessed or trimmed): the caller has the phone hear it.
+     * @return null when this audio can't be cut (then the whole-file way is used); otherwise the parts still missing.
+     */
+    static java.util.Set<Integer> listenParts(Context c, String key, android.net.Uri audio, double duration, String terms, String language,
+                                               YouTubeEngine.Status status, java.util.Set<Integer> skip, PartSink sink) throws Exception {
+        int parts = parts(duration);
         File dir = new File(c.getCacheDir(), "gemini-parts");
         dir.mkdirs();
         File probe = new File(dir, "probe");
         String type = AudioCut.cut(c, audio, 0, Math.min(duration, 5), probe);
         probe.delete();
         if (type == null) return null;
+        java.util.Set<Integer> missing = java.util.Collections.synchronizedSet(new java.util.TreeSet<>());
+        java.util.List<Integer> todo = new java.util.ArrayList<>();
+        for (int p = 0; p < parts; p++) if (!skip.contains(p)) todo.add(p);
+        if (todo.isEmpty()) return missing;
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
         java.util.concurrent.ExecutorCompletionService<Integer> done = new java.util.concurrent.ExecutorCompletionService<>(pool);
-        @SuppressWarnings("unchecked") java.util.List<Line>[] got = new java.util.List[parts];
-        status.set("Gemini está escuchando la clase · 0 de " + parts + " partes (0%)");
+        final String[] lastError = {""};
+        status.set("Gemini está escuchando la clase · " + (parts - todo.size()) + " de " + parts + " partes (" + (100 * (parts - todo.size()) / parts) + "%)");
         try {
-            for (int part = 0; part < parts; part++) {
-                final int p = part;
+            for (int p0 : todo) {
+                final int p = p0;
                 done.submit(() -> {
                     double a = p * PART, b = Math.min(duration, a + PART);
                     File f = new File(dir, "part" + p);
@@ -244,12 +251,16 @@ final class GeminiWriter {
                         String t = AudioCut.cut(c, audio, a, b, f);
                         if (t == null) throw new java.io.IOException("No se pudo cortar el audio.");
                         byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
-                        got[p] = listenInline(key, t, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), a, b, terms, language);
-                    } finally { f.delete(); }
+                        java.util.List<Line> got = listenInline(key, t, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), a, b, terms, language);
+                        if (got == null || got.isEmpty()) { missing.add(p); lastError[0] = "se repitió"; }
+                        else sink.done(p, got);
+                    } catch (java.io.InterruptedIOException e) { throw e;
+                    } catch (Exception e) { missing.add(p); lastError[0] = String.valueOf(e.getMessage()); }
+                    finally { f.delete(); }
                     return p;
                 });
             }
-            for (int finished = 0; finished < parts; ) {
+            for (int finished = 0; finished < todo.size(); ) {
                 if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Transcripción pausada.");
                 java.util.concurrent.Future<Integer> f = done.poll(2, java.util.concurrent.TimeUnit.SECONDS);
                 if (f == null) continue;
@@ -258,22 +269,38 @@ final class GeminiWriter {
                     throw cause instanceof Exception ? (Exception) cause : new java.io.IOException(String.valueOf(cause));
                 }
                 finished++;
-                status.set("Gemini está escuchando la clase · " + finished + " de " + parts + " partes (" + (100 * finished / parts) + "%)");
+                int have = parts - todo.size() + finished;
+                status.set("Gemini está escuchando la clase · " + have + " de " + parts + " partes (" + (100 * have / parts) + "%)"
+                        + (missing.isEmpty() ? "" : " · " + missing.size() + " para el teléfono"));
             }
         } finally { pool.shutdownNow(); }
-        java.util.List<Line> lines = new java.util.ArrayList<>();
-        for (int part = 0; part < parts; part++) {
-            java.util.Set<String> said = new java.util.HashSet<>();
-            for (int k = Math.max(0, lines.size() - 40); k < lines.size(); k++) said.add(norm(lines.get(k).text));
-            for (Line l : got[part]) if (said.add(norm(l.text)) || norm(l.text).length() < 12) lines.add(l);
+        if (!missing.isEmpty()) LAST_PART_ERROR = lastError[0];
+        return missing;
+    }
+    /** Why the last missing part failed (shown when the phone completes it). */
+    static volatile String LAST_PART_ERROR = "";
+    static int parts(double duration) { return (int) Math.max(1, Math.ceil(duration / PART)); }
+    static double partStart(int p) { return p * PART; }
+    static double partEnd(int p, double duration) { return Math.min(duration, p * PART + PART); }
+
+    /**
+     * Lines put together in order. Nothing is dropped for being said again (the Rab may repeat himself on purpose);
+     * only the very same line twice in a row at the same second, which is a stutter of the AI, not of the class.
+     */
+    static java.util.List<Line> join(java.util.List<Line> in) {
+        java.util.List<Line> out = new java.util.ArrayList<>();
+        for (Line l : in) {
+            if (!out.isEmpty()) {
+                Line prev = out.get(out.size() - 1);
+                if (norm(prev.text).equals(norm(l.text)) && Math.abs(prev.start - l.start) < 1.5) continue;
+            }
+            out.add(l);
         }
-        if (lines.size() < 3) throw new java.io.IOException("Gemini no devolvió la transcripción.");
-        return lines;
+        return out;
     }
 
     /** One stretch sent as its own audio; times come back from its start and are moved to the class's clock. */
     private static java.util.List<Line> listenInline(String key, String mime, String base64, double a, double b, String terms, String language) throws Exception {
-        java.util.List<Line> got = new java.util.ArrayList<>();
         for (int attempt = 0; attempt < 4; attempt++) {
             String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, todo este audio. "
                     + "Es un trozo de una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
@@ -300,11 +327,10 @@ final class GeminiWriter {
                 String line = m.group(4).trim();
                 if (!line.isEmpty()) these.add(new Line(a + Math.min(t, len), line));
             }
-            got = these;
-            if (!looping(these, a, b)) break;
-            if (attempt >= 1) break;
+            if (!looping(these, a, b)) return these;
+            if (attempt >= 1) return null; // still in a loop: the phone hears this part instead
         }
-        return got;
+        return null;
     }
 
     /** One five-minute part, asked again once if it comes back in a loop. */
