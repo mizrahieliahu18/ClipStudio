@@ -57,7 +57,7 @@ final class CaptionStyle {
         Captions.Cue cue = Captions.current(cues, seconds);
         if (cue == null) return new SpannableString("");
         // Old clips too: no word shouts in capitals on screen.
-        String wrapped = Captions.wrap(CaptionDictionary.calm(cue.text));
+        String wrapped = Captions.wrap("he".equals(CaptionDictionary.classLanguage) ? cue.text : CaptionDictionary.capitalizeTerms(cue.text, ""));
         SpannableString result = new SpannableString(wrapped);
         if (result.length() == 0) return result;
         boolean karaoke = mode == KARAOKE || mode == POP;
