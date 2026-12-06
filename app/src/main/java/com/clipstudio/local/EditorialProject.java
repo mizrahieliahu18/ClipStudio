@@ -402,13 +402,14 @@ final class EditorialProject {
                     JSONArray bl = state.getJSONArray("blocks");
                     for (int i = 0; i < bl.length(); i++) all.append(prose(bl.getJSONObject(i).optString("raw"))).append("\n\n");
                     final String source = all.toString();
-                    full = clean(ticking(status, "Redactando el Word con Gemini", () -> GeminiWriter.full(geminiKey, source, glossary(),
+                    full = clean(ticking(status, "Redactando el Word con Gemini", Math.round(source.length() * .8f), () -> GeminiWriter.full(geminiKey, source, glossary(),
                             WritingStyle.get(context) + "\n" + WordFeedback.hints(context), state.optString("title"), language())));
                     state.put("full", full); state.put("writer", "gemini"); save();
                 }
                 if (!brief) return full;
                 final String written = full;
-                String b = clean(ticking(status, "Preparando el folleto con Gemini", () -> GeminiWriter.brief(geminiKey, written, language(), briefWords())));
+                int target = briefWords() > 0 ? briefWords() : Math.max(500, Math.round(written.trim().split("\\s+").length * .45f));
+                String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords())));
                 state.put("brief", b); save();
                 return b;
             } catch (java.util.concurrent.CancellationException e) { throw e; }
@@ -545,21 +546,18 @@ final class EditorialProject {
      * Gemini answers in one go (one to several minutes, with nothing to count meanwhile): the status says how long it
      * has been writing every 15 s, so the screen never sits on the same frozen line.
      */
-    private static String ticking(YouTubeEngine.Status status, String what, java.util.concurrent.Callable<String> call) throws Exception {
-        long t0 = System.currentTimeMillis();
-        status.set(what + "…");
-        java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
-        Thread tick = new Thread(() -> {
-            while (!done.get()) {
-                try { Thread.sleep(15000); } catch (InterruptedException e) { return; }
-                if (done.get()) return;
-                long s = (System.currentTimeMillis() - t0) / 1000;
-                try { status.set(what + " · lleva " + (s < 60 ? s + " s" : (s / 60) + " min " + (s % 60 < 10 ? "0" : "") + (s % 60) + " s") + " (suele tardar de 1 a 5 min)"); }
-                catch (Exception ignored) { }
-            }
-        }, "gemini-tick");
-        tick.setDaemon(true); tick.start();
-        try { return call.call(); } finally { done.set(true); tick.interrupt(); }
+    private static String ticking(YouTubeEngine.Status status, String what, int expectedChars, java.util.concurrent.Callable<String> call) throws Exception {
+        // Gemini's answer arrives in pieces: how much is written against how long it should be is the percent.
+        status.set(what + " (0%)");
+        final int[] shown = {0};
+        GeminiWriter.PROGRESS.set(chars -> {
+            int p = (int) Math.min(99, Math.round(100.0 * chars / Math.max(1, expectedChars)));
+            if (p == shown[0]) return;
+            shown[0] = p;
+            try { status.set(what + " (" + p + "%)"); } catch (RuntimeException e) { throw e; }
+        });
+        try { String r = call.call(); status.set(what + " (100%)"); return r; }
+        finally { GeminiWriter.PROGRESS.remove(); }
     }
 
     private int briefWords() {

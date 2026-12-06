@@ -264,6 +264,9 @@ final class GeminiWriter {
 
     private static final class Retry extends java.io.IOException { Retry(String m) { super(m); } }
 
+    /** Set by the caller on its own thread: gets how many characters Gemini has written so far (streamed answer). */
+    static final ThreadLocal<java.util.function.IntConsumer> PROGRESS = new ThreadLocal<>();
+
     private static String call(String key, String model, String prompt) throws Exception {
         JSONObject body = new JSONObject()
                 .put("contents", new JSONArray().put(new JSONObject().put("role", "user")
@@ -273,6 +276,8 @@ final class GeminiWriter {
     }
 
     private static String callBody(String key, String model, JSONObject body) throws Exception {
+        java.util.function.IntConsumer progress = PROGRESS.get();
+        if (progress != null) return stream(key, model, body, progress);
         HttpURLConnection h = (HttpURLConnection) new URL(
                 "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
         h.setRequestMethod("POST");
@@ -303,6 +308,56 @@ final class GeminiWriter {
             JSONObject p = parts.getJSONObject(i);
             if (p.optBoolean("thought")) continue;
             out.append(p.optString("text"));
+        }
+        if (out.toString().trim().isEmpty()) throw new java.io.IOException("Gemini no devolvió texto.");
+        return out.toString().trim();
+    }
+
+    /** The same request, answered piece by piece (server-sent events), so the length written so far is known. */
+    private static String stream(String key, String model, JSONObject body, java.util.function.IntConsumer progress) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(
+                "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":streamGenerateContent?alt=sse").openConnection();
+        h.setRequestMethod("POST");
+        h.setDoOutput(true);
+        h.setConnectTimeout(20000);
+        h.setReadTimeout(180000);
+        h.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+        h.setRequestProperty("x-goog-api-key", key);
+        try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+        int code = h.getResponseCode();
+        if (code >= 400) {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            InputStream in = h.getErrorStream();
+            if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
+            String text = buf.toString("UTF-8");
+            if (code == 404) throw new Retry("modelo no disponible");
+            if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
+            if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
+            if (code == 429) throw new java.io.IOException("Se acabó el uso gratuito de Gemini por ahora.");
+            if (code >= 500) throw new Retry("Gemini ocupado");
+            throw new java.io.IOException("Gemini respondió " + code);
+        }
+        StringBuilder out = new StringBuilder();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(h.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (!line.startsWith("data:")) continue;
+                String data = line.substring(5).trim();
+                if (data.isEmpty() || data.equals("[DONE]")) continue;
+                JSONObject res;
+                try { res = new JSONObject(data); } catch (Exception e) { continue; }
+                JSONArray candidates = res.optJSONArray("candidates");
+                if (candidates == null || candidates.length() == 0) continue;
+                JSONObject content = candidates.getJSONObject(0).optJSONObject("content");
+                JSONArray parts = content == null ? null : content.optJSONArray("parts");
+                if (parts == null) continue;
+                for (int i = 0; i < parts.length(); i++) {
+                    JSONObject p = parts.getJSONObject(i);
+                    if (p.optBoolean("thought")) continue;
+                    out.append(p.optString("text"));
+                }
+                progress.accept(out.length());
+            }
         }
         if (out.toString().trim().isEmpty()) throw new java.io.IOException("Gemini no devolvió texto.");
         return out.toString().trim();
