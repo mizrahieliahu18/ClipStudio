@@ -84,8 +84,12 @@ final class WhisperEngine {
     private static native void abortNative(boolean value);
     private static volatile boolean aborted;
     /** "Pausar": stops the block being transcribed right away (what was finished stays saved). */
-    static void abort() { aborted = true; try { loadLibrary(); abortNative(true); } catch (Throwable ignored) { } }
-    private static boolean loaded;
+    /**
+     * Never waits: it used to take the same lock as the transcription in progress, so pausing or cancelling froze the
+     * app until the whole block ended ("Derashtudio no responde").
+     */
+    static void abort() { aborted = true; try { if (loaded) abortNative(true); } catch (Throwable ignored) { } }
+    private static volatile boolean loaded;
     private static String verifiedPath;
     private static long verifiedLength;
     private static long verifiedModified;
