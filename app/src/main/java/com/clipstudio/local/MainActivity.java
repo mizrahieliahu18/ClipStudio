@@ -118,6 +118,8 @@ public class MainActivity extends Activity {
                 }
                 if (boundedPlayback && !player.isPlaying() && stop > 0 && position > stop) position = stop;
                 if (!seeking) timeline.setProgress(position);
+                if (previewTrack != null && faceTracking.isChecked())
+                    player.setFocusX(previewTrack.xAt(Math.max(0, (long) (position - seconds(start) * 1000)) * 1000L));
                 if(waveform!=null)waveform.position(position/1000.0);
                 // Running clock with tenths, in the same time as the Inicio / Fin boxes: pause and read the exact second.
                 playTime.setText(clockFine(position / 1000.0));
@@ -656,6 +658,7 @@ public class MainActivity extends Activity {
         style.setSelection(3);font.setSelection(3);style.setVisibility(android.view.View.GONE);
         style.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int index,long id){presets.highlight(index);paintBack();if(ready)updateOverlay(player.getCurrentPosition());}public void onNothingSelected(android.widget.AdapterView<?> parent){}});
         faceTracking=new Switch(this);controls.add(faceTracking);
+        faceTracking.setOnCheckedChangeListener((v,on)->{if(!restoring)handler.post(this::ensureTrack);});
         // Export goes last, after all the editing, full width.
         for(android.view.View v:new android.view.View[]{exportButton,shareButton}){((android.view.ViewGroup)v.getParent()).removeView(v);}
         TextView ready=new TextView(this);ready.setText("¿Todo listo?");ready.setTextSize(13);ready.setTextColor(StudioUi.MUTED);
@@ -2536,6 +2539,7 @@ public class MainActivity extends Activity {
             refreshCaptions();
             loadWaveform();
             ensureFrame();
+            handler.postDelayed(this::ensureTrack,600);
             autosave();
             if(redoAfterOpen){redoAfterOpen=false;handler.postDelayed(this::redoClip,300);}
             if (!working) progressPanel.show("Video listo · " + (m.getDuration() / 1000) + " s");
@@ -2633,6 +2637,27 @@ public class MainActivity extends Activity {
             "Si no sale (una intro, un título), toca «Otra imagen». Tócala en la imagen: todos los clips de esta clase se centran en ella. La clase se sigue procesando.",
             x->{PersonPicker.choose(this,id,x);note("Listo: los clips se centran en ella.");},
             ()->PersonPicker.choose(this,id,-2f));
+    }
+
+    /** The followed face over the clip, so the preview moves like the MP4 ("Seguir a la persona"). */
+    private FaceCrop previewTrack;private String trackKey="";private boolean tracking;
+    private void ensureTrack(){
+        if(faceTracking==null||!faceTracking.isChecked()||source==null||!ready){previewTrack=null;trackKey="";if(player!=null&&look!=null)player.setFocusX(look.frameX);return;}
+        final Uri uri=source;final double a=seconds(start),b=seconds(end);final float person=look.frameX;
+        String key=uri+"|"+Math.round(a*10)+"|"+Math.round(b*10)+"|"+Math.round(person*100);
+        if(key.equals(trackKey)||tracking)return;
+        tracking=true;
+        if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona…");
+        worker.execute(()->{
+            FaceCrop t=null;
+            try{t=FaceCrop.scan(this,uri,a,b,person,x->{});}catch(Exception ignored){}
+            final FaceCrop track=t;
+            runOnUiThread(()->{tracking=false;if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Toca el video para reproducir o pausar");
+                if(isDestroyed()||!uri.equals(source))return;
+                previewTrack=track!=null&&track.foundFace()?track:null;trackKey=key;
+                // The trim or the person may have changed while it looked: look again.
+                handler.post(this::ensureTrack);});
+        });
     }
 
     /** Clips made before framing existed: find the speaker once, then the preview and the export center on them. */

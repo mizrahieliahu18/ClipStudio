@@ -166,6 +166,18 @@ final class FaceCrop implements MatrixTransformation {
         return new Size(1080, 1920);
     }
 
+    /** Where the followed face is at this moment of the clip (0..1, left to right); for the editor's preview. */
+    float xAt(long timeUs) {
+        int i = 0;
+        while (i + 1 < times.length && times[i + 1] <= timeUs) i++;
+        float x = xs[i];
+        if (i + 1 < times.length && times[i + 1] > times[i]) {
+            float f = Math.max(0, Math.min(1, (float) (timeUs - times[i]) / (times[i + 1] - times[i])));
+            x += (xs[i + 1] - x) * f;
+        }
+        return x;
+    }
+
     @Override public Matrix getMatrix(long timeUs) {
         int i = 0;
         while (i + 1 < times.length && times[i + 1] <= timeUs) i++;
