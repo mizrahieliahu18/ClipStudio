@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
     private List<String> generatedNames = new ArrayList<>();
     private Switch semanticSearch;
     private EditText semanticFocus;
-    private static final int AUDIO_DELAY_MS = 220;
+    private static final int AUDIO_DELAY_MS = 120;
     private final Runnable stopAtEnd = () -> { if (player != null && ready && boundedPlayback && player.isPlaying()) player.pause(); };
     private final Runnable previewLoop = new Runnable() {
         @Override public void run() {

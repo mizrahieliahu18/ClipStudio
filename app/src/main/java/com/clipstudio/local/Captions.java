@@ -210,7 +210,11 @@ final class Captions {
             for (int f = Math.max(0, a0); f <= a1; f++) if (rms[f] > threshold) voiced++;
             double fraction = a1 > a0 ? voiced / (double) (a1 - a0 + 1) : 1;
             double base = Math.max(previousEnd, c.start);
-            if (fraction < 0.35) {
+            // Only a phrase that is almost all silence, with the silence at its start, is moved (soft voices
+            // counted as silence used to push phrases late).
+            int headVoiced = 0, head = Math.max(1, (int) ((a1 - a0) * 0.6));
+            for (int f = Math.max(0, a0); f < Math.min(frames, a0 + head); f++) if (rms[f] > threshold) headVoiced++;
+            if (fraction < 0.15 && headVoiced <= head / 10) {
                 for (int f = (int) Math.floor(base / step); f < frames - 1 && f * step <= c.start + 2.5; f++)
                     if (rms[f] > threshold && rms[f + 1] > threshold) { base = Math.max(base, f * step - 0.04); break; }
             }

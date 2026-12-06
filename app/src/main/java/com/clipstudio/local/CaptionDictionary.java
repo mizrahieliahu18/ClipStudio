@@ -399,6 +399,7 @@ final class CaptionDictionary {
                 if (to.length() > 2 && Character.isUpperCase(to.codePointAt(0))) map.put(to.toLowerCase(java.util.Locale.ROOT), to);
             }
             for (String t : EXTRA_TERMS) map.put(t.toLowerCase(java.util.Locale.ROOT), t);
+            for (String t : FoneticTerms.ALL) map.putIfAbsent(t.toLowerCase(java.util.Locale.ROOT), t);
             List<String> sorted = new ArrayList<>(map.keySet());
             sorted.sort((a, b) -> b.length() - a.length()); // longest first: "rosh hashaná" before "rosh"
             StringBuilder alt = new StringBuilder();
