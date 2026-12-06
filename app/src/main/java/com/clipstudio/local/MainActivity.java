@@ -919,323 +919,51 @@ public class MainActivity extends Activity {
     TextView[] editTabs;
     TextView brandMark,bellBadge;LinearLayout brandHeader;android.view.View bellView;
     LinearLayout editRow;
-    void layoutEditRow(){
-        if(editRow==null)return;
-        android.util.DisplayMetrics m=getResources().getDisplayMetrics();
-        boolean wide=m.widthPixels>m.heightPixels&&m.widthPixels/m.density>=600;
-        editRow.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-        int h=(int)(m.heightPixels*(wide?0.62f:0.40f));
-        if(previewFrame.getLayoutParams()!=null){previewFrame.getLayoutParams().width=h*9/16;previewFrame.getLayoutParams().height=h;previewFrame.requestLayout();}
-        editStage.setLayoutParams(wide?new LinearLayout.LayoutParams((int)(m.widthPixels*0.40f),-1):new LinearLayout.LayoutParams(-1,-2));
-        editStage.setGravity(wide?Gravity.CENTER_VERTICAL:Gravity.NO_GRAVITY);
-        scroll.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));
-    }
-    /** On phones the video gets smaller as you scroll down, so the controls have room; it grows back at the top. */
-    void shrinkStage(){
-        if(editStage==null||previewFrame==null||activePage!=editPage||keyboardShown||editRow==null||editRow.getOrientation()!=LinearLayout.VERTICAL)return;
-        android.util.DisplayMetrics m=getResources().getDisplayMetrics();
-        float k=Math.min(1f,scroll.getScrollY()/(float)dp(260));
-        int h=(int)(m.heightPixels*(0.40f-0.20f*k));
-        android.view.ViewGroup.LayoutParams lp=previewFrame.getLayoutParams();
-        if(lp!=null&&Math.abs(lp.height-h)>2){lp.height=h;lp.width=h*9/16;previewFrame.requestLayout();}
-    }
-    void editTab(int k){if(editTabs!=null)editTabs[k].performClick();}
-    void buildEditStage(StudioUi.Workspace workspace,android.view.View back,android.view.View head,int styleAt){
-        // Swiping up/down on the video scrolls the page below (a tap still plays; dragging the subtitles still moves them).
-        editStage=new LinearLayout(this){
-            float downY,lastY;boolean dragging;android.view.VelocityTracker vt;
-            final int slop=android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
-            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e){
-                if(e.getActionMasked()==android.view.MotionEvent.ACTION_DOWN){downY=lastY=e.getRawY();dragging=false;}
-                else if(e.getActionMasked()==android.view.MotionEvent.ACTION_MOVE&&!dragging&&Math.abs(e.getRawY()-downY)>slop*1.5f&&getOrientation()==VERTICAL&&editRow!=null&&editRow.getOrientation()==VERTICAL){dragging=true;lastY=e.getRawY();}
-                return dragging;
-            }
-            @Override public boolean onTouchEvent(android.view.MotionEvent e){
-                if(vt==null)vt=android.view.VelocityTracker.obtain();vt.addMovement(e);
-                switch(e.getActionMasked()){
-                    case android.view.MotionEvent.ACTION_MOVE:scroll.scrollBy(0,(int)(lastY-e.getRawY()));lastY=e.getRawY();return true;
-                    case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:
-                        vt.computeCurrentVelocity(1000);if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP)scroll.fling((int)-vt.getYVelocity());
-                        vt.recycle();vt=null;dragging=false;return true;
-                    default:return true;
-                }
-            }
-        };
-        editStage.setOrientation(LinearLayout.VERTICAL);editStage.setBackgroundColor(StudioUi.BG);
-        editStage.setPadding(dp(16),0,dp(16),dp(8));
-        ((android.view.ViewGroup)back.getParent()).removeView(back);((android.view.ViewGroup)head.getParent()).removeView(head);
-        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(back,new LinearLayout.LayoutParams(-2,-2));
-        // The title row keeps undo/redo and ⋮; the big "Editar clip" text goes, the video speaks for itself.
-        if(((LinearLayout)head).getChildAt(0) instanceof TextView)((LinearLayout)head).getChildAt(0).setVisibility(android.view.View.INVISIBLE);
-        top.addView(head,new LinearLayout.LayoutParams(0,-2,1));
-        editStage.addView(top);
-        ((android.view.ViewGroup)previewFrame.getParent()).removeView(previewFrame);
-        int h=(int)(getResources().getDisplayMetrics().heightPixels*0.40f);
-        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(h*9/16,h);fp.gravity=Gravity.CENTER_HORIZONTAL;
-        editStage.addView(previewFrame,fp);
-        TextView tapHint=new TextView(this);tapHintView=tapHint;tapHint.setText("Toca el video para reproducir o pausar");tapHint.setTextSize(12);
-        tapHint.setTextColor(StudioUi.MUTED);tapHint.setGravity(Gravity.CENTER);tapHint.setPadding(0,dp(6),0,0);
-        editStage.addView(tapHint,new LinearLayout.LayoutParams(-1,-2));
-        hookOverlay=new TextView(this);hookOverlay.setGravity(Gravity.CENTER);hookOverlay.setTextColor(Color.WHITE);
-        hookOverlay.setTypeface(StudioUi.black(this));hookOverlay.setShadowLayer(dp(3),0,dp(1),0xcc000000);hookOverlay.setPadding(dp(10),0,dp(10),0);
-        hookOverlay.setVisibility(android.view.View.GONE);
-        dimView=new android.view.View(this);dimView.setBackgroundColor(0x8c000000);dimView.setVisibility(android.view.View.GONE);
-        previewFrame.addView(dimView,new FrameLayout.LayoutParams(-1,-1));
-        previewFrame.addView(hookOverlay,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
-        dragVertically(hookOverlay,true);
-        // Tabs
-        LinearLayout tabs=new LinearLayout(this);editTabsView=tabs;tabs.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,22));tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
-        LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(48));tp.topMargin=dp(12);editStage.addView(tabs,tp);
-        int at=editPage.indexOfChild(workspace);editPage.removeView(workspace);
-        LinearLayout trim=new LinearLayout(this),subs=new LinearLayout(this),looks=new LinearLayout(this);
-        for(LinearLayout t:new LinearLayout[]{trim,subs,looks})t.setOrientation(LinearLayout.VERTICAL);
-        while(workspace.first.getChildCount()>0){android.view.View v=workspace.first.getChildAt(0);workspace.first.removeViewAt(0);trim.addView(v);}
-        int i=0;
-        while(workspace.second.getChildCount()>0){android.view.View v=workspace.second.getChildAt(0);workspace.second.removeViewAt(0);(i<styleAt?subs:looks).addView(v);i++;}
-        if(subs.getChildCount()>0)subs.getChildAt(0).setVisibility(android.view.View.GONE);   // "Subtítulos" heading: the tab says it
-        if(looks.getChildCount()>0)looks.getChildAt(0).setVisibility(android.view.View.GONE);  // "Estilo de subtítulos" heading
-        buildHookControls(looks);
-        LinearLayout[] panes={trim,subs,looks};String[] names={"Recorte","Subtítulos","Estilo"};TextView[] labels=new TextView[3];editTabs=labels;
-        for(int k=0;k<3;k++){
-            final int index=k;TextView t=new TextView(this);t.setText(names[k]);t.setTextSize(14);t.setGravity(Gravity.CENTER);
-            t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-            t.setOnClickListener(v->{int from=0;for(int j=0;j<3;j++)if(panes[j].getVisibility()==android.view.View.VISIBLE)from=j;
-                if(from!=index)v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
-                for(int j=0;j<3;j++){panes[j].setVisibility(j==index?android.view.View.VISIBLE:android.view.View.GONE);
-                labels[j].setBackground(j==index?StudioUi.shape(this,StudioUi.SURFACE_HI,0,18):null);labels[j].setTextColor(j==index?StudioUi.TEXT:StudioUi.MUTED);}
-                // The new tab slides in from the side it is on (left tab from the left, right tab from the right).
-                if(StudioUi.motion()&&from!=index)StudioUi.enter(panes[index],index>from);scroll.scrollTo(0,0);});
-            labels[k]=t;tabs.addView(t,new LinearLayout.LayoutParams(0,-1,1));
-            LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,-2);pp.topMargin=dp(14);editPage.addView(panes[k],at+k,pp);
-        }
-        labels[0].performClick();
-        // Stage and page share a row: stacked on phones, side by side when the screen is wide.
-        editRow=new LinearLayout(this);
-        int at2=shellRoot.indexOfChild(scroll);android.view.ViewGroup.LayoutParams slp=scroll.getLayoutParams();
-        shellRoot.removeView(scroll);shellRoot.addView(editRow,at2,slp);
-        editRow.addView(editStage);editRow.addView(scroll);editStage.setVisibility(android.view.View.GONE);
-        layoutEditRow();
-    }
+    void layoutEditRow(){editorScreen.layoutEditRow();}
+    void shrinkStage(){editorScreen.shrinkStage();}
+    void editTab(int k){editorScreen.editTab(k);}
+    void buildEditStage(StudioUi.Workspace workspace,android.view.View back,android.view.View head,int styleAt){editorScreen.buildEditStage(workspace,back,head,styleAt);}
 
     static final float[] POSITIONS={ClipLook.TOP,ClipLook.MIDDLE,ClipLook.BOTTOM};
     static final String[] POSITION_NAMES={"Arriba","En medio","Abajo"};
     static final int[] CAPTION_BACKS={0,0xcc000000,0xccffffff,0xcc0b9e8f,0xcc7a1f2b,0xcc10253b};
     static final String[] CAPTION_BACK_NAMES={"Del estilo","Negro","Blanco","Turquesa","Vino","Azul"};
-    static int nearest(float pos){int best=0;for(int i=1;i<POSITIONS.length;i++)if(Math.abs(POSITIONS[i]-pos)<Math.abs(POSITIONS[best]-pos))best=i;return Math.abs(POSITIONS[best]-pos)<0.08f?best:-1;}
+    int nearest(float pos){return editorScreen.nearest(pos);}
     TextView speedChip;SpeedBar speedRecorte;LinearLayout speedGlass;TextView glassValue;
-    /** Slider value (100 = 1×) to a speed in 0.05 steps; it settles on 1.25 / 1.5 / 1.75 when you pass close by. */
-    static float snapSpeed(int v){
-        float x=Math.round(v/5f)*0.05f;
-        for(float p:ClipLook.SPEEDS)if(Math.abs(x-p)<0.021f)return p;
-        return Math.max(1f,Math.min(2f,Math.round(x*100)/100f));
-    }
+    float snapSpeed(int v){return editorScreen.snapSpeed(v);}
     SpeedBar speedSlider;
     final Runnable hideGlass=()->{if(speedGlass!=null&&speedGlass.getVisibility()==android.view.View.VISIBLE)collapse(speedGlass);};
-    /**
-     * Tapping the speed opens a panel right under the video (the controls below move down a little): a wide bar with
-     * the usual speeds marked and tappable, and the exact value while sliding.
-     */
-    void toggleSpeedGlass(FrameLayout frame){
-        if(speedGlass==null){
-            speedGlass=new LinearLayout(this);speedGlass.setOrientation(LinearLayout.VERTICAL);speedGlass.setPadding(dp(14),dp(10),dp(14),dp(4));
-            speedGlass.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,18));
-            LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name=new TextView(this);name.setText("Velocidad");name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
-            name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-            glassValue=new TextView(this);glassValue.setTextSize(17);glassValue.setTextColor(StudioUi.ACCENT);glassValue.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
-            top.addView(glassValue);
-            speedGlass.addView(top);
-            speedSlider=new SpeedBar(this);
-            speedSlider.listen((sp,done)->{glassValue.setText(ClipLook.speedLabel(sp));setSpeed(sp);
-                handler.removeCallbacks(hideGlass);handler.postDelayed(hideGlass,5000);});
-            speedGlass.addView(speedSlider,new LinearLayout.LayoutParams(-1,-2));
-            speedGlass.setClickable(true);
-            // Under the video, inside the editor column.
-            android.view.ViewGroup parent=(android.view.ViewGroup)frame.getParent();
-            LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,-2);gp.topMargin=dp(10);gp.bottomMargin=dp(2);
-            parent.addView(speedGlass,parent.indexOfChild(frame)+1,gp);
-            speedGlass.setVisibility(android.view.View.GONE);
-        }
-        handler.removeCallbacks(hideGlass);
-        if(speedGlass.getVisibility()==android.view.View.VISIBLE){collapse(speedGlass);return;}
-        speedSlider.set(look.speed);glassValue.setText(ClipLook.speedLabel(look.speed));
-        expand(speedGlass);
-        handler.postDelayed(hideGlass,5000);
-    }
+    void toggleSpeedGlass(FrameLayout frame){editorScreen.toggleSpeedGlass(frame);}
     /** Opens by growing from 0 to its height (what is below slides down), no fly-in. */
     void expand(android.view.View v){StudioUi.expand(v);}
     void collapse(android.view.View v){StudioUi.collapse(v);}
     void setSpeed(float value){look.speed=value;paintSpeed();if(player!=null)player.setSpeed(value);if(!restoring&&!history.applying)autosave();}
-    void paintSpeed(){
-        if(speedChip!=null)speedChip.setText(ClipLook.speedLabel(look.speed));
-        if(speedRecorte!=null)speedRecorte.set(look.speed);
-        if(speedSlider!=null)speedSlider.set(look.speed);
-        if(glassValue!=null)glassValue.setText(ClipLook.speedLabel(look.speed));
-    }
+    void paintSpeed(){editorScreen.paintSpeed();}
     TextView noBackChip;CaptionColors.Row backRow;LinearLayout backLineView,styleCardView,backSection;
     SeekBar sizeBar,alphaBar;java.util.function.IntConsumer fontPills;
-    void paintBack(){
-        if(backSection!=null&&style!=null){int m=style.getSelectedItemPosition();backSection.setVisibility(m==2||m==CaptionStyle.POP?android.view.View.VISIBLE:android.view.View.GONE);}
-        if(noBackChip==null)return;boolean none=look.captionBackground==ClipLook.NO_BACKGROUND;
-        if(alphaBar!=null){alphaBar.setEnabled(!none);((android.view.View)alphaBar.getParent()).setAlpha(none?0.4f:1f);}
-        noBackChip.setBackground(StudioUi.shape(this,none?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,18));noBackChip.setTextColor(none?StudioUi.ON_ACCENT:StudioUi.TEXT);
-        if(none||look.captionBackground==0)backRow.selectNone();else backRow.select(0xff000000|(look.captionBackground&0xffffff));
-    }
+    void paintBack(){editorScreen.paintBack();}
     boolean keyboardShown;
     android.view.View editTabsView,tapHintView;
-    /**
-     * Keyboard open: the bottom tabs hide, and on a clip the video becomes a small strip with the tabs and hint hidden,
-     * so what you are typing stays in view right above the keyboard.
-     */
-    void keyboardChanged(boolean open){
-        if(tabBar!=null)tabBar.setVisibility(open?android.view.View.GONE:android.view.View.VISIBLE);
-        if(previewFrame==null||editStage==null||activePage!=editPage)return;
-        int vis=open?android.view.View.GONE:android.view.View.VISIBLE;
-        if(editTabsView!=null)editTabsView.setVisibility(vis);
-        if(tapHintView!=null)tapHintView.setVisibility(vis);
-        int h=(int)(getResources().getDisplayMetrics().heightPixels*(open?0.13f:0.40f));
-        android.view.ViewGroup.LayoutParams lp=previewFrame.getLayoutParams();lp.height=h;lp.width=h*9/16;previewFrame.requestLayout();
-        if(!open){shrinkStage();return;}
-        scroll.postDelayed(()->{android.view.View f=getCurrentFocus();if(f==null)return;
-            android.graphics.Rect r=new android.graphics.Rect();f.getDrawingRect(r);
-            try{scroll.offsetDescendantRectToMyCoords(f,r);}catch(Exception e){return;}
-            int target=r.top-dp(24);
-            if(r.bottom-target>scroll.getHeight())target=r.bottom-scroll.getHeight()+dp(16);
-            scroll.smoothScrollTo(0,Math.max(0,target));},180);
-    }
+    void keyboardChanged(boolean open){editorScreen.keyboardChanged(open);}
     boolean draggingText;CaptionTimeline captionTimeline;
     /** Drag the title or the subtitles up and down on the video (never sideways, never past the safe margin). A tap still plays/pauses. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
-    void dragVertically(android.view.View v,boolean isTitle){
-        final float[] down=new float[2];final boolean[] moved=new boolean[1];
-        v.setOnTouchListener((view,e)->{
-            int h=previewFrame==null?0:previewFrame.getHeight();if(h==0||working)return false;
-            switch(e.getActionMasked()){
-                case android.view.MotionEvent.ACTION_DOWN:down[0]=e.getRawY();down[1]=view.getTranslationY();moved[0]=false;
-                    view.getParent().requestDisallowInterceptTouchEvent(true);return true;
-                case android.view.MotionEvent.ACTION_MOVE:{float dy=e.getRawY()-down[0];
-                    if(!moved[0]&&Math.abs(dy)<dp(6))return true;
-                    if(!moved[0]){moved[0]=true;draggingText=true;StudioUi.haptic(view,false);}
-                    float pos=ClipLook.safe(-(down[1]+dy)*2f/h);view.setTranslationY(-pos*h/2f);
-                    if(isTitle)look.titlePos=pos;else look.captionPos=pos;return true;}
-                case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:
-                    view.getParent().requestDisallowInterceptTouchEvent(false);
-                    if(moved[0]){draggingText=false;
-                        // Snap to Arriba / En medio / Abajo when close.
-                        for(float snap:POSITIONS)if(Math.abs((isTitle?look.titlePos:look.captionPos)-snap)<0.06f){if(isTitle)look.titlePos=snap;else look.captionPos=snap;}
-                        paintHook();lookChanged();}
-                    else if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP)previewFrame.performClick();
-                    return true;
-                default:return true;
-            }
-        });
-    }
+    void dragVertically(android.view.View v,boolean isTitle){editorScreen.dragVertically(v,isTitle);}
     void lookChanged(){if(player!=null)updateOverlay(player.getCurrentPosition());if(!restoring&&!history.applying)autosave();}
 
-    /**
-     * The Estilo tab, top to bottom: style, letter color, letter (typeface and size), position,
-     * background (only for the styles that have one), title, real sample, follow the face.
-     */
-    void buildHookControls(LinearLayout looks){
-        android.view.View head=looks.getChildCount()>0?looks.getChildAt(0):null;
-        java.util.List<android.view.View> keep=new java.util.ArrayList<>();
-        for(int i=0;i<looks.getChildCount();i++)keep.add(looks.getChildAt(i));
-        looks.removeAllViews();
-        if(head!=null)looks.addView(head);
-        // 1. Style.
-        looks.addView(presets);
-        // 2. Letter color.
-        TextView colorTitle=new TextView(this);colorTitle.setText("Color de la letra");colorTitle.setTextSize(16);colorTitle.setTextColor(StudioUi.TEXT);
-        colorTitle.setPadding(dp(2),dp(18),0,dp(4));looks.addView(colorTitle);
-        looks.addView(colorRow);
-        // 2b. Background color, the line right under the letter color (only Clásico and Pop have a background).
-        backSection=new LinearLayout(this);backSection.setOrientation(LinearLayout.VERTICAL);looks.addView(backSection);
-        TextView backTitle=new TextView(this);backTitle.setText("Color del fondo");backTitle.setTextSize(16);backTitle.setTextColor(StudioUi.TEXT);
-        backTitle.setPadding(dp(2),dp(14),0,dp(4));backSection.addView(backTitle);
-        if(backLineView.getParent()!=null)((android.view.ViewGroup)backLineView.getParent()).removeView(backLineView);
-        backSection.addView(backLineView);
-        LinearLayout back=new LinearLayout(this);back.setOrientation(LinearLayout.VERTICAL);back.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,16));
-        LinearLayout.LayoutParams bkp=new LinearLayout.LayoutParams(-1,-2);bkp.topMargin=dp(10);backSection.addView(back,bkp);
-        alphaBar=slider(back,"Transparencia del fondo",10,100,100,v->{look.captionAlpha=Math.round(v*2.55f);lookChanged();},v->v==100?"Sólido":(100-v)+"% transparente");
-        // 3. Letter: typeface and size.
-        LinearLayout letter=StudioUi.section(looks,"Letra",null);
-        fontPills=StudioUi.choice(letter,"Tipografía",null,new String[]{"Normal","Condensada","Serif","Gruesa"},font.getSelectedItemPosition(),i->{font.setSelection(i);lookChanged();});
-        sizeBar=slider(letter,"Tamaño",60,180,Math.round(look.captionScale*100),v->{look.captionScale=v/100f;lookChanged();},v->v+"%");
-        // 4. Position.
-        LinearLayout where=StudioUi.section(looks,"Posición",null);
-        capPosPills=StudioUi.choice(where,"Subtítulos",null,POSITION_NAMES,nearest(look.captionPos),i->{look.captionPos=POSITIONS[i];lookChanged();});
-        // 6. Title.
-        LinearLayout card=StudioUi.section(looks,"Título",null);
-        titleModePills=StudioUi.choice(card,"Mostrar el título",null,new String[]{"No","Al inicio","Al final","Todo el tiempo"},look.titleMode,i->{
-            look.titleMode=i;paintHook();lookChanged();
-            if(i!=ClipLook.TITLE_OFF&&player!=null&&ready&&!restoring){double d=seconds(end)-seconds(start);
-                player.seekTo((int)((seconds(start)+(i==ClipLook.TITLE_END?Math.max(0,d-ClipLook.TITLE_SECONDS):0))*1000));player.start();}});
-        titleExtras=new LinearLayout(this);titleExtras.setOrientation(LinearLayout.VERTICAL);card.addView(titleExtras);
-        hookField=StudioUi.edit(this);hookField.setSingleLine(false);hookField.setMaxLines(3);hookField.setHint("Escribe el título");
-        hookField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        StudioUi.fieldRow(titleExtras,"Texto del título",null,hookField);
-        hookField.addTextChangedListener(new android.text.TextWatcher(){
-            public void beforeTextChanged(CharSequence t,int a,int b,int c){}
-            public void onTextChanged(CharSequence t,int a,int b,int c){}
-            public void afterTextChanged(android.text.Editable e){look.title=e.toString();lookChanged();}
-        });
-        titlePosPills=StudioUi.choice(titleExtras,"Posición del título",null,POSITION_NAMES,nearest(look.titlePos),i->{look.titlePos=POSITIONS[i];lookChanged();});
-        dimSwitch=new Switch(this);
-        StudioUi.toggle(titleExtras,"Oscurecer el video detrás",null,dimSwitch);
-        dimSwitch.setOnCheckedChangeListener((b,c)->{look.dim=c;lookChanged();});
-        // 7. Real sample.  8. Follow the face.
-        if(styleCardView.getParent()!=null)((android.view.ViewGroup)styleCardView.getParent()).removeView(styleCardView);
-        LinearLayout.LayoutParams scp=new LinearLayout.LayoutParams(-1,-2);scp.topMargin=dp(24);looks.addView(styleCardView,scp);
-        LinearLayout face=StudioUi.section(looks,"Encuadre",null);
-        StudioUi.item(face,"Persona en el centro","",this::pickPerson);
-        personRow=(LinearLayout)face.getChildAt(face.getChildCount()-1);
-        paintPersonRow();
-        StudioUi.toggle(face,"Seguir a la persona","Para videos horizontales: el cuadro se mueve con ella. Revisa con «Ver muestra real».",faceTracking);
-        // Hidden pieces that other code still reads (spinners).
-        for(android.view.View v:keep)if(v!=head&&v!=presets&&v!=colorRow&&v!=backLineView&&v!=styleCardView&&v.getParent()==null){v.setVisibility(android.view.View.GONE);looks.addView(v);}
-        paintHook();
-    }
-    /** A labelled slider that applies live while you move it. */
-    SeekBar slider(LinearLayout card,String title,int min,int max,int value,java.util.function.IntConsumer changed,java.util.function.IntFunction<String> label){
-        StudioUi.divider(card);
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(12),dp(16),dp(10));
-        LinearLayout top=new LinearLayout(this);
-        TextView t=new TextView(this);t.setText(title);t.setTextSize(16);t.setTextColor(StudioUi.TEXT);top.addView(t,new LinearLayout.LayoutParams(0,-2,1));
-        TextView v=new TextView(this);v.setTextSize(14);v.setTextColor(StudioUi.MUTED);top.addView(v);box.addView(top);
-        SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(Math.max(0,Math.min(max-min,value-min)));StudioUi.decorate(bar);
-        v.setText(label.apply(value));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int p,boolean user){v.setText(label.apply(p+min));if(user&&!restoring)changed.accept(p+min);}
-            public void onStartTrackingTouch(SeekBar s){}
-            public void onStopTrackingTouch(SeekBar s){StudioUi.haptic(s,false);}
-        });
-        bar.setTag(min);
-        box.addView(bar,new LinearLayout.LayoutParams(-1,dp(40)));card.addView(box);
-        return bar;
-    }
-    void paintFont(){if(fontPills!=null&&font!=null)fontPills.accept(font.getSelectedItemPosition());}
+    void buildHookControls(LinearLayout looks){editorScreen.buildHookControls(looks);}
+    SeekBar slider(LinearLayout card,String title,int min,int max,int value,java.util.function.IntConsumer changed,java.util.function.IntFunction<String> label){return editorScreen.slider(card,title,min,max,value,changed,label);}
+    void paintFont(){editorScreen.paintFont();}
 
-    void paintHook(){
-        paintSpeed();if(player!=null)player.setSpeed(look.speed);
-        if(hookField==null)return;
-        boolean was=restoring;restoring=true;
-        if(titleModePills!=null)titleModePills.accept(look.titleMode);
-        if(!hookField.getText().toString().equals(look.title))hookField.setText(look.title);
-        titleExtras.setVisibility(look.titleMode==ClipLook.TITLE_OFF?android.view.View.GONE:android.view.View.VISIBLE);
-        if(titlePosPills!=null)titlePosPills.accept(nearest(look.titlePos));
-        if(capPosPills!=null)capPosPills.accept(nearest(look.captionPos));
-        if(sizeBar!=null)sizeBar.setProgress(Math.round(look.captionScale*100)-60);
-        if(alphaBar!=null)alphaBar.setProgress((look.captionAlpha<0?100:Math.round(look.captionAlpha/2.55f))-10);
-        paintFont();
-        paintBack();
-        dimSwitch.setChecked(look.dim);
-        ((android.view.View)dimSwitch.getParent()).setVisibility(look.titleMode==ClipLook.TITLE_ALWAYS?android.view.View.GONE:android.view.View.VISIBLE);
-        restoring=was;
-    }
+    void paintHook(){editorScreen.paintHook();}
 
     // ---------- Undo / redo ----------
     final EditHistory history=new EditHistory();
+    final ExportFlow exports=new ExportFlow(this);
+    final YouTubeFlow youtubeFlow=new YouTubeFlow(this);
+    final SourceLoader sources=new SourceLoader(this);
+    final EditorScreen editorScreen=new EditorScreen(this);
+    final ClipActions clipActions=new ClipActions(this);
     final SyncScreen sync=new SyncScreen(this);
     final JobsScreen jobs=new JobsScreen(this);
     final HomeScreen home=new HomeScreen(this);
@@ -1282,334 +1010,46 @@ public class MainActivity extends Activity {
         return super.dispatchTouchEvent(e);
     }
 
-    /** While you scroll down to edit phrases and style, the video stays visible as a small floating preview. */
-    void floatPreview(){
-        shrinkStage();
-        if(previewFrame==null||previewPane==null)return;
-        if(editStage!=null)return; // the video is always visible in the stage now
-        boolean want=false;int top=0;android.view.View content=scroll.getChildAt(0);
-        if(activePage==editPage&&previewFrame.getHeight()>0){
-            for(android.view.View v=previewFrame;v!=null&&v!=content;v=(android.view.View)v.getParent())top+=v.getTop();
-            want=scroll.getScrollY()>top+previewFrame.getHeight()*0.55f;
-        }
-        if(!want){
-            if(previewFloating){previewFloating=false;
-                previewFrame.animate().scaleX(1f).scaleY(1f).translationX(0).translationY(0).setDuration(160).setInterpolator(StudioUi.EASE_OUT).start();
-                previewFrame.setElevation(0);previewPane.setTranslationZ(0);}
-            return;
-        }
-        if(!previewFloating){previewFloating=true;
-            for(android.view.View v=previewFrame;v!=null&&v!=scroll;v=(android.view.View)v.getParent())if(v instanceof android.view.ViewGroup&&v!=previewFrame){((android.view.ViewGroup)v).setClipChildren(false);((android.view.ViewGroup)v).setClipToPadding(false);}
-            previewFrame.setElevation(dp(12));previewPane.setTranslationZ(dp(12));
-            previewFrame.setPivotX(previewFrame.getWidth());previewFrame.setPivotY(0);
-            previewFrame.animate().cancel();previewFrame.setScaleX(0.38f);previewFrame.setScaleY(0.38f);}
-        int left=0;for(android.view.View v=previewFrame;v!=null&&v!=content;v=(android.view.View)v.getParent())left+=v.getLeft();
-        previewFrame.setTranslationX(content.getWidth()-dp(14)-(left+previewFrame.getWidth()));
-        previewFrame.setTranslationY(scroll.getScrollY()-top+dp(10));
-    }
+    void floatPreview(){editorScreen.floatPreview();}
 
-    /** Small editable box under the wave: "Inicio 22:28.4". Accepts m:ss, m:ss.s or seconds. */
-    EditText trimBox(String label){
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView l=new TextView(this);l.setText(label);l.setTextSize(11);l.setTextColor(StudioUi.MUTED);l.setGravity(Gravity.CENTER);box.addView(l);
-        EditText e=StudioUi.edit(this);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(StudioUi.TEXT);e.setGravity(Gravity.CENTER);
-        e.setFontFeatureSettings("tnum");e.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,12));
-        e.setPadding(dp(6),dp(8),dp(6),dp(8));
-        // Number keyboard: type seconds ("5.3") or minutes:seconds ("1:05.3").
-        e.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789.:,"));
-        e.setRawInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        e.setSelectAllOnFocus(true);
-        e.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        Runnable apply=()->{
-            double v=parseClock(e.getText().toString());
-            if(v<0){e.setText(clockFine(label.equals("Inicio")?seconds(start):seconds(end)));return;}
-            double a=seconds(start),b=seconds(end);
-            // Same path as dragging the wave: the subtitles are cut to the new interval, never lost.
-            if(label.equals("Inicio")){if(v>=b){note("El inicio debe ser antes del fin.");return;}if(Math.abs(v-a)>0.001)applyTrim(v,b);}
-            else{if(v<=a){note("El fin debe ser después del inicio.");return;}if(Math.abs(v-b)>0.001)applyTrim(a,v);}
-        };
-        e.setOnEditorActionListener((v,id,ev)->{apply.run();e.clearFocus();
-            ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(),0);return true;});
-        // Tap = the whole time is selected, ready to type over. The keyboard opening shrinks the video and moves the
-        // box, which used to drop the selection: it is selected again once the layout settles.
-        // First tap: everything selected (type over it). Any tap after that puts the cursor where you touch, to fix
-        // one digit; it used to select everything again on every tap, so you could never place the cursor.
-        Runnable reselect=()->{if(e.hasFocus())e.selectAll();};
-        e.setOnFocusChangeListener((v,f)->{if(!f){e.removeCallbacks(reselect);apply.run();}else{e.postDelayed(reselect,120);e.postDelayed(reselect,400);}});
-        final boolean[] wasFocused={false};
-        e.setOnTouchListener((v,ev)->{
-            if(ev.getAction()==android.view.MotionEvent.ACTION_DOWN)wasFocused[0]=e.hasFocus();
-            if(ev.getAction()==android.view.MotionEvent.ACTION_UP&&wasFocused[0])e.removeCallbacks(reselect);
-            return false;});
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);p.leftMargin=dp(4);p.rightMargin=dp(4);box.addView(e,p);
-        controls.add(e);
-        return e;
-    }
-    LinearLayout nudgeGroup(boolean isStart){
-        LinearLayout g=new LinearLayout(this);g.setGravity(Gravity.CENTER);
-        g.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,14));
-        TextView minus=nudgeButton("−0.1"),here=nudgeButton(isStart?"Inicio aquí":"Fin aquí"),plus=nudgeButton("+0.1");
-        here.setTextColor(StudioUi.ACCENT);
-        minus.setOnClickListener(v->nudgeTrim(isStart,-0.1));plus.setOnClickListener(v->nudgeTrim(isStart,0.1));
-        here.setOnClickListener(v->{if(!ready||working)return;double now=player.getCurrentPosition()/1000.0;
-            if(isStart)applyTrim(Math.min(now,seconds(end)-0.3),seconds(end));else applyTrim(seconds(start),Math.max(now,seconds(start)+0.3));
-            StudioUi.haptic(v,false);});
-        g.addView(minus,new LinearLayout.LayoutParams(dp(48),dp(44)));g.addView(here,new LinearLayout.LayoutParams(0,dp(44),1));g.addView(plus,new LinearLayout.LayoutParams(dp(48),dp(44)));
-        return g;
-    }
-    TextView nudgeButton(String text){
-        TextView t=new TextView(this);t.setText(text);t.setTextSize(13);t.setGravity(Gravity.CENTER);t.setTextColor(StudioUi.TEXT);
-        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setSingleLine(true);StudioUi.pressable(t);controls.add(t);return t;
-    }
-    void nudgeTrim(boolean isStart,double by){
-        if(!ready||working)return;double a=seconds(start),b=seconds(end);
-        if(isStart){a=Math.max(0,Math.min(b-0.3,a+by));applyTrim(a,b);player.seekTo((int)(a*1000));}
-        else{b=Math.max(a+0.3,b+by);applyTrim(a,b);player.seekTo((int)(Math.max(a,b-1.5)*1000));}
-    }
+    EditText trimBox(String label){return editorScreen.trimBox(label);}
+    LinearLayout nudgeGroup(boolean isStart){return editorScreen.nudgeGroup(isStart);}
+    TextView nudgeButton(String text){return editorScreen.nudgeButton(text);}
+    void nudgeTrim(boolean isStart,double by){editorScreen.nudgeTrim(isStart,by);}
     static String clockFine(double s){
         if(s<0)s=0;int m=(int)(s/60);double r=s-m*60;
         return String.format(java.util.Locale.US,"%d:%04.1f",m,r);
     }
-    static double parseClock(String t){
-        try{t=t.trim().replace(',','.');if(t.isEmpty())return -1;
-            if(t.contains(":")){String[] p=t.split(":");double v=0;for(String x:p)v=v*60+Double.parseDouble(x.trim());return v;}
-            return Double.parseDouble(t);}catch(Exception e){return -1;}
-    }
+    double parseClock(String t){return editorScreen.parseClock(t);}
 
-    void editMenu(){
-        menu(menuAnchor,new String[]{"Guardar ahora","Inicio y fin exactos","Rehacer clip","Actualizar onda","Compartir el último MP4","Eliminar el clip"},
-            new Runnable[]{this::saveProject,this::exactTrim,this::redoClip,this::loadWaveform,this::shareLastExport,this::deleteOpenClip});
-    }
+    void editMenu(){editorScreen.editMenu();}
     /** "Rehacer clip" from the project list: done once the clip is open and its video ready. */
     boolean redoAfterOpen;
-    /**
-     * Same moment of the class, made again: you tap the person to frame, then the subtitles are transcribed and
-     * timed to the voice once more. Style, colors, title and speed stay.
-     */
-    void redoClip(){redoClip(true);}
+    void redoClip(){clipActions.redoClip();}
     /** @param ask from the editor's menu it asks first; from the project's ⋮ it starts at once (you already chose it). */
     boolean redoStarting,redoAnyway;
-    void redoClip(boolean ask){
-        if(working||redoStarting||pickerOpen)return;
-        if(source==null||(!ready&&!redoAnyway)){redoAfterOpen=true;return;}
-        redoAnyway=false;
-        Runnable go=()->{
-                if(redoStarting)return;redoStarting=true;
-                progressPanel.show("Abriendo el video…");
-                final Uri uri=source;final double t=(seconds(start)+seconds(end))/2;
-                frameWorker.execute(()->{
-                    android.graphics.Bitmap frame=null;
-                    try(android.media.MediaMetadataRetriever m=new android.media.MediaMetadataRetriever()){
-                        m.setDataSource(this,uri);frame=m.getScaledFrameAtTime(Math.round(t*1000000),android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,1280,1280);
-                    }catch(Exception ignored){}
-                    final android.graphics.Bitmap f=frame;
-                    runOnUiThread(()->{
-                        redoStarting=false;progressPanel.show("");
-                        if(uri.equals(source)&&!player.isPlaying())player.reload();
-                        if(isDestroyed())return;
-                        if(f==null||f.getWidth()<=f.getHeight()){redoInBackground();return;}
-                        showPersonPicker(f,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla","El clip se centra en ella. Después se rehacen los subtítulos, en segundo plano.",
-                            x->{look.frameX=x;look.frameY=lastPickedY;look.zoom=lastPickedZoom;applyFocus();faceTracking.setChecked(true);paintPersonRow();lookChanged();redoInBackground();},this::redoInBackground);
-                    });
-                });
-            };
-        if(!ask){go.run();return;}
-        new Sheet(this).setTitle("Rehacer clip")
-            .setMessage("Mismo momento de la clase. Primero eliges a la persona que habla; luego se vuelven a hacer los subtítulos, sincronizados con la voz. Tu estilo, colores, título y velocidad se quedan.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Empezar",(d,w)->go.run()).show();
-    }
+    void redoClip(boolean ask){clipActions.redoClip(ask);}
 
-    /** The subtitles are redone by the background worker: you can leave, open another clip and redo it too (they wait in line). */
-    void redoInBackground(){
-        if(openProjectName==null)return;
-        autosave();
-        try{
-            org.json.JSONObject options=new org.json.JSONObject();
-            options.put("kind","redo");options.put("title","Rehacer clip"+(activeTitle==null||activeTitle.trim().isEmpty()?"":" · "+activeTitle.trim()));
-            options.put("redo",new org.json.JSONArray().put(openProjectName));
-            if(ProcessingJob.occupied(this)){int place=ProcessingJob.enqueue(this,options);note("Rehacer clip quedó en la fila (lugar "+place+"). Puedes seguir usando la app.");refreshJob();}
-            else{ProcessingJob.create(this,options);startProcessing();note("Rehaciendo los subtítulos en segundo plano. Puedes rehacer otro clip.");}
-            // Out of the clip editor, back to its project: the clip is being redone, nothing to adjust meanwhile.
-            try{player.pause();}catch(Exception ignored){}
-            if(libraryKind!=null||currentFolder!=null)backFromClip();
-            else{ProjectFolders.Folder owner=currentFolder;
-                if(owner==null)for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(ProjectFolders.clips(drafts,f).contains(openProjectName)){owner=f;break;}
-                if(owner!=null)showFolder(owner);else showFolders();}
-            // The editor lets go of the clip, so a later autosave can't write the old subtitles over the redone ones.
-            openProjectName=null;
-        }catch(Exception e){note(e.getMessage());}
-    }
+    void redoInBackground(){clipActions.redoInBackground();}
 
-    /** The clip on screen: deleted after asking, then back to its project. */
-    void deleteOpenClip(){
-        if(working||openProjectName==null)return;
-        String clip=openProjectName;
-        ProjectFolders.Folder owner=currentFolder;
-        if(owner==null)for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(ProjectFolders.clips(drafts,f).contains(clip)){owner=f;break;}
-        final ProjectFolders.Folder f=owner;
-        new Sheet(this).setTitle("¿Eliminar el clip?")
-            .setMessage("Se borra este clip y sus subtítulos. Si ya lo exportaste, el MP4 de la galería se queda.")
-            .setNegativeButton("Cancelar",null)
-            .setPositiveButton("Eliminar",(d,w)->{try{player.stopPlayback();}catch(Exception ignored){}
-                drafts.delete(clip);ProjectFolders.thumbFile(this,"clip-"+clip).delete();openProjectName=null;source=null;ready=false;
-                note("Clip eliminado");if(f!=null)showFolder(f);else showFolders();}).show();
-    }
-    /** Exact start/end in seconds, for the rare case the waveform is not precise enough. */
-    void exactTrim(){
-        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
-        EditText a=dictionaryField(form,"Inicio (segundos)","0");a.setText(start.getText());
-        a.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText b=dictionaryField(form,"Fin (segundos)","60");b.setText(end.getText());
-        b.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        Sheet sheet=new Sheet(this);sheet.setTitle("Inicio y fin exactos");
-        sheet.setMessage("En segundos del video original.").setView(form).setNegativeButton("Cancelar",null)
-            .setPositiveManual("Aplicar",()->{
-                try{double x=Double.parseDouble(a.getText().toString().trim()),y=Double.parseDouble(b.getText().toString().trim());
-                    if(x<0||y<=x)throw new IllegalArgumentException();
-                    start.setText(a.getText().toString().trim());end.setText(b.getText().toString().trim());autosave();sheet.dismiss();}
-                catch(Exception e){b.setError("El fin debe ser mayor que el inicio");}
-            });
-        sheet.show();
-    }
+    void deleteOpenClip(){clipActions.deleteOpenClip();}
+    void exactTrim(){clipActions.exactTrim();}
 
-    /** Frees the space of a finished project; everything made stays, and the videos come back by themselves when opened. */
-    void archiveProject(ProjectFolders.Folder f){
-        if(working)return;
-        progressPanel.show("Calculando espacio…");
-        worker.execute(()->{
-            long bytes=ProjectFolders.archivableBytes(this,drafts,f);
-            runOnUiThread(()->{progressPanel.show("");if(isDestroyed())return;
-                if(bytes<500_000){Popup.show(this,true,"Ya está archivado","Este proyecto casi no ocupa espacio.","Entendido",null,null,null);return;}
-                Runnable ask=()->new Sheet(this).setTitle("¿Archivar «"+f.name+"»?")
-                    .setMessage("Libera "+ProjectFolders.megabytes(bytes)+". Clips, subtítulos, Word y folleto se quedan; al abrir un clip, su video se vuelve a bajar solo.")
-                    .setNegativeButton("Cancelar",null).setPositiveButton("Archivar",(d,w)->worker.execute(()->{
-                        if(f.source!=null&&openProjectName!=null&&ProjectFolders.clips(drafts,f).contains(openProjectName))runOnUiThread(()->{try{player.stopPlayback();}catch(Exception ignored){}});
-                        long freed=ProjectFolders.archive(this,drafts,f);
-                        runOnUiThread(()->{note("Proyecto archivado · "+ProjectFolders.megabytes(freed)+" libres");if(currentFolder!=null)showFolder(f);else showFolders();});
-                    })).show();
-                // The first time, what it is for, in plain words.
-                android.content.SharedPreferences hp=getSharedPreferences("home",MODE_PRIVATE);
-                if(!hp.getBoolean("archiveExplained",false)){hp.edit().putBoolean("archiveExplained",true).apply();
-                    Popup.show(this,true,"Archivar proyecto","Sirve para ahorrar espacio cuando ya terminaste: se borran los videos que la app bajó, y se queda todo lo que hiciste. Si después lo necesitas, ábrelo y se vuelve a preparar solo (necesita internet).","Seguir",ask,"Cancelar",null);}
-                else ask.run();
-            });
-        });
-    }
+    void archiveProject(ProjectFolders.Folder f){clipActions.archiveProject(f);}
 
-    /** From the project: choose what to delete — clips, Word, folleto, or the whole project. */
-    void deleteFromProject(ProjectFolders.Folder f){
-        java.util.List<String> labels=new java.util.ArrayList<>();java.util.List<Runnable> actions=new java.util.ArrayList<>();
-        int clips=ProjectFolders.clips(drafts,f).size();
-        if(clips>0){labels.add(clips==1?"Solo el clip":"Solo los "+clips+" clips");actions.add(()->confirmPart(f,"clips",clips==1?"el clip":"los "+clips+" clips"));}
-        if(ProjectFolders.hasDocument(this,f,"full")){labels.add("Solo el Word");actions.add(()->confirmPart(f,"full","el Word"));}
-        if(ProjectFolders.hasDocument(this,f,"brief")){labels.add("Solo el folleto");actions.add(()->confirmPart(f,"brief","el folleto"));}
-        labels.add("Todo el proyecto");actions.add(()->confirmDeleteFolder(f));
-        new Sheet(this).setTitle("Eliminar de «"+f.name+"»").setItems(labels.toArray(new CharSequence[0]),(d,w)->actions.get(w).run()).show();
-    }
-    void confirmPart(ProjectFolders.Folder f,String part,String what){
-        new Sheet(this).setTitle("¿Eliminar "+what+"?")
-            .setMessage(part.equals("clips")?"El Word, el folleto y la transcripción se quedan. Los MP4 de la galería también.":"Lo demás del proyecto se queda, y la clase transcrita también: lo puedes rehacer.")
-            .setNegativeButton("Cancelar",null)
-            .setPositiveButton("Eliminar",(d,w)->{
-                try{if(part.equals("clips")){ProjectFolders.deleteClips(this,drafts,f);openProjectName=null;}else ProjectFolders.deleteDocument(this,f,part);
-                    note(Character.toUpperCase(what.charAt(0))+what.substring(1)+(what.startsWith("los")?" eliminados":" eliminado"));
-                    if(currentFolder!=null)showFolder(f);else showFolders();}
-                catch(Exception e){note("No se pudo eliminar.");}
-            }).show();
-    }
-    void confirmDeleteFolder(ProjectFolders.Folder f){
-        int clips=ProjectFolders.clips(drafts,f).size();
-        new Sheet(this).setTitle("¿Eliminar «"+f.name+"»?")
-            .setMessage("Se borran "+(clips==1?"1 clip":clips+" clips")+", el Word, el folleto y la transcripción de este video. Los MP4 que ya exportaste a la galería se quedan.")
-            .setNegativeButton("Cancelar",null)
-            .setPositiveButton("Eliminar",(d,w)->{
-                try{ProjectFolders.delete(this,drafts,f);if(openProjectName!=null&&ProjectFolders.clips(drafts,f).isEmpty())openProjectName=null;note("Proyecto eliminado");showFolders();}
-                catch(Exception e){note("No se pudo eliminar el proyecto.");}
-            }).show();
-    }
+    void deleteFromProject(ProjectFolders.Folder f){clipActions.deleteFromProject(f);}
+    void confirmPart(ProjectFolders.Folder f,String part,String what){clipActions.confirmPart(f,part,what);}
+    void confirmDeleteFolder(ProjectFolders.Folder f){clipActions.confirmDeleteFolder(f);}
 
-    void confirmDeleteClip(String clip,ProjectFolders.Folder f){
-        new Sheet(this).setTitle("¿Eliminar este clip?")
-            .setMessage("Se borra el clip y sus subtítulos. Si ya lo exportaste, el MP4 de la galería se queda.")
-            .setNegativeButton("Cancelar",null)
-            .setPositiveButton("Eliminar",(d,w)->{drafts.delete(clip);ProjectFolders.thumbFile(this,"clip-"+clip).delete();
-                if(clip.equals(openProjectName))openProjectName=null;note("Clip eliminado");showFolder(f);}).show();
-    }
+    void confirmDeleteClip(String clip,ProjectFolders.Folder f){clipActions.confirmDeleteClip(clip,f);}
 
-    void renameFolder(ProjectFolders.Folder f){
-        EditText text=StudioUi.edit(this);text.setSingleLine(true);text.setText(f.name);StudioUi.field(text);
-        new Sheet(this).setTitle("Nombre del proyecto").setView(text).setNegativeButton("Cancelar",null)
-            .setPositiveButton("Guardar",(d,w)->{String v=text.getText().toString().trim();if(v.isEmpty())return;
-                try{ProjectFolders.rename(this,f.id,v);f.name=v;if(currentFolder==null)showFolders();else showFolder(f);}catch(Exception e){note("No se pudo cambiar el nombre.");}}).show();
-    }
+    void renameFolder(ProjectFolders.Folder f){clipActions.renameFolder(f);}
 
-    void startClipsFor(ProjectFolders.Folder f){
-        projectName.setText(f.name);
-        if(ProjectFolders.youtubeId(f.source)!=null){youtube.setText(f.source);}
-        else{automaticLocal=Uri.parse(f.source);localName.setText("Video del proyecto");youtube.setText("");}
-        showPage(createPage);
-    }
-    void showResults(List<String> names,String summary) {
-        resultCards.removeAllViews();generatedNames=new ArrayList<>(names);resultSummary.setText(cleanSummary(summary));
-        paintRetry(summary);
-        if(names.isEmpty())label(resultCards,"Todavía no hay clips disponibles.");
-        int i=0;
-        controls.removeIf(v->v.getParent()==null && v!=homePage && v!=editPage && v!=createPage && v!=resultsPage && v!=settingsPage);
-        for(String name:names) {
-            try{
-                Bundle state=drafts.load(name);if(state==null)continue;
-                double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
-                i++;String title=state.getString("clipTitle","");if(title.trim().isEmpty())title="Clip "+i;
-                String subtitle=String.format(Locale.US,"%.1f segundos · %s",b-a,state.getString("clipReason","Proyecto guardado"));
-                String capText=state.getString("caption","");
-                try{
-                    List<Captions.Cue> cs=Captions.parse(capText,b-a);
-                    if(!cs.isEmpty())subtitle+="\n\n"+cs.get(0).text;
-                }catch(Exception ignored){}
-                actionCard(resultCards,title,subtitle,false,()->{
-                    openClip(name,state);
-                });
-            }catch(Exception e){label(resultCards,"No se pudo abrir "+name);}
-        }
-        showPage(resultsPage);
-        StudioUi.stagger(resultCards);
-        boolean generated=!summary.startsWith("Proyectos guardados")&&!names.isEmpty();
-        captionStudio.setVisibility(generated&&captionStudio.bind(names)?android.view.View.VISIBLE:android.view.View.GONE);
-    }
-    /** "2 de 3 clips listos · 1 no se pudo preparar (se cortó la conexión con YouTube)": never raw technical text. */
-    static String cleanSummary(String summary){
-        if(summary==null)return "";
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+) de (\\d+) clips preparados").matcher(summary);
-        if(!m.find())return summary.length()>160?summary.substring(0,summary.indexOf('·')>0?summary.indexOf('·'):160).trim():summary;
-        int done=Integer.parseInt(m.group(1)),asked=Integer.parseInt(m.group(2));
-        String head=summary.substring(0,m.start()).trim();
-        StringBuilder out=new StringBuilder();
-        if(!head.isEmpty())out.append(head.replaceAll("\\.$","")).append(".\n");
-        out.append(done).append(" de ").append(asked).append(" clips listos");
-        if(done<asked){
-            String why=summary.contains("conexión")?" porque se cortó la conexión con YouTube":"";
-            out.append(" · ").append(asked-done).append(asked-done==1?" no se pudo preparar":" no se pudieron preparar").append(why);
-        }
-        return out.toString();
-    }
+    void startClipsFor(ProjectFolders.Folder f){clipActions.startClipsFor(f);}
+    void showResults(List<String> names,String summary){clipActions.showResults(names,summary);}
+    String cleanSummary(String summary){return clipActions.cleanSummary(summary);}
     TextView retryButton;
-    /** Missing clips can be made again: the ones already made are kept. */
-    void paintRetry(String summary){
-        if(retryButton==null){retryButton=new TextView(this);retryButton.setText("Reintentar los que faltan");retryButton.setTextSize(15);
-            retryButton.setTextColor(StudioUi.ACCENT);retryButton.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-            retryButton.setMinHeight(dp(48));retryButton.setGravity(Gravity.CENTER_VERTICAL);
-            resultsPage.addView(retryButton,resultsPage.indexOfChild(resultSummary)+1);
-            retryButton.setOnClickListener(v->{
-                if(working||ProcessingService.running)return;
-                try{ProcessingJob j=ProcessingJob.read(this);if(j==null)return;
-                    j.data.put("clipsDone",false);j.update("paused","Reintentando los clips que faltan…");
-                    startProcessing();retryButton.setVisibility(android.view.View.GONE);showPage(homePage);
-                }catch(Exception e){note("No se pudo reintentar.");}});}
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+) de (\\d+) clips preparados").matcher(summary==null?"":summary);
-        boolean missing=m.find()&&Integer.parseInt(m.group(1))<Integer.parseInt(m.group(2));
-        retryButton.setVisibility(missing?android.view.View.VISIBLE:android.view.View.GONE);
-    }
+    void paintRetry(String summary){clipActions.paintRetry(summary);}
     /**
      * Opens a clip with its latest saved edits (never the copy from when the list was drawn).
      * The clip already open comes back exactly as it was, undo history included.
@@ -1632,16 +1072,7 @@ public class MainActivity extends Activity {
         Bundle fresh=null;try{fresh=drafts.load(name);}catch(Exception ignored){}
         openProjectName=name;restore(fresh!=null?fresh:listed);showPage(editPage);
     }
-    void exportAll() {
-        if(generatedNames.isEmpty()){note("No hay clips para exportar.");return;}
-        if(working)return;
-        autosave();
-        try{
-            org.json.JSONObject options=new org.json.JSONObject();
-            options.put("kind","export");options.put("clips",new org.json.JSONArray(generatedNames));
-            submit(options);showPage(homePage);
-        }catch(Exception e){note(e.getMessage());jobMenu();}
-    }
+    void exportAll(){exports.exportAll();}
     int dp(int n) {
         return Math.round(n * getResources().getDisplayMetrics().density);
     }
@@ -1774,46 +1205,9 @@ public class MainActivity extends Activity {
         startActivityForResult(intent, 10);
     }
 
-    void loadWaveform(){
-        // Also while a class is being processed (it used to stay empty then): it only reads a few minutes of audio.
-        if(!ready||source==null||waveform==null||activePage!=editPage)return;
-        final Uri uri=source;final int version=++waveformVersion;
-        double a=seconds(start),b=seconds(end),duration=player.getDuration()/1000.0;
-        if(a<0||b<=a||duration<=0)return;
-        final double l=Math.max(0,a-8),r=Math.min(duration,Math.min(b+8,l+196));
-        if(r<=l)return;
-        waveform.loading(l,r,a,b);
-        waveformWorker.execute(()->{
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-            try{float[] peaks=WaveformTrim.peaks(AudioDecoder.read(this,uri,l,r,text->{if(version!=waveformVersion)throw new java.util.concurrent.CancellationException();}),120);
-                runOnUiThread(()->{if(!isDestroyed()&&version==waveformVersion)waveform.setPeaks(peaks);});
-            }catch(Exception|LinkageError e){runOnUiThread(()->{if(!isDestroyed()&&version==waveformVersion)waveform.unavailable();});}
-        });
-    }
-    void applyTrim(double a,double b){
-        if(!ready||working||b<=a)return;
-        lastExportUri=null;
-        double oldA=seconds(start),oldB=seconds(end);
-        // Cut from the subtitles as they were before trimming started: moving a handle in and back out
-        // brings them all back, and widening the clip keeps the ones it had.
-        if(trimBase==null){trimBase=caption.getText().toString();trimBaseA=oldA;trimBaseB=oldB;}
-        List<Captions.Cue> adjusted=Collections.emptyList();
-        boolean extendsRange=a<trimBaseA-.6||b>trimBaseB+.6;
-        try{adjusted=Captions.slice(Captions.parse(trimBase,trimBaseB-trimBaseA),a-trimBaseA,b-trimBaseA);}
-        catch(Exception e){adjusted=null;}
-        if(adjusted==null){note("No se pudieron ajustar los subtítulos; se dejaron como estaban.");adjusted=Collections.emptyList();
-            try{adjusted=Captions.slice(Captions.parse(caption.getText().toString(),1e6),a-oldA,b-oldA);}catch(Exception ignored){}}
-        adjustingTrim=true;
-        start.setText(String.format(Locale.US,"%.3f",a));end.setText(String.format(Locale.US,"%.3f",b));
-        caption.setText(Captions.serialize(adjusted));adjustingTrim=false;
-        refreshCaptions();waveform.interval(a,b);player.seekTo((int)(a*1000));autosave();
-        if(extendsRange&&!trimAsked){trimAsked=true;new Sheet(this).setTitle("Actualizar subtítulos").setMessage("La parte nueva del clip todavía no tiene subtítulos. Los que ya tenías se quedan. ¿Hacer los de la parte nueva?").setPositiveButton("Hacer subtítulos",(d,w)->transcribe()).setNegativeButton("Después",null).show();}
-    }
-    void shareLastExport(){
-        if(lastExportUri==null&&openProjectName!=null){try{Bundle state=drafts.load(openProjectName);String uri=state==null?"":state.getString("exportUri","");if(!uri.isEmpty())lastExportUri=Uri.parse(uri);}catch(Exception ignored){}}
-        if(lastExportUri==null){note("Exporta el clip primero.");return;}
-        ShareTargets.video(this,lastExportUri);
-    }
+    void loadWaveform(){editorScreen.loadWaveform();}
+    void applyTrim(double a,double b){editorScreen.applyTrim(a,b);}
+    void shareLastExport(){exports.shareLastExport();}
     /** Is this video on this device? (a clip made on the phone points to the phone's files) */
     boolean available(Uri u){
         try{
@@ -1826,93 +1220,12 @@ public class MainActivity extends Activity {
      * piece of the class again here; a clip from a phone video asks for the same video on this device.
      */
     boolean recovering;
-    void recoverSource(Bundle state){
-        source=null;ready=false;recovering=true;try{player.stopPlayback();}catch(Exception ignored){}
-        String clip=openProjectName;
-        if(clip!=null&&DriveSync.enabled(this)&&!cloudTried.contains(clip)){
-            // First choice: the clip's own piece in the cloud.
-            cloudTried.add(clip);
-            if(!begin()){note("Espera a que termine lo que se está procesando.");return;}
-            progressPanel.show("Bajando este clip de la nube…");
-            DriveSync.token(this,(token,error)->{
-                if(token==null){endRecover();cloudTried.remove(clip);recoverOther(state);return;}
-                new Thread(()->{
-                    CloudMedia.Local got=null;
-                    try{got=CloudMedia.fetchNow(this,token,clip,p->runOnUiThread(()->progressPanel.show("Bajando este clip de la nube… "+p+"%")));}
-                    catch(Exception ignored){}
-                    final boolean ok=got!=null;
-                    runOnUiThread(()->{endRecover();
-                        if(clip.equals(openProjectName)){if(ok){recovering=false;restore(state);}else recoverOther(state);}
-                        cloudTried.remove(clip);});
-                },"clip-cloud").start();
-            });
-            return;
-        }
-        recoverOther(state);
-    }
+    void recoverSource(Bundle state){sources.recoverSource(state);}
     final java.util.Set<String> cloudTried=new java.util.HashSet<>();
-    void recoverOther(Bundle state){
-        source=null;ready=false;recovering=true;
-        String url=state.getString("youtube","");
-        double a=parseD(state.getString("segA",""),-1),b=parseD(state.getString("segB",""),-1);
-        if(!url.isEmpty()&&a>=0&&b>a){
-            String name=openProjectName;
-            if(!begin()){note("Espera a que termine lo que se está procesando.");return;}
-            progressPanel.show("Bajando el video de este clip (se hizo en otro aparato)…");
-            new Thread(()->{
-                try{
-                    java.io.File f=YouTubeEngine.download(this,url,a,b,t->runOnUiThread(()->progressPanel.show(t)));
-                    state.putString("source",Uri.fromFile(f).toString());
-                    if(name!=null)drafts.save(name,state);
-                    runOnUiThread(()->{endRecover();if(name!=null&&name.equals(openProjectName)){recovering=false;restore(state);}});
-                }catch(Exception e){runOnUiThread(()->{endRecover();
-                    note("No se pudo bajar el video de este clip. Revisa tu internet y vuelve a abrirlo.");});}
-            },"clip-recover").start();
-            return;
-        }
-        boolean sync=DriveSync.enabled(this);
-        String wait="Abre Derashtudio en el aparato donde se hizo, con Wi-Fi: el clip se sube solo a la nube. Luego vuelve a abrirlo aquí.";
-        if(!url.isEmpty()){
-            new Sheet(this).setTitle("Este clip aún no está en la nube").setMessage(sync?wait:"Enciende la sincronización con Google Drive en Ajustes, en los dos aparatos, y los clips pasan solos de uno a otro.")
-                .setPositiveButton("Entendido",null).show();
-            return;
-        }
-        pendingRecover=state;
-        new Sheet(this).setTitle(sync?"Este clip aún no está en la nube":"Elige el video de este clip").setMessage(sync?wait+"\n\nO elige aquí el mismo video y el clip queda igual.":"El clip se hizo con un video que está en el otro aparato. Elige ese mismo video aquí y el clip queda igual.")
-            .setNegativeButton("Ahora no",null).setPositiveButton("Elegir video",(d,w)->{
-                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("video/*");
-                startActivityForResult(i,PICK_RECOVER);}).show();
-    }
-    void endRecover(){
-        if(isDestroyed())return;working=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        for(android.view.View control:controls)control.setEnabled(true);editor.setBusy(false);progressPanel.busy(false);
-    }
-    /** If the clip's video is not here but its cloud piece is, the editor works on the piece. */
-    Bundle fromCloud(Bundle state){
-        canonicalSource=null;sourceOffset=0;fragmentUri=null;
-        carried.clear();for(String k:CARRY)if(state.containsKey(k))carried.putString(k,state.getString(k));
-        String saved=state.getString("source");String clip=openProjectName!=null?openProjectName:state.getString("openProjectName");
-        if(saved==null||clip==null||available(Uri.parse(saved)))return state;
-        CloudMedia.Local piece=CloudMedia.local(this,clip);
-        if(piece==null)return state;
-        double off=piece.offset;
-        Bundle out=new Bundle(state);
-        fragmentUri=Uri.fromFile(piece.file);canonicalSource=saved;sourceOffset=off;
-        out.putString("source",fragmentUri.toString());
-        out.putString("start",fmt(Math.max(0,CloudMedia.num(state.getString("start","0"))-off)));
-        out.putString("end",fmt(Math.max(0,CloudMedia.num(state.getString("end","0"))-off)));
-        out.putInt("position",(int)Math.max(0,state.getInt("position",0)-off*1000));
-        return out;
-    }
-    /** Back to the original video's timeline before saving. */
-    void toCanonical(Bundle out){
-        for(String k:CARRY)if(carried.containsKey(k)&&!out.containsKey(k))out.putString(k,carried.getString(k));
-        if(canonicalSource==null||fragmentUri==null||source==null||!source.equals(fragmentUri))return;
-        out.putString("source",canonicalSource);
-        out.putString("start",fmt(CloudMedia.num(out.getString("start","0"))+sourceOffset));
-        out.putString("end",fmt(CloudMedia.num(out.getString("end","0"))+sourceOffset));
-        out.putInt("position",(int)(out.getInt("position",0)+sourceOffset*1000));
-    }
+    void recoverOther(Bundle state){sources.recoverOther(state);}
+    void endRecover(){sources.endRecover();}
+    Bundle fromCloud(Bundle state){return sources.fromCloud(state);}
+    void toCanonical(Bundle out){sources.toCanonical(out);}
     static String fmt(double v){
         String t=String.format(java.util.Locale.US,"%.3f",v);
         t=t.replaceAll("0+$","");if(t.endsWith("."))t=t.substring(0,t.length()-1);return t;
@@ -1929,60 +1242,12 @@ public class MainActivity extends Activity {
     /** Clip data the editor does not show but must keep (where the clip is in the class). */
     final Bundle carried=new Bundle();
     static final String[] CARRY={"segA","segB"};
-    void loadSource(Uri uri, Bundle state) {
-        if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); look.frameX = -1; look.frameY = -1; look.zoom = -1; player.setFocus(-1, -1); }
-        waveformVersion++;lastExportUri=null;trackGeneration++;tracking=false;trackKey="";
-        source = uri;
-        ready = false;
-        player.stopPlayback();
-        overlay.setText("");
-        player.setOnPreparedListener(m -> {
-            boolean wasReady=ready;
-            ready = true;
-            timeline.setMax(Math.max(1, m.getDuration()));
-            if (state == null&&!wasReady) {
-                start.setText("0");
-                end.setText(String.valueOf(Math.min(60, m.getDuration() / 1000.0)));
-                caption.setText("");
-                player.seekTo(1);
-            } else if(state!=null&&!wasReady) {
-                // A clip opens at its Inicio (it used to open where it last stopped, usually its very end).
-                int saved=state.getInt("position", 0),from=(int)(seconds(start)*1000),to=(int)(seconds(end)*1000);
-                player.seekTo(Math.max(0, Math.min(m.getDuration(), saved>=from&&saved<to-150?saved:from)));
-            }
-            refreshCaptions();
-            loadWaveform();
-            ensureFrame();
-            handler.postDelayed(this::ensureTrack,600);
-            autosave();
-            if(redoAfterOpen){redoAfterOpen=false;handler.postDelayed(()->redoClip(false),300);}
-            if (!working) progressPanel.show("Video listo · " + (m.getDuration() / 1000) + " s");
-        });
-        player.setOnErrorListener((m, w, e) -> {
-            ready = false;
-            progressPanel.show("No se pudo reproducir el video");
-            return true;
-        });
-        player.setVideoURI(uri);
-    }
+    void loadSource(Uri uri, Bundle state){sources.loadSource(uri,state);}
 
     LinearLayout personRow;
-    void paintPersonRow(){if(personRow!=null)StudioUi.rowDetailIn(personRow,look.frameX>=0?"Elegida · toca para cambiar":"Toca para elegir a quien habla");}
+    void paintPersonRow(){editorScreen.paintPersonRow();}
 
-    /** "Toca a la persona que habla": a frame of the class with the vertical box over the chosen person. */
-    void pickPerson(){
-        if(source==null||!ready||working)return;
-        final Uri uri=source;final double t=(seconds(start)+seconds(end))/2;
-        progressPanel.show("Abriendo el video…");
-        frameWorker.execute(()->{
-            android.graphics.Bitmap frame=null;
-            try(android.media.MediaMetadataRetriever m=new android.media.MediaMetadataRetriever()){
-                m.setDataSource(this,uri);frame=m.getScaledFrameAtTime(Math.round(t*1000000),android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,1280,1280);
-            }catch(Exception ignored){}
-            final android.graphics.Bitmap f=frame;
-            runOnUiThread(()->{progressPanel.show("");if(isDestroyed())return;if(f==null){note("No se pudo leer el video.");return;}showPersonPicker(f);});
-        });
-    }
+    void pickPerson(){editorScreen.pickPerson();}
     void showPersonPicker(android.graphics.Bitmap frame){
         showPersonPicker(frame,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla",
             "El clip vertical se centra en ella. Con «Seguir a la persona» encendido, el cuadro la sigue a ella y no a otras caras.",
@@ -2008,26 +1273,9 @@ public class MainActivity extends Activity {
     /** How high the face is where you tapped (found in that picture), -1 if none there. */
     float lastPickedY=-1;
     Runnable morePictures;
-    void askPerson(ProcessingJob j){
-        if(working||j==null||personAsked.contains(j.id)||PersonPicker.answered(this,j.id))return;
-        java.util.List<java.io.File> files=PersonPicker.frames(this,j.id);
-        if(files.isEmpty())return;
-        java.util.List<android.graphics.Bitmap> frames=new java.util.ArrayList<>();
-        java.util.Set<String> shown=new java.util.HashSet<>();
-        for(java.io.File f:files){android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath());if(b!=null){frames.add(b);shown.add(f.getName());}}
-        if(frames.isEmpty())return;
-        personAsked.add(j.id);
-        final String id=j.id;
-        // More pictures keep arriving while the question is open: «Otra imagen» picks them up.
-        morePictures=()->{for(java.io.File f:PersonPicker.frames(this,id))if(shown.add(f.getName())){android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath());if(b!=null)frames.add(b);}};
-        showPersonPicker(frames,.5f,"Selecciona a la persona que habla",
-            "Si no sale (una intro, un título), toca «Otra imagen». Tócala en la imagen: todos los clips de esta clase se centran en ella. La clase se sigue procesando.",
-            x->{PersonPicker.choose(this,id,x,lastPickedY,lastPickedZoom);note("Listo: los clips se centran en ella.");},
-            ()->PersonPicker.choose(this,id,-2f,-1f));
-    }
+    void askPerson(ProcessingJob j){editorScreen.askPerson(j);}
 
-    /** The preview framed like the export: the box you chose, or the automatic one. */
-    void applyFocus(){if(player==null||look==null)return;if(look.zoom>0)player.setFocus(look.frameX,look.frameY,look.zoom);else player.setFocus(look.frameX,look.frameY);}
+    void applyFocus(){editorScreen.applyFocus();}
 
     /** The followed face over the clip, so the preview moves like the MP4 ("Seguir a la persona"). */
     FaceCrop previewTrack;String trackKey="";boolean tracking;
@@ -2037,65 +1285,9 @@ public class MainActivity extends Activity {
         if(waitClip==null||!waitClip.equals(openProjectName)){waitClip=null;return;}
         if(Tracks.busy(waitClip)){if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona · "+Math.max(0,Tracks.progress(waitClip))+"%");}
         else{waitClip=null;ensureTrack();}};
-    void ensureTrack(){
-        if(faceTracking==null||!faceTracking.isChecked()||source==null||!ready){previewTrack=null;trackKey="";if(player!=null&&look!=null)applyFocus();return;}
-        final Uri uri=source;final double a=seconds(start),b=seconds(end);final float person=look.frameX;
-        String key=uri+"|"+Math.round(a*10)+"|"+Math.round(b*10)+"|"+Math.round(person*100);
-        if(key.equals(trackKey)||tracking)return;
-        // Already followed in this session (same clip, trim and person): no need to look again.
-        FaceCrop known=trackCache.get(key);
-        if(known==null)known=Tracks.stored(this,openProjectName,Tracks.key(uri.toString(),a,b,person));
-        if(known!=null){previewTrack=known;trackKey=key;trackCache.put(key,known);return;}
-        // The background follow is on this clip right now: wait for it instead of looking twice.
-        if(openProjectName!=null&&Tracks.busy(openProjectName)){
-            waitClip=openProjectName;
-            if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona · "+Math.max(0,Tracks.progress(waitClip))+"%");
-            Tracks.listen(trackWaiter);
-            return;
-        }
-        tracking=true;
-        if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona…");
-        final int gen=trackGeneration;
-        worker.execute(()->{
-            FaceCrop t=null;
-            // Another clip opened meanwhile: stop looking at this one (it held up the next clip for a minute).
-            try{t=FaceCrop.scan(this,uri,a,b,person,x->{if(gen!=trackGeneration)throw new java.util.concurrent.CancellationException();
-                    // The percentage, so you can see it is working.
-                    java.util.regex.Matcher pm=java.util.regex.Pattern.compile("(\\d+)%").matcher(x);
-                    if(pm.find()){String pct=pm.group(1);runOnUiThread(()->{if(gen==trackGeneration&&tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona · "+pct+"%");});}},
-                // What is known so far: the preview already follows the first part of the clip.
-                part->runOnUiThread(()->{if(gen==trackGeneration&&uri.equals(source)&&part.foundFace())previewTrack=part;}));}catch(Exception ignored){}
-            final FaceCrop track=t;
-            runOnUiThread(()->{if(gen!=trackGeneration)return;tracking=false;
-                if(tapHintView instanceof TextView)((TextView)tapHintView).setText(track==null||!track.foundFace()
-                    ?"No se encontró a la persona"+(BodyTrack.lastError.isEmpty()?"":" ("+BodyTrack.lastError+")")
-                    :"cara".equals(track.how)?"Siguiendo su cara"+(BodyTrack.lastError.isEmpty()?"":" (cuerpo: "+BodyTrack.lastError+")")
-                    :"Siguiendo a la persona ✓");
-                handler.postDelayed(()->{if(!tracking&&tapHintView instanceof TextView)((TextView)tapHintView).setText("Toca el video para reproducir o pausar");},6000);
-                if(uri.equals(source)&&!player.isPlaying())player.reload();
-                if(isDestroyed()||!uri.equals(source))return;
-                previewTrack=track!=null&&track.foundFace()?track:null;trackKey=key;
-                if(previewTrack!=null){trackCache.put(key,previewTrack);Tracks.store(this,openProjectName,Tracks.key(uri.toString(),a,b,person),previewTrack);if(trackCache.size()>8)trackCache.remove(trackCache.keySet().iterator().next());}
-                // The trim or the person may have changed while it looked: look again.
-                handler.post(this::ensureTrack);});
-        });
-    }
+    void ensureTrack(){editorScreen.ensureTrack();}
 
-    /** Clips made before framing existed: find the speaker once, then the preview and the export center on them. */
-    void ensureFrame(){
-        // -1: never looked. -2: an older search found nobody (it looked at small pictures): try once more. -3: nobody.
-        // Also clips that know where the person is left-right but not how high (from before the closer framing).
-        boolean needY=look.frameX>=0&&look.frameY<0;
-        if(((look.frameX!=-1f&&look.frameX!=-2f)&&!needY)||source==null)return;
-        final Uri uri=source;final double a=seconds(start),b=seconds(end);
-        worker.execute(()->{
-            float[] face=FaceCrop.findFace(this,uri,a,b);
-            runOnUiThread(()->{if(isDestroyed()||!uri.equals(source))return;
-                if(!needY)look.frameX=face[0]<0?-3f:face[0];
-                look.frameY=face[0]<0?-2f:face[1];
-                applyFocus();paintPersonRow();autosave();});
-        });
-    }
+    void ensureFrame(){editorScreen.ensureFrame();}
 
     // ---------- Gemini (optional) ----------
     void paintGemini(){
@@ -2201,154 +1393,20 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    void findYouTube() {
-        final String url;
-        try {
-            url = YouTubeEngine.checkUrl(youtube.getText().toString());
-        } catch (Exception e) {
-            note(e.getMessage());
-            return;
-        }
-        final boolean useAi = semanticSearch.isChecked();
-        final String focus = semanticFocus.getText().toString();
-        getPreferences(MODE_PRIVATE).edit().putBoolean("semantic", useAi)
-                .putString("semanticFocus", focus).apply();
-        task(() -> {
-            try {
-                YouTubeEngine.Search result = YouTubeEngine.search(this, url, useAi, focus, this::note);
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    activeUrl = url;
-                    searchResult = result;
-                    progressPanel.show(result.semantic ? "Búsqueda semántica terminada." : "Búsqueda por reglas/capítulos terminada.");
-                    showSuggestions();
-                });
-            } catch (Exception e) {
-                note("YouTube: " + e.getMessage() + ". Puedes importar un video local.");
-            }
-        });
-    }
+    void findYouTube(){youtubeFlow.findYouTube();}
 
     String time(double x) {
         long s = (long)x;
         return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 
-    void showSuggestions() {
-        if (searchResult == null) {
-            note("Primero busca un video de YouTube.");
-            return;
-        }
-        List<YouTubeEngine.Suggestion> list = searchResult.suggestions;
-        String[] items = new String[list.size() + (list.isEmpty() ? 1 : 2)];
-        for (int i = 0; i < list.size(); i++) {
-            YouTubeEngine.Suggestion x = list.get(i);
-            items[i] = time(x.a) + " – " + time(x.b) + "\n"
-                    + x.text.substring(0, Math.min(110, x.text.length()));
-        }
-        items[list.size()] = "Elegir intervalo manual";
-        if (!list.isEmpty()) items[list.size() + 1] = "Preparar todos los clips y transcribir";
-        new Sheet(this)
-                .setTitle(list.isEmpty() ? "No hay subtítulos/capítulos utilizables" : searchResult.semantic ? "Fragmentos sugeridos por IA local" : "Fragmentos sugeridos por reglas de texto")
-                .setItems(items, (d, i) -> {
-                    if (working) return;
-                    if (i == list.size()) manualYouTube();
-                    else if (i == list.size() + 1) prepareAll();
-                    else downloadClip(list.get(i).a, list.get(i).b);
-                }).show();
-    }
+    void showSuggestions(){youtubeFlow.showSuggestions();}
 
-    void manualYouTube() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        label(layout, "Inicio en segundos (video completo)");
-        EditText a = number(layout, "0", false);
-        label(layout, "Fin en segundos");
-        EditText b = number(layout, String.valueOf(Math.min(60, searchResult.duration)), false);
-        new Sheet(this).setTitle("Duración: " + time(searchResult.duration))
-                .setView(layout).setNegativeButton("Cancelar", null)
-                .setPositiveButton("Descargar", (d, w) -> {
-                    double aa = seconds(a);
-                    double bb = seconds(b);
-                    if (aa >= 0 && bb > aa && bb <= searchResult.duration) downloadClip(aa, bb);
-                    else note("Intervalo inválido.");
-                }).show();
-    }
+    void manualYouTube(){youtubeFlow.manualYouTube();}
 
-    void downloadClip(double a, double b) {
-        final String url = activeUrl;
-        task(() -> {
-            try {
-                File file = YouTubeEngine.download(this, url, a, b, this::note);
-                runOnUiThread(() -> {
-                    if (!isDestroyed()) {
-                        autosave();
-                        loadSource(Uri.fromFile(file), null);
-                    }
-                });
-            } catch (Exception e) {
-                note("Descarga: " + e.getMessage());
-            }
-        });
-    }
+    void downloadClip(double a, double b){youtubeFlow.downloadClip(a,b);}
 
-    void prepareAll() {
-        if (searchResult == null || searchResult.suggestions.isEmpty() || working) return;
-        final String url = activeUrl;
-        final List<YouTubeEngine.Suggestion> clips = new ArrayList<>(searchResult.suggestions);
-        final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
-        final String rules = getPreferences(MODE_PRIVATE).getString("dictionary", "");
-        final Bundle template = snapshot();
-        template.putBoolean("interrupted", false);
-        task(() -> {
-            int completed = 0;
-            Bundle first = null;
-            List<String> errors = new ArrayList<>();
-            for (int i = 0; i < clips.size(); i++) {
-                final String prefix = "Clip " + (i + 1) + "/" + clips.size() + " · ";
-                YouTubeEngine.Suggestion s = clips.get(i);
-                try {
-                    File file = YouTubeEngine.download(this, url, s.a, s.b, text -> note(prefix + text));
-                    Uri uri = Uri.fromFile(file);
-                    double duration;
-                    try (android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever()) {
-                        retriever.setDataSource(this, uri);
-                        duration = Long.parseLong(retriever.extractMetadata(
-                                android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0;
-                    }
-                    double endTime = Math.min(duration, s.b - s.a);
-                    if (!Double.isFinite(endTime) || endTime <= 0) throw new IllegalStateException("Duración inválida.");
-                    String raw = WhisperEngine.transcribe(this, uri, 0, endTime, selected,
-                            text -> note(prefix + text));
-                    String corrected = CaptionDictionary.apply(raw, rules, endTime);
-                    Bundle state = new Bundle(template);
-                    state.putString("source", uri.toString());
-                    state.putString("start", "0");
-                    state.putString("end", Double.toString(endTime));
-                    state.putString("caption", corrected);
-                    state.putInt("position", 0);
-                    drafts.save("clip_" + System.currentTimeMillis(), state);
-                    if (first == null) first = state;
-                    completed++;
-                } catch (Exception | LinkageError e) {
-                    errors.add("Clip " + (i + 1) + ": " + e.getMessage());
-                }
-            }
-            final Bundle initial = first;
-            final String summary = completed + "/" + clips.size() + " clips preparados y guardados."
-                    + (errors.isEmpty() ? "" : "\n" + String.join("\n", errors));
-            runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                if (initial != null) {
-                    restore(initial);
-                    draftsSaveQuietly(initial);
-                }
-                note(summary);
-                new Sheet(this).setTitle("Preparación de clips").setMessage(summary)
-                        .setPositiveButton("Aceptar", null).show();
-            });
-        });
-    }
+    void prepareAll(){youtubeFlow.prepareAll();}
 
     void draftsSaveQuietly(Bundle state) {
         try { drafts.save("autosave", state); }
@@ -2356,32 +1414,7 @@ public class MainActivity extends Activity {
             long now=System.currentTimeMillis();if(now-lastSaveWarn>60000){lastSaveWarn=now;Snack.show(this,"No se pudo guardar el último cambio.","Reintentar",this::autosave);} }
     }
 
-    void transcribe() {
-        if (working || !valid()) return;
-        final Uri uri = source;
-        final double a = seconds(start);
-        final double b = seconds(end);
-        final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
-        final String rules = getPreferences(MODE_PRIVATE).getString("dictionary", "");
-        getPreferences(MODE_PRIVATE).edit().putInt("model", model.getSelectedItemPosition()).apply();
-        player.pause();
-        task(() -> {
-            try {
-                String raw = WhisperEngine.transcribe(this, uri, a, b, selected, this::note);
-                String text = Captions.serialize(Captions.readable(Captions.parse(CaptionDictionary.apply(raw, rules, b - a),b-a)));
-                if(text.isEmpty())throw new IllegalStateException("No se detectaron palabras.");
-                runOnUiThread(() -> {
-                    if (isDestroyed()||taskCancelled) return;
-                    caption.setText(text);
-                    refreshCaptions();
-                    autosave();
-                    progressPanel.show(text.isEmpty() ? "No se detectaron palabras" : "Transcripción lista. Corrige el texto si es necesario.");
-                });
-            } catch (Throwable e) {
-                note("Whisper: " + e.getMessage());
-            }
-        });
-    }
+    void transcribe(){youtubeFlow.transcribe();}
 
     int chosenColor() {
         return captionColor;
@@ -2538,64 +1571,7 @@ public class MainActivity extends Activity {
     }
 
     boolean proxyAccepted;
-    void render(boolean sample) {
-        if (working || !valid()) return;
-        // The original video is on the other device: only the light cloud copy (720p) is here. Said before exporting,
-        // so a lower-quality MP4 is never a surprise.
-        if (!sample && fragmentUri != null && fragmentUri.equals(source) && !proxyAccepted) {
-            Popup.show(this, false, "El video original no está en este aparato",
-                    "Aquí solo está la copia ligera de la nube (720p). El MP4 saldrá con menos calidad. Para la calidad completa, exporta desde el aparato que tiene el video original.",
-                    "Exportar así", () -> { proxyAccepted = true; try { render(false); } finally { proxyAccepted = false; } }, "Cancelar", null);
-            return;
-        }
-        final List<Captions.Cue> parsed;
-        try {
-            parsed = cues();
-        } catch (Exception e) {
-            note("Subtítulos: " + e.getMessage());
-            return;
-        }
-        if (parsed.isEmpty()) {
-            new Sheet(this).setTitle("Faltan subtítulos").setMessage("Genera los subtítulos antes de previsualizar o exportar.").setPositiveButton("Generar", (d,w)->transcribe()).setNegativeButton("Cancelar",null).show();return;
-        }
-        if (!begin()) return;
-        player.pause();
-        progressPanel.busy(true);
-        progressPanel.show("Preparando exportación…");
-        final Uri uri = source;
-        final double a = seconds(start);
-        final double b = sample ? Math.min(seconds(end), a + 12) : seconds(end);
-        final int tint = chosenColor();
-        final int mode = style.getSelectedItemPosition();
-        final int fontIndex = font.getSelectedItemPosition();
-        final boolean follow = faceTracking.isChecked();
-        if (!follow) {
-            startExport(uri, a, b, parsed, tint, mode, fontIndex, null, sample);
-            return;
-        }
-        // The preview already followed the person through this clip: the same path, no second look (it took a while).
-        FaceCrop known = trackCache.get(uri+"|"+Math.round(a*10)+"|"+Math.round(seconds(end)*10)+"|"+Math.round(look.frameX*100));
-        if (known == null) known = Tracks.stored(this, openProjectName, Tracks.key(uri.toString(), a, seconds(end), look.frameX));
-        final FaceCrop ready = known;
-        final float wantZoom = look.zoom;
-        (ready != null ? frameWorker : worker).execute(() -> {
-            FaceCrop crop = null;
-            try {
-                crop = ready != null ? ready.copyWithZoom(wantZoom) : FaceCrop.scan(this, uri, a, b, look.frameX, this::note).zoom(look.zoom);
-            } catch (Exception e) {
-                android.util.Log.w("ClipStudio", "Face tracking; centered fallback", e);
-            }
-            final FaceCrop result = crop;
-            runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                if (result == null || !result.foundFace()) {
-                    android.widget.Toast.makeText(this, "No se detectó rostro; recorte centrado.",
-                            android.widget.Toast.LENGTH_LONG).show();
-                }
-                startExport(uri, a, b, parsed, tint, mode, fontIndex, result, sample);
-            });
-        });
-    }
+    void render(boolean sample){exports.render(sample);}
 
     void startExport(Uri uri, double a, double b, List<Captions.Cue> parsed,
                              int tint, int mode, int fontIndex, FaceCrop crop, boolean sample) {
