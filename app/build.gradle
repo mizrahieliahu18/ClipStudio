@@ -78,3 +78,6 @@ tasks.register('poseModel') {
     }
 }
 preBuild.dependsOn 'poseModel'
+
+// Every compile error at once (not the first 100), so a large change is fixed in one pass.
+tasks.withType(JavaCompile).configureEach { options.compilerArgs += ['-Xmaxerrs', '5000'] }

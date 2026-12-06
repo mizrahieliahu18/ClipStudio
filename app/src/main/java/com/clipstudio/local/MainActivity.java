@@ -20,96 +20,96 @@ import java.util.concurrent.*;
 
 @UnstableApi
 public class MainActivity extends Activity {
-    private Uri source;
-    private VerticalPreview player;
-    private WaveformTrim waveform;
-    private CaptionPresets presets;
-    private final ExecutorService waveformWorker=Executors.newSingleThreadExecutor();
-    private int waveformVersion;
-    private boolean adjustingTrim;
-    private Uri lastExportUri;
-    private EditText start, end, caption, youtube;
-    private Spinner style, color, model, font;
-    private TextView status, overlay;
-    private StudioUi.ProgressPanel progressPanel;
-    private ScrollView scroll;
-    private String activeUrl;
-    private YouTubeEngine.Search searchResult;
-    private List<Captions.Cue> previewCues = Collections.emptyList();
-    private boolean working;
-    private boolean ready;
-    private final List<android.view.View> controls = new ArrayList<>();
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    Uri source;
+    VerticalPreview player;
+    WaveformTrim waveform;
+    CaptionPresets presets;
+    final ExecutorService waveformWorker=Executors.newSingleThreadExecutor();
+    int waveformVersion;
+    boolean adjustingTrim;
+    Uri lastExportUri;
+    EditText start, end, caption, youtube;
+    Spinner style, color, model, font;
+    TextView status, overlay;
+    StudioUi.ProgressPanel progressPanel;
+    ScrollView scroll;
+    String activeUrl;
+    YouTubeEngine.Search searchResult;
+    List<Captions.Cue> previewCues = Collections.emptyList();
+    boolean working;
+    boolean ready;
+    final List<android.view.View> controls = new ArrayList<>();
+    final ExecutorService worker = Executors.newSingleThreadExecutor();
     /** Quick picture grabs (Rehacer clip, elegir persona): never wait behind a long face scan of another clip. */
-    private final ExecutorService frameWorker = Executors.newSingleThreadExecutor();
+    final ExecutorService frameWorker = Executors.newSingleThreadExecutor();
     /** Bumped when another video opens: the face scan of the old one stops. */
-    private volatile int trackGeneration;
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private ExportEngine exporter;
-    private CaptionEditor editor;
-    private PhraseCard phraseCard;
-    private CaptionColors.Row colorRow;
-    private int captionColor = Color.WHITE;
-    private SeekBar timeline;
-    private TextView playTime;
-    private boolean seeking;
-    private DraftStore drafts;
-    private boolean restoring;
-    private boolean advanced;
-    private boolean boundedPlayback;
-    private Switch faceTracking;
-    private LinearLayout homePage, createPage, resultsPage, editPage, settingsPage, foldersPage, folderPage;
-    private ProjectFolders.Folder currentFolder;
-    private EditText projectName;
-    private LinearLayout resultCards;
-    private TextView localName, resultSummary;
-    private Spinner clipCount, clipDuration;
-    private static final String[] COUNT_LABELS={"2","3","4","6","8","10"};
-    private static final int[] COUNT_POS={1,2,3,5,7,9};
-    private static final String[] DURATION_LABELS={"30 s","45 s","1 min","90 s","2 min"};
-    private static final int[] DURATION_POS={1,2,3,4,5};
-    private java.util.function.IntConsumer countPills, durationPills;
-    private static final String[] PICKER_LABELS={"Gemini","IA del teléfono","Rápido"},PICKER_KEYS={"gemini","ia","rapido"};
-    private String pickerChoice="rapido";
-    private static int pillFor(int[] positions,int position){int best=0;for(int i=0;i<positions.length;i++)if(Math.abs(positions[i]-position)<Math.abs(positions[best]-position))best=i;return best;}
-    private void syncPills(){
+    volatile int trackGeneration;
+    final Handler handler = new Handler(Looper.getMainLooper());
+    ExportEngine exporter;
+    CaptionEditor editor;
+    PhraseCard phraseCard;
+    CaptionColors.Row colorRow;
+    int captionColor = Color.WHITE;
+    SeekBar timeline;
+    TextView playTime;
+    boolean seeking;
+    DraftStore drafts;
+    boolean restoring;
+    boolean advanced;
+    boolean boundedPlayback;
+    Switch faceTracking;
+    LinearLayout homePage, createPage, resultsPage, editPage, settingsPage, foldersPage, folderPage;
+    ProjectFolders.Folder currentFolder;
+    EditText projectName;
+    LinearLayout resultCards;
+    TextView localName, resultSummary;
+    Spinner clipCount, clipDuration;
+    static final String[] COUNT_LABELS={"2","3","4","6","8","10"};
+    static final int[] COUNT_POS={1,2,3,5,7,9};
+    static final String[] DURATION_LABELS={"30 s","45 s","1 min","90 s","2 min"};
+    static final int[] DURATION_POS={1,2,3,4,5};
+    java.util.function.IntConsumer countPills, durationPills;
+    static final String[] PICKER_LABELS={"Gemini","IA del teléfono","Rápido"},PICKER_KEYS={"gemini","ia","rapido"};
+    String pickerChoice="rapido";
+    static int pillFor(int[] positions,int position){int best=0;for(int i=0;i<positions.length;i++)if(Math.abs(positions[i]-position)<Math.abs(positions[best]-position))best=i;return best;}
+    void syncPills(){
         if(countPills!=null){clipCount.setSelection(COUNT_POS[pillFor(COUNT_POS,clipCount.getSelectedItemPosition())]);countPills.accept(pillFor(COUNT_POS,clipCount.getSelectedItemPosition()));}
         if(durationPills!=null){clipDuration.setSelection(DURATION_POS[pillFor(DURATION_POS,clipDuration.getSelectedItemPosition())]);durationPills.accept(pillFor(DURATION_POS,clipDuration.getSelectedItemPosition()));}
     }
-    private Uri automaticLocal;
-    private TextView jobStatus;
-    private StudioUi.TabBar tabBar;
-    private LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow,syncRow;
-    private Switch driveSwitch;private boolean paintingSync;
-    private static int restoreSettingsScroll=-1;
-    private long lastQuietSync;
-    private LinearLayout geminiRow;
+    Uri automaticLocal;
+    TextView jobStatus;
+    StudioUi.TabBar tabBar;
+    LinearLayout continueRow,jobRow,readyRow,pendingCard,recentStrip,recentHeadRow,syncRow;
+    Switch driveSwitch;boolean paintingSync;
+    static int restoreSettingsScroll=-1;
+    long lastQuietSync;
+    LinearLayout geminiRow;
 
-    private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon,hookOverlay;private android.view.View undoButton,redoButton;
-    private LinearLayout shellRoot,editStage,readyCard;private ClipLook look=new ClipLook();private EditText hookField;
-    private java.util.function.IntConsumer capSizePills,titleModePills,titlePosPills,capPosPills,capBgPills;private Switch dimSwitch;private LinearLayout titleExtras;private android.view.View dimView;
-    private EditText startBox,endBox;
-    private FrameLayout previewFrame;private LinearLayout previewPane;private boolean previewFloating;
-    private LinearLayout statsRow;
-    private String folderQuery="";
-    private CaptionStudio captionStudio;
-    private int shownPartial;
-    private String lastJobResult=null;
-    private boolean planBuilt;private CheckBox wantClips,wantMp4,wantWord,wantBrief;private TextView planAll;private Button createButton;
-    private EditText batchTitle;
-    private final Runnable jobPoll=new Runnable(){public void run(){refreshJob();handler.postDelayed(this,1000);}};
-    private Switch editorialRanking;
-    private LinearLayout activePage;
-    private String openProjectName;
-    private String activeTitle = "", activeReason = "", activeGroup = "";
-    private List<String> generatedNames = new ArrayList<>();
-    private Switch semanticSearch;
-    private EditText semanticFocus;
-    private static final int AUDIO_DELAY_MS = 120;
-    private long playGuard;
-    private boolean trimDragging;
-    private final Runnable stopAtEnd = () -> { if (player != null && ready && boundedPlayback && player.isPlaying()) player.pause(); };
-    private final Runnable previewLoop = new Runnable() {
+    TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon,hookOverlay;android.view.View undoButton,redoButton;
+    LinearLayout shellRoot,editStage,readyCard;ClipLook look=new ClipLook();EditText hookField;
+    java.util.function.IntConsumer capSizePills,titleModePills,titlePosPills,capPosPills,capBgPills;Switch dimSwitch;LinearLayout titleExtras;android.view.View dimView;
+    EditText startBox,endBox;
+    FrameLayout previewFrame;LinearLayout previewPane;boolean previewFloating;
+    LinearLayout statsRow;
+    String folderQuery="";
+    CaptionStudio captionStudio;
+    int shownPartial;
+    String lastJobResult=null;
+    boolean planBuilt;CheckBox wantClips,wantMp4,wantWord,wantBrief;TextView planAll;Button createButton;
+    EditText batchTitle;
+    final Runnable jobPoll=new Runnable(){public void run(){refreshJob();handler.postDelayed(this,1000);}};
+    Switch editorialRanking;
+    LinearLayout activePage;
+    String openProjectName;
+    String activeTitle = "", activeReason = "", activeGroup = "";
+    List<String> generatedNames = new ArrayList<>();
+    Switch semanticSearch;
+    EditText semanticFocus;
+    static final int AUDIO_DELAY_MS = 120;
+    long playGuard;
+    boolean trimDragging;
+    final Runnable stopAtEnd = () -> { if (player != null && ready && boundedPlayback && player.isPlaying()) player.pause(); };
+    final Runnable previewLoop = new Runnable() {
         @Override public void run() {
             if (player != null && ready) {
                 int position = player.getCurrentPosition();
@@ -195,7 +195,7 @@ public class MainActivity extends Activity {
         layoutEditRow();
     }
 
-    private void buildUi() {
+    void buildUi() {
         scroll = new ScrollView(this);
         scroll.setOnScrollChangeListener((v,x,y,ox,oy)->floatPreview());
         LinearLayout layout = new LinearLayout(this);
@@ -703,11 +703,11 @@ public class MainActivity extends Activity {
         showPage(homePage);
     }
 
-    private LinearLayout page(LinearLayout parent) {
+    LinearLayout page(LinearLayout parent) {
         LinearLayout child=new LinearLayout(this);child.setOrientation(LinearLayout.VERTICAL);
         parent.addView(child,new LinearLayout.LayoutParams(-1,-2));return child;
     }
-    private void showPage(LinearLayout target) {
+    void showPage(LinearLayout target) {
         if(activePage==createPage&&target!=createPage&&!skipDraftAsk&&!working&&createDirty()){
             askDraft(()->{skipDraftAsk=true;showPage(target);skipDraftAsk=false;});return;}
         LinearLayout[] order={homePage,createPage,foldersPage,folderPage,resultsPage,editPage,settingsPage};
@@ -732,7 +732,7 @@ public class MainActivity extends Activity {
         floatPreview();
     }
     /** A finished job goes to the bell (once): what it was, in bold, and what happened under it. */
-    private void paintReady(ProcessingJob j){
+    void paintReady(ProcessingJob j){
         if(readyCard!=null)readyCard.setVisibility(android.view.View.GONE);
         if(j==null||!"done".equals(j.data.optString("state")))return;
         // It finished after all: its old error notice no longer applies.
@@ -743,17 +743,17 @@ public class MainActivity extends Activity {
         }
         paintBell();
     }
-    private void paintBell(){
+    void paintBell(){
         if(bellBadge==null)return;int n=Notices.count(this);
         bellBadge.setVisibility(n>0?android.view.View.VISIBLE:android.view.View.GONE);bellBadge.setText(n>9?"9+":String.valueOf(n));
     }
-    private void showNotices(){
+    void showNotices(){
         NoticeSheet.show(this,this::paintBell,this::openJob,()->{ProcessingJob pj=ProcessingJob.read(this);if(pj!=null&&pj.pending())jobMenu();});
     }
-    private void showHistory(){TrashSheet.show(this,()->{quietSync(true);showFolders();});}
+    void showHistory(){TrashSheet.show(this,()->{quietSync(true);showFolders();});}
 
     /** Where a finished job's notice leads: its Word or folleto, or its project. */
-    private void openJob(org.json.JSONObject d){
+    void openJob(org.json.JSONObject d){
         String kind=d.optString("kind");
         if((kind.equals("word")||(kind.equals("batch")&&!d.optBoolean("wantClips",true)))&&!d.optString("editorialFolder").isEmpty()){
             Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",d.optString("editorialFolder"));
@@ -765,7 +765,7 @@ public class MainActivity extends Activity {
     }
 
     /** The one big invitation: soft teal glow, three clip frames, one clear button. */
-    private android.view.View heroCard(){
+    android.view.View heroCard(){
         FrameLayout hero=new FrameLayout(this);
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{StudioUi.LIGHT?0xffd6f5f1:0xff113a36,StudioUi.SURFACE,StudioUi.SURFACE});
@@ -795,9 +795,9 @@ public class MainActivity extends Activity {
         StudioUi.pressable(hero,true);controls.add(hero);
         return hero;
     }
-    private LinearLayout.LayoutParams quickParams(int i){
+    LinearLayout.LayoutParams quickParams(int i){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(10);return p;}
-    private android.view.View quickAction(int icon,String label,Runnable action){
+    android.view.View quickAction(int icon,String label,Runnable action){
         LinearLayout b=new LinearLayout(this);b.setOrientation(LinearLayout.VERTICAL);b.setGravity(Gravity.CENTER);
         b.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));
         android.widget.ImageView i=new android.widget.ImageView(this);i.setImageResource(icon);
@@ -808,7 +808,7 @@ public class MainActivity extends Activity {
         b.setClickable(true);b.setContentDescription(label);b.setOnClickListener(v->{if(!working)action.run();});
         StudioUi.pressable(b);controls.add(b);return b;
     }
-    private android.view.View stat(String number,String label){
+    android.view.View stat(String number,String label){
         LinearLayout s=new LinearLayout(this);s.setOrientation(LinearLayout.VERTICAL);s.setPadding(dp(16),dp(14),dp(12),dp(14));
         s.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,18));
         TextView n=new TextView(this);n.setText(number);n.setTextSize(24);n.setTextColor(StudioUi.TEXT);n.setTypeface(StudioUi.display(this));s.addView(n);
@@ -817,9 +817,9 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Nuevo proyecto: name from YouTube, drafts ----------
-    private boolean settingName,autoNamed,skipDraftAsk;private String editingDraftId,titleFor;
+    boolean settingName,autoNamed,skipDraftAsk;String editingDraftId,titleFor;
     /** With a YouTube link and no name typed by hand, the project takes the video's exact title. */
-    private void fetchYoutubeTitle(String url){
+    void fetchYoutubeTitle(String url){
         String id=ProjectFolders.youtubeId(url==null?"":url.trim());
         if(id==null||id.equals(titleFor))return;
         if(projectName.getText().toString().trim().length()>0&&!autoNamed)return;
@@ -834,15 +834,15 @@ public class MainActivity extends Activity {
             });
         },"yt-title").start();
     }
-    private boolean createDirty(){
+    boolean createDirty(){
         return projectName!=null&&(projectName.getText().toString().trim().length()>0||youtube.getText().toString().trim().length()>0||automaticLocal!=null);
     }
-    private void clearCreateForm(){
+    void clearCreateForm(){
         settingName=true;projectName.setText("");settingName=false;autoNamed=false;titleFor=null;
         youtube.setText("");automaticLocal=null;localName.setText("Ningún video elegido");
         semanticFocus.setText("");batchTitle.setText("");editingDraftId=null;saveWizard();
     }
-    private void saveCreateDraft(){
+    void saveCreateDraft(){
         try{
             org.json.JSONObject d=new org.json.JSONObject();
             d.put("id",editingDraftId!=null?editingDraftId:String.valueOf(System.currentTimeMillis()));
@@ -854,7 +854,7 @@ public class MainActivity extends Activity {
             CreateDrafts.save(this,d);
         }catch(Exception ignored){}
     }
-    private void openCreateDraft(org.json.JSONObject d){
+    void openCreateDraft(org.json.JSONObject d){
         clearCreateForm();
         editingDraftId=d.optString("id");
         settingName=true;projectName.setText(d.optString("name"));settingName=false;
@@ -865,7 +865,7 @@ public class MainActivity extends Activity {
         skipDraftAsk=true;showPage(createPage);skipDraftAsk=false;
     }
     /** Leaving "Nuevo proyecto" with something written: keep it as a draft or discard it. */
-    private void askDraft(Runnable go){
+    void askDraft(Runnable go){
         new Sheet(this).setTitle("¿Guardar como borrador?")
             .setMessage("Lo que escribiste se guarda en Proyectos para terminarlo después.")
             .setNegativeButton("Descartar",(d,w)->{CreateDrafts.delete(this,editingDraftId);clearCreateForm();go.run();})
@@ -873,18 +873,18 @@ public class MainActivity extends Activity {
             .setNeutralButton("Seguir editando",null).show();
     }
 
-    private void createLabel(String text){
+    void createLabel(String text){
         TextView t=new TextView(this);t.setText(text);t.setTextSize(13);t.setTextColor(StudioUi.MUTED);
         t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setPadding(dp(4),dp(16),0,dp(8));createPage.addView(t);
     }
 
-    private LinearLayout.LayoutParams tileParams(boolean left){
+    LinearLayout.LayoutParams tileParams(boolean left){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(left)p.rightMargin=dp(6);else p.leftMargin=dp(6);return p;}
-    private TextView homeLabel(String text){
+    TextView homeLabel(String text){
         TextView t=new TextView(this);t.setText(text);t.setTextSize(13);t.setTextColor(StudioUi.MUTED);
         t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setLetterSpacing(0.04f);
         t.setPadding(dp(4),dp(28),0,dp(10));return t;}
-    private LinearLayout homeTile(int icon,String title,String subtitle,Runnable action){
+    LinearLayout homeTile(int icon,String title,String subtitle,Runnable action){
         LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);
         tile.setPadding(dp(16),dp(16),dp(16),dp(18));tile.setMinimumHeight(dp(140));
         tile.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,20));
@@ -901,14 +901,14 @@ public class MainActivity extends Activity {
         return tile;
     }
     /** Shows the "Pendiente" group only with what is visible, with dividers between rows. */
-    private void refreshPending(){
+    void refreshPending(){
         if(pendingCard==null)return;
         boolean any=false;android.view.View previous=null;
         for(int i=0;i<pendingCard.getChildCount();i++){android.view.View r=pendingCard.getChildAt(i);if(r.getVisibility()==android.view.View.VISIBLE)any=true;}
         pendingLabel.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
         pendingCard.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
     }
-    private void refreshRecent(){
+    void refreshRecent(){
         if(recentStrip==null)return;
         recentStrip.removeAllViews();
         List<ProjectFolders.Folder> list=ProjectFolders.all(this,drafts);
@@ -937,7 +937,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void actionCard(LinearLayout parent,String title,String subtitle,boolean primary,Runnable action) {
+    void actionCard(LinearLayout parent,String title,String subtitle,boolean primary,Runnable action) {
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18),dp(18),dp(18),dp(18));
         card.setBackground(StudioUi.shape(this,primary?StudioUi.ACCENT:StudioUi.SURFACE,0,16));
@@ -948,22 +948,22 @@ public class MainActivity extends Activity {
         card.setFocusable(true);card.setClickable(true);controls.add(card);
         card.setOnClickListener(v->{if(!working)action.run();});StudioUi.pressable(card);StudioUi.add(parent,card);
     }
-    private LinearLayout planDesignRow;
-    private String chosenDesign(){
+    LinearLayout planDesignRow;
+    String chosenDesign(){
         String id=getSharedPreferences("wizard",MODE_PRIVATE).getString("design","");
         for(String[] x:BookletDesign.list(this))if(x[0].equals(id))return id;
         return BookletDesign.active(this);
     }
-    private void paintPlanDesign(){
+    void paintPlanDesign(){
         if(planDesignRow==null||wantBrief==null)return;
         planDesignRow.setVisibility(wantBrief.isChecked()?android.view.View.VISIBLE:android.view.View.GONE);
         StudioUi.rowDetailIn(planDesignRow,BookletDesign.name(this,chosenDesign()));
     }
-    private int planBits(){return (wantClips.isChecked()?1:0)|(wantMp4.isChecked()?2:0)|(wantWord.isChecked()?4:0)|(wantBrief.isChecked()?8:0);}
-    private void planFromBits(int b){setPlan((b&1)!=0,(b&2)!=0,(b&4)!=0,(b&8)!=0);}
-    private void setPlan(boolean clips,boolean mp4,boolean word,boolean brief){
+    int planBits(){return (wantClips.isChecked()?1:0)|(wantMp4.isChecked()?2:0)|(wantWord.isChecked()?4:0)|(wantBrief.isChecked()?8:0);}
+    void planFromBits(int b){setPlan((b&1)!=0,(b&2)!=0,(b&4)!=0,(b&8)!=0);}
+    void setPlan(boolean clips,boolean mp4,boolean word,boolean brief){
         if(wantClips==null)return;wantClips.setChecked(clips);wantMp4.setChecked(mp4&&clips);wantWord.setChecked(word);wantBrief.setChecked(brief);}
-    private String planLabel(){
+    String planLabel(){
         java.util.List<String> p=new java.util.ArrayList<>();
         if(wantClips.isChecked())p.add(wantMp4.isChecked()?"clips en MP4":"clips");
         if(wantWord.isChecked())p.add("Word");if(wantBrief.isChecked())p.add("folleto");
@@ -971,7 +971,7 @@ public class MainActivity extends Activity {
         String j=p.size()==1?p.get(0):String.join(", ",p.subList(0,p.size()-1))+" y "+p.get(p.size()-1);
         return "Hacer "+j;
     }
-    private void openEditorial() {
+    void openEditorial() {
         autosave();
         Intent intent=new Intent(this,EditorialActivity.class);
         intent.putExtra("url",youtube.getText().toString());
@@ -979,13 +979,13 @@ public class MainActivity extends Activity {
         if(automaticLocal!=null)intent.putExtra("local",automaticLocal);
         startActivityForResult(intent,73);
     }
-    private void chooseAutomaticVideo() {
+    void chooseAutomaticVideo() {
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("video/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(intent,11);
     }
-    private void generateAutomatic() {
+    void generateAutomatic() {
         final Uri uri=automaticLocal;
         String entered=youtube.getText().toString().trim();
         final String url;
@@ -1022,7 +1022,7 @@ public class MainActivity extends Activity {
         }catch(Exception e){note(e.getMessage());jobMenu();}
     }
     /** Starts the job, or puts it in line when another one is running or waiting to be resumed. */
-    private void submit(org.json.JSONObject options)throws Exception{
+    void submit(org.json.JSONObject options)throws Exception{
         if(ProcessingJob.occupied(this)){
             int place=ProcessingJob.enqueue(this,options);
             Popup.show(this,true,"Quedó en la fila",place==1?"Empieza en cuanto termine la tarea de ahora.":"Va en el lugar "+place+". Empieza cuando terminen las de antes.","Entendido",null,null,null);
@@ -1030,14 +1030,14 @@ public class MainActivity extends Activity {
         }
         ProcessingJob.create(this,options);startProcessing();
     }
-    private void startProcessing(){
+    void startProcessing(){
         ProcessingService.start(this);
         if(!askBackgroundData())askBatteryExemption();
         if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},707);
     }
     /** Data Saver / "background data" off freezes downloads the moment you leave the app. */
-    private boolean askBackgroundData(){
+    boolean askBackgroundData(){
         android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
         if(cm==null||!cm.isActiveNetworkMetered())return false;
         if(cm.getRestrictBackgroundStatus()!=android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED)return false;
@@ -1051,7 +1051,7 @@ public class MainActivity extends Activity {
         return true;
     }
     /** Samsung and others pause long tasks of "optimized" apps; ask once to be left alone while processing. */
-    private void askBatteryExemption(){
+    void askBatteryExemption(){
         android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);
         if(pm==null||pm.isIgnoringBatteryOptimizations(getPackageName()))return;
         android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
@@ -1065,7 +1065,7 @@ public class MainActivity extends Activity {
                 catch(Exception e){try{startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}catch(Exception ignored){}}
             }).show();
     }
-    private void refreshJob(){
+    void refreshJob(){
         if(isDestroyed()||jobStatus==null)return;
         ProcessingJob j=ProcessingJob.read(this);
         String state=j==null?"":j.data.optString("state"),message=j==null?"":j.data.optString("message");
@@ -1131,8 +1131,8 @@ public class MainActivity extends Activity {
                     Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);},"Cerrar",null);}
         }
     }
-    private String lastErrorShown="";
-    private void manageModels(){
+    String lastErrorShown="";
+    void manageModels(){
         if(working||ProcessingService.running){note("Pausa el procesamiento antes de administrar los modelos.");return;}
         File[] candidates=ModelStorage.files(this);
         if(candidates.length==0){note("Todavía no hay modelos descargados.");return;}
@@ -1166,7 +1166,7 @@ public class MainActivity extends Activity {
                     }).show();
             }).show();
     }
-    private void sharePublished(ProcessingJob job){
+    void sharePublished(ProcessingJob job){
         org.json.JSONObject items=job.data.optJSONObject("published");
         if(items==null||items.length()==0){note("Aún no hay archivos exportados.");return;}
         List<String> keys=new ArrayList<>();java.util.Iterator<String> iterator=items.keys();while(iterator.hasNext())keys.add(iterator.next());
@@ -1179,7 +1179,7 @@ public class MainActivity extends Activity {
             send.putExtra(Intent.EXTRA_STREAM,uri);send.setClipData(android.content.ClipData.newRawUri("Derashtudio",uri));send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(send,"Compartir"));
         }).setNegativeButton("Cerrar",null).show();
     }
-    private void jobMenu(){
+    void jobMenu(){
         ProcessingJob j=ProcessingJob.read(this);
         if(j==null){note("No hay una tarea pendiente.");return;}
         if(ProcessingService.running||j.pending()||ProcessingJob.queue(this).length()>0){taskPanel();return;}
@@ -1197,22 +1197,22 @@ public class MainActivity extends Activity {
         if(!ProcessingService.running&&j.data.optJSONObject("published")!=null&&!j.pending())d.setNeutralButton("Compartir archivos",(x,w)->sharePublished(j));
         d.show();
     }
-    private void showLibrary(){ showFolders(); }
-    private void confirmCancel(){
+    void showLibrary(){ showFolders(); }
+    void confirmCancel(){
         new Sheet(this).setTitle("¿Cancelar esta tarea?").setMessage("Se detiene y se quita. Lo que ya quedó guardado en el proyecto se conserva."+(ProcessingJob.queue(this).length()>0?" Luego empieza la siguiente de la fila.":""))
             .setNegativeButton("Seguir",null).setPositiveButton("Cancelar tarea",(d,w)->{
                 try{ProcessingService.cancel(this);}catch(Exception e){note(e.getMessage());}
                 if(ProcessingService.running)progressPanel.paused("Cancelando…",progressPanel.bar.getProgress());else progressPanel.clearStopped();
                 progressPanel.cancelVisible(false);refreshJob();}).show();
     }
-    private String queueNote(){int n=ProcessingJob.queue(this).length();return n==0?"":" · "+n+" en la fila";}
-    private static String queueTitles(org.json.JSONArray q){
+    String queueNote(){int n=ProcessingJob.queue(this).length();return n==0?"":" · "+n+" en la fila";}
+    static String queueTitles(org.json.JSONArray q){
         StringBuilder b=new StringBuilder();
         for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);if(o==null)continue;if(b.length()>0)b.append(", ");
             b.append(o.optString("title",o.optString("kind").equals("export")?"Exportar clips":"Tarea"));}
         return b.toString();
     }
-    private void taskPanel(){
+    void taskPanel(){
         TaskPanel.show(this,new TaskPanel.Host(){
             public void pause(){ProcessingService.pause(MainActivity.this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());progressPanel.cancelVisible(false);}
             public void start(){startProcessing();}
@@ -1222,7 +1222,7 @@ public class MainActivity extends Activity {
             public void note(String m){MainActivity.this.note(m);}});
     }
     /** The jobs waiting their turn; tap one to take it out of the line. */
-    private void showQueue(){
+    void showQueue(){
         org.json.JSONArray q=ProcessingJob.queue(this);
         if(q.length()==0){note("No hay nada en la fila.");return;}
         CharSequence[] items=new CharSequence[q.length()];
@@ -1236,385 +1236,55 @@ public class MainActivity extends Activity {
     }
 
     /** Projects tab: one card per video, with its cover, name and what it contains. */
-    private LinearLayout folderGrid;
-    private void showFolders(){
-        foldersPage.removeAllViews();currentFolder=null;folderGrid=null;cloudIcons.clear();libraryKind=null;
-        LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView ht=new TextView(this);ht.setText("Proyectos");ht.setTextSize(24);ht.setTextColor(StudioUi.TEXT);ht.setTypeface(StudioUi.display(this));
-        head.addView(ht,new LinearLayout.LayoutParams(0,-2,1));
-        TextView plus=new TextView(this);plus.setText("+");plus.setTextSize(24);plus.setGravity(Gravity.CENTER);plus.setTextColor(StudioUi.ON_ACCENT);
-        plus.setBackground(StudioUi.shape(this,StudioUi.ACCENT,0,22));plus.setContentDescription("Nuevo proyecto");plus.setIncludeFontPadding(false);
-        plus.setOnClickListener(v->{if(!working)showPage(createPage);});StudioUi.pressable(plus);
-        head.addView(plus,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(8);hp.bottomMargin=dp(14);foldersPage.addView(head,hp);
-        List<org.json.JSONObject> drafts2=CreateDrafts.all(this);
-        List<ProjectFolders.Folder> list=ProjectFolders.all(this,drafts);
-        if(list.isEmpty()&&drafts2.isEmpty()){label(foldersPage,"Todavía no hay proyectos. Toca + para crear uno.");showPage(foldersPage);return;}
-        if(!drafts2.isEmpty()){
-            TextView dl=homeLabel("Borradores");dl.setPadding(dp(4),0,0,dp(10));foldersPage.addView(dl);
-            android.widget.HorizontalScrollView hs=new android.widget.HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);
-            LinearLayout strip=new LinearLayout(this);hs.addView(strip);
-            for(int i=0;i<drafts2.size();i++){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);if(i>0)p.leftMargin=dp(12);strip.addView(draftCard(drafts2.get(i)),p);}
-            LinearLayout.LayoutParams hsp=new LinearLayout.LayoutParams(-1,-2);hsp.bottomMargin=dp(22);foldersPage.addView(hs,hsp);
-            if(!list.isEmpty()){TextView pl=homeLabel("Proyectos");pl.setPadding(dp(4),0,0,dp(10));foldersPage.addView(pl);}
-        }
-        if(list.isEmpty()){showPage(foldersPage);return;}
-        if(list.size()>2){
-            EditText search=StudioUi.search(this,"Buscar proyecto",q->{folderQuery=q;fillFolders(list);});
-            search.setText(folderQuery);
-            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.bottomMargin=dp(16);foldersPage.addView(search,sp);
-        }
-        folderGrid=new LinearLayout(this);folderGrid.setOrientation(LinearLayout.VERTICAL);foldersPage.addView(folderGrid);
-        fillFolders(list);
-        showPage(foldersPage);StudioUi.stagger(folderGrid);
-    }
+    LinearLayout folderGrid;
+    void showFolders(){projects.showFolders();}
 
-    private void fillFolders(List<ProjectFolders.Folder> all){
-        LinearLayout grid=folderGrid;if(grid==null)return;grid.removeAllViews();
-        String q=StudioUi.fold(folderQuery).trim();
-        List<ProjectFolders.Folder> list=new ArrayList<>();
-        for(ProjectFolders.Folder f:all)if(q.isEmpty()||StudioUi.fold(f.name).contains(q))list.add(f);
-        if(list.isEmpty()){TextView none=new TextView(this);none.setText("Ningún proyecto se llama así.");none.setTextColor(StudioUi.MUTED);
-            none.setTextSize(15);none.setPadding(dp(4),dp(12),0,0);grid.addView(none);return;}
-        LinearLayout row=null;
-        // Columns follow the real width: 2 on phones, 3-4 on tablets.
-        int cols=Math.max(2,Math.min(4,(int)(contentWidthDp()/230)));
-        for(int i=0;i<list.size();i++){
-            if(i%cols==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-                LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(this,16);grid.addView(row,rp);}
-            ProjectFolders.Folder f=list.get(i);
-            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-            android.widget.ImageView cover=coverView(f,16,9);card.addView(cover);
-            LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);
-            TextView name=new TextView(this);name.setText(f.name);name.setTextSize(15);name.setTextColor(StudioUi.TEXT);name.setMaxLines(2);
-            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,StudioUi.dp(this,8),0,0);texts.addView(name);
-            TextView meta=new TextView(this);meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);meta.setText(folderSummary(f));texts.addView(meta);
-            info.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
-            LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(22),dp(22));ip.topMargin=dp(10);
-            info.addView(cloudIcon(()->folderCloud(f)),ip);
-            info.addView(dots(()->folderMenu(f,true)));
-            card.addView(info);
-            card.setClickable(true);card.setOnClickListener(v->{if(!working)showFolder(f);});StudioUi.pressable(card);
-            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);
-            if(i%cols>0)cp.leftMargin=StudioUi.dp(this,16);
-            row.addView(card,cp);
-        }
-        while(row!=null&&row.getChildCount()<cols){android.view.View spacer=new android.view.View(this);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,1,1);sp.leftMargin=StudioUi.dp(this,16);row.addView(spacer,sp);}
-    }
+    void fillFolders(List<ProjectFolders.Folder> all){projects.fillFolders(all);}
 
-    /** Grey cover with "Borrador" written on it; the video's thumbnail, if any, shows through in grey. */
-    private android.view.View draftCard(org.json.JSONObject d){
-        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout cover=new FrameLayout(this);cover.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,14));cover.setClipToOutline(true);
-        String yt=d.optString("youtube");
-        if(ProjectFolders.youtubeId(yt)!=null){
-            android.widget.ImageView img=new android.widget.ImageView(this);img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-            android.graphics.ColorMatrix gray=new android.graphics.ColorMatrix();gray.setSaturation(0);
-            img.setColorFilter(new android.graphics.ColorMatrixColorFilter(gray));img.setAlpha(0.35f);
-            ProjectFolders.Folder tmp=new ProjectFolders.Folder();tmp.source=yt;tmp.name="";tmp.id="";
-            Thumbs.into(img,()->ProjectFolders.cover(getApplicationContext(),tmp));
-            cover.addView(img,new FrameLayout.LayoutParams(-1,-1));
-        }
-        TextView tag=new TextView(this);tag.setText("BORRADOR");tag.setTextSize(13);tag.setLetterSpacing(0.15f);tag.setTextColor(0xffd0d0d0);
-        tag.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        cover.addView(tag,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
-        card.addView(cover,new LinearLayout.LayoutParams(dp(176),dp(99)));
-        LinearLayout info=new LinearLayout(this);
-        TextView n=new TextView(this);String name=d.optString("name");n.setText(name.isEmpty()?"Sin nombre":name);n.setTextSize(14);
-        n.setTextColor(StudioUi.TEXT);n.setMaxLines(1);n.setEllipsize(android.text.TextUtils.TruncateAt.END);n.setPadding(0,dp(8),0,0);
-        info.addView(n,new LinearLayout.LayoutParams(0,-2,1));
-        info.addView(dots(()->menu(menuAnchor,new String[]{"Continuar","Eliminar borrador"},new Runnable[]{()->openCreateDraft(d),()->{CreateDrafts.delete(this,d.optString("id"));showFolders();}})));
-        card.addView(info,new LinearLayout.LayoutParams(dp(176),-2));
-        card.setClickable(true);card.setOnClickListener(v->{if(!working)openCreateDraft(d);});StudioUi.pressable(card);
-        return card;
-    }
+    android.view.View draftCard(org.json.JSONObject d){return projects.draftCard(d);}
 
-    private android.widget.ImageView coverView(ProjectFolders.Folder f,int w,int h){
-        android.widget.ImageView cover=new android.widget.ImageView(this){
-            @Override protected void onMeasure(int ws,int hs){int width=MeasureSpec.getSize(ws);int height=width*h/w;int max=getResources().getDisplayMetrics().heightPixels*2/5;setMeasuredDimension(width,Math.min(height,max));}
-        };
-        cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        cover.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,14));cover.setClipToOutline(true);
-        DraftStore store=drafts;android.content.Context app=getApplicationContext();
-        Thumbs.into(cover,"folder-"+f.key(),()->{
-            android.graphics.Bitmap b=ProjectFolders.cover(app,f);
-            // The class is on the other device: the first clip's picture (from its cloud piece) stands in.
-            if(b==null)for(String clip:ProjectFolders.clips(store,f)){try{b=ProjectFolders.clipCover(app,clip,store.load(clip));}catch(Exception ignored){}if(b!=null)break;}
-            return b;});
-        return cover;
-    }
+    android.widget.ImageView coverView(ProjectFolders.Folder f,int w,int h){return projects.coverView(f,w,h);}
 
     /** Cloud icon: ✓ everything is in the cloud, ↑ still uploading, ↓ in the cloud but not on this device yet. */
-    private final List<Object[]> cloudIcons=new ArrayList<>();
-    private android.widget.ImageView cloudIcon(java.util.function.Supplier<CloudMedia.State> state){
-        android.widget.ImageView v=new android.widget.ImageView(this);v.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        cloudIcons.add(new Object[]{v,state});paintCloud(v,state.get());return v;
-    }
-    private void paintCloud(android.widget.ImageView v,CloudMedia.State s){
-        if(s==CloudMedia.State.OFF||s==CloudMedia.State.MISSING){v.setVisibility(android.view.View.GONE);return;}
-        v.setVisibility(android.view.View.VISIBLE);
-        v.setImageResource(s==CloudMedia.State.DONE?R.drawable.ic_cloud_done:s==CloudMedia.State.UPLOADING?R.drawable.ic_cloud_up:R.drawable.ic_cloud_down);
-        v.setColorFilter(s==CloudMedia.State.DONE?StudioUi.MUTED:StudioUi.ACCENT);
-        v.setContentDescription(s==CloudMedia.State.DONE?"Guardado en la nube":s==CloudMedia.State.UPLOADING?"Falta subir a la nube":"En la nube, sin bajar a este aparato");
-    }
+    final List<Object[]> cloudIcons=new ArrayList<>();
+    android.widget.ImageView cloudIcon(java.util.function.Supplier<CloudMedia.State> state){return projects.cloudIcon(state);}
+    void paintCloud(android.widget.ImageView v,CloudMedia.State s){projects.paintCloud(v,s);}
     @SuppressWarnings("unchecked")
-    private void refreshCloudIcons(){
-        for(Object[] o:cloudIcons)paintCloud((android.widget.ImageView)o[0],((java.util.function.Supplier<CloudMedia.State>)o[1]).get());
-    }
-    /** A project's icon sums up its clips. */
-    private CloudMedia.State folderCloud(ProjectFolders.Folder f){
-        boolean any=false,up=false,down=false;
-        for(String clip:ProjectFolders.clips(drafts,f)){
-            CloudMedia.State s;try{s=CloudMedia.state(this,clip,drafts.load(clip));}catch(Exception e){continue;}
-            if(s==CloudMedia.State.OFF)return s;
-            if(s==CloudMedia.State.UPLOADING)up=true;else if(s==CloudMedia.State.IN_CLOUD)down=true;else if(s==CloudMedia.State.DONE)any=true;
-        }
-        return up?CloudMedia.State.UPLOADING:down?CloudMedia.State.IN_CLOUD:any?CloudMedia.State.DONE:CloudMedia.State.OFF;
-    }
+    void refreshCloudIcons(){projects.refreshCloudIcons();}
+    CloudMedia.State folderCloud(ProjectFolders.Folder f){return projects.folderCloud(f);}
 
-    private String folderSummary(ProjectFolders.Folder f){
-        int clips=ProjectFolders.clips(drafts,f).size();
-        EditorialProject full=ProjectFolders.document(this,f,"full"),brief=ProjectFolders.document(this,f,"brief");
-        List<String> parts=new ArrayList<>();
-        parts.add(clips==1?"1 clip":clips+" clips");
-        if(full!=null&&!full.text("full").trim().isEmpty())parts.add("Word");
-        if(brief!=null&&!brief.text("brief").trim().isEmpty())parts.add("Folleto");
-        return String.join(" · ",parts);
-    }
+    String folderSummary(ProjectFolders.Folder f){return projects.folderSummary(f);}
 
-    /** Inside a project: cover, name and the three sections. */
-    private void showFolder(ProjectFolders.Folder f){
-        currentFolder=f;folderPage.removeAllViews();cloudIcons.clear();libraryKind=null;
-        folderPage.addView(coverView(f,16,9));
-        LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        header.setPadding(0,StudioUi.dp(this,14),0,StudioUi.dp(this,16));
-        TextView name=new TextView(this);name.setText(f.name);name.setTextSize(24);name.setTextColor(StudioUi.TEXT);name.setTypeface(StudioUi.display(this));
-        header.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-        header.addView(dots(()->folderMenu(f,false)));
-        folderPage.addView(header);
-
-        List<String> clips=ProjectFolders.clips(drafts,f);
-        LinearLayout clipList=new LinearLayout(this);clipList.setOrientation(LinearLayout.VERTICAL);
-        clipList.setVisibility(returning&&returnClipsOpen?android.view.View.VISIBLE:android.view.View.GONE);folderClipList=clipList;
-        LinearLayout clipsRow=StudioUi.row(this,"Clips",clips.isEmpty()?"Aún no hay clips · toca para crear":(clips.size()==1?"1 clip":clips.size()+" clips")+" · toca para verlos",()->{
-            if(clips.isEmpty()){startClipsFor(f);return;}
-            boolean show=clipList.getVisibility()!=android.view.View.VISIBLE;
-            clipList.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.stagger(clipList);
-        });
-        StudioUi.add(folderPage,clipsRow);folderPage.addView(clipList);
-        for(String clip:clips)clipItem(clipList,clip,true);
-        if(!clips.isEmpty()){TextView more=new TextView(this);more.setText("Crear más clips de este video");more.setTextSize(14);more.setTextColor(StudioUi.ACCENT);
-            more.setMinHeight(StudioUi.dp(this,44));more.setGravity(android.view.Gravity.CENTER_VERTICAL);more.setOnClickListener(v->startClipsFor(f));clipList.addView(more);}
-
-        documentRow(f,"full","Word","Documento completo de la clase");
-        documentRow(f,"brief","Folleto","Versión corta para imprimir");
-        showPage(folderPage);
-    }
+    void showFolder(ProjectFolders.Folder f){projects.showFolder(f);}
 
     /** From "Tu biblioteca": only clips, or only documents, grouped by project. */
-    private String libraryKind;
-    private void showLibrary(String kind){
-        boolean clipsOnly=kind.equals("clips");
-        folderPage.removeAllViews();cloudIcons.clear();
-        folderPage.addView(StudioUi.back(this,"Inicio",()->{libraryKind=null;showPage(homePage);}),new LinearLayout.LayoutParams(-2,-2));
-        TextView title=new TextView(this);title.setText(clipsOnly?"Clips":"Documentos");title.setTextSize(28);title.setTextColor(StudioUi.TEXT);
-        title.setTypeface(StudioUi.display(this));title.setPadding(0,dp(10),0,dp(6));folderPage.addView(title);
-        boolean any=false;
-        for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts)){
-            List<String> clips=clipsOnly?ProjectFolders.clips(drafts,f):new ArrayList<>();
-            boolean full=!clipsOnly&&ProjectFolders.hasDocument(this,f,"full"),brief=!clipsOnly&&ProjectFolders.hasDocument(this,f,"brief");
-            if(clipsOnly?clips.isEmpty():!full&&!brief)continue;
-            any=true;
-            TextView head=new TextView(this);head.setText(f.name+"  ›");head.setTextSize(18);head.setTextColor(StudioUi.TEXT);
-            head.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));head.setPadding(dp(4),dp(18),0,dp(10));
-            head.setOnClickListener(v->{if(!working)showFolder(f);});folderPage.addView(head);
-            currentFolder=f;
-            if(clipsOnly){LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);folderPage.addView(group);for(String clip:clips)clipItem(group,clip,false);}
-            else{if(full)documentRow(f,"full","Word","Documento completo de la clase");if(brief)documentRow(f,"brief","Folleto","Versión corta para imprimir");}
-        }
-        currentFolder=null;libraryKind=kind;
-        if(!any)label(folderPage,clipsOnly?"Todavía no hay clips.":"Todavía no hay documentos.");
-        showPage(folderPage);if(!returning)StudioUi.stagger(folderPage);
-    }
+    String libraryKind;
+    void showLibrary(String kind){projects.showLibrary(kind);}
 
-    /** Covers on screen, to show how far the following of each clip is. */
-    private final java.util.Map<String,android.view.View[]> coverViews=new java.util.HashMap<>();
-    private boolean coversListening;
-    private void paintCover(String clip){
-        android.view.View[] v=coverViews.get(clip);if(v==null)return;
-        android.widget.ImageView thumb=(android.widget.ImageView)v[0];TextView pct=(TextView)v[1];
-        int p=Tracks.progress(clip);
-        if(p<0){
-            boolean wasBusy=thumb.getColorFilter()!=null;
-            thumb.setColorFilter(null);pct.setText("");
-            // Just finished: the cover is made again, framed on the person.
-            if(wasBusy){Bundle st=null;try{st=drafts.load(clip);}catch(Exception ignored){}final Bundle fs=st;
-                if(fs!=null){Thumbs.forget("clip-"+clip);Thumbs.into(thumb,"clip-"+clip,()->ProjectFolders.clipCover(getApplicationContext(),clip,fs));}}
-        }else{
-            android.graphics.ColorMatrix m=new android.graphics.ColorMatrix();m.setSaturation(p/100f);
-            thumb.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));pct.setText(p+"%");
-        }
-        if(!coversListening){coversListening=true;Tracks.listen(()->{for(String k:new java.util.ArrayList<>(coverViews.keySet()))paintCover(k);});}
-    }
-    /** @param follow the clips of the open project are followed in the background; the list of all clips is not. */
-    private void clipItem(LinearLayout list,String clip,boolean follow){
-        try{
-            Bundle state=drafts.load(clip);if(state==null)return;
-            LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.HORIZONTAL);item.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            item.setPadding(StudioUi.dp(this,10),StudioUi.dp(this,10),StudioUi.dp(this,12),StudioUi.dp(this,10));
-            item.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,14));
-            android.widget.ImageView thumb=new android.widget.ImageView(this);thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-            thumb.setBackground(StudioUi.shape(this,StudioUi.BORDER,0,10));thumb.setClipToOutline(true);
-            // While the person is still being followed, the cover is grey, fills with color as it goes and shows the
-            // percent; the clip opens at 100 %.
-            android.widget.FrameLayout cover=new android.widget.FrameLayout(this);
-            cover.addView(thumb,new android.widget.FrameLayout.LayoutParams(-1,-1));
-            TextView pctView=new TextView(this);pctView.setTextColor(0xffffffff);pctView.setTextSize(15);pctView.setGravity(Gravity.CENTER);
-            pctView.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));pctView.setShadowLayer(dp(3),0,0,0xcc000000);
-            cover.addView(pctView,new android.widget.FrameLayout.LayoutParams(-1,-1));
-            item.addView(cover,new LinearLayout.LayoutParams(StudioUi.dp(this,54),StudioUi.dp(this,96)));
-            Thumbs.into(thumb,"clip-"+clip,()->ProjectFolders.clipCover(getApplicationContext(),clip,state));
-            if(follow)Tracks.want(this,clip,state);
-            coverViews.put(clip,new android.view.View[]{thumb,pctView});
-            paintCover(clip);
-            LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(StudioUi.dp(this,12),0,0,0);
-            String title=state.getString("clipTitle","");if(title.trim().isEmpty())title="Clip";
-            TextView t=new TextView(this);t.setText(title);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setMaxLines(2);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));texts.addView(t);
-            double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
-            String first="";try{List<Captions.Cue> cs=Captions.parse(state.getString("caption",""),b-a);if(!cs.isEmpty())first=cs.get(0).text;}catch(Exception ignored){}
-            CloudMedia.State cloudState=CloudMedia.state(this,clip,state);
-            String where=cloudState==CloudMedia.State.IN_CLOUD?"En la nube · se baja al abrirlo":cloudState==CloudMedia.State.MISSING?"El video está en el otro aparato":"";
-            TextView d=new TextView(this);d.setText(where.isEmpty()?Math.round(b-a)+" s"+(first.isEmpty()?"":" · "+first):where);d.setTextSize(13);d.setTextColor(StudioUi.MUTED);d.setMaxLines(2);d.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(d);
-            item.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
-            item.addView(cloudIcon(()->{try{return CloudMedia.state(this,clip,drafts.load(clip));}catch(Exception e){return CloudMedia.State.OFF;}}),new LinearLayout.LayoutParams(dp(22),dp(22)));
-            Runnable open=()->{if(working)return;
-                int p=Tracks.progress(clip);
-                if(p>=0){Snack.show(this,"Preparando el clip para seguir a la persona · "+p+"%",null,null);return;}
-                openClip(clip,state);};
-            final ProjectFolders.Folder owner=currentFolder;
-            TextView up=new TextView(this),down=new TextView(this);
-            Runnable paintVote=()->{int v=ClipFeedback.vote(this,clip);up.setAlpha(v>0?1f:0.35f);down.setAlpha(v<0?1f:0.35f);};
-            for(TextView vt:new TextView[]{up,down}){vt.setText(vt==up?"👍":"👎");vt.setTextSize(18);vt.setGravity(Gravity.CENTER);
-                vt.setContentDescription(vt==up?"Me gusta":"No me gusta");
-                vt.setOnClickListener(v->{int want=vt==up?1:-1;int now=ClipFeedback.vote(this,clip);ClipFeedback.rate(this,clip,state,now==want?0:want);paintVote.run();
-                    if(now!=want)Snack.show(this,want>0?"Anotado: buscaré más momentos así.":"Anotado: evitaré momentos así.",null,null);});
-                item.addView(vt,new LinearLayout.LayoutParams(dp(48),dp(48)));}
-            paintVote.run();
-            item.addView(dots(null));
-            android.view.View clipDots=item.getChildAt(item.getChildCount()-1);
-            clipDots.setOnClickListener(v->menu(v,new String[]{"Editar","Rehacer clip","Eliminar"},new Runnable[]{open,()->{if(working)return;redoAfterOpen=true;open.run();
-                // Already open and ready (no new loading): start right away.
-                if(redoAfterOpen&&ready&&source!=null&&clip.equals(openProjectName)){redoAfterOpen=false;handler.postDelayed(()->redoClip(false),300);}
-                // The video player can be slow to open while another clip is being redone: the picture for the person
-                // is read straight from the file, so it does not have to wait for the player.
-                handler.postDelayed(()->{if(redoAfterOpen&&source!=null&&clip.equals(openProjectName)){redoAfterOpen=false;redoAnyway=true;redoClip(false);}},2500);},()->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);}}));
-            item.setClickable(true);item.setOnClickListener(v->open.run());StudioUi.pressable(item);
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=StudioUi.dp(this,8);list.addView(item,p);
-        }catch(Exception ignored){}
-    }
+    void paintCover(String clip){projects.paintCover(clip);}
+    void clipItem(LinearLayout list,String clip,boolean follow){projects.clipItem(list,clip,follow);}
 
-    private void documentRow(ProjectFolders.Folder f,String output,String title,String what){
-        EditorialProject doc=ProjectFolders.document(this,f,output);
-        boolean ready=doc!=null&&!doc.text(output).trim().isEmpty();
-        // Being made (or redone) right now, or waiting in line: say so, and opening it shows the progress.
-        int making=makingNow(f,output);
-        String detail=making==1?"Se está haciendo · toca para ver el avance":making==2?"En la fila · se hace después":ready?"Listo · toca para abrir":what+" · toca para crearlo";
-        StudioUi.add(folderPage,StudioUi.row(this,title,detail,()->{
-            if(working)return;
-            if(making==1){startActivity(new Intent(this,EditorialActivity.class));return;}
-            if(making==2){jobMenu();return;}
-            Intent intent=new Intent(this,EditorialActivity.class);
-            intent.putExtra("dictionary",getPreferences(MODE_PRIVATE).getString("dictionary",""));
-            if(ready){intent.putExtra("completedFolder",doc.folder.getName());intent.putExtra("completedOutput",output);}
-            else{if(ProjectFolders.youtubeId(f.source)!=null)intent.putExtra("url",f.source);intent.putExtra("title",f.name);intent.putExtra("output",output);}
-            startActivity(intent);
-        }));
-    }
+    void documentRow(ProjectFolders.Folder f,String output,String title,String what){projects.documentRow(f,output,title,what);}
 
-    /** 1 = this class's Word/folleto is being made now, 2 = it waits in line, 0 = neither. */
-    private int makingNow(ProjectFolders.Folder f,String output){
-        ProcessingJob j=ProcessingJob.read(this);
-        if(j!=null&&(ProcessingService.running||j.pending())&&JobLabels.makes(j.data,f,output))return 1;
-        org.json.JSONArray q=ProcessingJob.queue(this);
-        for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);if(o!=null&&JobLabels.makes(o,f,output))return 2;}
-        return 0;
-    }
+    int makingNow(ProjectFolders.Folder f,String output){return projects.makingNow(f,output);}
 
-    /** Three-dot button: 44dp tap target, quiet until pressed. */
-    private TextView dots(Runnable action){
-        TextView d=new TextView(this);d.setText("⋮");d.setTextSize(22);d.setTextColor(StudioUi.MUTED);
-        d.setGravity(android.view.Gravity.CENTER);d.setContentDescription("Más opciones");
-        d.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(this,48),StudioUi.dp(this,48)));
-        d.setBackground(StudioUi.shape(this,0x00000000,0,22));d.setClickable(true);
-        if(action!=null)d.setOnClickListener(v->{if(!working){menuAnchor=v;action.run();}});
-        StudioUi.pressable(d);
-        return d;
-    }
+    TextView dots(Runnable action){return projects.dots(action);}
 
-    private android.view.View menuAnchor;
-    /** Dark popup anchored to the dots; the last destructive item is painted red. */
-    private void menu(android.view.View anchor,String[] labels,Runnable[] actions){
-        android.widget.PopupMenu m=new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this,android.R.style.Theme_DeviceDefault),anchor,android.view.Gravity.END);
-        for(int i=0;i<labels.length;i++){
-            CharSequence label=labels[i];
-            if(labels[i].startsWith("Eliminar")){android.text.SpannableString red=new android.text.SpannableString(labels[i]);
-                red.setSpan(new android.text.style.ForegroundColorSpan(0xffff6b6b),0,red.length(),0);label=red;}
-            m.getMenu().add(0,i,i,label);
-        }
-        m.setOnMenuItemClickListener(item->{actions[item.getItemId()].run();return true;});
-        m.show();
-    }
+    android.view.View menuAnchor;
+    void menu(android.view.View anchor,String[] labels,Runnable[] actions){projects.menu(anchor,labels,actions);}
 
-    private ProjectFolders.Folder coverFolder;private boolean coverFromList;
-    /** Saves the chosen picture as the project's cover, cropped to 16:9. */
-    private void setCover(Uri uri){
-        final ProjectFolders.Folder f=coverFolder;if(f==null||uri==null)return;
-        new Thread(()->{
-            boolean ok=false;
-            try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
-                android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeStream(in);
-                if(b!=null){
-                    int w=b.getWidth(),h=b.getHeight(),cw=w,ch=w*9/16;if(ch>h){ch=h;cw=h*16/9;}
-                    android.graphics.Bitmap crop=android.graphics.Bitmap.createBitmap(b,(w-cw)/2,(h-ch)/2,cw,ch);
-                    android.graphics.Bitmap out=android.graphics.Bitmap.createScaledBitmap(crop,Math.min(960,cw),Math.min(960,cw)*9/16,true);
-                    try(java.io.FileOutputStream o=new java.io.FileOutputStream(ProjectFolders.thumbFile(this,"folder-"+f.key()))){out.compress(android.graphics.Bitmap.CompressFormat.JPEG,88,o);}Thumbs.forget("folder-"+f.key());
-                    getSharedPreferences("covers",MODE_PRIVATE).edit().putBoolean(f.key(),true).apply();ok=true;
-                }
-            }catch(Exception ignored){}
-            final boolean done=ok;
-            runOnUiThread(()->{if(!done){Snack.show(this,"No se pudo usar esa imagen.",null,null);return;}
-                Snack.show(this,"Portada cambiada.",null,null);if(coverFromList)showFolders();else showFolder(f);});
-        },"cover").start();
-    }
-    private void folderMenu(ProjectFolders.Folder f,boolean fromList){
-        java.util.List<String> labels=new java.util.ArrayList<>();java.util.List<Runnable> actions=new java.util.ArrayList<>();
-        if(fromList){labels.add("Abrir");actions.add(()->showFolder(f));}
-        labels.add("Cambiar nombre");actions.add(()->renameFolder(f));
-        labels.add("Crear más clips");actions.add(()->startClipsFor(f));
-        labels.add("Cambiar portada");actions.add(()->{
-            java.io.File cover=ProjectFolders.thumbFile(this,"folder-"+f.key());
-            Runnable pick=()->{coverFolder=f;coverFromList=fromList;Intent i=new Intent(Intent.ACTION_GET_CONTENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);
-                startActivityForResult(Intent.createChooser(i,"Elige la portada"),92);};
-            if(getSharedPreferences("covers",MODE_PRIVATE).getBoolean(f.key(),false))
-                new Sheet(this).setTitle("Portada").setItems(new CharSequence[]{"Elegir otra imagen","Volver a la original"},(d,w)->{
-                    if(w==0)pick.run();else{cover.delete();Thumbs.forget("folder-"+f.key());getSharedPreferences("covers",MODE_PRIVATE).edit().remove(f.key()).apply();if(fromList)showFolders();else showFolder(f);}}).show();
-            else pick.run();
-        });
-        labels.add("Archivar proyecto");actions.add(()->archiveProject(f));
-        labels.add("Eliminar…");actions.add(()->deleteFromProject(f));
-        menu(menuAnchor,labels.toArray(new String[0]),actions.toArray(new Runnable[0]));
-    }
+    ProjectFolders.Folder coverFolder;boolean coverFromList;
+    void setCover(Uri uri){projects.setCover(uri);}
+    void folderMenu(ProjectFolders.Folder f,boolean fromList){projects.folderMenu(f,fromList);}
 
-    private void applyContentWidth(){
+    void applyContentWidth(){
         if(scroll==null||scroll.getWidth()==0)return;
         android.view.View content=scroll.getChildAt(0);
         int max=dp(activePage==editPage?1100:760);
         int side=Math.max(dp(16),(scroll.getWidth()-max)/2);
         if(content.getPaddingLeft()!=side)content.setPadding(side,content.getPaddingTop(),side,content.getPaddingBottom());
     }
-    private float contentWidthDp(){
+    float contentWidthDp(){
         int w=scroll==null||scroll.getWidth()==0?getResources().getDisplayMetrics().widthPixels:scroll.getWidth();
         int side=Math.max(dp(16),(w-dp(760))/2);
         return (w-2*side)/getResources().getDisplayMetrics().density;
@@ -1627,7 +1297,7 @@ public class MainActivity extends Activity {
         handleShared(intent);}
 
     /** Links shared from YouTube, Spotify or Apple Podcasts ("Compartir → Derashtudio"). Only http(s) links are used. */
-    private void handleShared(Intent intent){
+    void handleShared(Intent intent){
         if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
         String url=SharedLink.from(intent.getStringExtra(Intent.EXTRA_TEXT));
         intent.setAction(Intent.ACTION_MAIN);
@@ -1642,10 +1312,10 @@ public class MainActivity extends Activity {
             }).show();
     }
 
-    private TextView[] editTabs;
-    private TextView brandMark,bellBadge;private LinearLayout brandHeader;private android.view.View bellView;
-    private LinearLayout editRow;
-    private void layoutEditRow(){
+    TextView[] editTabs;
+    TextView brandMark,bellBadge;LinearLayout brandHeader;android.view.View bellView;
+    LinearLayout editRow;
+    void layoutEditRow(){
         if(editRow==null)return;
         android.util.DisplayMetrics m=getResources().getDisplayMetrics();
         boolean wide=m.widthPixels>m.heightPixels&&m.widthPixels/m.density>=600;
@@ -1657,7 +1327,7 @@ public class MainActivity extends Activity {
         scroll.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));
     }
     /** On phones the video gets smaller as you scroll down, so the controls have room; it grows back at the top. */
-    private void shrinkStage(){
+    void shrinkStage(){
         if(editStage==null||previewFrame==null||activePage!=editPage||keyboardShown||editRow==null||editRow.getOrientation()!=LinearLayout.VERTICAL)return;
         android.util.DisplayMetrics m=getResources().getDisplayMetrics();
         float k=Math.min(1f,scroll.getScrollY()/(float)dp(260));
@@ -1665,8 +1335,8 @@ public class MainActivity extends Activity {
         android.view.ViewGroup.LayoutParams lp=previewFrame.getLayoutParams();
         if(lp!=null&&Math.abs(lp.height-h)>2){lp.height=h;lp.width=h*9/16;previewFrame.requestLayout();}
     }
-    private void editTab(int k){if(editTabs!=null)editTabs[k].performClick();}
-    private void buildEditStage(StudioUi.Workspace workspace,android.view.View back,android.view.View head,int styleAt){
+    void editTab(int k){if(editTabs!=null)editTabs[k].performClick();}
+    void buildEditStage(StudioUi.Workspace workspace,android.view.View back,android.view.View head,int styleAt){
         // Swiping up/down on the video scrolls the page below (a tap still plays; dragging the subtitles still moves them).
         editStage=new LinearLayout(this){
             float downY,lastY;boolean dragging;android.view.VelocityTracker vt;
@@ -1744,25 +1414,25 @@ public class MainActivity extends Activity {
         layoutEditRow();
     }
 
-    private static final float[] POSITIONS={ClipLook.TOP,ClipLook.MIDDLE,ClipLook.BOTTOM};
-    private static final String[] POSITION_NAMES={"Arriba","En medio","Abajo"};
-    private static final int[] CAPTION_BACKS={0,0xcc000000,0xccffffff,0xcc0b9e8f,0xcc7a1f2b,0xcc10253b};
-    private static final String[] CAPTION_BACK_NAMES={"Del estilo","Negro","Blanco","Turquesa","Vino","Azul"};
-    private static int nearest(float pos){int best=0;for(int i=1;i<POSITIONS.length;i++)if(Math.abs(POSITIONS[i]-pos)<Math.abs(POSITIONS[best]-pos))best=i;return Math.abs(POSITIONS[best]-pos)<0.08f?best:-1;}
-    private TextView speedChip;private SpeedBar speedRecorte;private LinearLayout speedGlass;private TextView glassValue;
+    static final float[] POSITIONS={ClipLook.TOP,ClipLook.MIDDLE,ClipLook.BOTTOM};
+    static final String[] POSITION_NAMES={"Arriba","En medio","Abajo"};
+    static final int[] CAPTION_BACKS={0,0xcc000000,0xccffffff,0xcc0b9e8f,0xcc7a1f2b,0xcc10253b};
+    static final String[] CAPTION_BACK_NAMES={"Del estilo","Negro","Blanco","Turquesa","Vino","Azul"};
+    static int nearest(float pos){int best=0;for(int i=1;i<POSITIONS.length;i++)if(Math.abs(POSITIONS[i]-pos)<Math.abs(POSITIONS[best]-pos))best=i;return Math.abs(POSITIONS[best]-pos)<0.08f?best:-1;}
+    TextView speedChip;SpeedBar speedRecorte;LinearLayout speedGlass;TextView glassValue;
     /** Slider value (100 = 1×) to a speed in 0.05 steps; it settles on 1.25 / 1.5 / 1.75 when you pass close by. */
-    private static float snapSpeed(int v){
+    static float snapSpeed(int v){
         float x=Math.round(v/5f)*0.05f;
         for(float p:ClipLook.SPEEDS)if(Math.abs(x-p)<0.021f)return p;
         return Math.max(1f,Math.min(2f,Math.round(x*100)/100f));
     }
-    private SpeedBar speedSlider;
-    private final Runnable hideGlass=()->{if(speedGlass!=null&&speedGlass.getVisibility()==android.view.View.VISIBLE)collapse(speedGlass);};
+    SpeedBar speedSlider;
+    final Runnable hideGlass=()->{if(speedGlass!=null&&speedGlass.getVisibility()==android.view.View.VISIBLE)collapse(speedGlass);};
     /**
      * Tapping the speed opens a panel right under the video (the controls below move down a little): a wide bar with
      * the usual speeds marked and tappable, and the exact value while sliding.
      */
-    private void toggleSpeedGlass(FrameLayout frame){
+    void toggleSpeedGlass(FrameLayout frame){
         if(speedGlass==null){
             speedGlass=new LinearLayout(this);speedGlass.setOrientation(LinearLayout.VERTICAL);speedGlass.setPadding(dp(14),dp(10),dp(14),dp(4));
             speedGlass.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,18));
@@ -1790,31 +1460,31 @@ public class MainActivity extends Activity {
         handler.postDelayed(hideGlass,5000);
     }
     /** Opens by growing from 0 to its height (what is below slides down), no fly-in. */
-    private void expand(android.view.View v){StudioUi.expand(v);}
-    private void collapse(android.view.View v){StudioUi.collapse(v);}
-    private void setSpeed(float value){look.speed=value;paintSpeed();if(player!=null)player.setSpeed(value);if(!restoring&&!history.applying)autosave();}
-    private void paintSpeed(){
+    void expand(android.view.View v){StudioUi.expand(v);}
+    void collapse(android.view.View v){StudioUi.collapse(v);}
+    void setSpeed(float value){look.speed=value;paintSpeed();if(player!=null)player.setSpeed(value);if(!restoring&&!history.applying)autosave();}
+    void paintSpeed(){
         if(speedChip!=null)speedChip.setText(ClipLook.speedLabel(look.speed));
         if(speedRecorte!=null)speedRecorte.set(look.speed);
         if(speedSlider!=null)speedSlider.set(look.speed);
         if(glassValue!=null)glassValue.setText(ClipLook.speedLabel(look.speed));
     }
-    private TextView noBackChip;private CaptionColors.Row backRow;private LinearLayout backLineView,styleCardView,backSection;
-    private SeekBar sizeBar,alphaBar;private java.util.function.IntConsumer fontPills;
-    private void paintBack(){
+    TextView noBackChip;CaptionColors.Row backRow;LinearLayout backLineView,styleCardView,backSection;
+    SeekBar sizeBar,alphaBar;java.util.function.IntConsumer fontPills;
+    void paintBack(){
         if(backSection!=null&&style!=null){int m=style.getSelectedItemPosition();backSection.setVisibility(m==2||m==CaptionStyle.POP?android.view.View.VISIBLE:android.view.View.GONE);}
         if(noBackChip==null)return;boolean none=look.captionBackground==ClipLook.NO_BACKGROUND;
         if(alphaBar!=null){alphaBar.setEnabled(!none);((android.view.View)alphaBar.getParent()).setAlpha(none?0.4f:1f);}
         noBackChip.setBackground(StudioUi.shape(this,none?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,18));noBackChip.setTextColor(none?StudioUi.ON_ACCENT:StudioUi.TEXT);
         if(none||look.captionBackground==0)backRow.selectNone();else backRow.select(0xff000000|(look.captionBackground&0xffffff));
     }
-    private boolean keyboardShown;
-    private android.view.View editTabsView,tapHintView;
+    boolean keyboardShown;
+    android.view.View editTabsView,tapHintView;
     /**
      * Keyboard open: the bottom tabs hide, and on a clip the video becomes a small strip with the tabs and hint hidden,
      * so what you are typing stays in view right above the keyboard.
      */
-    private void keyboardChanged(boolean open){
+    void keyboardChanged(boolean open){
         if(tabBar!=null)tabBar.setVisibility(open?android.view.View.GONE:android.view.View.VISIBLE);
         if(previewFrame==null||editStage==null||activePage!=editPage)return;
         int vis=open?android.view.View.GONE:android.view.View.VISIBLE;
@@ -1830,10 +1500,10 @@ public class MainActivity extends Activity {
             if(r.bottom-target>scroll.getHeight())target=r.bottom-scroll.getHeight()+dp(16);
             scroll.smoothScrollTo(0,Math.max(0,target));},180);
     }
-    private boolean draggingText;private CaptionTimeline captionTimeline;
+    boolean draggingText;CaptionTimeline captionTimeline;
     /** Drag the title or the subtitles up and down on the video (never sideways, never past the safe margin). A tap still plays/pauses. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
-    private void dragVertically(android.view.View v,boolean isTitle){
+    void dragVertically(android.view.View v,boolean isTitle){
         final float[] down=new float[2];final boolean[] moved=new boolean[1];
         v.setOnTouchListener((view,e)->{
             int h=previewFrame==null?0:previewFrame.getHeight();if(h==0||working)return false;
@@ -1857,13 +1527,13 @@ public class MainActivity extends Activity {
             }
         });
     }
-    private void lookChanged(){if(player!=null)updateOverlay(player.getCurrentPosition());if(!restoring&&!history.applying)autosave();}
+    void lookChanged(){if(player!=null)updateOverlay(player.getCurrentPosition());if(!restoring&&!history.applying)autosave();}
 
     /**
      * The Estilo tab, top to bottom: style, letter color, letter (typeface and size), position,
      * background (only for the styles that have one), title, real sample, follow the face.
      */
-    private void buildHookControls(LinearLayout looks){
+    void buildHookControls(LinearLayout looks){
         android.view.View head=looks.getChildCount()>0?looks.getChildAt(0):null;
         java.util.List<android.view.View> keep=new java.util.ArrayList<>();
         for(int i=0;i<looks.getChildCount();i++)keep.add(looks.getChildAt(i));
@@ -1923,7 +1593,7 @@ public class MainActivity extends Activity {
         paintHook();
     }
     /** A labelled slider that applies live while you move it. */
-    private SeekBar slider(LinearLayout card,String title,int min,int max,int value,java.util.function.IntConsumer changed,java.util.function.IntFunction<String> label){
+    SeekBar slider(LinearLayout card,String title,int min,int max,int value,java.util.function.IntConsumer changed,java.util.function.IntFunction<String> label){
         StudioUi.divider(card);
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(12),dp(16),dp(10));
         LinearLayout top=new LinearLayout(this);
@@ -1940,9 +1610,9 @@ public class MainActivity extends Activity {
         box.addView(bar,new LinearLayout.LayoutParams(-1,dp(40)));card.addView(box);
         return bar;
     }
-    private void paintFont(){if(fontPills!=null&&font!=null)fontPills.accept(font.getSelectedItemPosition());}
+    void paintFont(){if(fontPills!=null&&font!=null)fontPills.accept(font.getSelectedItemPosition());}
 
-    private void paintHook(){
+    void paintHook(){
         paintSpeed();if(player!=null)player.setSpeed(look.speed);
         if(hookField==null)return;
         boolean was=restoring;restoring=true;
@@ -1961,16 +1631,17 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Undo / redo ----------
-    private final EditHistory history=new EditHistory();
-    private void recordHistory(Bundle now){if(history.record(now))paintHistory();}
-    private void resetHistory(){history.reset();paintHistory();}
-    private void paintHistory(){
+    final EditHistory history=new EditHistory();
+    final ProjectsScreen projects=new ProjectsScreen(this);
+    void recordHistory(Bundle now){if(history.record(now))paintHistory();}
+    void resetHistory(){history.reset();paintHistory();}
+    void paintHistory(){
         if(undoButton!=null){undoButton.setAlpha(history.canUndo()?1f:0.3f);undoButton.setEnabled(history.canUndo());}
         if(redoButton!=null){redoButton.setAlpha(history.canRedo()?1f:0.3f);redoButton.setEnabled(history.canRedo());}
     }
-    private void undo(){if(working)return;Bundle b=history.undo();if(b!=null)applyHistory(b);}
-    private void redo(){if(working)return;Bundle b=history.redo();if(b!=null)applyHistory(b);}
-    private void applyHistory(Bundle b){
+    void undo(){if(working)return;Bundle b=history.undo();if(b!=null)applyHistory(b);}
+    void redo(){if(working)return;Bundle b=history.redo();if(b!=null)applyHistory(b);}
+    void applyHistory(Bundle b){
         history.applying=true;
         try{
             start.setText(b.getString("start"));end.setText(b.getString("end"));caption.setText(b.getString("caption"));
@@ -1981,14 +1652,14 @@ public class MainActivity extends Activity {
             history.applied(b);autosave();
         }finally{history.applying=false;paintHistory();}
     }
-    private android.view.View historyButton(int icon,String label,Runnable action){
+    android.view.View historyButton(int icon,String label,Runnable action){
         android.widget.ImageView t=StudioUi.iconButton(this,icon,label,action);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(44),dp(44));lp.leftMargin=dp(8);t.setLayoutParams(lp);t.setAlpha(0.3f);
         return t;
     }
 
     /** The floating mini video sits outside its parent's bounds, so its taps are caught here: tap = play/pause. */
-    private boolean miniTouch;
+    boolean miniTouch;
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
         if(previewFloating&&previewFrame!=null){
             int[] at=new int[2];previewFrame.getLocationOnScreen(at);
@@ -2005,7 +1676,7 @@ public class MainActivity extends Activity {
     }
 
     /** While you scroll down to edit phrases and style, the video stays visible as a small floating preview. */
-    private void floatPreview(){
+    void floatPreview(){
         shrinkStage();
         if(previewFrame==null||previewPane==null)return;
         if(editStage!=null)return; // the video is always visible in the stage now
@@ -2031,7 +1702,7 @@ public class MainActivity extends Activity {
     }
 
     /** Small editable box under the wave: "Inicio 22:28.4". Accepts m:ss, m:ss.s or seconds. */
-    private EditText trimBox(String label){
+    EditText trimBox(String label){
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView l=new TextView(this);l.setText(label);l.setTextSize(11);l.setTextColor(StudioUi.MUTED);l.setGravity(Gravity.CENTER);box.addView(l);
         EditText e=StudioUi.edit(this);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(StudioUi.TEXT);e.setGravity(Gravity.CENTER);
@@ -2068,7 +1739,7 @@ public class MainActivity extends Activity {
         controls.add(e);
         return e;
     }
-    private LinearLayout nudgeGroup(boolean isStart){
+    LinearLayout nudgeGroup(boolean isStart){
         LinearLayout g=new LinearLayout(this);g.setGravity(Gravity.CENTER);
         g.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,14));
         TextView minus=nudgeButton("−0.1"),here=nudgeButton(isStart?"Inicio aquí":"Fin aquí"),plus=nudgeButton("+0.1");
@@ -2080,39 +1751,39 @@ public class MainActivity extends Activity {
         g.addView(minus,new LinearLayout.LayoutParams(dp(48),dp(44)));g.addView(here,new LinearLayout.LayoutParams(0,dp(44),1));g.addView(plus,new LinearLayout.LayoutParams(dp(48),dp(44)));
         return g;
     }
-    private TextView nudgeButton(String text){
+    TextView nudgeButton(String text){
         TextView t=new TextView(this);t.setText(text);t.setTextSize(13);t.setGravity(Gravity.CENTER);t.setTextColor(StudioUi.TEXT);
         t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setSingleLine(true);StudioUi.pressable(t);controls.add(t);return t;
     }
-    private void nudgeTrim(boolean isStart,double by){
+    void nudgeTrim(boolean isStart,double by){
         if(!ready||working)return;double a=seconds(start),b=seconds(end);
         if(isStart){a=Math.max(0,Math.min(b-0.3,a+by));applyTrim(a,b);player.seekTo((int)(a*1000));}
         else{b=Math.max(a+0.3,b+by);applyTrim(a,b);player.seekTo((int)(Math.max(a,b-1.5)*1000));}
     }
-    private static String clockFine(double s){
+    static String clockFine(double s){
         if(s<0)s=0;int m=(int)(s/60);double r=s-m*60;
         return String.format(java.util.Locale.US,"%d:%04.1f",m,r);
     }
-    private static double parseClock(String t){
+    static double parseClock(String t){
         try{t=t.trim().replace(',','.');if(t.isEmpty())return -1;
             if(t.contains(":")){String[] p=t.split(":");double v=0;for(String x:p)v=v*60+Double.parseDouble(x.trim());return v;}
             return Double.parseDouble(t);}catch(Exception e){return -1;}
     }
 
-    private void editMenu(){
+    void editMenu(){
         menu(menuAnchor,new String[]{"Guardar ahora","Inicio y fin exactos","Rehacer clip","Actualizar onda","Compartir el último MP4","Eliminar el clip"},
             new Runnable[]{this::saveProject,this::exactTrim,this::redoClip,this::loadWaveform,this::shareLastExport,this::deleteOpenClip});
     }
     /** "Rehacer clip" from the project list: done once the clip is open and its video ready. */
-    private boolean redoAfterOpen;
+    boolean redoAfterOpen;
     /**
      * Same moment of the class, made again: you tap the person to frame, then the subtitles are transcribed and
      * timed to the voice once more. Style, colors, title and speed stay.
      */
-    private void redoClip(){redoClip(true);}
+    void redoClip(){redoClip(true);}
     /** @param ask from the editor's menu it asks first; from the project's ⋮ it starts at once (you already chose it). */
-    private boolean redoStarting,redoAnyway;
-    private void redoClip(boolean ask){
+    boolean redoStarting,redoAnyway;
+    void redoClip(boolean ask){
         if(working||redoStarting||pickerOpen)return;
         if(source==null||(!ready&&!redoAnyway)){redoAfterOpen=true;return;}
         redoAnyway=false;
@@ -2143,7 +1814,7 @@ public class MainActivity extends Activity {
     }
 
     /** The subtitles are redone by the background worker: you can leave, open another clip and redo it too (they wait in line). */
-    private void redoInBackground(){
+    void redoInBackground(){
         if(openProjectName==null)return;
         autosave();
         try{
@@ -2164,7 +1835,7 @@ public class MainActivity extends Activity {
     }
 
     /** The clip on screen: deleted after asking, then back to its project. */
-    private void deleteOpenClip(){
+    void deleteOpenClip(){
         if(working||openProjectName==null)return;
         String clip=openProjectName;
         ProjectFolders.Folder owner=currentFolder;
@@ -2178,7 +1849,7 @@ public class MainActivity extends Activity {
                 note("Clip eliminado");if(f!=null)showFolder(f);else showFolders();}).show();
     }
     /** Exact start/end in seconds, for the rare case the waveform is not precise enough. */
-    private void exactTrim(){
+    void exactTrim(){
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
         EditText a=dictionaryField(form,"Inicio (segundos)","0");a.setText(start.getText());
         a.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
@@ -2196,7 +1867,7 @@ public class MainActivity extends Activity {
     }
 
     /** Frees the space of a finished project; everything made stays, and the videos come back by themselves when opened. */
-    private void archiveProject(ProjectFolders.Folder f){
+    void archiveProject(ProjectFolders.Folder f){
         if(working)return;
         progressPanel.show("Calculando espacio…");
         worker.execute(()->{
@@ -2220,7 +1891,7 @@ public class MainActivity extends Activity {
     }
 
     /** From the project: choose what to delete — clips, Word, folleto, or the whole project. */
-    private void deleteFromProject(ProjectFolders.Folder f){
+    void deleteFromProject(ProjectFolders.Folder f){
         java.util.List<String> labels=new java.util.ArrayList<>();java.util.List<Runnable> actions=new java.util.ArrayList<>();
         int clips=ProjectFolders.clips(drafts,f).size();
         if(clips>0){labels.add(clips==1?"Solo el clip":"Solo los "+clips+" clips");actions.add(()->confirmPart(f,"clips",clips==1?"el clip":"los "+clips+" clips"));}
@@ -2229,7 +1900,7 @@ public class MainActivity extends Activity {
         labels.add("Todo el proyecto");actions.add(()->confirmDeleteFolder(f));
         new Sheet(this).setTitle("Eliminar de «"+f.name+"»").setItems(labels.toArray(new CharSequence[0]),(d,w)->actions.get(w).run()).show();
     }
-    private void confirmPart(ProjectFolders.Folder f,String part,String what){
+    void confirmPart(ProjectFolders.Folder f,String part,String what){
         new Sheet(this).setTitle("¿Eliminar "+what+"?")
             .setMessage(part.equals("clips")?"El Word, el folleto y la transcripción se quedan. Los MP4 de la galería también.":"Lo demás del proyecto se queda, y la clase transcrita también: lo puedes rehacer.")
             .setNegativeButton("Cancelar",null)
@@ -2240,7 +1911,7 @@ public class MainActivity extends Activity {
                 catch(Exception e){note("No se pudo eliminar.");}
             }).show();
     }
-    private void confirmDeleteFolder(ProjectFolders.Folder f){
+    void confirmDeleteFolder(ProjectFolders.Folder f){
         int clips=ProjectFolders.clips(drafts,f).size();
         new Sheet(this).setTitle("¿Eliminar «"+f.name+"»?")
             .setMessage("Se borran "+(clips==1?"1 clip":clips+" clips")+", el Word, el folleto y la transcripción de este video. Los MP4 que ya exportaste a la galería se quedan.")
@@ -2251,7 +1922,7 @@ public class MainActivity extends Activity {
             }).show();
     }
 
-    private void confirmDeleteClip(String clip,ProjectFolders.Folder f){
+    void confirmDeleteClip(String clip,ProjectFolders.Folder f){
         new Sheet(this).setTitle("¿Eliminar este clip?")
             .setMessage("Se borra el clip y sus subtítulos. Si ya lo exportaste, el MP4 de la galería se queda.")
             .setNegativeButton("Cancelar",null)
@@ -2259,20 +1930,20 @@ public class MainActivity extends Activity {
                 if(clip.equals(openProjectName))openProjectName=null;note("Clip eliminado");showFolder(f);}).show();
     }
 
-    private void renameFolder(ProjectFolders.Folder f){
+    void renameFolder(ProjectFolders.Folder f){
         EditText text=StudioUi.edit(this);text.setSingleLine(true);text.setText(f.name);StudioUi.field(text);
         new Sheet(this).setTitle("Nombre del proyecto").setView(text).setNegativeButton("Cancelar",null)
             .setPositiveButton("Guardar",(d,w)->{String v=text.getText().toString().trim();if(v.isEmpty())return;
                 try{ProjectFolders.rename(this,f.id,v);f.name=v;if(currentFolder==null)showFolders();else showFolder(f);}catch(Exception e){note("No se pudo cambiar el nombre.");}}).show();
     }
 
-    private void startClipsFor(ProjectFolders.Folder f){
+    void startClipsFor(ProjectFolders.Folder f){
         projectName.setText(f.name);
         if(ProjectFolders.youtubeId(f.source)!=null){youtube.setText(f.source);}
         else{automaticLocal=Uri.parse(f.source);localName.setText("Video del proyecto");youtube.setText("");}
         showPage(createPage);
     }
-    private void showResults(List<String> names,String summary) {
+    void showResults(List<String> names,String summary) {
         resultCards.removeAllViews();generatedNames=new ArrayList<>(names);resultSummary.setText(cleanSummary(summary));
         paintRetry(summary);
         if(names.isEmpty())label(resultCards,"Todavía no hay clips disponibles.");
@@ -2315,9 +1986,9 @@ public class MainActivity extends Activity {
         }
         return out.toString();
     }
-    private TextView retryButton;
+    TextView retryButton;
     /** Missing clips can be made again: the ones already made are kept. */
-    private void paintRetry(String summary){
+    void paintRetry(String summary){
         if(retryButton==null){retryButton=new TextView(this);retryButton.setText("Reintentar los que faltan");retryButton.setTextSize(15);
             retryButton.setTextColor(StudioUi.ACCENT);retryButton.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
             retryButton.setMinHeight(dp(48));retryButton.setGravity(Gravity.CENTER_VERTICAL);
@@ -2337,16 +2008,16 @@ public class MainActivity extends Activity {
      * The clip already open comes back exactly as it was, undo history included.
      */
     /** Where you were when you opened a clip: how far down, and whether the clip list was open. */
-    private int returnScroll=-1;private boolean returnClipsOpen,returning;private LinearLayout folderClipList;
+    int returnScroll=-1;boolean returnClipsOpen,returning;LinearLayout folderClipList;
     /** Back from a clip (arrow or gesture): the same screen, list open or not, at the same height, without redrawing in steps. */
-    private void backFromClip(){
+    void backFromClip(){
         returning=true;
         try{if(libraryKind!=null)showLibrary(libraryKind);else if(currentFolder!=null)showFolder(currentFolder);else showFolders();}
         finally{returning=false;}
         final int y=returnScroll;
         if(y>0){scroll.post(()->scroll.post(()->scroll.scrollTo(0,y)));}
     }
-    private void openClip(String name,Bundle listed){
+    void openClip(String name,Bundle listed){
         if(activePage==folderPage){returnScroll=scroll.getScrollY();returnClipsOpen=folderClipList!=null&&folderClipList.getVisibility()==android.view.View.VISIBLE;}
         CloudMedia.archived(this,name,false);
         if(name.equals(openProjectName)&&source!=null){showPage(editPage);return;}
@@ -2354,7 +2025,7 @@ public class MainActivity extends Activity {
         Bundle fresh=null;try{fresh=drafts.load(name);}catch(Exception ignored){}
         openProjectName=name;restore(fresh!=null?fresh:listed);showPage(editPage);
     }
-    private void exportAll() {
+    void exportAll() {
         if(generatedNames.isEmpty()){note("No hay clips para exportar.");return;}
         if(working)return;
         autosave();
@@ -2364,11 +2035,11 @@ public class MainActivity extends Activity {
             submit(options);showPage(homePage);
         }catch(Exception e){note(e.getMessage());jobMenu();}
     }
-    private int dp(int n) {
+    int dp(int n) {
         return Math.round(n * getResources().getDisplayMetrics().density);
     }
 
-    private void label(LinearLayout layout, String value) {
+    void label(LinearLayout layout, String value) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(16);
@@ -2377,13 +2048,13 @@ public class MainActivity extends Activity {
         StudioUi.add(layout, view);
     }
 
-    private void addControl(LinearLayout layout, android.view.View view) {
+    void addControl(LinearLayout layout, android.view.View view) {
         StudioUi.decorate(view);
         StudioUi.add(layout, view);
         controls.add(view);
     }
 
-    private void button(LinearLayout layout, String value, Runnable action) {
+    void button(LinearLayout layout, String value, Runnable action) {
         Button button = new Button(this);
         button.setText(value);
         addControl(layout, button);
@@ -2394,7 +2065,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private EditText number(LinearLayout layout, String value, boolean control) {
+    EditText number(LinearLayout layout, String value, boolean control) {
         EditText e = StudioUi.edit(this);
         e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         e.setText(value);
@@ -2403,7 +2074,7 @@ public class MainActivity extends Activity {
         return e;
     }
 
-    private Spinner spinner(LinearLayout layout, String[] options) {
+    Spinner spinner(LinearLayout layout, String[] options) {
         StudioUi.Picker s = new StudioUi.Picker(this, null, options);
         addControl(layout, s.selector);
         layout.addView(s);
@@ -2411,7 +2082,7 @@ public class MainActivity extends Activity {
         return s;
     }
 
-    private double seconds(EditText e) {
+    double seconds(EditText e) {
         try {
             return Double.parseDouble(e.getText().toString().trim());
         } catch (Exception ex) {
@@ -2419,13 +2090,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void note(String message) {
+    void note(String message) {
         runOnUiThread(() -> {
             if (!isDestroyed()) progressPanel.show(message);
         });
     }
 
-    private boolean begin() {
+    boolean begin() {
         if (working || isDestroyed()) return false;
         if(ProcessingService.running){note("Hay una conferencia procesándose. Pausa o espera a que termine.");return false;}
         working = true;
@@ -2437,7 +2108,7 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    private void finish(String message) {
+    void finish(String message) {
         if (isDestroyed()) return;
         working = false;
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -2450,8 +2121,8 @@ public class MainActivity extends Activity {
         autosave();
     }
 
-    private int taskGen;private volatile boolean taskCancelled;
-    private void task(Runnable work) {
+    int taskGen;volatile boolean taskCancelled;
+    void task(Runnable work) {
         if (!begin()) return;
         final int gen=++taskGen;taskCancelled=false;
         worker.execute(() -> {
@@ -2463,13 +2134,13 @@ public class MainActivity extends Activity {
         });
     }
     /** Lets the user leave a long local task (e.g. regenerating subtitles): its result is dropped. */
-    private void cancelTask(){
+    void cancelTask(){
         if(!working)return;
         taskCancelled=true;taskGen++;
         finish("Cancelado. Puedes seguir usando la app.");
     }
 
-    private void backupMenu() {
+    void backupMenu() {
         new Sheet(this).setTitle("Copia de seguridad de Derashtudio")
                 .setItems(new String[]{"Crear copia ZIP", "Importar copia ZIP"}, (d,i) -> {
                     if (i == 0) {
@@ -2488,7 +2159,7 @@ public class MainActivity extends Activity {
                 }).setNegativeButton("Cancelar", null).show();
     }
 
-    private void chooseVideo() {
+    void chooseVideo() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("video/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -2496,7 +2167,7 @@ public class MainActivity extends Activity {
         startActivityForResult(intent, 10);
     }
 
-    private void loadWaveform(){
+    void loadWaveform(){
         // Also while a class is being processed (it used to stay empty then): it only reads a few minutes of audio.
         if(!ready||source==null||waveform==null||activePage!=editPage)return;
         final Uri uri=source;final int version=++waveformVersion;
@@ -2512,7 +2183,7 @@ public class MainActivity extends Activity {
             }catch(Exception|LinkageError e){runOnUiThread(()->{if(!isDestroyed()&&version==waveformVersion)waveform.unavailable();});}
         });
     }
-    private void applyTrim(double a,double b){
+    void applyTrim(double a,double b){
         if(!ready||working||b<=a)return;
         lastExportUri=null;
         double oldA=seconds(start),oldB=seconds(end);
@@ -2531,13 +2202,13 @@ public class MainActivity extends Activity {
         refreshCaptions();waveform.interval(a,b);player.seekTo((int)(a*1000));autosave();
         if(extendsRange&&!trimAsked){trimAsked=true;new Sheet(this).setTitle("Actualizar subtítulos").setMessage("La parte nueva del clip todavía no tiene subtítulos. Los que ya tenías se quedan. ¿Hacer los de la parte nueva?").setPositiveButton("Hacer subtítulos",(d,w)->transcribe()).setNegativeButton("Después",null).show();}
     }
-    private void shareLastExport(){
+    void shareLastExport(){
         if(lastExportUri==null&&openProjectName!=null){try{Bundle state=drafts.load(openProjectName);String uri=state==null?"":state.getString("exportUri","");if(!uri.isEmpty())lastExportUri=Uri.parse(uri);}catch(Exception ignored){}}
         if(lastExportUri==null){note("Exporta el clip primero.");return;}
         ShareTargets.video(this,lastExportUri);
     }
     /** Is this video on this device? (a clip made on the phone points to the phone's files) */
-    private boolean available(Uri u){
+    boolean available(Uri u){
         try{
             if("file".equals(u.getScheme()))return u.getPath()!=null&&new java.io.File(u.getPath()).isFile();
             try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(u,"r")){return fd!=null;}
@@ -2547,8 +2218,8 @@ public class MainActivity extends Activity {
      * The clip came from another device (Drive sync syncs edits, never videos): a YouTube clip downloads its
      * piece of the class again here; a clip from a phone video asks for the same video on this device.
      */
-    private boolean recovering;
-    private void recoverSource(Bundle state){
+    boolean recovering;
+    void recoverSource(Bundle state){
         source=null;ready=false;recovering=true;try{player.stopPlayback();}catch(Exception ignored){}
         String clip=openProjectName;
         if(clip!=null&&DriveSync.enabled(this)&&!cloudTried.contains(clip)){
@@ -2572,8 +2243,8 @@ public class MainActivity extends Activity {
         }
         recoverOther(state);
     }
-    private final java.util.Set<String> cloudTried=new java.util.HashSet<>();
-    private void recoverOther(Bundle state){
+    final java.util.Set<String> cloudTried=new java.util.HashSet<>();
+    void recoverOther(Bundle state){
         source=null;ready=false;recovering=true;
         String url=state.getString("youtube","");
         double a=parseD(state.getString("segA",""),-1),b=parseD(state.getString("segB",""),-1);
@@ -2605,12 +2276,12 @@ public class MainActivity extends Activity {
                 Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("video/*");
                 startActivityForResult(i,PICK_RECOVER);}).show();
     }
-    private void endRecover(){
+    void endRecover(){
         if(isDestroyed())return;working=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         for(android.view.View control:controls)control.setEnabled(true);editor.setBusy(false);progressPanel.busy(false);
     }
     /** If the clip's video is not here but its cloud piece is, the editor works on the piece. */
-    private Bundle fromCloud(Bundle state){
+    Bundle fromCloud(Bundle state){
         canonicalSource=null;sourceOffset=0;fragmentUri=null;
         carried.clear();for(String k:CARRY)if(state.containsKey(k))carried.putString(k,state.getString(k));
         String saved=state.getString("source");String clip=openProjectName!=null?openProjectName:state.getString("openProjectName");
@@ -2627,7 +2298,7 @@ public class MainActivity extends Activity {
         return out;
     }
     /** Back to the original video's timeline before saving. */
-    private void toCanonical(Bundle out){
+    void toCanonical(Bundle out){
         for(String k:CARRY)if(carried.containsKey(k)&&!out.containsKey(k))out.putString(k,carried.getString(k));
         if(canonicalSource==null||fragmentUri==null||source==null||!source.equals(fragmentUri))return;
         out.putString("source",canonicalSource);
@@ -2635,23 +2306,23 @@ public class MainActivity extends Activity {
         out.putString("end",fmt(CloudMedia.num(out.getString("end","0"))+sourceOffset));
         out.putInt("position",(int)(out.getInt("position",0)+sourceOffset*1000));
     }
-    private static String fmt(double v){
+    static String fmt(double v){
         String t=String.format(java.util.Locale.US,"%.3f",v);
         t=t.replaceAll("0+$","");if(t.endsWith("."))t=t.substring(0,t.length()-1);return t;
     }
-    private Bundle pendingRecover;private static final int PICK_RECOVER=94;
-    private static double parseD(String v,double d){try{return Double.parseDouble(v);}catch(Exception e){return d;}}
-    private String trimBase;private double trimBaseA,trimBaseB;private boolean trimAsked;
-    private String clipYoutube, clipOrigin;
+    Bundle pendingRecover;static final int PICK_RECOVER=94;
+    static double parseD(String v,double d){try{return Double.parseDouble(v);}catch(Exception e){return d;}}
+    String trimBase;double trimBaseA,trimBaseB;boolean trimAsked;
+    String clipYoutube, clipOrigin;
     /**
      * A clip opened from its cloud piece: the player shows the piece, but the clip is saved with the original
      * video and its times in that video (the piece starts {@code sourceOffset} seconds into it).
      */
-    private String canonicalSource;private double sourceOffset;private Uri fragmentUri;
+    String canonicalSource;double sourceOffset;Uri fragmentUri;
     /** Clip data the editor does not show but must keep (where the clip is in the class). */
-    private final Bundle carried=new Bundle();
-    private static final String[] CARRY={"segA","segB"};
-    private void loadSource(Uri uri, Bundle state) {
+    final Bundle carried=new Bundle();
+    static final String[] CARRY={"segA","segB"};
+    void loadSource(Uri uri, Bundle state) {
         if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); look.frameX = -1; look.frameY = -1; look.zoom = -1; player.setFocus(-1, -1); }
         waveformVersion++;lastExportUri=null;trackGeneration++;tracking=false;trackKey="";
         source = uri;
@@ -2688,11 +2359,11 @@ public class MainActivity extends Activity {
         player.setVideoURI(uri);
     }
 
-    private LinearLayout personRow;
-    private void paintPersonRow(){if(personRow!=null)StudioUi.rowDetailIn(personRow,look.frameX>=0?"Elegida · toca para cambiar":"Toca para elegir a quien habla");}
+    LinearLayout personRow;
+    void paintPersonRow(){if(personRow!=null)StudioUi.rowDetailIn(personRow,look.frameX>=0?"Elegida · toca para cambiar":"Toca para elegir a quien habla");}
 
     /** "Toca a la persona que habla": a frame of the class with the vertical box over the chosen person. */
-    private void pickPerson(){
+    void pickPerson(){
         if(source==null||!ready||working)return;
         final Uri uri=source;final double t=(seconds(start)+seconds(end))/2;
         progressPanel.show("Abriendo el video…");
@@ -2705,32 +2376,32 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{progressPanel.show("");if(isDestroyed())return;if(f==null){note("No se pudo leer el video.");return;}showPersonPicker(f);});
         });
     }
-    private void showPersonPicker(android.graphics.Bitmap frame){
+    void showPersonPicker(android.graphics.Bitmap frame){
         showPersonPicker(frame,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla",
             "El clip vertical se centra en ella. Con «Seguir a la persona» encendido, el cuadro la sigue a ella y no a otras caras.",
             x->{look.frameX=x;look.frameY=lastPickedY;look.zoom=lastPickedZoom;applyFocus();faceTracking.setChecked(true);paintPersonRow();lookChanged();},null);
     }
-    private void showPersonPicker(android.graphics.Bitmap one,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
+    void showPersonPicker(android.graphics.Bitmap one,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
         showPersonPicker(java.util.Collections.singletonList(one),start,title,message,done,skip);
     }
     /** Several pictures: "Otra imagen" moves to the next moment of the class (for intros where the person is not seen yet). */
     /** Only one "choose the person" screen at a time (two requests close together used to open it twice). */
-    private boolean pickerOpen;
-    private void showPersonPicker(java.util.List<android.graphics.Bitmap> frames,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
+    boolean pickerOpen;
+    void showPersonPicker(java.util.List<android.graphics.Bitmap> frames,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
         if(pickerOpen)return;
         final Runnable refill=morePictures;morePictures=null;
         pickerOpen=true;
         PersonPickerSheet.show(this,frames,start,look.zoom,refill,title,message,
             (x,y,z)->{lastPickedZoom=z;lastPickedY=y;done.accept(x);},skip,()->pickerOpen=false);
     }
-    private float lastPickedZoom=-1;
+    float lastPickedZoom=-1;
 
     /** While clips are being made: asked once, as soon as a picture of the class is ready. */
-    private final java.util.Set<String> personAsked=new java.util.HashSet<>();
+    final java.util.Set<String> personAsked=new java.util.HashSet<>();
     /** How high the face is where you tapped (found in that picture), -1 if none there. */
-    private float lastPickedY=-1;
-    private Runnable morePictures;
-    private void askPerson(ProcessingJob j){
+    float lastPickedY=-1;
+    Runnable morePictures;
+    void askPerson(ProcessingJob j){
         if(working||j==null||personAsked.contains(j.id)||PersonPicker.answered(this,j.id))return;
         java.util.List<java.io.File> files=PersonPicker.frames(this,j.id);
         if(files.isEmpty())return;
@@ -2749,17 +2420,17 @@ public class MainActivity extends Activity {
     }
 
     /** The preview framed like the export: the box you chose, or the automatic one. */
-    private void applyFocus(){if(player==null||look==null)return;if(look.zoom>0)player.setFocus(look.frameX,look.frameY,look.zoom);else player.setFocus(look.frameX,look.frameY);}
+    void applyFocus(){if(player==null||look==null)return;if(look.zoom>0)player.setFocus(look.frameX,look.frameY,look.zoom);else player.setFocus(look.frameX,look.frameY);}
 
     /** The followed face over the clip, so the preview moves like the MP4 ("Seguir a la persona"). */
-    private FaceCrop previewTrack;private String trackKey="";private boolean tracking;
-    private final java.util.LinkedHashMap<String,FaceCrop> trackCache=new java.util.LinkedHashMap<>();
-    private String waitClip;
-    private final Runnable trackWaiter=()->{
+    FaceCrop previewTrack;String trackKey="";boolean tracking;
+    final java.util.LinkedHashMap<String,FaceCrop> trackCache=new java.util.LinkedHashMap<>();
+    String waitClip;
+    final Runnable trackWaiter=()->{
         if(waitClip==null||!waitClip.equals(openProjectName)){waitClip=null;return;}
         if(Tracks.busy(waitClip)){if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona · "+Math.max(0,Tracks.progress(waitClip))+"%");}
         else{waitClip=null;ensureTrack();}};
-    private void ensureTrack(){
+    void ensureTrack(){
         if(faceTracking==null||!faceTracking.isChecked()||source==null||!ready){previewTrack=null;trackKey="";if(player!=null&&look!=null)applyFocus();return;}
         final Uri uri=source;final double a=seconds(start),b=seconds(end);final float person=look.frameX;
         String key=uri+"|"+Math.round(a*10)+"|"+Math.round(b*10)+"|"+Math.round(person*100);
@@ -2804,7 +2475,7 @@ public class MainActivity extends Activity {
     }
 
     /** Clips made before framing existed: find the speaker once, then the preview and the export center on them. */
-    private void ensureFrame(){
+    void ensureFrame(){
         // -1: never looked. -2: an older search found nobody (it looked at small pictures): try once more. -3: nobody.
         // Also clips that know where the person is left-right but not how high (from before the closer framing).
         boolean needY=look.frameX>=0&&look.frameY<0;
@@ -2820,17 +2491,17 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Gemini (optional) ----------
-    private void paintGemini(){
+    void paintGemini(){
         if(geminiRow==null)return;
         LinearLayout texts=(LinearLayout)geminiRow.getChildAt(0);
         if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(GeminiWriter.key(this).isEmpty()
             ?"Opcional · calidad tipo NotebookLM con internet":"Activada · con internet el Word lo escribe Gemini");
     }
-    private void editGemini(){SettingsSheets.gemini(this,this::paintGemini,this::note);}
+    void editGemini(){SettingsSheets.gemini(this,this::paintGemini,this::note);}
 
     // ---------- sync ----------
-    private Sheet syncSheet;private TextView syncState;
-    private void syncTapped(){
+    Sheet syncSheet;TextView syncState;
+    void syncTapped(){
         if(working)return;
         paintSync("Conectando con Google…");
         syncState=new TextView(this);syncState.setTextSize(15);syncState.setTextColor(StudioUi.MUTED);syncState.setLineSpacing(0,1.2f);
@@ -2842,9 +2513,9 @@ public class MainActivity extends Activity {
         rememberFolders();
         DriveSync.connect(this,true,this::syncDone);
     }
-    private java.util.Set<String> foldersBefore;
-    private void rememberFolders(){foldersBefore=new java.util.HashSet<>();for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))foldersBefore.add(f.id);}
-    private void syncDone(boolean ok,String message){
+    java.util.Set<String> foldersBefore;
+    void rememberFolders(){foldersBefore=new java.util.HashSet<>();for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))foldersBefore.add(f.id);}
+    void syncDone(boolean ok,String message){
         if(isDestroyed())return;
         if(!ok&&syncState==null&&DriveSync.enabled(this))Snack.show(this,"No se pudo sincronizar.","Reintentar",()->DriveSync.connect(this,true,this::syncDone));
         if(syncState!=null){syncState.setTextColor(ok?StudioUi.ACCENT:Sheet.DANGER);
@@ -2865,7 +2536,7 @@ public class MainActivity extends Activity {
         }
         if(activePage==settingsPage)note(message);
     }
-    private void paintSync(String override){
+    void paintSync(String override){
         if(syncRow==null)return;
         boolean on=DriveSync.enabled(this);
         long last=DriveSync.prefs(this).getLong("last",0);
@@ -2876,11 +2547,11 @@ public class MainActivity extends Activity {
         if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(detail);
         if(driveSwitch!=null&&override==null&&driveSwitch.isChecked()!=on){paintingSync=true;driveSwitch.setChecked(on);paintingSync=false;}
     }
-    private static String ago(long when){
+    static String ago(long when){
         long m=(System.currentTimeMillis()-when)/60000;
         return m<1?"al día":m<60?"hace "+m+" min":m<1440?"hace "+(m/60)+" h":"hace "+(m/1440)+" d";
     }
-    private void quietSync(boolean force){
+    void quietSync(boolean force){
         long now=System.currentTimeMillis();
         if(!force&&now-lastQuietSync<120000)return;
         lastQuietSync=now;
@@ -2964,7 +2635,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private boolean valid() {
+    boolean valid() {
         double a = seconds(start);
         double b = seconds(end);
         if (source == null || !ready || !Double.isFinite(a) || !Double.isFinite(b)
@@ -2975,7 +2646,7 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    private void findYouTube() {
+    void findYouTube() {
         final String url;
         try {
             url = YouTubeEngine.checkUrl(youtube.getText().toString());
@@ -3003,12 +2674,12 @@ public class MainActivity extends Activity {
         });
     }
 
-    private String time(double x) {
+    String time(double x) {
         long s = (long)x;
         return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 
-    private void showSuggestions() {
+    void showSuggestions() {
         if (searchResult == null) {
             note("Primero busca un video de YouTube.");
             return;
@@ -3032,7 +2703,7 @@ public class MainActivity extends Activity {
                 }).show();
     }
 
-    private void manualYouTube() {
+    void manualYouTube() {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         label(layout, "Inicio en segundos (video completo)");
@@ -3049,7 +2720,7 @@ public class MainActivity extends Activity {
                 }).show();
     }
 
-    private void downloadClip(double a, double b) {
+    void downloadClip(double a, double b) {
         final String url = activeUrl;
         task(() -> {
             try {
@@ -3066,7 +2737,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void prepareAll() {
+    void prepareAll() {
         if (searchResult == null || searchResult.suggestions.isEmpty() || working) return;
         final String url = activeUrl;
         final List<YouTubeEngine.Suggestion> clips = new ArrayList<>(searchResult.suggestions);
@@ -3124,13 +2795,13 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void draftsSaveQuietly(Bundle state) {
+    void draftsSaveQuietly(Bundle state) {
         try { drafts.save("autosave", state); }
         catch (Exception e) { android.util.Log.w("ClipStudio", "Autoguardado", e);
             long now=System.currentTimeMillis();if(now-lastSaveWarn>60000){lastSaveWarn=now;Snack.show(this,"No se pudo guardar el último cambio.","Reintentar",this::autosave);} }
     }
 
-    private void transcribe() {
+    void transcribe() {
         if (working || !valid()) return;
         final Uri uri = source;
         final double a = seconds(start);
@@ -3157,15 +2828,15 @@ public class MainActivity extends Activity {
         });
     }
 
-    private int chosenColor() {
+    int chosenColor() {
         return captionColor;
     }
 
-    private List<Captions.Cue> cues() {
+    List<Captions.Cue> cues() {
         return Captions.parse(caption.getText().toString(), seconds(end) - seconds(start));
     }
 
-    private void preview() {
+    void preview() {
         if (!valid()) return;
         try {
             previewCues = cues();
@@ -3179,7 +2850,7 @@ public class MainActivity extends Activity {
         player.start();
     }
 
-    private void refreshCaptions() {
+    void refreshCaptions() {
         if (editor == null) return;
         try { previewCues = cues(); }
         catch (Exception e) { previewCues = Collections.emptyList(); }
@@ -3187,7 +2858,7 @@ public class MainActivity extends Activity {
         if (captionTimeline != null) captionTimeline.refresh();
     }
 
-    private void updateOverlay(int position) {
+    void updateOverlay(int position) {
         if (style == null || color == null) return;
         int mode = style.getSelectedItemPosition();
         double t=position/1000.0-seconds(start),duration=seconds(end)-seconds(start);
@@ -3208,7 +2879,7 @@ public class MainActivity extends Activity {
     }
     static final double HOOK_SECONDS=2.0;static final int HOOK_PX=92;
 
-    private void saveProject() {
+    void saveProject() {
         if (!ready || source == null) { note("Primero abre un video."); return; }
         try {
             cues();
@@ -3219,7 +2890,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) { note("No se pudo guardar: " + e.getMessage()); }
     }
 
-    private void openProjects() {
+    void openProjects() {
         String[] names = drafts.names();
         if (names.length == 0) { note("No hay proyectos guardados."); return; }
         String[] labels = new String[names.length];
@@ -3238,8 +2909,8 @@ public class MainActivity extends Activity {
         }).show();
     }
 
-    private long lastSaveWarn;
-    private void autosave() {
+    long lastSaveWarn;
+    void autosave() {
         if (restoring || drafts == null || caption == null || (source != null && !ready)) return;
         // A clip whose video is not on this device yet is never saved over (it would lose its video).
         if (source == null && openProjectName != null && recovering) return;
@@ -3248,7 +2919,7 @@ public class MainActivity extends Activity {
     }
 
     /** The "Crear" form survives leaving the app, not only rotation. */
-    private void saveWizard() {
+    void saveWizard() {
         if (clipCount == null) return;
         getSharedPreferences("wizard", MODE_PRIVATE).edit()
             .putString("youtube", youtube.getText().toString())
@@ -3261,7 +2932,7 @@ public class MainActivity extends Activity {
             .putString("title", batchTitle.getText().toString())
             .apply();
     }
-    private void restoreWizard() {
+    void restoreWizard() {
         android.content.SharedPreferences w = getSharedPreferences("wizard", MODE_PRIVATE);
         if (!w.contains("count")) return;
         // Only the options are remembered, never the previous class's link, name or video.
@@ -3281,20 +2952,20 @@ public class MainActivity extends Activity {
     }
 
     /** By default the app's base style is used (hidden). A switch lets each person write in their own style. */
-    private void editWritingStyle() {SettingsSheets.writingStyle(this,m->{paintStyleRow();note(m);});}
-    private LinearLayout styleRow;
-    private void paintStyleRow(){
+    void editWritingStyle() {SettingsSheets.writingStyle(this,m->{paintStyleRow();note(m);});}
+    LinearLayout styleRow;
+    void paintStyleRow(){
         if(styleRow==null)return;LinearLayout t=(LinearLayout)styleRow.getChildAt(0);
         if(t.getChildCount()>1)((TextView)t.getChildAt(1)).setText(WritingStyle.usesOwn(this)?"Tu propio estilo":"Estilo de la app · toca para usar el tuyo");
     }
 
     /** Two clear boxes (how it is heard / how it is written) and the saved list below. */
-    private void editDictionary() {SettingsSheets.dictionary(this,getPreferences(MODE_PRIVATE),this::applyDictionaryToClips);}
+    void editDictionary() {SettingsSheets.dictionary(this,getPreferences(MODE_PRIVATE),this::applyDictionaryToClips);}
 
-    private EditText dictionaryField(LinearLayout form,String label,String hint){return SettingsSheets.field(this,form,label,hint);}
+    EditText dictionaryField(LinearLayout form,String label,String hint){return SettingsSheets.field(this,form,label,hint);}
 
     /** Fixes words in the clips that already exist, not only in future transcriptions. */
-    private void applyDictionaryToClips(){
+    void applyDictionaryToClips(){
         String rules=getPreferences(MODE_PRIVATE).getString("dictionary","");
         int fixed=0;
         for(String name:drafts.names()){
@@ -3311,8 +2982,8 @@ public class MainActivity extends Activity {
         note(fixed==0?"Diccionario guardado.":"Diccionario guardado · se corrigieron "+(fixed==1?"1 clip":fixed+" clips")+".");
     }
 
-    private boolean proxyAccepted;
-    private void render(boolean sample) {
+    boolean proxyAccepted;
+    void render(boolean sample) {
         if (working || !valid()) return;
         // The original video is on the other device: only the light cloud copy (720p) is here. Said before exporting,
         // so a lower-quality MP4 is never a surprise.
@@ -3371,7 +3042,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void startExport(Uri uri, double a, double b, List<Captions.Cue> parsed,
+    void startExport(Uri uri, double a, double b, List<Captions.Cue> parsed,
                              int tint, int mode, int fontIndex, FaceCrop crop, boolean sample) {
         try {
             exporter.look(look).start(uri, a, b, parsed, tint, mode, fontIndex, crop, sample, new ExportEngine.Listener() {
@@ -3413,7 +3084,7 @@ public class MainActivity extends Activity {
         out.putInt("activePage",activePage==createPage?1:activePage==editPage?2:activePage==resultsPage?3:activePage==settingsPage?4:0);
     }
 
-    private Bundle snapshot() {
+    Bundle snapshot() {
         Bundle out = new Bundle();
         if (source != null) out.putString("source", source.toString());
         out.putString("start", start.getText().toString());
@@ -3453,7 +3124,7 @@ public class MainActivity extends Activity {
         return out;
     }
 
-    private void restore(Bundle original) {
+    void restore(Bundle original) {
         Bundle state = fromCloud(original);
         restoring = true;
         activeTitle=state.getString("clipTitle","");activeReason=state.getString("clipReason","");activeGroup=state.getString("clipGroup","");
