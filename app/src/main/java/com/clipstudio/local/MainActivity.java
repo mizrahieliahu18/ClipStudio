@@ -1469,6 +1469,25 @@ public class MainActivity extends Activity {
         showPage(folderPage);StudioUi.stagger(folderPage);
     }
 
+    /** Covers on screen, to show how far the following of each clip is. */
+    private final java.util.Map<String,android.view.View[]> coverViews=new java.util.HashMap<>();
+    private boolean coversListening;
+    private void paintCover(String clip){
+        android.view.View[] v=coverViews.get(clip);if(v==null)return;
+        android.widget.ImageView thumb=(android.widget.ImageView)v[0];TextView pct=(TextView)v[1];
+        int p=Tracks.progress(clip);
+        if(p<0){
+            boolean wasBusy=thumb.getColorFilter()!=null;
+            thumb.setColorFilter(null);pct.setText("");
+            // Just finished: the cover is made again, framed on the person.
+            if(wasBusy){Bundle st=null;try{st=drafts.load(clip);}catch(Exception ignored){}final Bundle fs=st;
+                if(fs!=null)Thumbs.into(thumb,()->ProjectFolders.clipCover(getApplicationContext(),clip,fs));}
+        }else{
+            android.graphics.ColorMatrix m=new android.graphics.ColorMatrix();m.setSaturation(p/100f);
+            thumb.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));pct.setText(p+"%");
+        }
+        if(!coversListening){coversListening=true;Tracks.listen(()->{for(String k:new java.util.ArrayList<>(coverViews.keySet()))paintCover(k);});}
+    }
     private void clipItem(LinearLayout list,String clip){
         try{
             Bundle state=drafts.load(clip);if(state==null)return;
@@ -1477,8 +1496,18 @@ public class MainActivity extends Activity {
             item.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,14));
             android.widget.ImageView thumb=new android.widget.ImageView(this);thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
             thumb.setBackground(StudioUi.shape(this,StudioUi.BORDER,0,10));thumb.setClipToOutline(true);
-            item.addView(thumb,new LinearLayout.LayoutParams(StudioUi.dp(this,54),StudioUi.dp(this,96)));
+            // While the person is still being followed, the cover is grey, fills with color as it goes and shows the
+            // percent; the clip opens at 100 %.
+            android.widget.FrameLayout cover=new android.widget.FrameLayout(this);
+            cover.addView(thumb,new android.widget.FrameLayout.LayoutParams(-1,-1));
+            TextView pctView=new TextView(this);pctView.setTextColor(0xffffffff);pctView.setTextSize(15);pctView.setGravity(Gravity.CENTER);
+            pctView.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));pctView.setShadowLayer(dp(3),0,0,0xcc000000);
+            cover.addView(pctView,new android.widget.FrameLayout.LayoutParams(-1,-1));
+            item.addView(cover,new LinearLayout.LayoutParams(StudioUi.dp(this,54),StudioUi.dp(this,96)));
             Thumbs.into(thumb,()->ProjectFolders.clipCover(getApplicationContext(),clip,state));
+            Tracks.want(this,clip,state);
+            coverViews.put(clip,new android.view.View[]{thumb,pctView});
+            paintCover(clip);
             LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(StudioUi.dp(this,12),0,0,0);
             String title=state.getString("clipTitle","");if(title.trim().isEmpty())title="Clip";
             TextView t=new TextView(this);t.setText(title);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setMaxLines(2);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));texts.addView(t);
@@ -1489,7 +1518,10 @@ public class MainActivity extends Activity {
             TextView d=new TextView(this);d.setText(where.isEmpty()?Math.round(b-a)+" s"+(first.isEmpty()?"":" · "+first):where);d.setTextSize(13);d.setTextColor(StudioUi.MUTED);d.setMaxLines(2);d.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(d);
             item.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
             item.addView(cloudIcon(()->{try{return CloudMedia.state(this,clip,drafts.load(clip));}catch(Exception e){return CloudMedia.State.OFF;}}),new LinearLayout.LayoutParams(dp(22),dp(22)));
-            Runnable open=()->{if(working)return;openClip(clip,state);};
+            Runnable open=()->{if(working)return;
+                int p=Tracks.progress(clip);
+                if(p>=0){Snack.show(this,"Preparando el clip para seguir a la persona · "+p+"%",null,null);return;}
+                openClip(clip,state);};
             final ProjectFolders.Folder owner=currentFolder;
             TextView up=new TextView(this),down=new TextView(this);
             Runnable paintVote=()->{int v=ClipFeedback.vote(this,clip);up.setAlpha(v>0?1f:0.35f);down.setAlpha(v<0?1f:0.35f);};
@@ -2828,6 +2860,11 @@ public class MainActivity extends Activity {
     /** The followed face over the clip, so the preview moves like the MP4 ("Seguir a la persona"). */
     private FaceCrop previewTrack;private String trackKey="";private boolean tracking;
     private final java.util.LinkedHashMap<String,FaceCrop> trackCache=new java.util.LinkedHashMap<>();
+    private String waitClip;
+    private final Runnable trackWaiter=()->{
+        if(waitClip==null||!waitClip.equals(openProjectName)){waitClip=null;return;}
+        if(Tracks.busy(waitClip)){if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona · "+Math.max(0,Tracks.progress(waitClip))+"%");}
+        else{waitClip=null;ensureTrack();}};
     private void ensureTrack(){
         if(faceTracking==null||!faceTracking.isChecked()||source==null||!ready){previewTrack=null;trackKey="";if(player!=null&&look!=null)applyFocus();return;}
         final Uri uri=source;final double a=seconds(start),b=seconds(end);final float person=look.frameX;
@@ -2835,7 +2872,15 @@ public class MainActivity extends Activity {
         if(key.equals(trackKey)||tracking)return;
         // Already followed in this session (same clip, trim and person): no need to look again.
         FaceCrop known=trackCache.get(key);
-        if(known!=null){previewTrack=known;trackKey=key;return;}
+        if(known==null)known=Tracks.stored(this,openProjectName,Tracks.key(uri.toString(),a,b,person));
+        if(known!=null){previewTrack=known;trackKey=key;trackCache.put(key,known);return;}
+        // The background follow is on this clip right now: wait for it instead of looking twice.
+        if(openProjectName!=null&&Tracks.busy(openProjectName)){
+            waitClip=openProjectName;
+            if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona · "+Math.max(0,Tracks.progress(waitClip))+"%");
+            Tracks.listen(trackWaiter);
+            return;
+        }
         tracking=true;
         if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona…");
         final int gen=trackGeneration;
@@ -2858,7 +2903,7 @@ public class MainActivity extends Activity {
                 if(uri.equals(source)&&!player.isPlaying())player.reload();
                 if(isDestroyed()||!uri.equals(source))return;
                 previewTrack=track!=null&&track.foundFace()?track:null;trackKey=key;
-                if(previewTrack!=null){trackCache.put(key,previewTrack);if(trackCache.size()>8)trackCache.remove(trackCache.keySet().iterator().next());}
+                if(previewTrack!=null){trackCache.put(key,previewTrack);Tracks.store(this,openProjectName,Tracks.key(uri.toString(),a,b,person),previewTrack);if(trackCache.size()>8)trackCache.remove(trackCache.keySet().iterator().next());}
                 // The trim or the person may have changed while it looked: look again.
                 handler.post(this::ensureTrack);});
         });
@@ -3548,7 +3593,9 @@ public class MainActivity extends Activity {
             return;
         }
         // The preview already followed the person through this clip: the same path, no second look (it took a while).
-        final FaceCrop ready = trackCache.get(uri+"|"+Math.round(a*10)+"|"+Math.round(seconds(end)*10)+"|"+Math.round(look.frameX*100));
+        FaceCrop known = trackCache.get(uri+"|"+Math.round(a*10)+"|"+Math.round(seconds(end)*10)+"|"+Math.round(look.frameX*100));
+        if (known == null) known = Tracks.stored(this, openProjectName, Tracks.key(uri.toString(), a, seconds(end), look.frameX));
+        final FaceCrop ready = known;
         final float wantZoom = look.zoom;
         (ready != null ? frameWorker : worker).execute(() -> {
             FaceCrop crop = null;

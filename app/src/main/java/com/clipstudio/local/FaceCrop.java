@@ -232,6 +232,25 @@ final class FaceCrop implements MatrixTransformation {
     }
 
     float zoom() { return zoom; }
+    /** Kept on disk so a clip is followed once, not every time it is opened or exported. */
+    String save() {
+        StringBuilder b = new StringBuilder();
+        b.append(how).append('\n').append(zoom).append('\n').append(foundFace).append('\n');
+        for (int i = 0; i < times.length; i++) b.append(times[i]).append(',').append(xs[i]).append(',').append(ys[i]).append('\n');
+        return b.toString();
+    }
+    static FaceCrop load(String text) {
+        try {
+            String[] lines = text.split("\n");
+            int n = lines.length - 3;
+            if (n < 1) return null;
+            long[] t = new long[n]; float[] x = new float[n], y = new float[n];
+            for (int i = 0; i < n; i++) { String[] p = lines[i + 3].split(","); t[i] = Long.parseLong(p[0]); x[i] = Float.parseFloat(p[1]); y[i] = Float.parseFloat(p[2]); }
+            FaceCrop f = new FaceCrop(t, x, y, Boolean.parseBoolean(lines[2]));
+            f.how = lines[0]; f.zoom = Float.parseFloat(lines[1]);
+            return f;
+        } catch (Exception e) { return null; }
+    }
     /** The same path for an export, with its own closeness (the preview's copy stays as it is). */
     FaceCrop copyWithZoom(float z) { FaceCrop f = new FaceCrop(times, xs, ys, foundFace); f.zoom = zoom; f.how = how; return f.zoom(z); }
     /** The closeness you chose with the box (wins over the automatic one). */

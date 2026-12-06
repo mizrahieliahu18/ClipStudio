@@ -351,6 +351,20 @@ final class ProjectFolders {
         double start = 0;
         try { start = Double.parseDouble(here.getString("start", "0")); } catch (Exception ignored) { }
         Bitmap made = frame(c, here.getString("source", ""), start + 1);
+        // Framed like the clip: on the person (where the follow found them, or the one you chose), not the middle.
+        if (made != null && made.getWidth() > made.getHeight()) {
+            float x = state.getFloat("frameX", -1f);
+            try {
+                Object[] plan = Tracks.plan(c, name, state);
+                FaceCrop track = plan == null ? null : Tracks.stored(c, name, (String) plan[4]);
+                if (track != null) x = track.xAt(1_000_000);
+            } catch (Exception ignored) { }
+            if (x < 0) x = .5f;
+            int w = Math.min(made.getWidth(), Math.round(made.getHeight() * 9f / 16f));
+            int left = Math.max(0, Math.min(made.getWidth() - w, Math.round(x * made.getWidth() - w / 2f)));
+            Bitmap cut = Bitmap.createBitmap(made, left, 0, w, made.getHeight());
+            if (cut != made) { made.recycle(); made = cut; }
+        }
         if (made != null) save(made, cache);
         return made;
     }
