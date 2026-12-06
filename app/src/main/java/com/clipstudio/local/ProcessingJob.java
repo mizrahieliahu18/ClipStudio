@@ -47,6 +47,12 @@ final class ProcessingJob {
     static synchronized int enqueue(Context c,JSONObject options)throws Exception{
         JSONArray q=queue(c);options.put("queuedAt",System.currentTimeMillis());q.put(options);saveQueue(c,q);return q.length();
     }
+    /** A job waiting in line moves one place up (-1) or down (+1). */
+    static synchronized void move(Context c,int index,int by)throws Exception{
+        JSONArray q=queue(c);int to=index+by;
+        if(index<0||index>=q.length()||to<0||to>=q.length())return;
+        Object a=q.get(index);q.put(index,q.get(to));q.put(to,a);saveQueue(c,q);
+    }
     static synchronized void unqueue(Context c,int index)throws Exception{
         JSONArray q=queue(c),out=new JSONArray();
         for(int i=0;i<q.length();i++)if(i!=index)out.put(q.get(i));

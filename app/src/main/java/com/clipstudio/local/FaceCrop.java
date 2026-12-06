@@ -42,10 +42,16 @@ final class FaceCrop implements MatrixTransformation {
 
     /** @param person where the chosen person is (0..1, -1 = not chosen): the face nearest to them is followed. */
     static FaceCrop scan(Context context, Uri uri, double start, double end, float person,
-                         YouTubeEngine.Status status) throws Exception {
+                         YouTubeEngine.Status status) throws Exception { return scan(context, uri, start, end, person, status, null); }
+    /** How the person was followed: "cuerpo", "cara" (the body model didn't find them) or "" (nobody). */
+    String how = "";
+    static FaceCrop scan(Context context, Uri uri, double start, double end, float person,
+                         YouTubeEngine.Status status, java.util.function.Consumer<FaceCrop> partial) throws Exception {
         // First the whole body (profile, back, walking): the face detector below only sees faces from the front.
-        BodyTrack.Samples body = BodyTrack.scan(context, uri, start, end, person, status);
-        if (body != null && body.found >= Math.max(2, body.times.length * .3)) return follow(body);
+        BodyTrack.Samples body = BodyTrack.scan(context, uri, start, end, person, status,
+                partial == null ? null : p -> partial.accept(follow(p)));
+        if (body != null && body.found >= Math.max(2, body.times.length * .3)) { FaceCrop f = follow(body); f.how = "cuerpo"; return f; }
+        if (body != null && BodyTrack.lastError.isEmpty()) BodyTrack.lastError = "lo vio en " + body.found + " de " + body.times.length + " momentos";
         List<Long> times = new ArrayList<>();
         List<Float> xs = new ArrayList<>(), ys = new ArrayList<>(), seen = new ArrayList<>();
         float x = person >= 0 ? person : .5f, y = .5f;
@@ -121,6 +127,7 @@ final class FaceCrop implements MatrixTransformation {
         // Small wobbles (under 3 % of the width) do not move the box.
         for (int i = 1; i < px.length; i++) if (Math.abs(px[i] - px[i - 1]) < .03f) px[i] = px[i - 1];
         FaceCrop crop = new FaceCrop(ts, px, py, found);
+        crop.how = found ? "cara" : "";
         // How low the face usually is decides how close the camera comes.
         if (!seen.isEmpty()) { java.util.Collections.sort(seen); crop.zoom = zoomFor(seen.get(seen.size() / 2)); }
         return crop;
@@ -225,6 +232,8 @@ final class FaceCrop implements MatrixTransformation {
     }
 
     float zoom() { return zoom; }
+    /** The same path for an export, with its own closeness (the preview's copy stays as it is). */
+    FaceCrop copyWithZoom(float z) { FaceCrop f = new FaceCrop(times, xs, ys, foundFace); f.zoom = zoom; f.how = how; return f.zoom(z); }
     /** The closeness you chose with the box (wins over the automatic one). */
     FaceCrop zoom(float z) { if (z > 0) zoom = Math.max(1f, Math.min(2f, z)); return this; }
     /** Face height at this moment (0..1), for the preview. */

@@ -206,6 +206,10 @@ public class MainActivity extends Activity {
         tabBar = new StudioUi.TabBar(this);
         shellRoot = StudioUi.shell(this, scroll, progressPanel, tabBar);
         progressPanel.onCancel(this::confirmCancel);
+        // The mini bar's own button: pause what runs, or pick a stopped job back up.
+        progressPanel.onAction(()->{
+            if(ProcessingService.running){ProcessingService.pause(this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());progressPanel.cancelVisible(false);}
+            else{ProcessingJob pj=ProcessingJob.read(this);if(pj!=null&&pj.pending())try{startProcessing();}catch(Exception e){note(e.getMessage());}}});
         progressPanel.setOnClickListener(v -> {
             if (working) { new Sheet(this).setTitle("¿Cancelar?").setMessage("Se detiene lo que se está haciendo en esta pantalla. Lo guardado no se pierde.")
                     .setNegativeButton("Seguir esperando", null).setPositiveButton("Cancelar", (d, w) -> cancelTask()).show(); return; }
@@ -1148,6 +1152,7 @@ public class MainActivity extends Activity {
     private void jobMenu(){
         ProcessingJob j=ProcessingJob.read(this);
         if(j==null){note("No hay una tarea pendiente.");return;}
+        if(ProcessingService.running||j.pending()||ProcessingJob.queue(this).length()>0){taskPanel();return;}
         String message=j.data.optString("message");
         org.json.JSONArray line=ProcessingJob.queue(this);
         Sheet d=new Sheet(this).setTitle("Procesamiento").setMessage(message+(line.length()>0?"\n\nEn la fila: "+queueTitles(line):"")).setNeutralButton("Cerrar",null);
@@ -1176,6 +1181,76 @@ public class MainActivity extends Activity {
         for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);if(o==null)continue;if(b.length()>0)b.append(", ");
             b.append(o.optString("title",o.optString("kind").equals("export")?"Exportar clips":"Tarea"));}
         return b.toString();
+    }
+    /**
+     * Tapping the mini bar: what is being done now (pause or resume, cancel) and the line after it, which you can
+     * reorder or trim.
+     */
+    private void taskPanel(){
+        ProcessingJob j=ProcessingJob.read(this);
+        org.json.JSONArray q=ProcessingJob.queue(this);
+        boolean running=ProcessingService.running,pending=j!=null&&j.pending();
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        final Sheet[] sheet=new Sheet[1];
+        Runnable again=()->{if(sheet[0]!=null)sheet[0].dismiss();handler.postDelayed(this::taskPanel,220);};
+        if(j!=null&&(running||pending)){
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(14),dp(12),dp(14),dp(10));
+            boolean stopped=!running||ProcessingService.stopping;
+            card.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,stopped?StudioUi.ALERT:0,14));
+            LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name=new TextView(this);name.setText(j.data.optString("title",j.data.optString("projectName","Tarea")));name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
+            name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+            int pct=Math.max(0,j.data.optInt("overallPercent",0));
+            TextView pv=new TextView(this);pv.setText(pct+"%");pv.setTextSize(14);pv.setTextColor(stopped?StudioUi.ALERT:StudioUi.ACCENT);top.addView(pv);
+            card.addView(top);
+            ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress(pct);
+            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(stopped?StudioUi.ALERT:StudioUi.ACCENT));
+            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(StudioUi.TRACK));
+            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(4));bp.topMargin=dp(8);bp.bottomMargin=dp(8);card.addView(bar,bp);
+            TextView detail=new TextView(this);
+            String msg=j.data.optString("message").replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","");
+            detail.setText(running?(j.data.optString("eta","").isEmpty()?msg:j.data.optString("eta")+" · "+msg):(j.data.optString("state").equals("error")?"Se detuvo por un error":"En pausa"));
+            detail.setTextSize(13);detail.setTextColor(StudioUi.MUTED);detail.setMaxLines(2);card.addView(detail);
+            LinearLayout buttons=new LinearLayout(this);buttons.setGravity(Gravity.END);buttons.setPadding(0,dp(6),0,0);
+            TextView pause=new TextView(this);pause.setText(running?"Pausar":"Reanudar");pause.setTextSize(14);pause.setTextColor(StudioUi.TEXT);pause.setPadding(dp(12),dp(10),dp(12),dp(10));
+            pause.setOnClickListener(v->{if(ProcessingService.running){ProcessingService.pause(this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());progressPanel.cancelVisible(false);}
+                else try{startProcessing();}catch(Exception e){note(e.getMessage());}
+                if(sheet[0]!=null)sheet[0].dismiss();});
+            TextView cancel=new TextView(this);cancel.setText("Cancelar");cancel.setTextSize(14);cancel.setTextColor(StudioUi.ALERT);cancel.setPadding(dp(12),dp(10),dp(4),dp(10));
+            cancel.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();confirmCancel();});
+            if(!ProcessingService.stopping)buttons.addView(pause);buttons.addView(cancel);
+            card.addView(buttons);
+            box.addView(card);
+        }
+        if(q.length()>0){
+            TextView head=new TextView(this);head.setText("En fila");head.setTextSize(13);head.setTextColor(StudioUi.MUTED);head.setPadding(dp(2),dp(18),0,dp(4));box.addView(head);
+            for(int i=0;i<q.length();i++){
+                org.json.JSONObject o=q.optJSONObject(i);String k=o==null?"":o.optString("kind");
+                String what=k.equals("export")?"Exportar clips":k.equals("word")?"Word":k.equals("redo")?"Rehacer clip":"Clase";
+                String title=o==null?"Tarea":o.optString("title",what);
+                LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(52));
+                TextView t=new TextView(this);t.setText((i+1)+". "+(title.equals(what)?what:what+" · "+title));t.setTextSize(14);t.setTextColor(StudioUi.TEXT);
+                t.setMaxLines(1);t.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+                final int at=i;
+                int[] icons={R.drawable.ic_up,R.drawable.ic_down,R.drawable.ic_close};
+                String[] names={"Subir","Bajar","Quitar de la fila"};
+                for(int b=0;b<3;b++){
+                    if(b==0&&i==0)continue;if(b==1&&i==q.length()-1)continue;
+                    ImageView iv=new ImageView(this);iv.setImageResource(icons[b]);iv.setPadding(dp(10),dp(10),dp(10),dp(10));
+                    iv.setImageTintList(android.content.res.ColorStateList.valueOf(b==2?StudioUi.ALERT:StudioUi.MUTED));iv.setContentDescription(names[b]);
+                    final int which=b;
+                    iv.setOnClickListener(v->{StudioUi.haptic(v,false);try{if(which==2)ProcessingJob.unqueue(this,at);else ProcessingJob.move(this,at,which==0?-1:1);}catch(Exception e){note(e.getMessage());}
+                        refreshJob();again.run();});
+                    row.addView(iv,new LinearLayout.LayoutParams(dp(44),dp(44)));
+                }
+                box.addView(row);
+                if(i<q.length()-1){android.view.View line=new android.view.View(this);line.setBackgroundColor(StudioUi.TRACK);box.addView(line,new LinearLayout.LayoutParams(-1,Math.max(1,dp(1)/2)));}
+            }
+            if(!running&&!pending){TextView start=new TextView(this);start.setText("Empezar la fila");start.setTextSize(14);start.setTextColor(StudioUi.ACCENT);start.setPadding(dp(2),dp(14),0,dp(4));
+                start.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();startProcessing();});box.addView(start);}
+        }
+        sheet[0]=new Sheet(this).setTitle(running?"Trabajando ahora":pending?"Tarea detenida":"En la fila").setView(box).setNegativeButton("Cerrar",null);
+        sheet[0].show();
     }
     /** The jobs waiting their turn; tap one to take it out of the line. */
     private void showQueue(){
@@ -2752,23 +2827,38 @@ public class MainActivity extends Activity {
 
     /** The followed face over the clip, so the preview moves like the MP4 ("Seguir a la persona"). */
     private FaceCrop previewTrack;private String trackKey="";private boolean tracking;
+    private final java.util.LinkedHashMap<String,FaceCrop> trackCache=new java.util.LinkedHashMap<>();
     private void ensureTrack(){
         if(faceTracking==null||!faceTracking.isChecked()||source==null||!ready){previewTrack=null;trackKey="";if(player!=null&&look!=null)applyFocus();return;}
         final Uri uri=source;final double a=seconds(start),b=seconds(end);final float person=look.frameX;
         String key=uri+"|"+Math.round(a*10)+"|"+Math.round(b*10)+"|"+Math.round(person*100);
         if(key.equals(trackKey)||tracking)return;
+        // Already followed in this session (same clip, trim and person): no need to look again.
+        FaceCrop known=trackCache.get(key);
+        if(known!=null){previewTrack=known;trackKey=key;return;}
         tracking=true;
         if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona…");
         final int gen=trackGeneration;
         worker.execute(()->{
             FaceCrop t=null;
             // Another clip opened meanwhile: stop looking at this one (it held up the next clip for a minute).
-            try{t=FaceCrop.scan(this,uri,a,b,person,x->{if(gen!=trackGeneration)throw new java.util.concurrent.CancellationException();});}catch(Exception ignored){}
+            try{t=FaceCrop.scan(this,uri,a,b,person,x->{if(gen!=trackGeneration)throw new java.util.concurrent.CancellationException();
+                    // The percentage, so you can see it is working.
+                    java.util.regex.Matcher pm=java.util.regex.Pattern.compile("(\\d+)%").matcher(x);
+                    if(pm.find()){String pct=pm.group(1);runOnUiThread(()->{if(gen==trackGeneration&&tapHintView instanceof TextView)((TextView)tapHintView).setText("Siguiendo a la persona · "+pct+"%");});}},
+                // What is known so far: the preview already follows the first part of the clip.
+                part->runOnUiThread(()->{if(gen==trackGeneration&&uri.equals(source)&&part.foundFace())previewTrack=part;}));}catch(Exception ignored){}
             final FaceCrop track=t;
-            runOnUiThread(()->{if(gen!=trackGeneration)return;tracking=false;if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Toca el video para reproducir o pausar");
+            runOnUiThread(()->{if(gen!=trackGeneration)return;tracking=false;
+                if(tapHintView instanceof TextView)((TextView)tapHintView).setText(track==null||!track.foundFace()
+                    ?"No se encontró a la persona"+(BodyTrack.lastError.isEmpty()?"":" ("+BodyTrack.lastError+")")
+                    :"cara".equals(track.how)?"Siguiendo su cara"+(BodyTrack.lastError.isEmpty()?"":" (cuerpo: "+BodyTrack.lastError+")")
+                    :"Siguiendo a la persona ✓");
+                handler.postDelayed(()->{if(!tracking&&tapHintView instanceof TextView)((TextView)tapHintView).setText("Toca el video para reproducir o pausar");},6000);
                 if(uri.equals(source)&&!player.isPlaying())player.reload();
                 if(isDestroyed()||!uri.equals(source))return;
                 previewTrack=track!=null&&track.foundFace()?track:null;trackKey=key;
+                if(previewTrack!=null){trackCache.put(key,previewTrack);if(trackCache.size()>8)trackCache.remove(trackCache.keySet().iterator().next());}
                 // The trim or the person may have changed while it looked: look again.
                 handler.post(this::ensureTrack);});
         });
@@ -3457,10 +3547,13 @@ public class MainActivity extends Activity {
             startExport(uri, a, b, parsed, tint, mode, fontIndex, null, sample);
             return;
         }
-        worker.execute(() -> {
+        // The preview already followed the person through this clip: the same path, no second look (it took a while).
+        final FaceCrop ready = trackCache.get(uri+"|"+Math.round(a*10)+"|"+Math.round(seconds(end)*10)+"|"+Math.round(look.frameX*100));
+        final float wantZoom = look.zoom;
+        (ready != null ? frameWorker : worker).execute(() -> {
             FaceCrop crop = null;
             try {
-                crop = FaceCrop.scan(this, uri, a, b, look.frameX, this::note).zoom(look.zoom);
+                crop = ready != null ? ready.copyWithZoom(wantZoom) : FaceCrop.scan(this, uri, a, b, look.frameX, this::note).zoom(look.zoom);
             } catch (Exception e) {
                 android.util.Log.w("ClipStudio", "Face tracking; centered fallback", e);
             }

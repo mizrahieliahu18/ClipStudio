@@ -32,9 +32,17 @@ final class BodyTrack {
     }
 
     private static final String MODEL = "pose_landmarker_lite.task";
+    /** Why the body model could not run the last time (shown in the editor), or "". */
+    static volatile String lastError = "";
 
     /** @return null when the body model can't run here (then the face detector is used). */
     static Samples scan(Context context, Uri uri, double start, double end, float person, YouTubeEngine.Status status) {
+        return scan(context, uri, start, end, person, status, null);
+    }
+    /** @param partial gets what is known so far every few seconds of the clip (the preview follows while it looks). */
+    static Samples scan(Context context, Uri uri, double start, double end, float person, YouTubeEngine.Status status,
+                        java.util.function.Consumer<Samples> partial) {
+        lastError = "";
         PoseLandmarker marker;
         try {
             BaseOptions base = BaseOptions.builder().setModelAssetPath(MODEL).setDelegate(Delegate.CPU).build();
@@ -42,7 +50,7 @@ final class BodyTrack {
                     .setBaseOptions(base).setRunningMode(RunningMode.VIDEO).setNumPoses(4)
                     .setMinPoseDetectionConfidence(.4f).setMinPosePresenceConfidence(.4f).setMinTrackingConfidence(.4f)
                     .build());
-        } catch (Throwable e) { return null; }
+        } catch (Throwable e) { lastError = String.valueOf(e.getMessage()); return null; }
         double length = Math.max(.1, end - start);
         // Four looks a second (enough to follow someone walking), at most 240 in a clip.
         int count = Math.max(2, Math.min(240, (int) Math.ceil(length / .25) + 1));
@@ -58,6 +66,7 @@ final class BodyTrack {
                 double t = Math.min(Math.max(0, length - .04), i * length / (count - 1));
                 s.times[i] = Math.round(t * 1000000);
                 status.set("Siguiendo a la persona · " + (i + 1) + "/" + count + " (" + (100 * i / count) + "%)");
+                if (partial != null && i > 0 && i % 12 == 0 && s.found >= 2) partial.accept(copy(s, i));
                 Bitmap frame = null;
                 try {
                     frame = retriever.getScaledFrameAtTime(Math.round((start + t) * 1000000), MediaMetadataRetriever.OPTION_CLOSEST, 640, 640);
@@ -107,13 +116,22 @@ final class BodyTrack {
                         else for (int k = 0; k < signature.length; k++) signature[k] = .9f * signature[k] + .1f * colors[best][k];
                     }
                 } catch (java.util.concurrent.CancellationException e) { throw e;
-                } catch (Exception ignored) {
+                } catch (Exception e) { if (lastError.isEmpty()) lastError = String.valueOf(e.getMessage());
                 } finally { if (frame != null) frame.recycle(); }
             }
         } catch (java.util.concurrent.CancellationException e) { marker.close(); throw e;
-        } catch (Exception e) { marker.close(); return null; }
+        } catch (Exception e) { marker.close(); lastError = String.valueOf(e.getMessage()); return null; }
         marker.close();
         return s;
+    }
+
+    /** The first {@code n} looks. */
+    private static Samples copy(Samples s, int n) {
+        Samples c = new Samples();
+        c.times = java.util.Arrays.copyOf(s.times, n); c.x = java.util.Arrays.copyOf(s.x, n); c.y = java.util.Arrays.copyOf(s.y, n);
+        c.left = java.util.Arrays.copyOf(s.left, n); c.right = java.util.Arrays.copyOf(s.right, n); c.seen = java.util.Arrays.copyOf(s.seen, n);
+        c.aspect = s.aspect; c.found = 0; for (int i = 0; i < n; i++) if (c.seen[i]) c.found++;
+        return c;
     }
 
     private static boolean ok(NormalizedLandmark l) {

@@ -345,10 +345,19 @@ final class StudioUi {
         final TextView message;
         final ProgressBar bar;
         final TextView cancel;
-        private Runnable onCancel;
-        /** Shows "Cancelar" while a background job is running or stopped; null hides it. */
-        void onCancel(Runnable r) { onCancel = r; cancel.setOnClickListener(r == null ? null : v -> r.run()); }
-        void cancelVisible(boolean on) { cancel.setVisibility(on && onCancel != null ? VISIBLE : GONE); }
+        /** Mini bar: what kind of state (working / stopped) on the left, pause or resume on the right. */
+        final ImageView icon, action;
+        private Runnable onCancel, onAction;
+        /** Cancel lives in the panel that opens with a tap; the bar itself keeps one button: pause or resume. */
+        void onCancel(Runnable r) { onCancel = r; }
+        void onAction(Runnable r) { onAction = r; action.setOnClickListener(r == null ? null : v -> { haptic(v, false); r.run(); }); }
+        void cancelVisible(boolean on) { action.setVisibility(on && onAction != null ? VISIBLE : GONE); }
+        private void paintIcons() {
+            icon.setImageResource(alerting ? R.drawable.ic_alert : R.drawable.ic_sync);
+            icon.setImageTintList(ColorStateList.valueOf(alerting ? ALERT : ACCENT));
+            action.setImageResource(alerting ? R.drawable.ic_play : R.drawable.ic_pause);
+            action.setContentDescription(alerting ? "Reanudar" : "Pausar");
+        }
         /** Nothing left to show (the job was discarded or finished): the red stopped card goes away. */
         void clearStopped() { if (alerting) { alert(false); cancelVisible(false); if (!busy) setVisibility(GONE); } }
         private boolean busy;
@@ -368,14 +377,23 @@ final class StudioUi {
             message.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout top = new LinearLayout(c);
             top.setGravity(Gravity.CENTER_VERTICAL);
+            icon = new ImageView(c);
+            LayoutParams icp = new LayoutParams(dp(c, 20), dp(c, 20));
+            icp.rightMargin = dp(c, 10);
+            top.addView(icon, icp);
             top.addView(message, new LayoutParams(0, -2, 1));
+            action = new ImageView(c);
+            action.setPadding(dp(c, 10), dp(c, 10), dp(c, 6), dp(c, 10));
+            action.setImageTintList(ColorStateList.valueOf(TEXT));
+            action.setVisibility(GONE);
+            top.addView(action, new LayoutParams(dp(c, 40), dp(c, 40)));
             // "Cancelar" right on the bar: stops the job and throws it away (asks first).
             cancel = new TextView(c);
             cancel.setText("Cancelar"); cancel.setTextSize(13); cancel.setTextColor(ALERT);
             cancel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             cancel.setPadding(dp(c, 12), dp(c, 6), 0, dp(c, 6));
             cancel.setVisibility(GONE);
-            top.addView(cancel);
+            paintIcons();
             addView(top, new LayoutParams(-1, -2));
             bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);
@@ -395,6 +413,7 @@ final class StudioUi {
             removeCallbacks(hide);
             if (active) setVisibility(VISIBLE); else postDelayed(hide, 4000);
             bar.setVisibility(active ? VISIBLE : GONE);
+            icon.setVisibility(active || alerting ? VISIBLE : GONE);
             if (active) { bar.setProgress(0); bar.setIndeterminate(true); }
         }
         void show(String text) {
@@ -412,6 +431,7 @@ final class StudioUi {
             removeCallbacks(hide);
             setVisibility(VISIBLE);
             message.setText(text);
+            icon.setVisibility(VISIBLE);
             bar.setVisibility(VISIBLE);
             bar.setIndeterminate(false);
             // Stopped (paused or error) stands out in red: intense red edge, pale red inside.
@@ -427,10 +447,12 @@ final class StudioUi {
             setBackground(on ? shape(c, LIGHT ? 0xffffecec : 0xff3a1416, ALERT, 16)
                     : shape(c, LIGHT ? 0xffffffff : 0xff1c1c1e, LIGHT ? 0xffcfcfd6 : 0xff3a3a3c, 16));
             if (on) ((GradientDrawable) getBackground()).setStroke(dp(c, 2), ALERT);
+            paintIcons();
         }
         void show(String text, int percent) {
             if ((text == null || text.trim().isEmpty()) && !busy) { setVisibility(GONE); return; }
             alert(false);
+            icon.setVisibility(busy ? VISIBLE : GONE);
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
             setVisibility(VISIBLE);
             removeCallbacks(hide);

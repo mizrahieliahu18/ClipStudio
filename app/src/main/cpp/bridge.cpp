@@ -64,7 +64,27 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
         release_model();
         auto config = whisper_context_default_params();
         config.use_gpu = false;
+        // Word times from the model's own attention (DTW, as in OpenAI's word timestamps): each word lands on the
+        // moment it is said, instead of the rough guess of plain token timestamps (often a second or two early).
+        std::string file = requested_path.substr(requested_path.find_last_of('/') + 1);
+        whisper_alignment_heads_preset preset = WHISPER_AHEADS_NONE;
+        // (Not the Hebrew fine-tune: its attention heads are not the ones the preset names.)
+        if (file.find("ivrit") != std::string::npos) preset = WHISPER_AHEADS_NONE;
+        else if (file.find("turbo") != std::string::npos) preset = WHISPER_AHEADS_LARGE_V3_TURBO;
+        else if (file.find("small") != std::string::npos) preset = file.find(".en") != std::string::npos ? WHISPER_AHEADS_SMALL_EN : WHISPER_AHEADS_SMALL;
+        else if (file.find("base") != std::string::npos) preset = file.find(".en") != std::string::npos ? WHISPER_AHEADS_BASE_EN : WHISPER_AHEADS_BASE;
+        else if (file.find("tiny") != std::string::npos) preset = file.find(".en") != std::string::npos ? WHISPER_AHEADS_TINY_EN : WHISPER_AHEADS_TINY;
+        if (preset != WHISPER_AHEADS_NONE) {
+            config.flash_attn = false;
+            config.dtw_token_timestamps = true;
+            config.dtw_aheads_preset = preset;
+        }
         context = whisper_init_from_file_with_params(requested_path.c_str(), config);
+        if (!context && preset != WHISPER_AHEADS_NONE) {
+            config.dtw_token_timestamps = false;
+            config.dtw_aheads_preset = WHISPER_AHEADS_NONE;
+            context = whisper_init_from_file_with_params(requested_path.c_str(), config);
+        }
         if (!context) return fail(env, "No se pudo abrir el modelo Whisper.");
         loaded_path = requested_path;
     }
@@ -142,8 +162,10 @@ Java_com_clipstudio_local_WhisperEngine_transcribeNative(
                     }
                 } else {
                     if (current.empty()) {
-                        if (token.t0 < 0) valid = false;
-                        word_start = std::max(a, std::min(b, token.t0 / 100.0));
+                        // The DTW time when there is one (precise); the plain token time otherwise.
+                        long long at = token.t_dtw >= 0 ? token.t_dtw : token.t0;
+                        if (at < 0) valid = false;
+                        word_start = std::max(a, std::min(b, at / 100.0));
                     }
                     current.push_back(static_cast<char>(ch));
                 }
