@@ -153,6 +153,7 @@ public final class ProcessingService extends Service {
                 org.json.JSONArray names=d.optJSONArray("redo");
                 DraftStore drafts=new DraftStore(this);
                 String dictionary=getSharedPreferences("MainActivity",MODE_PRIVATE).getString("dictionary","");
+                ClassLanguage.current(this); // the class language decides the spelling rules (capitals in fonética)
                 int n=names==null?0:names.length();
                 for(int i=0;i<n;i++){
                     check();
