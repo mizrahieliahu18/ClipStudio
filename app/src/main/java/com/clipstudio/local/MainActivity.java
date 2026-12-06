@@ -1236,6 +1236,7 @@ public class MainActivity extends Activity {
 
     // ---------- Undo / redo ----------
     final EditHistory history=new EditHistory();
+    final SyncScreen sync=new SyncScreen(this);
     final JobsScreen jobs=new JobsScreen(this);
     final HomeScreen home=new HomeScreen(this);
     final ProjectsScreen projects=new ProjectsScreen(this);
@@ -2106,64 +2107,12 @@ public class MainActivity extends Activity {
     void editGemini(){SettingsSheets.gemini(this,this::paintGemini,this::note);}
 
     // ---------- sync ----------
-    Sheet syncSheet;TextView syncState;
-    void syncTapped(){
-        if(working)return;
-        paintSync("Conectando con Google…");
-        syncState=new TextView(this);syncState.setTextSize(15);syncState.setTextColor(StudioUi.MUTED);syncState.setLineSpacing(0,1.2f);
-        syncState.setText("Conectando con tu cuenta de Google…\nSi aparece una ventana de Google, elige tu cuenta y toca «Permitir».");
-        syncSheet=new Sheet(this);syncSheet.setTitle("Google Drive");
-        syncSheet.setView(syncState).setPositiveButton("Cerrar",null);
-        syncSheet.setOnDismissListener(d->{syncSheet=null;syncState=null;});
-        syncSheet.show();
-        rememberFolders();
-        DriveSync.connect(this,true,this::syncDone);
-    }
-    java.util.Set<String> foldersBefore;
-    void rememberFolders(){foldersBefore=new java.util.HashSet<>();for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))foldersBefore.add(f.id);}
-    void syncDone(boolean ok,String message){
-        if(isDestroyed())return;
-        if(!ok&&syncState==null&&DriveSync.enabled(this))Snack.show(this,"No se pudo sincronizar.","Reintentar",()->DriveSync.connect(this,true,this::syncDone));
-        if(syncState!=null){syncState.setTextColor(ok?StudioUi.ACCENT:Sheet.DANGER);
-            syncState.setText(ok?"¡Conectado! "+message+"\nDesde ahora se sincroniza solo al abrir y cerrar la app. Los videos de los clips suben y bajan con Wi-Fi.":message);}
-        paintSync(ok?null:message);
-        if(!ok&&!DriveSync.enabled(this)&&driveSwitch!=null){paintingSync=true;driveSwitch.setChecked(false);paintingSync=false;}
-        if(ok&&!message.startsWith("Todo")&&syncState==null){
-            ProjectFolders.Folder arrived=null;
-            for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(foldersBefore!=null&&!foldersBefore.contains(f.id)){arrived=f;break;}
-            final ProjectFolders.Folder open=arrived;
-            if(open!=null)Snack.show(this,"Proyecto sincronizado: "+open.name,"Abrir",()->showFolder(open));
-            else Snack.show(this,"Proyectos sincronizados.",null,null);
-        }
-        if(ok&&!message.startsWith("Todo")){
-            if(activePage==homePage)refreshRecent();
-            else if(activePage==foldersPage)showFolders();
-            else if(activePage==folderPage&&currentFolder!=null)showFolder(currentFolder);
-        }
-        if(activePage==settingsPage)note(message);
-    }
-    void paintSync(String override){
-        if(syncRow==null)return;
-        boolean on=DriveSync.enabled(this);
-        long last=DriveSync.prefs(this).getLong("last",0);
-        String cloud=CloudMedia.status();
-        String detail=override!=null?override:on&&CloudMedia.busy()&&!cloud.isEmpty()?cloud:!on?"Apagado · enciéndelo para usar tus proyectos en otro aparato"
-            :last==0?"Encendido · se sincroniza al abrir y cerrar la app":"Encendido · última vez "+ago(last);
-        LinearLayout texts=(LinearLayout)syncRow.getChildAt(0);
-        if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(detail);
-        if(driveSwitch!=null&&override==null&&driveSwitch.isChecked()!=on){paintingSync=true;driveSwitch.setChecked(on);paintingSync=false;}
-    }
-    static String ago(long when){
-        long m=(System.currentTimeMillis()-when)/60000;
-        return m<1?"al día":m<60?"hace "+m+" min":m<1440?"hace "+(m/60)+" h":"hace "+(m/1440)+" d";
-    }
-    void quietSync(boolean force){
-        long now=System.currentTimeMillis();
-        if(!force&&now-lastQuietSync<120000)return;
-        lastQuietSync=now;
-        rememberFolders();
-        DriveSync.quiet(this,this::syncDone);
-    }
+    void syncTapped(){sync.syncTapped();}
+    void rememberFolders(){sync.rememberFolders();}
+    void syncDone(boolean ok,String message){sync.syncDone(ok,message);}
+    void paintSync(String override){sync.paintSync(override);}
+    String ago(long when){return sync.ago(when);}
+    void quietSync(boolean force){sync.quietSync(force);}
     @Override protected void onResume(){
         super.onResume();quietSync(false);paintPlanDesign();Updater.resume(this);Updater.check(this,false);
         // If Android (e.g. Samsung's battery saver) killed the work mid-way, continue where it stopped.
