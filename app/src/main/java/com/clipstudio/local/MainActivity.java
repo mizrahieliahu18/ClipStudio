@@ -2609,7 +2609,8 @@ public class MainActivity extends Activity {
         Sheet sheet=new Sheet(this).setTitle(title).setMessage(message).setView(content)
             .setNegativeButton(skip==null?"Cancelar":"Que la app la busque",skip==null?null:(d,w)->skip.run())
             .setPositiveButton("Listo",(d,w)->done.accept(sel[0]));
-        if(skip!=null)sheet.setCancelable(false);
+        // Closing it (back, tapping outside, dragging the bar down) also works: then the app looks for the face itself.
+        if(skip!=null)sheet.setOnCancelListener(x->skip.run());
         sheet.show();
     }
 
