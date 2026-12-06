@@ -597,6 +597,48 @@ final class StudioUi {
         return card;
     }
 
+    /**
+     * How many pages: "−  3  +" and, on the same line, "Sin límite" (0). One number instead of a row of choices.
+     */
+    static void pages(LinearLayout card, String title, int value, java.util.function.IntConsumer changed) {
+        Context c = card.getContext();
+        if (card.getChildCount() > 0) divider(card);
+        LinearLayout box = new LinearLayout(c); box.setOrientation(VERTICAL);
+        box.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
+        TextView t = new TextView(c); t.setText(title); t.setTextSize(16); t.setTextColor(TEXT); box.addView(t);
+        LinearLayout row = new LinearLayout(c); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0, dp(c, 8), 0, 0);
+        final int[] v = {value < 0 ? 0 : value}, last = {value > 0 ? value : 2};
+        TextView minus = new TextView(c), number = new TextView(c), plus = new TextView(c), none = new TextView(c);
+        for (TextView b : new TextView[]{minus, plus}) {
+            b.setTextSize(20); b.setGravity(Gravity.CENTER); b.setTextColor(TEXT);
+            b.setBackground(shape(c, SURFACE_HI, 0, 24)); pressable(b);
+        }
+        minus.setText("−"); plus.setText("+");
+        minus.setContentDescription("Una hoja menos"); plus.setContentDescription("Una hoja más");
+        number.setTextSize(18); number.setGravity(Gravity.CENTER); number.setTextColor(TEXT);
+        number.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        none.setText("Sin límite"); none.setTextSize(14); none.setGravity(Gravity.CENTER);
+        none.setPadding(dp(c, 16), 0, dp(c, 16), 0); pressable(none);
+        Runnable paint = () -> {
+            boolean unlimited = v[0] == 0;
+            number.setText(unlimited ? "–" : String.valueOf(v[0]));
+            number.setAlpha(unlimited ? .4f : 1f);
+            none.setBackground(shape(c, unlimited ? ACCENT : SURFACE_HI, 0, 20));
+            none.setTextColor(unlimited ? ON_ACCENT : TEXT);
+        };
+        minus.setOnClickListener(x -> { v[0] = v[0] == 0 ? last[0] : Math.max(1, v[0] - 1); last[0] = v[0]; paint.run(); changed.accept(v[0]); haptic(x, false); });
+        plus.setOnClickListener(x -> { v[0] = v[0] == 0 ? last[0] : Math.min(20, v[0] + 1); last[0] = v[0]; paint.run(); changed.accept(v[0]); haptic(x, false); });
+        none.setOnClickListener(x -> { if (v[0] != 0) last[0] = v[0]; v[0] = 0; paint.run(); changed.accept(0); haptic(x, false); });
+        row.addView(minus, new LinearLayout.LayoutParams(dp(c, 44), dp(c, 44)));
+        row.addView(number, new LinearLayout.LayoutParams(dp(c, 52), -2));
+        row.addView(plus, new LinearLayout.LayoutParams(dp(c, 44), dp(c, 44)));
+        View gap = new View(c); row.addView(gap, new LinearLayout.LayoutParams(0, 1, 1));
+        row.addView(none, new LinearLayout.LayoutParams(-2, dp(c, 40)));
+        box.addView(row);
+        card.addView(box);
+        paint.run();
+    }
+
     static void divider(LinearLayout card) {
         if (card.getChildCount() == 0) return;
         Context c = card.getContext();

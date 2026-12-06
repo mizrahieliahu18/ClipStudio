@@ -70,7 +70,8 @@ final class GeminiWriter {
         int fullWords = full.trim().isEmpty() ? 0 : full.trim().split("\\s+").length;
         int floor = Math.max(500, Math.round(fullWords * .45f));
         String length = words > 0 ? "de unas " + words + " palabras"
-                : "de al menos " + floor + " palabras (más si hace falta), con TODAS las enseñanzas de la clase, una por una";
+                : "SIN límite de hojas: haz una redacción completa de la clase, no un resumen. De al menos " + floor
+                  + " palabras (más si hace falta), con TODAS las enseñanzas, explicaciones, historias y pruebas, una por una";
         return generate(key, "Escribe en " + ClassLanguage.word(language) + ". Con base en esta clase ya redactada, escribe un folleto semanal " + length + ".\n\n"
                 + "Reglas:\n"
                 + "- Cada enseñanza va SIEMPRE con su explicación: el porqué, la prueba, la historia o el ejemplo que la sostiene. "

@@ -707,6 +707,12 @@ public final class EditorialActivity extends Activity {
         }
         if(ProcessingService.running&&newWhileBusy){int pct=j.data.optInt("overallPercent",-1);progressPanel.busy(true);
             progressPanel.show("Trabajando en otra clase…"+(pct>=0?" "+pct+"%":""),pct);return;}
+        // The folleto open while only the Word is being redone: the folleto is not touched, so it is shown as it is.
+        if(ProcessingService.running&&!j.data.optBoolean("brief")&&briefShown()&&project!=null&&!editedText(project,"brief").trim().isEmpty()){
+            int pct=j.data.optInt("overallPercent",-1);
+            if(documentPage.getVisibility()!=View.VISIBLE){hideCard();body.setText(editedText(project,"brief"));showDocument(true);}
+            progressPanel.busy(true);
+            progressPanel.show("Se está rehaciendo el Word"+(pct>=0?" · "+pct+"%":"")+" · este folleto no cambia",pct);return;}
         if(ProcessingService.running){showCard(j,true);observedJob=j.id;
             if(ProcessingService.stopping){cardTitle.setText(ProcessingService.cancelAfterStop?"Cancelando…":"Pausando…");cardEta.setText("");}
             return;}
@@ -1070,11 +1076,7 @@ public final class EditorialActivity extends Activity {
         int chosen = 0;
         for (int i = 0; i < all.size(); i++) { names[i] = all.get(i)[1]; if (all.get(i)[0].equals(designId[0])) chosen = i; }
         if (names.length > 1) StudioUi.choice(card, "Diseño del folleto", null, names, chosen, i -> designId[0] = all.get(i)[0]);
-        String[] pageNames = {"1", "2", "3", "4", "6", "8", "Sin límite"};
-        int[] pageValues = {1, 2, 3, 4, 6, 8, 0};
-        int pi = 6;
-        for (int i = 0; i < pageValues.length; i++) if (pageValues[i] == pages[0]) pi = i;
-        StudioUi.choice(card, "Hojas del folleto", null, pageNames, pi, i -> pages[0] = pageValues[i]);
+        StudioUi.pages(card, "Hojas del folleto", pages[0], v -> pages[0] = v);
         ScrollView sc = new ScrollView(this); sc.addView(box);
         new Sheet(this).setTitle("Rehacer con otros ajustes").setView(sc).setNegativeButton("Cancelar", null)
                 .setPositiveButton("Rehacer", (d, w) -> {
@@ -1097,7 +1099,8 @@ public final class EditorialActivity extends Activity {
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {
                 project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited");
-                project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited");
+                // Only "Ambos" redoes the folleto too; redoing the Word alone keeps the folleto you have.
+                if (both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             }
             if (writer != null) project.state.put("writerChoice", writer);
             if (designId != null) project.state.put("design", designId);
