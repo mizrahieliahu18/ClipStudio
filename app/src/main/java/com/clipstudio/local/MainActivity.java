@@ -2181,7 +2181,15 @@ public class MainActivity extends Activity {
             options.put("kind","redo");options.put("title","Rehacer clip");
             options.put("redo",new org.json.JSONArray().put(openProjectName));
             if(ProcessingJob.occupied(this)){int place=ProcessingJob.enqueue(this,options);note("Rehacer clip quedó en la fila (lugar "+place+"). Puedes seguir usando la app.");refreshJob();}
-            else{ProcessingJob.create(this,options);startProcessing();note("Rehaciendo los subtítulos en segundo plano. Puedes salir o rehacer otro clip.");}
+            else{ProcessingJob.create(this,options);startProcessing();note("Rehaciendo los subtítulos en segundo plano. Puedes rehacer otro clip.");}
+            // Out of the clip editor, back to its project: the clip is being redone, nothing to adjust meanwhile.
+            try{player.pause();}catch(Exception ignored){}
+            if(libraryKind!=null)showLibrary(libraryKind);
+            else{ProjectFolders.Folder owner=currentFolder;
+                if(owner==null)for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(ProjectFolders.clips(drafts,f).contains(openProjectName)){owner=f;break;}
+                if(owner!=null)showFolder(owner);else showFolders();}
+            // The editor lets go of the clip, so a later autosave can't write the old subtitles over the redone ones.
+            openProjectName=null;
         }catch(Exception e){note(e.getMessage());}
     }
 
