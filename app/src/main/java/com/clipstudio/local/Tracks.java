@@ -55,8 +55,17 @@ final class Tracks {
     static void forget(Context c, String clip) { if (clip != null) file(c, clip).delete(); }
 
     /** 0..99 while the clip waits or is being looked at; -1 when it is ready (or never needed it). */
-    static synchronized int progress(String clip) { Integer p = progress.get(clip); return p == null ? -1 : p; }
-    static synchronized boolean busy(String clip) { return progress.containsKey(clip); }
+    /**
+     * 0..99 while the clip waits or is being looked at; -1 when it is ready (or never needed it). While a heavy job
+     * runs, the clips only waiting count as ready (they can be opened; the editor follows the person itself).
+     */
+    static synchronized int progress(String clip) {
+        Integer p = progress.get(clip);
+        if (p == null) return -1;
+        if (ProcessingService.running && !clip.equals(current)) return -1;
+        return p;
+    }
+    static synchronized boolean busy(String clip) { return progress.containsKey(clip) && !(ProcessingService.running && !clip.equals(current)); }
     static synchronized void listen(Runnable r) { if (!listeners.contains(r)) listeners.add(r); }
     private static void changed() {
         List<Runnable> copy;
