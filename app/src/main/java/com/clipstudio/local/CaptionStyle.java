@@ -56,7 +56,8 @@ final class CaptionStyle {
         int blockColor = block(mode, background, alpha);
         Captions.Cue cue = Captions.current(cues, seconds);
         if (cue == null) return new SpannableString("");
-        String wrapped = Captions.wrap(cue.text);
+        // Old clips too: no word shouts in capitals on screen.
+        String wrapped = Captions.wrap(CaptionDictionary.calm(cue.text));
         SpannableString result = new SpannableString(wrapped);
         if (result.length() == 0) return result;
         boolean karaoke = mode == KARAOKE || mode == POP;
