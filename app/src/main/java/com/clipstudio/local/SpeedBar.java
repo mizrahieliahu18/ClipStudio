@@ -32,7 +32,7 @@ final class SpeedBar extends View {
         thumb.setShadowLayer(StudioUi.dp(c, 3), 0, StudioUi.dp(c, 1), 0x55000000);
         setLayerType(LAYER_TYPE_SOFTWARE, thumb);
         ring.setStyle(Paint.Style.STROKE);
-        ring.setStrokeWidth(StudioUi.dp(c, 2.5f));
+        ring.setStrokeWidth(2.5f * c.getResources().getDisplayMetrics().density);
         ring.setColor(StudioUi.ACCENT);
         setContentDescription("Velocidad");
     }
@@ -57,13 +57,13 @@ final class SpeedBar extends View {
             float x = xOf(p);
             boolean on = Math.abs(p - speed) < 0.001f, passed = p <= speed;
             dot.setColor(passed ? 0xffffffff : StudioUi.MUTED);
-            c.drawCircle(x, y, StudioUi.dp(getContext(), on ? 0 : 3.5f), dot);
+            c.drawCircle(x, y, on ? 0 : 3.5f * getResources().getDisplayMetrics().density, dot);
             label.setColor(on ? StudioUi.ACCENT : StudioUi.MUTED);
             c.drawText(ClipLook.speedLabel(p), x, y + StudioUi.dp(getContext(), 34), label);
         }
         float tx = xOf(speed), r = StudioUi.dp(getContext(), 13);
         c.drawCircle(tx, y, r, thumb);
-        c.drawCircle(tx, y, r - StudioUi.dp(getContext(), 1.25f), ring);
+        c.drawCircle(tx, y, r - 1.25f * getResources().getDisplayMetrics().density, ring);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
