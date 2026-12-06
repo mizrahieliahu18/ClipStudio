@@ -603,7 +603,7 @@ final class StudioUi {
     static void pages(LinearLayout card, String title, int value, java.util.function.IntConsumer changed) {
         Context c = card.getContext();
         if (card.getChildCount() > 0) divider(card);
-        LinearLayout box = new LinearLayout(c); box.setOrientation(VERTICAL);
+        LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
         TextView t = new TextView(c); t.setText(title); t.setTextSize(16); t.setTextColor(TEXT); box.addView(t);
         LinearLayout row = new LinearLayout(c); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0, dp(c, 8), 0, 0);
