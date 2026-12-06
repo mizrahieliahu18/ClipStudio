@@ -2577,7 +2577,7 @@ public class MainActivity extends Activity {
     }
     /** Several pictures: "Otra imagen" moves to the next moment of the class (for intros where the person is not seen yet). */
     private void showPersonPicker(java.util.List<android.graphics.Bitmap> frames,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
-        // The box: drag it to the person, pinch (or − / +) to choose how close. It starts where the app suggests.
+        // The box: drag it to the person; pull a corner (like the logo) to choose how close. It starts where the app suggests.
         final float[] sel={start};final int[] at={0};
         float faceY=FaceCrop.faceYNear(frames.get(0),start);
         final float[] zoom={look.zoom>0?look.zoom:FaceCrop.zoomFor(faceY)};
@@ -2585,54 +2585,80 @@ public class MainActivity extends Activity {
         final Runnable refill=morePictures;morePictures=null;
         final TextView closeness=new TextView(this);
         android.view.View pick=new android.view.View(this){
-            final android.graphics.Paint shade=new android.graphics.Paint(),line=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            {shade.setColor(0x99000000);line.setStyle(android.graphics.Paint.Style.STROKE);line.setStrokeWidth(dp(3));line.setColor(StudioUi.ACCENT);}
-            final android.view.ScaleGestureDetector pinch=new android.view.ScaleGestureDetector(getContext(),new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
-                @Override public boolean onScale(android.view.ScaleGestureDetector d){setZoom(zoom[0]*d.getScaleFactor());return true;}});
-            float lastX,lastY;
+            final android.graphics.Paint shade=new android.graphics.Paint(),line=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG),
+                    knob=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            {shade.setColor(0x99000000);line.setStyle(android.graphics.Paint.Style.STROKE);line.setStrokeWidth(dp(3));line.setColor(StudioUi.ACCENT);knob.setColor(StudioUi.ACCENT);}
+            float lastX,lastY,anchorX,anchorY;int corner=-1;
+            /** The box now: left, top, width, height (pixels). */
+            float[] boxRect(){int w=getWidth(),h=getHeight();float bh=h/zoom[0],bw=Math.min(w,bh*9f/16f);
+                return new float[]{Math.max(0,Math.min(w-bw,sel[0]*w-bw/2)),Math.max(0,Math.min(h-bh,cy[0]*h-bh/2)),bw,bh};}
             @Override protected void onMeasure(int w,int h){android.graphics.Bitmap frame=frames.get(at[0]);int width=MeasureSpec.getSize(w);setMeasuredDimension(width,Math.round(width*frame.getHeight()/(float)frame.getWidth()));}
             @Override protected void onDraw(android.graphics.Canvas c){
                 android.graphics.Bitmap frame=frames.get(at[0]);
                 int w=getWidth(),h=getHeight();
                 c.drawBitmap(frame,null,new android.graphics.Rect(0,0,w,h),null);
-                float bh=h/zoom[0],bw=Math.min(w,bh*9f/16f);
-                float x0=Math.max(0,Math.min(w-bw,sel[0]*w-bw/2)),y0=Math.max(0,Math.min(h-bh,cy[0]*h-bh/2));
+                float[] b=boxRect();float x0=b[0],y0=b[1],bw=b[2],bh=b[3];
                 c.drawRect(0,0,w,y0,shade);c.drawRect(0,y0+bh,w,h,shade);c.drawRect(0,y0,x0,y0+bh,shade);c.drawRect(x0+bw,y0,w,y0+bh,shade);
                 c.drawRoundRect(x0+dp(2),y0+dp(2),x0+bw-dp(2),y0+bh-dp(2),dp(8),dp(8),line);
+                // Corner handles, like the logo's.
+                float r=dp(7);
+                c.drawCircle(x0+dp(2),y0+dp(2),r,knob);c.drawCircle(x0+bw-dp(2),y0+dp(2),r,knob);
+                c.drawCircle(x0+dp(2),y0+bh-dp(2),r,knob);c.drawCircle(x0+bw-dp(2),y0+bh-dp(2),r,knob);
             }
             @Override public boolean onTouchEvent(android.view.MotionEvent e){
                 getParent().requestDisallowInterceptTouchEvent(true);
-                pinch.onTouchEvent(e);
-                if(e.getPointerCount()>1||pinch.isInProgress()){lastX=-1;return true;}
+                if(e.getPointerCount()>1)return true;
                 switch(e.getActionMasked()){
-                    case android.view.MotionEvent.ACTION_DOWN:
-                        // A tap puts the box on that spot; then it follows the finger.
-                        sel[0]=Math.max(0,Math.min(1,e.getX()/getWidth()));if(zoom[0]>1.01f)cy[0]=Math.max(0,Math.min(1,e.getY()/getHeight()));
-                        lastX=e.getX();lastY=e.getY();invalidate();return true;
+                    case android.view.MotionEvent.ACTION_DOWN:{
+                        // On a corner: resize with the opposite corner held still (like the logo).
+                        float[] b=boxRect();float[][] cs={{b[0],b[1]},{b[0]+b[2],b[1]},{b[0],b[1]+b[3]},{b[0]+b[2],b[1]+b[3]}};
+                        corner=-1;
+                        for(int i=0;i<4;i++)if(Math.hypot(e.getX()-cs[i][0],e.getY()-cs[i][1])<dp(30)){corner=i;anchorX=cs[3-i][0];anchorY=cs[3-i][1];break;}
+                        if(corner<0){
+                            // Elsewhere: the box jumps to that spot, then follows the finger.
+                            sel[0]=Math.max(0,Math.min(1,e.getX()/getWidth()));if(zoom[0]>1.01f)cy[0]=Math.max(0,Math.min(1,e.getY()/getHeight()));
+                        }
+                        lastX=e.getX();lastY=e.getY();invalidate();return true;}
                     case android.view.MotionEvent.ACTION_MOVE:
-                        if(lastX<0){lastX=e.getX();lastY=e.getY();return true;}
+                        if(corner>=0){
+                            int w=getWidth(),h=getHeight();
+                            // Size from the farthest of the two directions, always 9:16; no larger than the picture.
+                            float bh=Math.max(Math.abs(e.getY()-anchorY),Math.abs(e.getX()-anchorX)*16f/9f);
+                            bh=Math.max(h/1.8f,Math.min(h,Math.min(bh,w*16f/9f)));
+                            float bw=bh*9f/16f;
+                            float left=corner==0||corner==2?anchorX-bw:anchorX,top=corner==0||corner==1?anchorY-bh:anchorY;
+                            zoom[0]=h/bh;
+                            sel[0]=Math.max(0,Math.min(1,(left+bw/2)/w));cy[0]=Math.max(0,Math.min(1,(top+bh/2)/h));
+                            closeness.setText(zoomText(zoom[0]));invalidate();return true;
+                        }
                         sel[0]=Math.max(0,Math.min(1,sel[0]+(e.getX()-lastX)/getWidth()));
                         cy[0]=Math.max(0,Math.min(1,cy[0]+(e.getY()-lastY)/getHeight()));
                         lastX=e.getX();lastY=e.getY();invalidate();return true;
-                    case android.view.MotionEvent.ACTION_UP:StudioUi.haptic(this,false);return true;
+                    case android.view.MotionEvent.ACTION_UP:corner=-1;StudioUi.haptic(this,false);return true;
                     default:return true;
                 }
             }
-            void setZoom(float z){zoom[0]=Math.max(1f,Math.min(1.8f,z));closeness.setText(zoomText(zoom[0]));invalidate();}
         };
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.addView(pick);
-        // How close: − / + and the value, under the picture.
-        LinearLayout zoomRow=new LinearLayout(this);zoomRow.setGravity(Gravity.CENTER_VERTICAL);zoomRow.setPadding(0,dp(12),0,0);
-        TextView minus=new TextView(this),plus=new TextView(this);
-        for(TextView b:new TextView[]{minus,plus}){b.setTextSize(22);b.setGravity(Gravity.CENTER);b.setTextColor(StudioUi.TEXT);b.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,22));StudioUi.pressable(b);}
-        minus.setText("−");plus.setText("+");
-        closeness.setTextSize(15);closeness.setTextColor(StudioUi.TEXT);closeness.setGravity(Gravity.CENTER);closeness.setText(zoomText(zoom[0]));
-        zoomRow.addView(minus,new LinearLayout.LayoutParams(dp(44),dp(44)));zoomRow.addView(closeness,new LinearLayout.LayoutParams(0,-2,1));zoomRow.addView(plus,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        minus.setOnClickListener(v->{zoom[0]=Math.max(1f,zoom[0]-.1f);closeness.setText(zoomText(zoom[0]));pick.invalidate();});
-        plus.setOnClickListener(v->{zoom[0]=Math.min(1.8f,zoom[0]+.1f);closeness.setText(zoomText(zoom[0]));pick.invalidate();});
+        // Two quick choices under the picture: the whole height, or closer (the corners fine-tune either).
+        LinearLayout zoomRow=new LinearLayout(this);zoomRow.setPadding(0,dp(12),0,0);
+        TextView full=new TextView(this),near=new TextView(this);
+        full.setText("Toda la altura");near.setText("Acercamiento");
+        final float suggested=Math.max(1.2f,FaceCrop.zoomFor(faceY));
+        Runnable paintChoice=()->{boolean isFull=zoom[0]<1.02f;
+            full.setBackground(StudioUi.shape(this,isFull?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,20));full.setTextColor(isFull?StudioUi.ON_ACCENT:StudioUi.TEXT);
+            near.setBackground(StudioUi.shape(this,!isFull?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,20));near.setTextColor(!isFull?StudioUi.ON_ACCENT:StudioUi.TEXT);};
+        for(TextView b:new TextView[]{full,near}){b.setTextSize(15);b.setGravity(Gravity.CENTER);StudioUi.pressable(b);}
+        LinearLayout.LayoutParams h1=new LinearLayout.LayoutParams(0,dp(42),1),h2=new LinearLayout.LayoutParams(0,dp(42),1);h2.leftMargin=dp(8);
+        zoomRow.addView(full,h1);zoomRow.addView(near,h2);
+        full.setOnClickListener(v->{zoom[0]=1f;cy[0]=.5f;paintChoice.run();pick.invalidate();});
+        near.setOnClickListener(v->{if(zoom[0]<1.02f){zoom[0]=suggested;if(faceY>=0)cy[0]=faceY+FaceCrop.HEADROOM/zoom[0];}paintChoice.run();pick.invalidate();});
+        closeness.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence a,int b,int c,int d){}public void onTextChanged(CharSequence a,int b,int c,int d){}
+            public void afterTextChanged(android.text.Editable e){paintChoice.run();}});
+        paintChoice.run();
         box.addView(zoomRow);
         TextView tip=new TextView(this);tip.setTextSize(13);tip.setTextColor(StudioUi.MUTED);tip.setGravity(Gravity.CENTER);tip.setPadding(0,dp(8),0,0);
-        tip.setText("Arrastra el recuadro a la persona. Pellizca o usa − / + para acercar; revisa que no se corten manos ni hombros.");
+        tip.setText("Arrastra el recuadro a la persona y jala sus esquinas para acercar o alejar. Revisa que no se corten manos ni hombros.");
         box.addView(tip);
         if(frames.size()>1||refill!=null){
             TextView other=new TextView(this);other.setGravity(Gravity.CENTER);other.setTextSize(16);other.setTextColor(StudioUi.ACCENT);
