@@ -2031,7 +2031,7 @@ public class MainActivity extends Activity {
                         if(isDestroyed())return;
                         if(f==null||f.getWidth()<=f.getHeight()){transcribe();return;}
                         showPersonPicker(f,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla","El clip se centra en ella. Después se rehacen los subtítulos.",
-                            x->{look.frameX=x;player.setFocusX(x);paintPersonRow();lookChanged();transcribe();},this::transcribe);
+                            x->{look.frameX=x;player.setFocusX(x);faceTracking.setChecked(true);paintPersonRow();lookChanged();transcribe();},this::transcribe);
                     });
                 });
             }).show();
@@ -2568,7 +2568,7 @@ public class MainActivity extends Activity {
     private void showPersonPicker(android.graphics.Bitmap frame){
         showPersonPicker(frame,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla",
             "El clip vertical se centra en ella. Con «Seguir a la persona» encendido, el cuadro la sigue a ella y no a otras caras.",
-            x->{look.frameX=x;player.setFocusX(x);paintPersonRow();lookChanged();},null);
+            x->{look.frameX=x;player.setFocusX(x);faceTracking.setChecked(true);paintPersonRow();lookChanged();},null);
     }
     private void showPersonPicker(android.graphics.Bitmap one,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
         showPersonPicker(java.util.Collections.singletonList(one),start,title,message,done,skip);

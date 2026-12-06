@@ -34,6 +34,7 @@ final class PersonPicker {
                 Bundle s = store.load(name);
                 if (s == null || !jobId.equals(s.getString("clipGroup"))) continue;
                 s.putFloat("frameX", x);
+                s.putInt("faceTracking", 1);
                 store.save(name, s);
             } catch (Exception ignored) { }
         }

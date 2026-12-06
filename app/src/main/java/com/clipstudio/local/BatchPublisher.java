@@ -68,6 +68,12 @@ final class BatchPublisher {
         if(captions.isEmpty())throw new IOException("El proyecto no tiene subtítulos.");
         Uri source=Uri.parse(state.getString("source"));
         int tint=CaptionColors.resolve(state);
+        // "Seguir a la persona": the face is followed in the batch export too (it used to stay still here).
+        FaceCrop follow=null;
+        if(state.getInt("faceTracking",0)!=0){
+            try{follow=FaceCrop.scan(c,source,a,b,state.getFloat("frameX",-1f),t->{});}catch(Exception ignored){}
+        }
+        final FaceCrop crop=follow;
         CountDownLatch complete=new CountDownLatch(1);
         AtomicReference<Uri> saved=new AtomicReference<>();
         AtomicReference<Throwable> failure=new AtomicReference<>();
@@ -77,7 +83,7 @@ final class BatchPublisher {
         main.post(()->{
             try{
                 ExportEngine engine=new ExportEngine(c).look(ClipLook.read(state));active.set(engine);
-                engine.startNamed(source,a,b,captions,tint,state.getInt("style",3),state.getInt("font",3),null,false,name,new ExportEngine.Listener(){
+                engine.startNamed(source,a,b,captions,tint,state.getInt("style",3),state.getInt("font",3),crop,false,name,new ExportEngine.Listener(){
                     public void progress(String text,int p){progress.set(text);}
                     public void saved(Uri uri){saved.set(uri);}
                     public void finished(String text){if(saved.get()==null)failure.set(new IOException(text));complete.countDown();}
