@@ -651,6 +651,8 @@ public final class EditorialActivity extends Activity {
         int pct=j.data.optInt("overallPercent",-1);
         String title=!running?"En pausa":low.contains("bajando")?"Bajando la IA · solo la primera vez":low.contains("abriendo la ia")?"Abriendo la IA del teléfono":low.contains("folleto")?"Preparando el folleto":low.contains("redact")?"Redactando el Word"
             :low.contains("escuchando")||low.contains("transcrib")?"Escuchando la clase":low.contains("descarg")?"Descargando el audio":"Preparando…";
+        // You opened the folleto while both are being made: the Word comes first, the folleto is made from it.
+        if(running&&j.data.optBoolean("brief")&&!low.contains("folleto")&&briefShown())title="Primero el Word, luego el folleto";
         cardTitle.setText(title);
         cardStage.setText(running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():"Lo avanzado está guardado. Reanuda cuando quieras.");
         cardPercent.setText(pct>=0?pct+"%":"…");

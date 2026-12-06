@@ -65,7 +65,12 @@ final class GeminiWriter {
 
     /** @param words most words the folleto may have (0 = as long as it needs). */
     static String brief(String key, String full, String language, int words) throws Exception {
-        String length = words > 0 ? "de unas " + words + " palabras" : "del largo que haga falta para que cada idea se entienda";
+        // "Sin límite" used to come back as three short points: without a number Gemini keeps a folleto tiny. Now it
+        // gets a real size (about half the class as written) and is told to keep every teaching.
+        int fullWords = full.trim().isEmpty() ? 0 : full.trim().split("\\s+").length;
+        int floor = Math.max(500, Math.round(fullWords * .45f));
+        String length = words > 0 ? "de unas " + words + " palabras"
+                : "de al menos " + floor + " palabras (más si hace falta), con TODAS las enseñanzas de la clase, una por una";
         return generate(key, "Escribe en " + ClassLanguage.word(language) + ". Con base en esta clase ya redactada, escribe un folleto semanal " + length + ".\n\n"
                 + "Reglas:\n"
                 + "- Cada enseñanza va SIEMPRE con su explicación: el porqué, la prueba, la historia o el ejemplo que la sostiene. "

@@ -1057,7 +1057,7 @@ public class MainActivity extends Activity {
         paintReady(j);
         boolean needsAction=j!=null&&!ProcessingService.running&&j.pending();
         jobRow.setVisibility(needsAction?android.view.View.VISIBLE:android.view.View.GONE);
-        String jobName=j==null?"":j.data.optString("title",j.data.optString("projectName",""));
+        String jobName=j==null?"":jobLabel(j.data);
         if(needsAction)StudioUi.rowDetail(jobRow,(jobName.isEmpty()?"":jobName+" · ")+(state.equals("error")?"Toca para ver qué pasó":"Toca para reanudar"));
         ((TextView)((LinearLayout)jobRow.getChildAt(0)).getChildAt(0)).setText(state.equals("error")?"Se detuvo una tarea":"Tarea en pausa");
         int partial=j==null?0:j.clips().size();
@@ -1188,6 +1188,23 @@ public class MainActivity extends Activity {
                 if(ProcessingService.running)progressPanel.paused("Cancelando…",progressPanel.bar.getProgress());else progressPanel.clearStopped();
                 progressPanel.cancelVisible(false);refreshJob();}).show();
     }
+    /** What kind of job it is, in words: "Word y folleto", "Folleto", "Clips", "Rehacer clip"… */
+    private static String jobKind(org.json.JSONObject d){
+        String k=d.optString("kind","clips");
+        switch(k){
+            case "word":return d.optBoolean("brief")?(d.has("wantWord")&&d.optBoolean("wantWord")?"Word y folleto":"Folleto"):"Word";
+            case "redo":return "Rehacer clip";
+            case "export":return "Exportar clips";
+            case "batch":return "Proyecto nuevo";
+            default:return "Clips";
+        }
+    }
+    /** Kind and name together, so a job always says what it is: "Word y folleto · La ultima guerra". */
+    private static String jobLabel(org.json.JSONObject d){
+        String kind=jobKind(d),title=d.optString("title",d.optString("projectName","")).trim();
+        if(title.isEmpty())return kind;
+        return title.startsWith(kind)?title:kind+" · "+title;
+    }
     private String queueNote(){int n=ProcessingJob.queue(this).length();return n==0?"":" · "+n+" en la fila";}
     private static String queueTitles(org.json.JSONArray q){
         StringBuilder b=new StringBuilder();
@@ -1211,7 +1228,7 @@ public class MainActivity extends Activity {
             boolean stopped=!running||ProcessingService.stopping;
             card.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,stopped?StudioUi.ALERT:0,14));
             LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name=new TextView(this);name.setText(j.data.optString("title",j.data.optString("projectName","Tarea")));name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
+            TextView name=new TextView(this);name.setText(jobLabel(j.data));name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
             name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
             int pct=Math.max(0,j.data.optInt("overallPercent",0));
             TextView pv=new TextView(this);pv.setText(pct+"%");pv.setTextSize(14);pv.setTextColor(stopped?StudioUi.ALERT:StudioUi.ACCENT);top.addView(pv);
@@ -1239,8 +1256,8 @@ public class MainActivity extends Activity {
             TextView head=new TextView(this);head.setText("En fila");head.setTextSize(13);head.setTextColor(StudioUi.MUTED);head.setPadding(dp(2),dp(18),0,dp(4));box.addView(head);
             for(int i=0;i<q.length();i++){
                 org.json.JSONObject o=q.optJSONObject(i);String k=o==null?"":o.optString("kind");
-                String what=k.equals("export")?"Exportar clips":k.equals("word")?"Word":k.equals("redo")?"Rehacer clip":"Clase";
-                String title=o==null?"Tarea":o.optString("title",what);
+                String what=o==null?"Tarea":jobKind(o);
+                String title=o==null?"Tarea":jobLabel(o);
                 // Each waiting job: its place and name, and under it three clear buttons with words (Antes, Después,
                 // Quitar); the arrows alone were hard to notice.
                 LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));
