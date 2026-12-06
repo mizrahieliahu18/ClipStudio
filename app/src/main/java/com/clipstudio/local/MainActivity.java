@@ -1414,7 +1414,9 @@ public class MainActivity extends Activity {
             paintVote.run();
             item.addView(dots(null));
             android.view.View clipDots=item.getChildAt(item.getChildCount()-1);
-            clipDots.setOnClickListener(v->menu(v,new String[]{"Editar","Rehacer clip","Eliminar"},new Runnable[]{open,()->{if(working)return;redoAfterOpen=true;open.run();},()->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);}}));
+            clipDots.setOnClickListener(v->menu(v,new String[]{"Editar","Rehacer clip","Eliminar"},new Runnable[]{open,()->{if(working)return;redoAfterOpen=true;open.run();
+                // Already open and ready (no new loading): start right away.
+                if(redoAfterOpen&&ready&&source!=null&&clip.equals(openProjectName)){redoAfterOpen=false;handler.postDelayed(()->redoClip(false),300);}},()->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);}}));
             item.setClickable(true);item.setOnClickListener(v->open.run());StudioUi.pressable(item);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=StudioUi.dp(this,8);list.addView(item,p);
         }catch(Exception ignored){}
@@ -2015,12 +2017,12 @@ public class MainActivity extends Activity {
      * Same moment of the class, made again: you tap the person to frame, then the subtitles are transcribed and
      * timed to the voice once more. Style, colors, title and speed stay.
      */
-    private void redoClip(){
+    private void redoClip(){redoClip(true);}
+    /** @param ask from the editor's menu it asks first; from the project's ⋮ it starts at once (you already chose it). */
+    private void redoClip(boolean ask){
         if(working)return;
         if(source==null||!ready){redoAfterOpen=true;return;}
-        new Sheet(this).setTitle("Rehacer clip")
-            .setMessage("Mismo momento de la clase. Primero tocas a la persona que habla; luego se vuelven a hacer los subtítulos, sincronizados con la voz. Tu estilo, colores, título y velocidad se quedan.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Empezar",(d,w)->{
+        Runnable go=()->{
                 final Uri uri=source;final double t=(seconds(start)+seconds(end))/2;
                 worker.execute(()->{
                     android.graphics.Bitmap frame=null;
@@ -2035,7 +2037,11 @@ public class MainActivity extends Activity {
                             x->{look.frameX=x;look.frameY=lastPickedY;look.zoom=lastPickedZoom;applyFocus();faceTracking.setChecked(true);paintPersonRow();lookChanged();transcribe();},this::transcribe);
                     });
                 });
-            }).show();
+            };
+        if(!ask){go.run();return;}
+        new Sheet(this).setTitle("Rehacer clip")
+            .setMessage("Mismo momento de la clase. Primero eliges a la persona que habla; luego se vuelven a hacer los subtítulos, sincronizados con la voz. Tu estilo, colores, título y velocidad se quedan.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Empezar",(d,w)->go.run()).show();
     }
 
     /** The clip on screen: deleted after asking, then back to its project. */
@@ -2539,7 +2545,7 @@ public class MainActivity extends Activity {
             ensureFrame();
             handler.postDelayed(this::ensureTrack,600);
             autosave();
-            if(redoAfterOpen){redoAfterOpen=false;handler.postDelayed(this::redoClip,300);}
+            if(redoAfterOpen){redoAfterOpen=false;handler.postDelayed(()->redoClip(false),300);}
             if (!working) progressPanel.show("Video listo · " + (m.getDuration() / 1000) + " s");
         });
         player.setOnErrorListener((m, w, e) -> {
@@ -2588,7 +2594,7 @@ public class MainActivity extends Activity {
             final android.graphics.Paint shade=new android.graphics.Paint(),line=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG),
                     knob=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             {shade.setColor(0x99000000);line.setStyle(android.graphics.Paint.Style.STROKE);line.setStrokeWidth(dp(3));line.setColor(StudioUi.ACCENT);knob.setColor(StudioUi.ACCENT);}
-            float lastX,lastY,anchorX,anchorY;int corner=-1;
+            float lastX,lastY,anchorX,anchorY;int corner=-1;boolean moving;
             /** The box now: left, top, width, height (pixels). */
             float[] boxRect(){int w=getWidth(),h=getHeight();float bh=h/zoom[0],bw=Math.min(w,bh*9f/16f);
                 return new float[]{Math.max(0,Math.min(w-bw,sel[0]*w-bw/2)),Math.max(0,Math.min(h-bh,cy[0]*h-bh/2)),bw,bh};}
@@ -2614,11 +2620,9 @@ public class MainActivity extends Activity {
                         float[] b=boxRect();float[][] cs={{b[0],b[1]},{b[0]+b[2],b[1]},{b[0],b[1]+b[3]},{b[0]+b[2],b[1]+b[3]}};
                         corner=-1;
                         for(int i=0;i<4;i++)if(Math.hypot(e.getX()-cs[i][0],e.getY()-cs[i][1])<dp(30)){corner=i;anchorX=cs[3-i][0];anchorY=cs[3-i][1];break;}
-                        if(corner<0){
-                            // Elsewhere: the box jumps to that spot, then follows the finger.
-                            sel[0]=Math.max(0,Math.min(1,e.getX()/getWidth()));if(zoom[0]>1.01f)cy[0]=Math.max(0,Math.min(1,e.getY()/getHeight()));
-                        }
-                        lastX=e.getX();lastY=e.getY();invalidate();return true;}
+                        // Only dragging moves it: a touch inside the box picks it up; a touch elsewhere does nothing.
+                        moving=corner<0&&e.getX()>=b[0]-dp(8)&&e.getX()<=b[0]+b[2]+dp(8)&&e.getY()>=b[1]-dp(8)&&e.getY()<=b[1]+b[3]+dp(8);
+                        lastX=e.getX();lastY=e.getY();return true;}
                     case android.view.MotionEvent.ACTION_MOVE:
                         if(corner>=0){
                             int w=getWidth(),h=getHeight();
@@ -2631,10 +2635,11 @@ public class MainActivity extends Activity {
                             sel[0]=Math.max(0,Math.min(1,(left+bw/2)/w));cy[0]=Math.max(0,Math.min(1,(top+bh/2)/h));
                             closeness.setText(zoomText(zoom[0]));invalidate();return true;
                         }
+                        if(!moving)return true;
                         sel[0]=Math.max(0,Math.min(1,sel[0]+(e.getX()-lastX)/getWidth()));
                         cy[0]=Math.max(0,Math.min(1,cy[0]+(e.getY()-lastY)/getHeight()));
                         lastX=e.getX();lastY=e.getY();invalidate();return true;
-                    case android.view.MotionEvent.ACTION_UP:corner=-1;StudioUi.haptic(this,false);return true;
+                    case android.view.MotionEvent.ACTION_UP:if(corner>=0||moving)StudioUi.haptic(this,false);corner=-1;moving=false;return true;
                     default:return true;
                 }
             }
