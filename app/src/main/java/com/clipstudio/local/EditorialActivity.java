@@ -784,21 +784,24 @@ public final class EditorialActivity extends Activity {
         String[] docLines = body.getText().toString().split("\\r?\\n");
         LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
         TextView legend = new TextView(this); legend.setTextSize(13); legend.setTextColor(StudioUi.MUTED);
-        legend.setText("✓ está en el " + what() + " · vacío: no se usó · rojo: no cupo. Toca una parte para comparar.");
+        legend.setText("✓ la mayor parte está en el " + what() + " · vacío: casi no se usó · rojo: no cupo. El % dice cuánto de esa parte quedó. Toca una para comparar.");
         legend.setPadding(0, 0, 0, StudioUi.dp(this, 10));
         list.addView(legend);
         // A document written in one go (Gemini) keeps no text per part: each paragraph of the document is matched to
         // the part of the class whose words it shares most.
-        String[] matched = matchParagraphs(blocks, docLines);
+        Object[] cov = coverage(blocks, docLines);
+        double[] cover = (double[]) cov[0];
+        String[] matched = (String[]) cov[1];
         for (int i = 0; i < blocks.length(); i++) {
             org.json.JSONObject b = blocks.optJSONObject(i);
             String piece = written == null ? "" : written.optString(i, "");
             String probe = probe(piece);
             int state = 0; // 0 not used, 1 in, 2 red
             String inDoc = "";
-            if (probe.isEmpty() && matched[i] != null) {
-                state = matched[i].startsWith("!! ") ? 2 : 1;
-                inDoc = matched[i].replaceFirst("^!! ", "");
+            if (probe.isEmpty()) {
+                // Most of what this part says is in the document: ✓ (red when it sits in a part that did not fit).
+                if (cover[i] >= .4) state = matched[i] != null && matched[i].startsWith("!! ") ? 2 : 1;
+                if (matched[i] != null) inDoc = matched[i].replaceFirst("^!! ", "");
             } else if (!probe.isEmpty() && doc.contains(probe)) {
                 state = 1;
                 for (String l : docLines) if (WordText.marksOff(l).contains(probe)) { if (l.trim().startsWith("!! ")) state = 2; break; }
@@ -811,10 +814,20 @@ public final class EditorialActivity extends Activity {
             if (state == 2) mark.setBackground(StudioUi.shape(this, StudioUi.ALERT, 0, 12)); else StudioUi.mark(mark, state == 1);
             row.addView(mark, new LinearLayout.LayoutParams(StudioUi.dp(this, 22), StudioUi.dp(this, 22)));
             TextView t = new TextView(this); t.setTextSize(15); t.setTextColor(StudioUi.TEXT);
-            t.setText(clock(b.optDouble("start")) + " – " + clock(b.optDouble("end")) + (head.isEmpty() ? "" : " · " + head));
+            // What the part is about (its first words) and how much of it is in the document, so the list says something.
+            String about = head.isEmpty() ? gist(b.optString("raw")) : head;
+            String amount = probe.isEmpty() ? " · " + Math.round(cover[i] * 100) + "%" : "";
+            android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder(clock(b.optDouble("start")) + " – " + clock(b.optDouble("end")) + amount);
+            if (!about.isEmpty()) {
+                int from = line.length();
+                line.append("\n").append(about);
+                line.setSpan(new android.text.style.ForegroundColorSpan(StudioUi.MUTED), from, line.length(), 0);
+                line.setSpan(new android.text.style.RelativeSizeSpan(.87f), from, line.length(), 0);
+            }
+            t.setText(line);
             t.setPadding(StudioUi.dp(this, 12), 0, 0, 0);
             row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-            final String writtenText = state == 0 ? "" : inDoc, said = b.optString("raw");
+            final String writtenText = inDoc, said = b.optString("raw");
             final String when = clock(b.optDouble("start")) + " – " + clock(b.optDouble("end"));
             final int st = state;
             row.setOnClickListener(v -> compare(when, writtenText, said, st));
@@ -835,7 +848,7 @@ public final class EditorialActivity extends Activity {
         top.addView(StudioUi.back(this, "Fidelidad", d::dismiss), new LinearLayout.LayoutParams(0, -2, 1));
         TextView w = new TextView(this); w.setText(when); w.setTextSize(14); w.setTextColor(StudioUi.MUTED); top.addView(w);
         box.addView(top);
-        box.addView(half("Cómo quedó en el " + what(), state == 0 ? "Esta parte no se usó en el " + what() + "." : written, state == 2), new LinearLayout.LayoutParams(-1, 0, 1));
+        box.addView(half("Cómo quedó en el " + what(), written.isEmpty() ? "Esta parte no se usó en el " + what() + "." : written, state == 2), new LinearLayout.LayoutParams(-1, 0, 1));
         box.addView(half("Lo que se dijo en la clase", said, false), new LinearLayout.LayoutParams(-1, 0, 1));
         d.setContentView(box);
         d.show();
@@ -859,44 +872,69 @@ public final class EditorialActivity extends Activity {
     }
 
     /** A recognizable slice of a written part, to find it in the document even after small edits. */
-    /** For each part of the class, the document's paragraphs that came from it (null = none); "!! " first when red. */
-    private static String[] matchParagraphs(org.json.JSONArray blocks, String[] docLines) {
+    /**
+     * For each part of the class: how much of what it says made it into the document (0..1) and the document's
+     * paragraphs that carry it. A document written in one go (Gemini) rewrites freely, so the test is not exact
+     * sentences but the part's own words (the ones that only it uses: names, terms, the key nouns), looked for in the
+     * whole document with their endings ignored.
+     */
+    private static Object[] coverage(org.json.JSONArray blocks, String[] docLines) {
         int n = blocks.length();
-        String[] out = new String[n];
+        double[] cover = new double[n];
+        String[] text = new String[n];
         java.util.List<java.util.Set<String>> said = new java.util.ArrayList<>();
         java.util.Map<String, Integer> df = new java.util.HashMap<>();
         for (int i = 0; i < n; i++) {
-            java.util.Set<String> w = words(blocks.optJSONObject(i) == null ? "" : blocks.optJSONObject(i).optString("raw"));
+            java.util.Set<String> w = stems(blocks.optJSONObject(i) == null ? "" : blocks.optJSONObject(i).optString("raw"));
             said.add(w);
             for (String x : w) df.merge(x, 1, Integer::sum);
         }
-        String heading = null;
-        int last = 0;
+        java.util.List<String> paras = new java.util.ArrayList<>();
+        java.util.List<java.util.Set<String>> pstems = new java.util.ArrayList<>();
+        java.util.Set<String> all = new java.util.HashSet<>();
         for (String line : docLines) {
             String l = line.trim();
-            if (l.isEmpty()) continue;
-            if (WordText.heading(l) != null) { heading = l; continue; }
-            java.util.Set<String> pw = words(WordText.marksOff(l.replaceFirst("^!! ", "")));
-            if (pw.size() < 4) continue;
-            double total = 0;
-            for (String x : pw) total += Math.log(1.0 + n / (double) df.getOrDefault(x, 1));
-            int best = -1; double bestScore = 0;
-            // The document follows the class in order: look from a little before the last match onward.
-            for (int i = Math.max(0, last - 2); i < n; i++) {
-                double sc = 0;
-                for (String x : pw) if (said.get(i).contains(x)) sc += Math.log(1.0 + n / (double) df.getOrDefault(x, 1));
-                sc /= Math.max(1e-6, total);
-                if (sc > bestScore) { bestScore = sc; best = i; }
-            }
-            if (best < 0 || bestScore < .2) continue;
-            last = best;
-            boolean red = l.startsWith("!! ");
-            String text = WordText.marksOff(l.replaceFirst("^!! ", ""));
-            if (out[best] == null) out[best] = (red ? "!! " : "") + (heading != null ? WordText.heading(heading) + "\n\n" : "") + text;
-            else out[best] = (red && !out[best].startsWith("!! ") ? "!! " : "") + out[best] + "\n\n" + text;
-            heading = null;
+            if (l.isEmpty() || WordText.heading(l) != null) continue;
+            java.util.Set<String> st = stems(WordText.marksOff(l.replaceFirst("^!! ", "")));
+            paras.add(l); pstems.add(st); all.addAll(st);
         }
+        int rare = Math.max(2, n / 8);
+        for (int i = 0; i < n; i++) {
+            java.util.List<String> key = new java.util.ArrayList<>();
+            for (String x : said.get(i)) if (df.get(x) <= rare) key.add(x);
+            if (key.size() < 6) key = new java.util.ArrayList<>(said.get(i));
+            if (key.isEmpty()) continue;
+            int hit = 0;
+            for (String x : key) if (all.contains(x)) hit++;
+            cover[i] = hit / (double) key.size();
+            // The paragraphs that carry most of this part's words (up to three, in the document's order).
+            int[] score = new int[paras.size()];
+            for (int p = 0; p < paras.size(); p++) for (String x : key) if (pstems.get(p).contains(x)) score[p]++;
+            java.util.List<Integer> order = new java.util.ArrayList<>();
+            for (int p = 0; p < paras.size(); p++) if (score[p] >= 2) order.add(p);
+            order.sort((a, b) -> score[b] - score[a]);
+            if (order.size() > 3) order = order.subList(0, 3);
+            java.util.Collections.sort(order);
+            StringBuilder b = new StringBuilder();
+            boolean red = false;
+            for (int p : order) { String l = paras.get(p); red |= l.startsWith("!! "); if (b.length() > 0) b.append("\n\n"); b.append(WordText.marksOff(l.replaceFirst("^!! ", ""))); }
+            if (b.length() > 0) text[i] = (red ? "!! " : "") + b;
+        }
+        return new Object[]{cover, text};
+    }
+    /** Words of 5+ letters, without accents, cut to their first 6 letters (so "enseñanza" and "enseñanzas" match). */
+    private static java.util.Set<String> stems(String raw) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (String x : words(raw)) out.add(x.length() > 6 ? x.substring(0, 6) : x);
         return out;
+    }
+    /** What a part of the class is about, in a few of its own words. */
+    private static String gist(String raw) {
+        String t = raw.replaceAll("\\[\\d{1,2}:\\d{2}(?::\\d{2})?\\]", " ").replaceAll("\\s+", " ").trim();
+        String[] w = t.split(" ");
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < w.length && i < 9; i++) { if (b.length() > 0) b.append(' '); b.append(w[i]); }
+        return b.length() == 0 ? "" : b + (w.length > 9 ? "…" : "");
     }
     /** The meaningful words of a text (no accents, no short words). */
     private static java.util.Set<String> words(String text) {
