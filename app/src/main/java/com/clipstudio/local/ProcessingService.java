@@ -147,6 +147,39 @@ public final class ProcessingService extends Service {
         try{
             JSONObject d=job.data;
             String kind=d.optString("kind","clips");
+            // "Rehacer clip": the subtitles of each clip transcribed again and timed to the voice, in the background
+            // (several can wait in line; the app stays free to use).
+            if(kind.equals("redo")){
+                org.json.JSONArray names=d.optJSONArray("redo");
+                DraftStore drafts=new DraftStore(this);
+                String dictionary=getSharedPreferences("MainActivity",MODE_PRIVATE).getString("dictionary","");
+                int n=names==null?0:names.length();
+                for(int i=0;i<n;i++){
+                    check();
+                    String name=names.getString(i);
+                    if(d.optJSONObject("redone")!=null&&d.getJSONObject("redone").has(name))continue;
+                    Bundle clip=drafts.load(name);
+                    if(clip==null)continue;
+                    Bundle play=CloudMedia.forPlayback(this,name,clip);
+                    Uri source=Uri.parse(play.getString("source",""));
+                    double a=Double.parseDouble(play.getString("start","0")),b=Double.parseDouble(play.getString("end","0"));
+                    WhisperEngine.Model m=WhisperEngine.Model.values()[Math.max(0,Math.min(WhisperEngine.Model.values().length-1,clip.getInt("model",WhisperEngine.Model.BASE.ordinal())))];
+                    final String prefix=n>1?"Clip "+(i+1)+" de "+n+" · ":"";
+                    status(prefix+"Rehaciendo subtítulos…");
+                    String raw=WhisperEngine.transcribe(this,source,a,b,m,t->status(prefix+t));
+                    String text=Captions.serialize(Captions.readable(Captions.parse(CaptionDictionary.apply(raw,dictionary,b-a),b-a)));
+                    if(text.isEmpty())continue;
+                    Bundle fresh=drafts.load(name);
+                    if(fresh==null)continue;
+                    fresh.putString("caption",text);
+                    drafts.save(name,fresh);
+                    if(d.optJSONObject("redone")==null)d.put("redone",new JSONObject());
+                    d.getJSONObject("redone").put(name,text);
+                    job.save();
+                }
+                message=n==1?"Clip rehecho: subtítulos nuevos y a tiempo.":n+" clips rehechos.";
+                kind="__done";
+            }
             // Spotify / Apple Podcasts: find the episode's original audio and keep it as a local file.
             String podcast=d.optString("podcast");
             if(!podcast.isEmpty()&&!new java.io.File(PodcastSource.folderFor(this,podcast),"episode.audio").isFile()){
@@ -161,6 +194,7 @@ public final class ProcessingService extends Service {
             String url=d.optString("url"),rules=d.optString("dictionary");
             boolean online=uri==null;
             WhisperEngine.Model model=WhisperEngine.Model.valueOf(d.optString("model","BASE"));
+            if(kind.equals("__done"))return;
             boolean batch=kind.equals("batch");
             // A "batch" is the plan chosen in Nuevo proyecto: any mix of clips, MP4, Word and folleto.
             boolean wantClips=!batch||d.optBoolean("wantClips",true),wantMp4=!batch||d.optBoolean("wantMp4",true),wantWord=!batch||d.optBoolean("wantWord",true);

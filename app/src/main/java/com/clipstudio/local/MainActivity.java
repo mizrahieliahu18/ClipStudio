@@ -1078,6 +1078,14 @@ public class MainActivity extends Activity {
         if(lastJobResult==null)lastJobResult=getSharedPreferences("home",MODE_PRIVATE).getString("lastShownJob","");
         if(state.equals("done")&&!j.id.equals(lastJobResult)){
             lastJobResult=j.id;getSharedPreferences("home",MODE_PRIVATE).edit().putString("lastShownJob",j.id).apply();quietSync(true);
+            if(j.data.optString("kind").equals("redo")){
+                // Redone clip open on screen: its new subtitles appear right away.
+                org.json.JSONObject redone=j.data.optJSONObject("redone");
+                if(redone!=null&&openProjectName!=null&&redone.has(openProjectName)&&activePage==editPage&&!working){
+                    caption.setText(redone.optString(openProjectName));refreshCaptions();autosave();}
+                note(cleanSummary(message));
+                return;
+            }
             if(!j.clips().isEmpty()&&!working&&activePage==homePage)showResults(j.clips(),message);
             else if(!working){String kind=j.data.optString("kind");
                 String what=kind.equals("word")?(j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",true)?"Tu folleto está listo":"Tu Word está listo"):"Listo";
@@ -2032,9 +2040,9 @@ public class MainActivity extends Activity {
                     final android.graphics.Bitmap f=frame;
                     runOnUiThread(()->{
                         if(isDestroyed())return;
-                        if(f==null||f.getWidth()<=f.getHeight()){transcribe();return;}
-                        showPersonPicker(f,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla","El clip se centra en ella. Después se rehacen los subtítulos.",
-                            x->{look.frameX=x;look.frameY=lastPickedY;look.zoom=lastPickedZoom;applyFocus();faceTracking.setChecked(true);paintPersonRow();lookChanged();transcribe();},this::transcribe);
+                        if(f==null||f.getWidth()<=f.getHeight()){redoInBackground();return;}
+                        showPersonPicker(f,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla","El clip se centra en ella. Después se rehacen los subtítulos, en segundo plano.",
+                            x->{look.frameX=x;look.frameY=lastPickedY;look.zoom=lastPickedZoom;applyFocus();faceTracking.setChecked(true);paintPersonRow();lookChanged();redoInBackground();},this::redoInBackground);
                     });
                 });
             };
@@ -2042,6 +2050,19 @@ public class MainActivity extends Activity {
         new Sheet(this).setTitle("Rehacer clip")
             .setMessage("Mismo momento de la clase. Primero eliges a la persona que habla; luego se vuelven a hacer los subtítulos, sincronizados con la voz. Tu estilo, colores, título y velocidad se quedan.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Empezar",(d,w)->go.run()).show();
+    }
+
+    /** The subtitles are redone by the background worker: you can leave, open another clip and redo it too (they wait in line). */
+    private void redoInBackground(){
+        if(openProjectName==null)return;
+        autosave();
+        try{
+            org.json.JSONObject options=new org.json.JSONObject();
+            options.put("kind","redo");options.put("title","Rehacer clip");
+            options.put("redo",new org.json.JSONArray().put(openProjectName));
+            if(ProcessingJob.occupied(this)){int place=ProcessingJob.enqueue(this,options);note("Rehacer clip quedó en la fila (lugar "+place+"). Puedes seguir usando la app.");refreshJob();}
+            else{ProcessingJob.create(this,options);startProcessing();note("Rehaciendo los subtítulos en segundo plano. Puedes salir o rehacer otro clip.");}
+        }catch(Exception e){note(e.getMessage());}
     }
 
     /** The clip on screen: deleted after asking, then back to its project. */
