@@ -527,7 +527,9 @@ public class MainActivity extends Activity {
         nudge.addView(nudgeGroup(false),new LinearLayout.LayoutParams(0,-2,1));
         layout.addView(nudge,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout speedCard=StudioUi.section(layout,"Velocidad",null);
-        speedBar=slider(speedCard,"Velocidad del clip",100,200,100,v->setSpeed(snapSpeed(v)),v->ClipLook.speedLabel(snapSpeed(v)));
+        speedRecorte=new SpeedBar(this);speedRecorte.listen((sp,done)->setSpeed(sp));
+        LinearLayout.LayoutParams srp=new LinearLayout.LayoutParams(-1,-2);srp.topMargin=dp(6);srp.bottomMargin=dp(6);
+        speedCard.addView(speedRecorte,srp);
         playIcon=new TextView(this);playIcon.setText("▶");playIcon.setTextSize(26);playIcon.setGravity(Gravity.CENTER);playIcon.setTextColor(Color.WHITE);
         playIcon.setBackground(StudioUi.shape(this,0x88000000,0,36));playIcon.setPadding(dp(4),0,0,0);
         frame.addView(playIcon,new FrameLayout.LayoutParams(dp(72),dp(72),Gravity.CENTER));
@@ -1638,56 +1640,69 @@ public class MainActivity extends Activity {
     private static final int[] CAPTION_BACKS={0,0xcc000000,0xccffffff,0xcc0b9e8f,0xcc7a1f2b,0xcc10253b};
     private static final String[] CAPTION_BACK_NAMES={"Del estilo","Negro","Blanco","Turquesa","Vino","Azul"};
     private static int nearest(float pos){int best=0;for(int i=1;i<POSITIONS.length;i++)if(Math.abs(POSITIONS[i]-pos)<Math.abs(POSITIONS[best]-pos))best=i;return Math.abs(POSITIONS[best]-pos)<0.08f?best:-1;}
-    private TextView speedChip;private SeekBar speedBar;private LinearLayout speedGlass;private SeekBar glassBar;private TextView glassValue;
+    private TextView speedChip;private SpeedBar speedRecorte;private LinearLayout speedGlass;private TextView glassValue;
     /** Slider value (100 = 1×) to a speed in 0.05 steps; it settles on 1.25 / 1.5 / 1.75 when you pass close by. */
     private static float snapSpeed(int v){
         float x=Math.round(v/5f)*0.05f;
         for(float p:ClipLook.SPEEDS)if(Math.abs(x-p)<0.021f)return p;
         return Math.max(1f,Math.min(2f,Math.round(x*100)/100f));
     }
-    private final Runnable hideGlass=()->{if(speedGlass!=null&&speedGlass.getVisibility()==android.view.View.VISIBLE)
-        speedGlass.animate().alpha(0f).translationY(dp(12)).setDuration(180).withEndAction(()->speedGlass.setVisibility(android.view.View.GONE)).start();};
-    /** The glass bar under the video: shows the exact speed while you slide, with the usual speeds marked. */
+    private SpeedBar speedSlider;
+    private final Runnable hideGlass=()->{if(speedGlass!=null&&speedGlass.getVisibility()==android.view.View.VISIBLE)collapse(speedGlass);};
+    /**
+     * Tapping the speed opens a panel right under the video (the controls below move down a little): a wide bar with
+     * the usual speeds marked and tappable, and the exact value while sliding.
+     */
     private void toggleSpeedGlass(FrameLayout frame){
         if(speedGlass==null){
-            speedGlass=new LinearLayout(this);speedGlass.setOrientation(LinearLayout.VERTICAL);speedGlass.setPadding(dp(14),dp(10),dp(14),dp(8));
-            speedGlass.setBackground(StudioUi.shape(this,0xb31c1c1e,0x40ffffff,20));
-            if(android.os.Build.VERSION.SDK_INT>=31)speedGlass.setElevation(dp(6));
-            glassValue=new TextView(this);glassValue.setTextColor(Color.WHITE);glassValue.setTextSize(15);glassValue.setGravity(Gravity.CENTER);
-            glassValue.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));speedGlass.addView(glassValue);
-            glassBar=new SeekBar(this);glassBar.setMax(100);StudioUi.decorate(glassBar);
-            glassBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-                float last=-1;
-                public void onProgressChanged(SeekBar sb,int p,boolean user){float sp=snapSpeed(100+p);glassValue.setText(ClipLook.speedLabel(sp));
-                    if(user){if(sp!=last){last=sp;for(float q:ClipLook.SPEEDS)if(q==sp)StudioUi.haptic(sb,false);}setSpeed(sp);}
-                    handler.removeCallbacks(hideGlass);handler.postDelayed(hideGlass,2500);}
-                public void onStartTrackingTouch(SeekBar sb){handler.removeCallbacks(hideGlass);}
-                public void onStopTrackingTouch(SeekBar sb){handler.postDelayed(hideGlass,2500);}
-            });
-            speedGlass.addView(glassBar,new LinearLayout.LayoutParams(-1,dp(36)));
-            // The usual speeds written under the bar, at their places.
-            FrameLayout marks=new FrameLayout(this);
-            for(float q:ClipLook.SPEEDS){TextView m=new TextView(this);m.setText(ClipLook.speedLabel(q));m.setTextSize(11);m.setTextColor(0xccffffff);
-                FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-2,-2);marks.addView(m,mp);m.setTag(q);}
-            marks.addOnLayoutChangeListener((v,l,t,rr,b,ol,ot,or,ob)->{int pad=glassBar.getPaddingLeft(),w=glassBar.getWidth()-pad-glassBar.getPaddingRight();
-                for(int i=0;i<marks.getChildCount();i++){android.view.View m=marks.getChildAt(i);float q=(Float)m.getTag();
-                    m.setTranslationX(pad+w*(q-1f)-m.getWidth()/2f);}});
-            speedGlass.addView(marks,new LinearLayout.LayoutParams(-1,-2));
+            speedGlass=new LinearLayout(this);speedGlass.setOrientation(LinearLayout.VERTICAL);speedGlass.setPadding(dp(14),dp(10),dp(14),dp(4));
+            speedGlass.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.BORDER,18));
+            LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name=new TextView(this);name.setText("Velocidad");name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
+            name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+            glassValue=new TextView(this);glassValue.setTextSize(17);glassValue.setTextColor(StudioUi.ACCENT);glassValue.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+            top.addView(glassValue);
+            speedGlass.addView(top);
+            speedSlider=new SpeedBar(this);
+            speedSlider.listen((sp,done)->{glassValue.setText(ClipLook.speedLabel(sp));setSpeed(sp);
+                handler.removeCallbacks(hideGlass);handler.postDelayed(hideGlass,5000);});
+            speedGlass.addView(speedSlider,new LinearLayout.LayoutParams(-1,-2));
             speedGlass.setClickable(true);
-            FrameLayout.LayoutParams gp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);gp.leftMargin=dp(10);gp.rightMargin=dp(10);gp.bottomMargin=dp(10);
-            frame.addView(speedGlass,gp);speedGlass.setVisibility(android.view.View.GONE);
+            // Under the video, inside the editor column.
+            android.view.ViewGroup parent=(android.view.ViewGroup)frame.getParent();
+            LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,-2);gp.topMargin=dp(10);gp.bottomMargin=dp(2);
+            parent.addView(speedGlass,parent.indexOfChild(frame)+1,gp);
+            speedGlass.setVisibility(android.view.View.GONE);
         }
         handler.removeCallbacks(hideGlass);
-        if(speedGlass.getVisibility()==android.view.View.VISIBLE){hideGlass.run();return;}
-        glassBar.setProgress(Math.round((look.speed-1f)*100));glassValue.setText(ClipLook.speedLabel(look.speed));
-        speedGlass.setVisibility(android.view.View.VISIBLE);speedGlass.setAlpha(0f);speedGlass.setTranslationY(dp(12));
-        speedGlass.animate().alpha(1f).translationY(0).setDuration(220).setInterpolator(StudioUi.EASE_OUT).start();
-        handler.postDelayed(hideGlass,3500);
+        if(speedGlass.getVisibility()==android.view.View.VISIBLE){collapse(speedGlass);return;}
+        speedSlider.set(look.speed);glassValue.setText(ClipLook.speedLabel(look.speed));
+        expand(speedGlass);
+        handler.postDelayed(hideGlass,5000);
+    }
+    /** Opens by growing from 0 to its height (what is below slides down), no fly-in. */
+    private void expand(android.view.View v){
+        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(((android.view.View)v.getParent()).getWidth()-dp(32),android.view.View.MeasureSpec.AT_MOST),android.view.View.MeasureSpec.UNSPECIFIED);
+        int target=v.getMeasuredHeight();
+        v.getLayoutParams().height=0;v.setAlpha(0f);v.setVisibility(android.view.View.VISIBLE);v.requestLayout();
+        android.animation.ValueAnimator a=android.animation.ValueAnimator.ofInt(0,target);a.setDuration(220);a.setInterpolator(StudioUi.EASE_OUT);
+        a.addUpdateListener(x->{v.getLayoutParams().height=(int)x.getAnimatedValue();v.setAlpha(x.getAnimatedFraction());v.requestLayout();});
+        a.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator an){v.getLayoutParams().height=-2;v.requestLayout();}});
+        a.start();
+    }
+    private void collapse(android.view.View v){
+        int from=v.getHeight();
+        android.animation.ValueAnimator a=android.animation.ValueAnimator.ofInt(from,0);a.setDuration(180);a.setInterpolator(StudioUi.EASE_OUT);
+        a.addUpdateListener(x->{v.getLayoutParams().height=(int)x.getAnimatedValue();v.setAlpha(1f-x.getAnimatedFraction());v.requestLayout();});
+        a.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator an){v.setVisibility(android.view.View.GONE);v.getLayoutParams().height=-2;}});
+        a.start();
     }
     private void setSpeed(float value){look.speed=value;paintSpeed();if(player!=null)player.setSpeed(value);if(!restoring&&!applyingHistory)autosave();}
     private void paintSpeed(){
         if(speedChip!=null)speedChip.setText(ClipLook.speedLabel(look.speed));
-        if(speedBar!=null&&Math.round((look.speed-1f)*100)!=speedBar.getProgress())speedBar.setProgress(Math.round((look.speed-1f)*100));
+        if(speedRecorte!=null)speedRecorte.set(look.speed);
+        if(speedSlider!=null)speedSlider.set(look.speed);
+        if(glassValue!=null)glassValue.setText(ClipLook.speedLabel(look.speed));
     }
     private TextView noBackChip;private CaptionColors.Row backRow;private LinearLayout backLineView,styleCardView,backSection;
     private SeekBar sizeBar,alphaBar;private java.util.function.IntConsumer fontPills;
