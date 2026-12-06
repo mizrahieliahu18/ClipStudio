@@ -1434,7 +1434,7 @@ public class MainActivity extends Activity {
             clipList.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.stagger(clipList);
         });
         StudioUi.add(folderPage,clipsRow);folderPage.addView(clipList);
-        for(String clip:clips)clipItem(clipList,clip);
+        for(String clip:clips)clipItem(clipList,clip,true);
         if(!clips.isEmpty()){TextView more=new TextView(this);more.setText("Crear más clips de este video");more.setTextSize(14);more.setTextColor(StudioUi.ACCENT);
             more.setMinHeight(StudioUi.dp(this,44));more.setGravity(android.view.Gravity.CENTER_VERTICAL);more.setOnClickListener(v->startClipsFor(f));clipList.addView(more);}
 
@@ -1461,7 +1461,7 @@ public class MainActivity extends Activity {
             head.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));head.setPadding(dp(4),dp(18),0,dp(10));
             head.setOnClickListener(v->{if(!working)showFolder(f);});folderPage.addView(head);
             currentFolder=f;
-            if(clipsOnly){LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);folderPage.addView(group);for(String clip:clips)clipItem(group,clip);}
+            if(clipsOnly){LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);folderPage.addView(group);for(String clip:clips)clipItem(group,clip,false);}
             else{if(full)documentRow(f,"full","Word","Documento completo de la clase");if(brief)documentRow(f,"brief","Folleto","Versión corta para imprimir");}
         }
         currentFolder=null;libraryKind=kind;
@@ -1488,7 +1488,8 @@ public class MainActivity extends Activity {
         }
         if(!coversListening){coversListening=true;Tracks.listen(()->{for(String k:new java.util.ArrayList<>(coverViews.keySet()))paintCover(k);});}
     }
-    private void clipItem(LinearLayout list,String clip){
+    /** @param follow the clips of the open project are followed in the background; the list of all clips is not. */
+    private void clipItem(LinearLayout list,String clip,boolean follow){
         try{
             Bundle state=drafts.load(clip);if(state==null)return;
             LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.HORIZONTAL);item.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -1505,7 +1506,7 @@ public class MainActivity extends Activity {
             cover.addView(pctView,new android.widget.FrameLayout.LayoutParams(-1,-1));
             item.addView(cover,new LinearLayout.LayoutParams(StudioUi.dp(this,54),StudioUi.dp(this,96)));
             Thumbs.into(thumb,()->ProjectFolders.clipCover(getApplicationContext(),clip,state));
-            Tracks.want(this,clip,state);
+            if(follow)Tracks.want(this,clip,state);
             coverViews.put(clip,new android.view.View[]{thumb,pctView});
             paintCover(clip);
             LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(StudioUi.dp(this,12),0,0,0);

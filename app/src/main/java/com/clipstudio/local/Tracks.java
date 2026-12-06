@@ -48,7 +48,7 @@ final class Tracks {
         } catch (Exception e) { return null; }
     }
     static void store(Context c, String clip, String key, FaceCrop crop) {
-        if (clip == null || crop == null || !crop.foundFace()) return;
+        if (clip == null || crop == null) return;
         try { java.nio.file.Files.write(file(c, clip).toPath(), (key + "\n" + crop.save()).getBytes(StandardCharsets.UTF_8)); }
         catch (Exception ignored) { }
     }
@@ -116,6 +116,8 @@ final class Tracks {
                         synchronized (Tracks.class) { if (progress.containsKey(name)) progress.put(name, p); }
                         changed();
                     });
+                    // Nobody found is kept too (a still crop on the person you chose): it is not looked at again.
+                    if (crop == null || !crop.foundFace()) crop = FaceCrop.fixed(Math.max(0, (float) plan[3] < 0 ? .5f : (float) plan[3]));
                     store(c, clip, (String) plan[4], crop);
                     // The cover is made again, framed on the person.
                     ProjectFolders.thumbFile(c, "clip-" + clip).delete();
