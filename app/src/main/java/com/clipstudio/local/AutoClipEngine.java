@@ -110,6 +110,18 @@ final class AutoClipEngine {
                     evaluationNote="La IA no aprobó ningún fragmento ("+rated.size()+" evaluados); se entregan los mejores con baja confianza";
                 }else if(rated.isEmpty()){
                     approved=finalClips;
+                }else if(approved.size()<count){
+                    // Fewer approved than asked: complete with the next best candidates (already whole phrases),
+                    // marked low confidence, but never one the AI scored as poor.
+                    int before=approved.size();
+                    for(YouTubeEngine.Suggestion s:rated){
+                        if(approved.size()>=count)break;
+                        if(approved.contains(s)||ratings.get(s).score<25)continue;
+                        approved.add(s);lowConfidence.add(s);
+                    }
+                    int added=approved.size()-before;
+                    evaluationNote=before+" aprobados por la IA"+(added>0?"; "+added+" más con baja confianza para llegar a "+approved.size():"")
+                        +(approved.size()<count?". No hay más fragmentos con calidad suficiente para los "+count+" pedidos":"");
                 }
                 finalClips=approved;
             }catch(java.util.concurrent.CancellationException e){throw e;}catch(Exception|LinkageError e){evaluationNote="Evaluación profunda no disponible: "+e.getMessage();status.set(evaluationNote);}
