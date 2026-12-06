@@ -1792,7 +1792,7 @@ public class MainActivity extends Activity {
     /** Opens by growing from 0 to its height (what is below slides down), no fly-in. */
     private void expand(android.view.View v){StudioUi.expand(v);}
     private void collapse(android.view.View v){StudioUi.collapse(v);}
-    private void setSpeed(float value){look.speed=value;paintSpeed();if(player!=null)player.setSpeed(value);if(!restoring&&!applyingHistory)autosave();}
+    private void setSpeed(float value){look.speed=value;paintSpeed();if(player!=null)player.setSpeed(value);if(!restoring&&!history.applying)autosave();}
     private void paintSpeed(){
         if(speedChip!=null)speedChip.setText(ClipLook.speedLabel(look.speed));
         if(speedRecorte!=null)speedRecorte.set(look.speed);
@@ -1857,7 +1857,7 @@ public class MainActivity extends Activity {
             }
         });
     }
-    private void lookChanged(){if(player!=null)updateOverlay(player.getCurrentPosition());if(!restoring&&!applyingHistory)autosave();}
+    private void lookChanged(){if(player!=null)updateOverlay(player.getCurrentPosition());if(!restoring&&!history.applying)autosave();}
 
     /**
      * The Estilo tab, top to bottom: style, letter color, letter (typeface and size), position,
@@ -1961,34 +1961,25 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Undo / redo ----------
-    private final java.util.ArrayDeque<Bundle> undoStack=new java.util.ArrayDeque<>(),redoStack=new java.util.ArrayDeque<>();
-    private Bundle historyNow;private boolean applyingHistory;
-    private static String historyKey(Bundle b){
-        return b.getString("start")+"|"+b.getString("end")+"|"+b.getString("caption")+"|"+b.getInt("colorValue")+"|"+b.getInt("style")+"|"+b.getInt("font")+"|"+ClipLook.read(b).key();
-    }
-    private void recordHistory(Bundle now){
-        if(applyingHistory)return;
-        if(historyNow!=null&&historyKey(historyNow).equals(historyKey(now)))return;
-        if(historyNow!=null){undoStack.push(historyNow);while(undoStack.size()>60)undoStack.removeLast();redoStack.clear();}
-        historyNow=now;paintHistory();
-    }
-    private void resetHistory(){undoStack.clear();redoStack.clear();historyNow=null;paintHistory();}
+    private final EditHistory history=new EditHistory();
+    private void recordHistory(Bundle now){if(history.record(now))paintHistory();}
+    private void resetHistory(){history.reset();paintHistory();}
     private void paintHistory(){
-        if(undoButton!=null){undoButton.setAlpha(undoStack.isEmpty()?0.3f:1f);undoButton.setEnabled(!undoStack.isEmpty());}
-        if(redoButton!=null){redoButton.setAlpha(redoStack.isEmpty()?0.3f:1f);redoButton.setEnabled(!redoStack.isEmpty());}
+        if(undoButton!=null){undoButton.setAlpha(history.canUndo()?1f:0.3f);undoButton.setEnabled(history.canUndo());}
+        if(redoButton!=null){redoButton.setAlpha(history.canRedo()?1f:0.3f);redoButton.setEnabled(history.canRedo());}
     }
-    private void undo(){if(undoStack.isEmpty()||working)return;redoStack.push(historyNow);applyHistory(undoStack.pop());}
-    private void redo(){if(redoStack.isEmpty()||working)return;undoStack.push(historyNow);applyHistory(redoStack.pop());}
+    private void undo(){if(working)return;Bundle b=history.undo();if(b!=null)applyHistory(b);}
+    private void redo(){if(working)return;Bundle b=history.redo();if(b!=null)applyHistory(b);}
     private void applyHistory(Bundle b){
-        applyingHistory=true;
+        history.applying=true;
         try{
             start.setText(b.getString("start"));end.setText(b.getString("end"));caption.setText(b.getString("caption"));
             captionColor=b.getInt("colorValue",captionColor);if(colorRow!=null)colorRow.select(captionColor);
             style.setSelection(b.getInt("style"));font.setSelection(b.getInt("font"));
             look=ClipLook.read(b);paintHook();
             refreshCaptions();if(player!=null)updateOverlay(player.getCurrentPosition());
-            historyNow=b;autosave();
-        }finally{applyingHistory=false;paintHistory();}
+            history.applied(b);autosave();
+        }finally{history.applying=false;paintHistory();}
     }
     private android.view.View historyButton(int icon,String label,Runnable action){
         android.widget.ImageView t=StudioUi.iconButton(this,icon,label,action);
