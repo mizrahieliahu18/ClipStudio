@@ -809,7 +809,7 @@ public final class EditorialActivity extends Activity {
             String inDoc = "";
             if (probe.isEmpty()) {
                 // Most of what this part says is in the document: ✓ (red when it sits in a part that did not fit).
-                if (cover[i] >= .4) state = matched[i] != null && matched[i].startsWith("!! ") ? 2 : 1;
+                if (cover[i] >= .3) state = matched[i] != null && matched[i].startsWith("!! ") ? 2 : 1;
                 if (matched[i] != null) inDoc = matched[i].replaceFirst("^!! ", "");
             } else if (!probe.isEmpty() && doc.contains(probe)) {
                 state = 1;
