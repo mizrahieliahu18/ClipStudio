@@ -113,6 +113,29 @@ final class GeminiWriter {
         return new JSONArray(text.substring(a, b + 1));
     }
 
+    /**
+     * Editorial check: what the class taught that the document left out (teachings, questions and answers, stories,
+     * examples, proofs, conclusions), each with a paragraph written in the document's style using only what was said,
+     * and the first words of the paragraph it goes after. Also sentences of the document that the class never said.
+     * @return {"missing":[{"after":"…","text":"…"}], "invented":["…"]}
+     */
+    static JSONObject review(String key, String transcript, String document, String language) throws Exception {
+        String prompt = "Eres editor de libros de Torá. Compara la CLASE (lo que se dijo) con el DOCUMENTO (su redacción en " + ClassLanguage.word(language) + ").\n\n"
+                + "1) Encuentra cada enseñanza, pregunta y respuesta, historia, ejemplo, prueba, argumento o conclusión de la CLASE que NO esté en el DOCUMENTO "
+                + "o que esté cambiada de sentido. No cuentes muletillas ni repeticiones sin contenido.\n"
+                + "   Para cada una escribe un párrafo listo para el documento, con su mismo estilo, usando SOLO lo que se dijo (sin agregar fuentes, citas ni explicaciones), "
+                + "y dónde va: las primeras 8 palabras EXACTAS del párrafo del DOCUMENTO después del cual debe ir.\n"
+                + "2) Lista las frases del DOCUMENTO que afirman algo que NO se dijo en la CLASE (inventado o supuesto). Cópialas exactas.\n"
+                + FORMAT
+                + "Responde SOLO con JSON: {\"missing\":[{\"after\":\"…\",\"text\":\"…\"}],\"invented\":[\"…\"]}. Si no falta nada, listas vacías.\n\n"
+                + "CLASE:\n" + transcript + "\n\nDOCUMENTO:\n" + document;
+        String text = generate(key, prompt).trim();
+        if (text.startsWith("```")) text = text.replaceAll("^```[a-zA-Z]*\\s*", "").replaceAll("```\\s*$", "").trim();
+        int a = text.indexOf('{'), b = text.lastIndexOf('}');
+        if (a < 0 || b <= a) throw new java.io.IOException("Gemini no devolvió la revisión.");
+        return new JSONObject(text.substring(a, b + 1));
+    }
+
     /** Turns a few loose notes ("tuteo, párrafos cortos…") into clear style instructions for the writer. */
     static String improveStyle(String key, String notes) throws Exception {
         return generate(key, "Una persona quiere que una IA redacte sus clases de Torá en su propio estilo. Estas son sus notas:\n\n"

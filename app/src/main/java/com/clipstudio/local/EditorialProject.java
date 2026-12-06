@@ -485,12 +485,16 @@ final class EditorialProject {
                     final String source = all.toString();
                     full = clean(ticking(status, "Redactando el Word con Gemini", Math.round(source.length() * .8f), () -> GeminiWriter.full(geminiKey, source, glossary(),
                             WritingStyle.get(context) + "\n" + WordFeedback.hints(context), state.optString("title"), language())));
+                    // Editorial check before it counts as done: what was taught and left out goes back in.
+                    full = completed(geminiKey, source, full, "Word", status);
                     state.put("full", full); state.put("writer", "gemini"); save();
                 }
                 if (!brief) return full;
                 final String written = full;
                 int target = briefWords() > 0 ? briefWords() : Math.max(500, Math.round(written.trim().split("\\s+").length * .45f));
                 String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords())));
+                // Without a page limit the folleto must keep every teaching too (with a limit, what doesn't fit goes red).
+                if (briefWords() <= 0) b = completed(geminiKey, written, b, "folleto", status);
                 state.put("brief", b); save();
                 return b;
             } catch (java.util.concurrent.CancellationException e) { throw e; }
@@ -639,6 +643,54 @@ final class EditorialProject {
         });
         try { String r = call.call(); status.set(what + " (100%)"); return r; }
         finally { GeminiWriter.PROGRESS.remove(); }
+    }
+
+    /**
+     * Gemini compares the document with what was said and the teachings left out are put back, each after the
+     * paragraph it belongs to (written only from the class). Sentences the class never said are listed for review.
+     * A failed check keeps the document as it was (never worse).
+     */
+    private String completed(String key, String source, String doc, String what, YouTubeEngine.Status status) {
+        try {
+            String line = "Revisando que no falte ninguna enseñanza en el " + what + "…";
+            status.set(line);
+            // Streamed, so a pause stops it right away instead of waiting for Gemini's whole answer.
+            GeminiWriter.PROGRESS.set(chars -> status.set(line));
+            org.json.JSONObject r;
+            try { r = GeminiWriter.review(key, source, doc, language()); } finally { GeminiWriter.PROGRESS.remove(); }
+            JSONArray missing = r.optJSONArray("missing"), invented = r.optJSONArray("invented");
+            state.put("review" + what, new org.json.JSONObject().put("added", missing == null ? 0 : missing.length())
+                    .put("invented", invented == null ? new JSONArray() : invented));
+            if (missing == null || missing.length() == 0) return doc;
+            status.set("Agregando " + missing.length() + (missing.length() == 1 ? " parte que faltaba" : " partes que faltaban") + " al " + what + "…");
+            return clean(insertMissing(doc, missing));
+        } catch (java.util.concurrent.CancellationException e) { throw e;
+        } catch (Exception e) { return doc; }
+    }
+    /** Each missing paragraph after the one whose first words Gemini named; unmatched ones at the end of the text. */
+    static String insertMissing(String doc, JSONArray missing) {
+        java.util.List<String> lines = new java.util.ArrayList<>(java.util.Arrays.asList(doc.split("\n", -1)));
+        java.util.List<String> tail = new java.util.ArrayList<>();
+        for (int i = 0; i < missing.length(); i++) {
+            org.json.JSONObject m = missing.optJSONObject(i);
+            if (m == null) continue;
+            String text = m.optString("text").trim(), after = key(m.optString("after"));
+            if (text.isEmpty()) continue;
+            int at = -1;
+            if (!after.isEmpty()) for (int k = 0; k < lines.size(); k++) if (key(lines.get(k)).startsWith(after)) { at = k; break; }
+            if (at < 0) { tail.add(text); continue; }
+            lines.add(at + 1, ""); lines.add(at + 2, text);
+        }
+        StringBuilder out = new StringBuilder(String.join("\n", lines).trim());
+        for (String t : tail) out.append("\n\n").append(t);
+        return out.toString();
+    }
+    /** First words, lowercase, letters only (to find a paragraph by how it starts). */
+    private static String key(String s) {
+        String[] w = s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N} ]", " ").trim().split("\\s+");
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(5, w.length); i++) { if (b.length() > 0) b.append(' '); b.append(w[i]); }
+        return b.toString();
     }
 
     private int briefWords() {

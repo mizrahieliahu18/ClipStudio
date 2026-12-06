@@ -37,4 +37,18 @@ public class TranscriptionChecks {
         assertEquals(duration, GeminiWriter.partEnd(n - 1, duration), 0);
         for (int p = 1; p < n; p++) assertEquals(GeminiWriter.partEnd(p - 1, duration), GeminiWriter.partStart(p), 0);
     }
+
+    @Test public void missingTeachingGoesAfterItsParagraph() throws Exception {
+        String doc = "## Inicio\n\nPrimera idea de la clase sobre el rencor.\n\nSegunda idea sobre el perdón.";
+        org.json.JSONArray m = new org.json.JSONArray().put(new org.json.JSONObject().put("after", "Primera idea de la clase").put("text", "La historia del veneno."));
+        String out = EditorialProject.insertMissing(doc, m);
+        assertTrue(out.indexOf("La historia del veneno.") > out.indexOf("Primera idea"));
+        assertTrue(out.indexOf("La historia del veneno.") < out.indexOf("Segunda idea"));
+    }
+
+    @Test public void missingTeachingWithUnknownPlaceIsKeptAtTheEnd() throws Exception {
+        String doc = "Una idea.";
+        org.json.JSONArray m = new org.json.JSONArray().put(new org.json.JSONObject().put("after", "no existe").put("text", "Lo que faltaba."));
+        assertTrue(EditorialProject.insertMissing(doc, m).endsWith("Lo que faltaba."));
+    }
 }
