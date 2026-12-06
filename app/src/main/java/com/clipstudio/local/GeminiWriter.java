@@ -179,39 +179,34 @@ final class GeminiWriter {
             // asked again once, and repeated lines are dropped.
             java.util.List<Line> lines = new java.util.ArrayList<>();
             int parts = (int) Math.max(1, Math.ceil(duration / PART));
+            // Three parts at a time (a one-hour class took a quarter of an hour one by one); the answers are put
+            // back in order and checked for loops one by one.
+            final String fMime = mime, fUri = fileUri;
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+            java.util.concurrent.ExecutorCompletionService<Integer> done = new java.util.concurrent.ExecutorCompletionService<>(pool);
+            @SuppressWarnings("unchecked") java.util.List<Line>[] got = new java.util.List[parts];
+            try {
+                for (int part = 0; part < parts; part++) {
+                    final int p = part;
+                    done.submit(() -> { got[p] = listenPart(key, fMime, fUri, p, duration, terms, language); return p; });
+                }
+                for (int finished = 0; finished < parts; ) {
+                    if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Transcripción pausada.");
+                    java.util.concurrent.Future<Integer> f = done.poll(2, java.util.concurrent.TimeUnit.SECONDS);
+                    if (f == null) continue;
+                    try { f.get(); } catch (java.util.concurrent.ExecutionException e) {
+                        Throwable cause = e.getCause();
+                        throw cause instanceof Exception ? (Exception) cause : new java.io.IOException(String.valueOf(cause));
+                    }
+                    finished++;
+                    status.set("Gemini está escuchando la clase · " + finished + " de " + parts + " partes (" + (10 + 90 * finished / parts) + "%)");
+                }
+            } finally { pool.shutdownNow(); }
             for (int part = 0; part < parts; part++) {
-                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Transcripción pausada.");
-                double a = part * PART, b = Math.min(duration, a + PART);
-                java.util.List<Line> got = null;
-                for (int attempt = 0; attempt < 2; attempt++) {
-                int pct = 10 + (int) (90.0 * part / parts);
-                status.set("Gemini está escuchando la clase · parte " + (part + 1) + " de " + parts + " (" + pct + "%)");
-                String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, SOLO la parte del audio desde " + clock(a) + " hasta " + clock(b) + ". "
-                        + "Es una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
-                        + "Una frase por línea, cada una con su minuto de inicio en el audio completo, así: [mm:ss] texto. "
-                        + "No agregues nada más: ni títulos, ni notas, ni comentarios.";
-                JSONObject body = new JSONObject()
-                        .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray()
-                                .put(new JSONObject().put("file_data", new JSONObject().put("mime_type", mime).put("file_uri", fileUri)))
-                                .put(new JSONObject().put("text", prompt)))))
-                        .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
-                String text = generateBody(key, body);
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
-                java.util.List<Line> these = new java.util.ArrayList<>();
-                while (m.find()) {
-                    double t = (m.group(1) == null ? 0 : Integer.parseInt(m.group(1)) * 3600) + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
-                    if (t < a - 5 || t > b + 5) continue; // keep only this part
-                    String line = m.group(4).trim();
-                    if (!line.isEmpty()) these.add(new Line(t, line));
-                }
-                got = these;
-                if (!looping(these, a, b)) break;
-                status.set("Gemini se repitió en la parte " + (part + 1) + "; se vuelve a pedir (" + pct + "%)");
-                }
                 // Lines already said (in this part or the one before) are a loop, not the class: they go.
                 java.util.Set<String> said = new java.util.HashSet<>();
                 for (int k = Math.max(0, lines.size() - 40); k < lines.size(); k++) said.add(norm(lines.get(k).text));
-                for (Line l : got) if (said.add(norm(l.text)) || norm(l.text).length() < 12) lines.add(l);
+                for (Line l : got[part]) if (said.add(norm(l.text)) || norm(l.text).length() < 12) lines.add(l);
             }
             if (lines.size() < 3) throw new java.io.IOException("Gemini no devolvió la transcripción.");
             return lines;
@@ -219,6 +214,35 @@ final class GeminiWriter {
             try { HttpURLConnection d = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/" + name).openConnection();
                 d.setRequestMethod("DELETE"); d.setRequestProperty("x-goog-api-key", key); d.getResponseCode(); } catch (Exception ignored) { }
         }
+    }
+
+    /** One five-minute part, asked again once if it comes back in a loop. */
+    private static java.util.List<Line> listenPart(String key, String mime, String fileUri, int part, double duration, String terms, String language) throws Exception {
+        double a = part * PART, b = Math.min(duration, a + PART);
+        java.util.List<Line> got = new java.util.ArrayList<>();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, SOLO la parte del audio desde " + clock(a) + " hasta " + clock(b) + ". "
+                    + "Es una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
+                    + "Una frase por línea, cada una con su minuto de inicio en el audio completo, así: [mm:ss] texto. "
+                    + "No agregues nada más: ni títulos, ni notas, ni comentarios.";
+            JSONObject body = new JSONObject()
+                    .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray()
+                            .put(new JSONObject().put("file_data", new JSONObject().put("mime_type", mime).put("file_uri", fileUri)))
+                            .put(new JSONObject().put("text", prompt)))))
+                    .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
+            String text = generateBody(key, body);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
+            java.util.List<Line> these = new java.util.ArrayList<>();
+            while (m.find()) {
+                double t = (m.group(1) == null ? 0 : Integer.parseInt(m.group(1)) * 3600) + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
+                if (t < a - 5 || t > b + 5) continue; // keep only this part
+                String line = m.group(4).trim();
+                if (!line.isEmpty()) these.add(new Line(t, line));
+            }
+            got = these;
+            if (!looping(these, a, b)) break;
+        }
+        return got;
     }
 
     /** Five minutes of audio per request. */
