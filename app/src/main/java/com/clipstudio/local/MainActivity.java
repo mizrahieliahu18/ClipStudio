@@ -2204,7 +2204,7 @@ public class MainActivity extends Activity {
             else{ProcessingJob.create(this,options);startProcessing();note("Rehaciendo los subtítulos en segundo plano. Puedes rehacer otro clip.");}
             // Out of the clip editor, back to its project: the clip is being redone, nothing to adjust meanwhile.
             try{player.pause();}catch(Exception ignored){}
-            if(libraryKind!=null)showLibrary(libraryKind);
+            if(libraryKind!=null||currentFolder!=null)backFromClip();
             else{ProjectFolders.Folder owner=currentFolder;
                 if(owner==null)for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(ProjectFolders.clips(drafts,f).contains(openProjectName)){owner=f;break;}
                 if(owner!=null)showFolder(owner);else showFolders();}
