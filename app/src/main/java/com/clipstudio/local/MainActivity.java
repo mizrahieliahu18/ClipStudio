@@ -2096,8 +2096,15 @@ public class MainActivity extends Activity {
             ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(),0);return true;});
         // Tap = the whole time is selected, ready to type over. The keyboard opening shrinks the video and moves the
         // box, which used to drop the selection: it is selected again once the layout settles.
-        e.setOnFocusChangeListener((v,f)->{if(!f)apply.run();else{e.postDelayed(()->{if(e.hasFocus())e.selectAll();},120);e.postDelayed(()->{if(e.hasFocus())e.selectAll();},400);}});
-        e.setOnClickListener(v->{if(e.hasFocus())e.selectAll();});
+        // First tap: everything selected (type over it). Any tap after that puts the cursor where you touch, to fix
+        // one digit; it used to select everything again on every tap, so you could never place the cursor.
+        Runnable reselect=()->{if(e.hasFocus())e.selectAll();};
+        e.setOnFocusChangeListener((v,f)->{if(!f){e.removeCallbacks(reselect);apply.run();}else{e.postDelayed(reselect,120);e.postDelayed(reselect,400);}});
+        final boolean[] wasFocused={false};
+        e.setOnTouchListener((v,ev)->{
+            if(ev.getAction()==android.view.MotionEvent.ACTION_DOWN)wasFocused[0]=e.hasFocus();
+            if(ev.getAction()==android.view.MotionEvent.ACTION_UP&&wasFocused[0])e.removeCallbacks(reselect);
+            return false;});
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);p.leftMargin=dp(4);p.rightMargin=dp(4);box.addView(e,p);
         controls.add(e);
         return e;
