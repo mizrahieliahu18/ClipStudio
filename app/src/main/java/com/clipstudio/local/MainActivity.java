@@ -106,13 +106,16 @@ public class MainActivity extends Activity {
     private Switch semanticSearch;
     private EditText semanticFocus;
     private static final int AUDIO_DELAY_MS = 120;
+    private long playGuard;
     private final Runnable stopAtEnd = () -> { if (player != null && ready && boundedPlayback && player.isPlaying()) player.pause(); };
     private final Runnable previewLoop = new Runnable() {
         @Override public void run() {
             if (player != null && ready) {
                 int position = player.getCurrentPosition();
                 int stop = (int)(seconds(end) * 1000);
-                if (boundedPlayback && player.isPlaying() && stop > 0) {
+                // Just pressed play from the end: the player still reports the old spot for a moment (it is jumping
+                // back to Inicio); stopping on that stale spot was why play needed a second tap.
+                if (boundedPlayback && player.isPlaying() && stop > 0 && android.os.SystemClock.uptimeMillis() > playGuard) {
                     // This loop runs every 100 ms (125 ms of video at 1.25×): the stop is timed to the exact Fin.
                     float speed = look != null && look.speed > 0 ? look.speed : 1f;
                     int left = stop - position;
@@ -518,7 +521,7 @@ public class MainActivity extends Activity {
         playButton.setOnClickListener(v->{
             if (!ready||working) return;
             boundedPlayback = true;
-            if (player.isPlaying()) player.pause(); else {if(player.getCurrentPosition()<seconds(start)*1000||player.getCurrentPosition()>=seconds(end)*1000)player.seekTo((int)(seconds(start)*1000));player.start();}
+            if (player.isPlaying()) player.pause(); else {if(player.getCurrentPosition()<seconds(start)*1000||player.getCurrentPosition()>=seconds(end)*1000-150){player.seekTo((int)(seconds(start)*1000));playGuard=android.os.SystemClock.uptimeMillis()+600;}player.start();}
             playButton.setText(player.isPlaying()?"❚❚":"▶");
             if(playIcon!=null)playIcon.setVisibility(player.isPlaying()?android.view.View.GONE:android.view.View.VISIBLE);
         });
@@ -2688,7 +2691,9 @@ public class MainActivity extends Activity {
                 caption.setText("");
                 player.seekTo(1);
             } else if(state!=null&&!wasReady) {
-                player.seekTo(Math.max(0, Math.min(m.getDuration(), state.getInt("position", 0))));
+                // A clip opens at its Inicio (it used to open where it last stopped, usually its very end).
+                int saved=state.getInt("position", 0),from=(int)(seconds(start)*1000),to=(int)(seconds(end)*1000);
+                player.seekTo(Math.max(0, Math.min(m.getDuration(), saved>=from&&saved<to-150?saved:from)));
             }
             refreshCaptions();
             loadWaveform();
