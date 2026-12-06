@@ -527,20 +527,18 @@ public class MainActivity extends Activity {
         nudge.addView(nudgeGroup(false),new LinearLayout.LayoutParams(0,-2,1));
         layout.addView(nudge,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout speedCard=StudioUi.section(layout,"Velocidad",null);
-        String[] speedNames=new String[ClipLook.SPEEDS.length];for(int k=0;k<speedNames.length;k++)speedNames[k]=ClipLook.speedLabel(ClipLook.SPEEDS[k]);
-        speedPills=StudioUi.choice(speedCard,"Velocidad del clip",null,speedNames,0,k->setSpeed(ClipLook.SPEEDS[k]));
+        speedBar=slider(speedCard,"Velocidad del clip",100,200,100,v->setSpeed(snapSpeed(v)),v->ClipLook.speedLabel(snapSpeed(v)));
         playIcon=new TextView(this);playIcon.setText("▶");playIcon.setTextSize(26);playIcon.setGravity(Gravity.CENTER);playIcon.setTextColor(Color.WHITE);
         playIcon.setBackground(StudioUi.shape(this,0x88000000,0,36));playIcon.setPadding(dp(4),0,0,0);
         frame.addView(playIcon,new FrameLayout.LayoutParams(dp(72),dp(72),Gravity.CENTER));
         frame.setOnClickListener(v->playButton.performClick());
-        // Speed, right on the video: tap to change 1× → 1.25× → 1.5× → 1.75×.
+        // Speed, right on the video: tap it and a glass bar opens under the video to slide 1× – 2×.
         speedChip=new TextView(this);speedChip.setTextSize(14);speedChip.setTextColor(Color.WHITE);speedChip.setGravity(Gravity.CENTER);speedChip.setSingleLine(true);speedChip.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         speedChip.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));speedChip.setBackground(StudioUi.shape(this,0x99000000,0x66ffffff,16));
         speedChip.setPadding(dp(12),0,dp(12),0);speedChip.setContentDescription("Velocidad del video");
         FrameLayout.LayoutParams scp0=new FrameLayout.LayoutParams(-2,dp(34),Gravity.TOP|Gravity.END);scp0.topMargin=dp(10);scp0.rightMargin=dp(10);
         frame.addView(speedChip,scp0);
-        speedChip.setOnClickListener(v->{if(working)return;int i=0;for(int k=0;k<ClipLook.SPEEDS.length;k++)if(ClipLook.SPEEDS[k]==look.speed)i=k;
-            setSpeed(ClipLook.SPEEDS[(i+1)%ClipLook.SPEEDS.length]);StudioUi.haptic(v,false);});
+        speedChip.setOnClickListener(v->{if(working)return;toggleSpeedGlass(frame);StudioUi.haptic(v,false);});
         TextView hint=new TextView(this);hint.setText("Toca el video para reproducir o pausar · arrastra los extremos de la onda para recortar");
         hint.setTextSize(12);hint.setTextColor(StudioUi.MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(6),0,dp(18));
         hint.setVisibility(android.view.View.GONE);layout.addView(hint,new LinearLayout.LayoutParams(-1,-2));
@@ -1413,7 +1411,7 @@ public class MainActivity extends Activity {
             paintVote.run();
             item.addView(dots(null));
             android.view.View clipDots=item.getChildAt(item.getChildCount()-1);
-            clipDots.setOnClickListener(v->menu(v,new String[]{"Editar","Eliminar"},new Runnable[]{open,()->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);}}));
+            clipDots.setOnClickListener(v->menu(v,new String[]{"Editar","Rehacer clip","Eliminar"},new Runnable[]{open,()->{if(working)return;redoAfterOpen=true;open.run();},()->{if(!working&&owner!=null)confirmDeleteClip(clip,owner);}}));
             item.setClickable(true);item.setOnClickListener(v->open.run());StudioUi.pressable(item);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=StudioUi.dp(this,8);list.addView(item,p);
         }catch(Exception ignored){}
@@ -1640,11 +1638,56 @@ public class MainActivity extends Activity {
     private static final int[] CAPTION_BACKS={0,0xcc000000,0xccffffff,0xcc0b9e8f,0xcc7a1f2b,0xcc10253b};
     private static final String[] CAPTION_BACK_NAMES={"Del estilo","Negro","Blanco","Turquesa","Vino","Azul"};
     private static int nearest(float pos){int best=0;for(int i=1;i<POSITIONS.length;i++)if(Math.abs(POSITIONS[i]-pos)<Math.abs(POSITIONS[best]-pos))best=i;return Math.abs(POSITIONS[best]-pos)<0.08f?best:-1;}
-    private TextView speedChip;private java.util.function.IntConsumer speedPills;
+    private TextView speedChip;private SeekBar speedBar;private LinearLayout speedGlass;private SeekBar glassBar;private TextView glassValue;
+    /** Slider value (100 = 1×) to a speed in 0.05 steps; it settles on 1.25 / 1.5 / 1.75 when you pass close by. */
+    private static float snapSpeed(int v){
+        float x=Math.round(v/5f)*0.05f;
+        for(float p:ClipLook.SPEEDS)if(Math.abs(x-p)<0.021f)return p;
+        return Math.max(1f,Math.min(2f,Math.round(x*100)/100f));
+    }
+    private final Runnable hideGlass=()->{if(speedGlass!=null&&speedGlass.getVisibility()==android.view.View.VISIBLE)
+        speedGlass.animate().alpha(0f).translationY(dp(12)).setDuration(180).withEndAction(()->speedGlass.setVisibility(android.view.View.GONE)).start();};
+    /** The glass bar under the video: shows the exact speed while you slide, with the usual speeds marked. */
+    private void toggleSpeedGlass(FrameLayout frame){
+        if(speedGlass==null){
+            speedGlass=new LinearLayout(this);speedGlass.setOrientation(LinearLayout.VERTICAL);speedGlass.setPadding(dp(14),dp(10),dp(14),dp(8));
+            speedGlass.setBackground(StudioUi.shape(this,0xb31c1c1e,0x40ffffff,20));
+            if(android.os.Build.VERSION.SDK_INT>=31)speedGlass.setElevation(dp(6));
+            glassValue=new TextView(this);glassValue.setTextColor(Color.WHITE);glassValue.setTextSize(15);glassValue.setGravity(Gravity.CENTER);
+            glassValue.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));speedGlass.addView(glassValue);
+            glassBar=new SeekBar(this);glassBar.setMax(100);StudioUi.decorate(glassBar);
+            glassBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                float last=-1;
+                public void onProgressChanged(SeekBar sb,int p,boolean user){float sp=snapSpeed(100+p);glassValue.setText(ClipLook.speedLabel(sp));
+                    if(user){if(sp!=last){last=sp;for(float q:ClipLook.SPEEDS)if(q==sp)StudioUi.haptic(sb,false);}setSpeed(sp);}
+                    handler.removeCallbacks(hideGlass);handler.postDelayed(hideGlass,2500);}
+                public void onStartTrackingTouch(SeekBar sb){handler.removeCallbacks(hideGlass);}
+                public void onStopTrackingTouch(SeekBar sb){handler.postDelayed(hideGlass,2500);}
+            });
+            speedGlass.addView(glassBar,new LinearLayout.LayoutParams(-1,dp(36)));
+            // The usual speeds written under the bar, at their places.
+            FrameLayout marks=new FrameLayout(this);
+            for(float q:ClipLook.SPEEDS){TextView m=new TextView(this);m.setText(ClipLook.speedLabel(q));m.setTextSize(11);m.setTextColor(0xccffffff);
+                FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-2,-2);marks.addView(m,mp);m.setTag(q);}
+            marks.addOnLayoutChangeListener((v,l,t,rr,b,ol,ot,or,ob)->{int pad=glassBar.getPaddingLeft(),w=glassBar.getWidth()-pad-glassBar.getPaddingRight();
+                for(int i=0;i<marks.getChildCount();i++){android.view.View m=marks.getChildAt(i);float q=(Float)m.getTag();
+                    m.setTranslationX(pad+w*(q-1f)-m.getWidth()/2f);}});
+            speedGlass.addView(marks,new LinearLayout.LayoutParams(-1,-2));
+            speedGlass.setClickable(true);
+            FrameLayout.LayoutParams gp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);gp.leftMargin=dp(10);gp.rightMargin=dp(10);gp.bottomMargin=dp(10);
+            frame.addView(speedGlass,gp);speedGlass.setVisibility(android.view.View.GONE);
+        }
+        handler.removeCallbacks(hideGlass);
+        if(speedGlass.getVisibility()==android.view.View.VISIBLE){hideGlass.run();return;}
+        glassBar.setProgress(Math.round((look.speed-1f)*100));glassValue.setText(ClipLook.speedLabel(look.speed));
+        speedGlass.setVisibility(android.view.View.VISIBLE);speedGlass.setAlpha(0f);speedGlass.setTranslationY(dp(12));
+        speedGlass.animate().alpha(1f).translationY(0).setDuration(220).setInterpolator(StudioUi.EASE_OUT).start();
+        handler.postDelayed(hideGlass,3500);
+    }
     private void setSpeed(float value){look.speed=value;paintSpeed();if(player!=null)player.setSpeed(value);if(!restoring&&!applyingHistory)autosave();}
     private void paintSpeed(){
         if(speedChip!=null)speedChip.setText(ClipLook.speedLabel(look.speed));
-        if(speedPills!=null){int i=0;for(int k=0;k<ClipLook.SPEEDS.length;k++)if(ClipLook.SPEEDS[k]==look.speed)i=k;speedPills.accept(i);}
+        if(speedBar!=null&&Math.round((look.speed-1f)*100)!=speedBar.getProgress())speedBar.setProgress(Math.round((look.speed-1f)*100));
     }
     private TextView noBackChip;private CaptionColors.Row backRow;private LinearLayout backLineView,styleCardView,backSection;
     private SeekBar sizeBar,alphaBar;private java.util.function.IntConsumer fontPills;
@@ -1947,9 +1990,38 @@ public class MainActivity extends Activity {
     }
 
     private void editMenu(){
-        menu(menuAnchor,new String[]{"Guardar ahora","Inicio y fin exactos","Volver a generar subtítulos","Actualizar onda","Compartir el último MP4","Eliminar el clip"},
-            new Runnable[]{this::saveProject,this::exactTrim,this::transcribe,this::loadWaveform,this::shareLastExport,this::deleteOpenClip});
+        menu(menuAnchor,new String[]{"Guardar ahora","Inicio y fin exactos","Rehacer clip","Actualizar onda","Compartir el último MP4","Eliminar el clip"},
+            new Runnable[]{this::saveProject,this::exactTrim,this::redoClip,this::loadWaveform,this::shareLastExport,this::deleteOpenClip});
     }
+    /** "Rehacer clip" from the project list: done once the clip is open and its video ready. */
+    private boolean redoAfterOpen;
+    /**
+     * Same moment of the class, made again: you tap the person to frame, then the subtitles are transcribed and
+     * timed to the voice once more. Style, colors, title and speed stay.
+     */
+    private void redoClip(){
+        if(working)return;
+        if(source==null||!ready){redoAfterOpen=true;return;}
+        new Sheet(this).setTitle("Rehacer clip")
+            .setMessage("Mismo momento de la clase. Primero tocas a la persona que habla; luego se vuelven a hacer los subtítulos, sincronizados con la voz. Tu estilo, colores, título y velocidad se quedan.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Empezar",(d,w)->{
+                final Uri uri=source;final double t=(seconds(start)+seconds(end))/2;
+                worker.execute(()->{
+                    android.graphics.Bitmap frame=null;
+                    try(android.media.MediaMetadataRetriever m=new android.media.MediaMetadataRetriever()){
+                        m.setDataSource(this,uri);frame=m.getScaledFrameAtTime(Math.round(t*1000000),android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,1280,1280);
+                    }catch(Exception ignored){}
+                    final android.graphics.Bitmap f=frame;
+                    runOnUiThread(()->{
+                        if(isDestroyed())return;
+                        if(f==null||f.getWidth()<=f.getHeight()){transcribe();return;}
+                        showPersonPicker(f,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla","El clip se centra en ella. Después se rehacen los subtítulos.",
+                            x->{look.frameX=x;player.setFocusX(x);paintPersonRow();lookChanged();transcribe();},this::transcribe);
+                    });
+                });
+            }).show();
+    }
+
     /** The clip on screen: deleted after asking, then back to its project. */
     private void deleteOpenClip(){
         if(working||openProjectName==null)return;
@@ -2450,6 +2522,7 @@ public class MainActivity extends Activity {
             loadWaveform();
             ensureFrame();
             autosave();
+            if(redoAfterOpen){redoAfterOpen=false;handler.postDelayed(this::redoClip,300);}
             if (!working) progressPanel.show("Video listo · " + (m.getDuration() / 1000) + " s");
         });
         player.setOnErrorListener((m, w, e) -> {

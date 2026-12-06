@@ -240,6 +240,13 @@ final class GeminiWriter {
     }
     private static volatile boolean quick;
 
+    /** A red part of the folleto said in one or two sentences, same voice, nothing invented. */
+    static String shorten(String key, String paragraph) throws Exception {
+        return generate(key, "Resume este párrafo de un folleto de Torá en una o dos oraciones, en español, con el mismo tono. "
+                + "Conserva la idea principal; no agregues nada. Sin comillas ni símbolos de formato, salvo *cursiva* para palabras en hebreo transliterado. "
+                + "Escribe «Rab» con B. Responde solo con el texto.\n\n" + paragraph).trim();
+    }
+
     private static String generate(String key, String prompt) throws Exception {
         Exception last = null;
         for (String model : MODELS) {

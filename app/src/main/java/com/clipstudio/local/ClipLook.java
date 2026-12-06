@@ -23,14 +23,19 @@ final class ClipLook {
     static final int NO_BACKGROUND = 1;
     /** Background opacity 0–255; −1 = the style's own. */
     int captionAlpha = -1;
-    /** Playback speed of the exported clip (1, 1.25, 1.5, 1.75). The voice keeps its natural tone. */
+    /** Playback speed of the exported clip, 1× to 2× in steps of 0.05 (1.2× sounds natural). The voice keeps its tone. */
     float speed = 1f;
     /** Subtitle letter size, relative to the normal size. */
     float captionScale = 1f;
     static final float[] SIZES = {0.85f, 1f, 1.2f, 1.4f};
     static final String[] SIZE_NAMES = {"Chico", "Normal", "Grande", "Muy grande"};
-    static final float[] SPEEDS = {1f, 1.25f, 1.5f, 1.75f};
-    static String speedLabel(float s) { return s == 1f ? "1×" : (s == 1.5f ? "1.5" : s == 1.25f ? "1.25" : s == 1.75f ? "1.75" : String.valueOf(s)) + "×"; }
+    static final float[] SPEEDS = {1f, 1.25f, 1.5f, 1.75f, 2f};
+    /** 1 → "1×", 1.2 → "1.2×", 1.25 → "1.25×". */
+    static String speedLabel(float s) {
+        String t = String.format(java.util.Locale.US, "%.2f", s).replaceAll("0+$", "");
+        if (t.endsWith(".")) t = t.substring(0, t.length() - 1);
+        return t + "×";
+    }
 
     static float safe(float pos) { return Math.max(SAFE_BOTTOM, Math.min(SAFE_TOP, pos)); }
 

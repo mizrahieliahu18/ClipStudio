@@ -170,6 +170,35 @@ public final class EditorialActivity extends Activity {
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(Math.min(maxPage, screen), -2); pp.topMargin = StudioUi.dp(this, 12); pp.bottomMargin = StudioUi.dp(this, 6);
         pp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         layout.addView(paper, pp);
+        // The real pages (what the Word will look like); the old continuous text stays hidden.
+        paper.setVisibility(View.GONE);
+        redCard = new LinearLayout(this); redCard.setOrientation(LinearLayout.VERTICAL);
+        int rp = StudioUi.dp(this, 16); redCard.setPadding(rp, rp, rp, StudioUi.dp(this, 10));
+        redCard.setBackground(StudioUi.shape(this, StudioUi.LIGHT ? 0xffffecec : 0xff3a1416, StudioUi.ALERT, 16));
+        ((android.graphics.drawable.GradientDrawable) redCard.getBackground()).setStroke(StudioUi.dp(this, 2), StudioUi.ALERT);
+        redText = new TextView(this); redText.setTextSize(15); redText.setTextColor(StudioUi.TEXT); redText.setLineSpacing(0, 1.15f);
+        redCard.addView(redText);
+        LinearLayout redButtons = new LinearLayout(this); redButtons.setPadding(0, StudioUi.dp(this, 10), 0, 0);
+        redCard.addView(redButtons);
+        String[] rl = {"Revisar una por una", "Dejar todas", "Quitar todas"};
+        for (int i = 0; i < rl.length; i++) {
+            TextView b = new TextView(this); b.setText(rl[i]); b.setTextSize(13); b.setGravity(android.view.Gravity.CENTER);
+            b.setTextColor(i == 0 ? StudioUi.ON_ACCENT : StudioUi.TEXT);
+            b.setBackground(StudioUi.shape(this, i == 0 ? StudioUi.ALERT : StudioUi.SURFACE_HI, 0, 16));
+            b.setPadding(StudioUi.dp(this, 8), 0, StudioUi.dp(this, 8), 0); StudioUi.pressable(b);
+            final int k = i;
+            b.setOnClickListener(v -> { if (working) return; if (k == 0) reviewReds(); else allReds(k == 1); });
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 40), k == 0 ? 1.4f : 1f);
+            if (i > 0) bp.leftMargin = StudioUi.dp(this, 6);
+            redButtons.addView(b, bp);
+        }
+        LinearLayout.LayoutParams rcp = new LinearLayout.LayoutParams(-1, -2); rcp.topMargin = StudioUi.dp(this, 12);
+        layout.addView(redCard, rcp);
+        redCard.setVisibility(View.GONE);
+        pagesBox = new LinearLayout(this); pagesBox.setOrientation(LinearLayout.VERTICAL);
+        pagesBox.setPadding(0, StudioUi.dp(this, 12), 0, StudioUi.dp(this, 4));
+        layout.addView(pagesBox, new LinearLayout.LayoutParams(-1, -2));
+        pageWidth = Math.min(maxPage, screen);
         editHint = label("## al inicio = subtítulo · !! al inicio = parte en rojo (no cabe en el máximo de páginas).", 13);
         body = field("Aquí aparecerá el documento redactado", "", true);
         body.addTextChangedListener(new android.text.TextWatcher() {
@@ -232,7 +261,7 @@ public final class EditorialActivity extends Activity {
         // Other tools, each with a line that says what it does.
         LinearLayout tools = StudioUi.section(layout, "Más herramientas", null);
         StudioUi.item(tools, "Ver lo que se dijo", "La transcripción tal cual, sin redactar.", () -> { if (!working) showTranscript(); });
-        StudioUi.item(tools, "Comparar por sección", "Cada parte de la clase junto a su redacción, para corregir.", () -> { if (!working) reviewSections(); });
+        StudioUi.item(tools, "Comprobar fidelidad", "Cada parte de la clase: si quedó en el documento y cómo se redactó frente a lo que se dijo.", () -> { if (!working) reviewSections(); });
         StudioUi.item(tools, "Guardar la transcripción en Word", "Lo que se dijo, sin redactar, en un archivo .docx.", () -> { if (!working) exportSource(); });
         StudioUi.item(tools, "Hacer clips de esta clase", "Busca los mejores momentos para Shorts y Reels.", () -> { if (!working) sendToClips(); });
         setEditing(false);
@@ -292,14 +321,116 @@ public final class EditorialActivity extends Activity {
         if (!on && editing) saveEdit();
         editing = on;
         body.setVisibility(on ? View.VISIBLE : View.GONE); editHint.setVisibility(on ? View.VISIBLE : View.GONE);
-        paper.setVisibility(on ? View.GONE : View.VISIBLE);
+        pagesBox.setVisibility(on ? View.GONE : View.VISIBLE);
+        if (on) redCard.setVisibility(View.GONE);
+        if (scroller != null) scroller.setEnabled(!on);
         editToggle.setText(on ? "Listo" : "Editar");
         editToggle.setTextColor(on ? StudioUi.ON_ACCENT : StudioUi.TEXT);
         editToggle.setBackground(StudioUi.shape(this, on ? StudioUi.ACCENT : StudioUi.SURFACE_HI, 0, 20));
         if (!on) renderPaper();
     }
+    private LinearLayout pagesBox, redCard; private TextView redText; private int pageWidth, pageCount; private FastScroller scroller;
+
+    /** The pages exactly as the Word: drawn again after every change. Red parts can be tapped. */
+    private void renderPages() {
+        if (pagesBox == null) return;
+        boolean brief = briefShown();
+        String t = title.getText().toString().trim();
+        String text = body.getText().toString();
+        if (text.trim().isEmpty()) { pagesBox.removeAllViews(); redCard.setVisibility(View.GONE); pageCount = 0; return; }
+        BookletDesign.Design d = brief ? design() : null;
+        pageCount = DocPages.render(this, pagesBox, pageWidth, t, author.getText().toString(), date.getText().toString(), text, d, brief,
+                line -> { if (!working) redMenu(line, false); });
+        if (scroller == null) scroller = FastScroller.attach(this, editorialScroll, pagesBox);
+        scroller.pages(pageCount);
+        // Red parts: explained first, before the document, with what you can do.
+        int reds = redLines().size();
+        if (reds > 0 && !editing) {
+            int limit = d != null ? d.maxPages : 0;
+            redText.setText((reds == 1 ? "Hay 1 parte en rojo" : "Hay " + reds + " partes en rojo") + ": no cupieron en el límite"
+                    + (limit > 0 ? " de " + limit + (limit == 1 ? " hoja" : " hojas") : "") + ". Tócalas para dejarlas, quitarlas o acortarlas."
+                    + "\nAhora: " + pageCount + (pageCount == 1 ? " hoja" : " hojas") + (limit > 0 ? " · límite: " + limit : ""));
+            redCard.setVisibility(View.VISIBLE);
+        } else redCard.setVisibility(View.GONE);
+    }
+
+    private java.util.List<Integer> redLines() {
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        String[] lines = body.getText().toString().split("\\r?\\n", -1);
+        for (int i = 0; i < lines.length; i++) if (lines[i].trim().startsWith("!! ")) out.add(i);
+        return out;
+    }
+
+    /** Dejar (black), Quitar, or Acortar (Gemini says it in one or two sentences) one red part. */
+    private void redMenu(int line, boolean oneByOne) {
+        String[] lines = body.getText().toString().split("\\r?\\n", -1);
+        if (line < 0 || line >= lines.length || !lines[line].trim().startsWith("!! ")) { if (oneByOne) reviewReds(); return; }
+        String text = lines[line].trim().substring(3);
+        int left = redLines().size();
+        new Sheet(this).setTitle(oneByOne && left > 1 ? "Parte en rojo · faltan " + left : "Parte en rojo")
+                .setMessage(text.length() > 400 ? text.substring(0, 400) + "…" : text)
+                .setItems(new CharSequence[]{"Dejar (pasa a negro)", "Quitar", "Acortar"}, (d, w) -> {
+                    if (w == 2) { shortenRed(line, text, oneByOne); return; }
+                    String[] now = body.getText().toString().split("\\r?\\n", -1);
+                    if (line < now.length) now[line] = w == 0 ? now[line].trim().substring(3) : "";
+                    setBodyLines(now);
+                    if (oneByOne && !redLines().isEmpty()) editorialScroll.postDelayed(this::reviewReds, 250);
+                }).setNegativeButton(oneByOne ? "Terminar" : "Cerrar", null).show();
+    }
+
+    private void shortenRed(int line, String text, boolean oneByOne) {
+        String key = GeminiWriter.key(this);
+        if (key.isEmpty()) {
+            // Without Gemini: the first sentences of the part.
+            String[] parts = text.split("(?<=[.!?])\\s+");
+            String brief = parts[0] + (parts.length > 1 && parts[0].length() < 120 ? " " + parts[1] : "");
+            replaceLine(line, brief, oneByOne);
+            return;
+        }
+        working = true; progressPanel.busy(true); note("Acortando…");
+        new Thread(() -> {
+            String out;
+            try { out = GeminiWriter.shorten(key, text); } catch (Exception e) { out = null; }
+            final String result = out;
+            runOnUiThread(() -> { working = false; progressPanel.busy(false); if (result == null || result.isEmpty()) { note("No se pudo acortar. Revisa tu internet."); return; } replaceLine(line, result, oneByOne); });
+        }, "shorten").start();
+    }
+
+    private void replaceLine(int line, String text, boolean oneByOne) {
+        String[] now = body.getText().toString().split("\\r?\\n", -1);
+        if (line < now.length) now[line] = text;
+        setBodyLines(now);
+        if (oneByOne && !redLines().isEmpty()) editorialScroll.postDelayed(this::reviewReds, 250);
+    }
+
+    private void setBodyLines(String[] lines) {
+        StringBuilder b = new StringBuilder();
+        for (String l : lines) { if (b.length() > 0) b.append('\n'); b.append(l); }
+        body.setText(b.toString().replaceAll("\n{3,}", "\n\n"));
+        saveEdit();
+        renderPages();
+    }
+
+    /** Goes to the first red part and asks; after each answer, the next one. */
+    private void reviewReds() {
+        java.util.List<Integer> reds = redLines();
+        if (reds.isEmpty()) { Snack.show(this, "Ya no hay partes en rojo", null, null); return; }
+        redMenu(reds.get(0), true);
+    }
+
+    private void allReds(boolean keep) {
+        new Sheet(this).setTitle(keep ? "¿Dejar todas las partes en rojo?" : "¿Quitar todas las partes en rojo?")
+                .setMessage(keep ? "Pasan a negro y se quedan en el documento (puede ocupar más hojas)." : "Se borran del documento.")
+                .setNegativeButton("Cancelar", null).setPositiveButton(keep ? "Dejar todas" : "Quitar todas", (d, w) -> {
+                    String[] now = body.getText().toString().split("\\r?\\n", -1);
+                    for (int i = 0; i < now.length; i++) if (now[i].trim().startsWith("!! ")) now[i] = keep ? now[i].trim().substring(3) : "";
+                    setBodyLines(now);
+                }).show();
+    }
+
     /** Title, author and the text, laid out like the printed Word. */
     private void renderPaper() {
+        renderPages();
         if (paper == null) return;
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         int ink = 0xff10253b;
@@ -636,28 +767,128 @@ public final class EditorialActivity extends Activity {
         }).show();
     }
 
+    /**
+     * Comprobar fidelidad: every part of the class with a mark — ✓ in the document, ring = not used (the folleto
+     * summarizes), red = in red because it did not fit. Tapping one opens the screen split in two: how it was written
+     * (top) and what was said in the class (bottom).
+     */
     private void reviewSections() {
         if (project == null) { note("Abre una conferencia primero."); return; }
         org.json.JSONArray blocks = project.state.optJSONArray("blocks");
         if (blocks == null || blocks.length() == 0) { note("Todavía no hay secciones."); return; }
-        String[] items = new String[blocks.length()];
-        for (int i = 0; i < items.length; i++) {
+        boolean brief = briefShown();
+        org.json.JSONArray written = project.state.optJSONArray(brief ? "briefs" : "drafts");
+        String doc = WordText.marksOff(body.getText().toString());
+        String[] docLines = body.getText().toString().split("\\r?\\n");
+        LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        TextView legend = new TextView(this); legend.setTextSize(13); legend.setTextColor(StudioUi.MUTED);
+        legend.setText("✓ está en el " + what() + " · vacío: no se usó · rojo: no cupo. Toca una parte para comparar.");
+        legend.setPadding(0, 0, 0, StudioUi.dp(this, 10));
+        list.addView(legend);
+        for (int i = 0; i < blocks.length(); i++) {
             org.json.JSONObject b = blocks.optJSONObject(i);
-            items[i] = "Sección " + (i + 1) + " · minuto " + (int)(b.optDouble("start") / 60);
+            String piece = written == null ? "" : written.optString(i, "");
+            String probe = probe(piece);
+            int state = 0; // 0 not used, 1 in, 2 red
+            String inDoc = "";
+            if (!probe.isEmpty() && doc.contains(probe)) {
+                state = 1;
+                for (String l : docLines) if (WordText.marksOff(l).contains(probe)) { if (l.trim().startsWith("!! ")) state = 2; break; }
+                inDoc = paragraphsOf(docLines, probe);
+            }
+            String head = headingOf(piece);
+            LinearLayout row = new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 10), StudioUi.dp(this, 4), StudioUi.dp(this, 10));
+            View mark = new View(this);
+            if (state == 2) mark.setBackground(StudioUi.shape(this, StudioUi.ALERT, 0, 12)); else StudioUi.mark(mark, state == 1);
+            row.addView(mark, new LinearLayout.LayoutParams(StudioUi.dp(this, 22), StudioUi.dp(this, 22)));
+            TextView t = new TextView(this); t.setTextSize(15); t.setTextColor(StudioUi.TEXT);
+            t.setText(clock(b.optDouble("start")) + " – " + clock(b.optDouble("end")) + (head.isEmpty() ? "" : " · " + head));
+            t.setPadding(StudioUi.dp(this, 12), 0, 0, 0);
+            row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            final String writtenText = state == 0 ? "" : inDoc, said = b.optString("raw");
+            final String when = clock(b.optDouble("start")) + " – " + clock(b.optDouble("end"));
+            final int st = state;
+            row.setOnClickListener(v -> compare(when, writtenText, said, st));
+            StudioUi.pressable(row);
+            list.addView(row);
         }
-        new Sheet(this).setTitle("Comparar secciones").setItems(items, (d,i) -> {
-            try {
-                TextView text = new TextView(this);
-                text.setText(project.sectionReview(i));
-                text.setTextIsSelectable(true);
-                text.setTextColor(StudioUi.TEXT); text.setTextSize(15); text.setLineSpacing(0, 1.2f);
-                text.setPadding(20, 12, 20, 12);
-                ScrollView scroll = new ScrollView(this);
-                scroll.addView(text);
-                new Sheet(this).setTitle("Comprobar fidelidad").setView(scroll)
-                        .setPositiveButton("Cerrar", null).show();
-            } catch (Exception e) { note(e.getMessage()); }
-        }).show();
+        ScrollView sc = new ScrollView(this); sc.addView(list);
+        new Sheet(this).setTitle("Comprobar fidelidad").setView(sc).setPositiveButton("Cerrar", null).show();
+    }
+
+    /** Pantalla dividida: arriba cómo quedó, abajo lo que se dijo. */
+    private void compare(String when, String written, String said, int state) {
+        android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackgroundColor(StudioUi.BG);
+        int p = StudioUi.dp(this, 16);
+        box.setPadding(p, StudioUi.dp(this, 20), p, p);
+        LinearLayout top = new LinearLayout(this); top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        top.addView(StudioUi.back(this, "Fidelidad", d::dismiss), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView w = new TextView(this); w.setText(when); w.setTextSize(14); w.setTextColor(StudioUi.MUTED); top.addView(w);
+        box.addView(top);
+        box.addView(half("Cómo quedó en el " + what(), state == 0 ? "Esta parte no se usó en el " + what() + "." : written, state == 2), new LinearLayout.LayoutParams(-1, 0, 1));
+        box.addView(half("Lo que se dijo en la clase", said, false), new LinearLayout.LayoutParams(-1, 0, 1));
+        d.setContentView(box);
+        d.show();
+    }
+
+    private View half(String title, String text, boolean red) {
+        LinearLayout h = new LinearLayout(this); h.setOrientation(LinearLayout.VERTICAL);
+        h.setPadding(0, StudioUi.dp(this, 14), 0, 0);
+        TextView t = new TextView(this); t.setText(title); t.setTextSize(16); t.setTextColor(StudioUi.TEXT);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setPadding(StudioUi.dp(this, 4), 0, 0, StudioUi.dp(this, 8));
+        h.addView(t);
+        TextView body = new TextView(this); body.setText(text); body.setTextIsSelectable(true); body.setTextSize(16);
+        body.setTextColor(red ? 0xffc00000 : StudioUi.TEXT); body.setLineSpacing(0, 1.25f);
+        int p = StudioUi.dp(this, 14); body.setPadding(p, p, p, p);
+        ScrollView sc = new ScrollView(this);
+        sc.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 14));
+        sc.addView(body);
+        h.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
+        return h;
+    }
+
+    /** A recognizable slice of a written part, to find it in the document even after small edits. */
+    private static String probe(String piece) {
+        for (String l : piece.split("\\r?\\n")) {
+            String x = WordText.marksOff(l.trim().replaceFirst("^!! ", ""));
+            if (x.isEmpty() || x.startsWith("#")) continue;
+            return x.length() > 60 ? x.substring(0, 60) : x;
+        }
+        return "";
+    }
+
+    private static String headingOf(String piece) {
+        for (String l : piece.split("\\r?\\n")) { String h = WordText.heading(l.trim()); if (h != null) return h; }
+        return "";
+    }
+
+    /** The document's paragraphs of this part: from its heading (or first paragraph) to the next heading. */
+    private static String paragraphsOf(String[] lines, String probe) {
+        int at = -1;
+        for (int i = 0; i < lines.length; i++) if (WordText.marksOff(lines[i]).contains(probe)) { at = i; break; }
+        if (at < 0) return "";
+        // Its heading, if it is right above (blank lines between are fine).
+        int from = at, k = at - 1;
+        while (k >= 0 && lines[k].trim().isEmpty()) k--;
+        if (k >= 0 && WordText.heading(lines[k].trim()) != null) from = k;
+        StringBuilder out = new StringBuilder();
+        for (int i = from; i < lines.length; i++) {
+            String l = lines[i].trim();
+            if (i > at && WordText.heading(l) != null) break;
+            if (l.isEmpty()) continue;
+            String h = WordText.heading(l);
+            if (out.length() > 0) out.append("\n\n");
+            out.append(h != null ? h.toUpperCase(java.util.Locale.ROOT) : WordText.marksOff(l.replaceFirst("^!! ", "")));
+        }
+        return out.toString();
+    }
+
+    private static String clock(double seconds) {
+        long s = (long) seconds;
+        return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 
     private void saveEdit() {
@@ -696,6 +927,24 @@ public final class EditorialActivity extends Activity {
 
     private void saveOrOpen() {
         if (body.getText().toString().trim().isEmpty()) { note("No hay documento todavía."); return; }
+        int reds = redLines().size();
+        if (reds > 0) {
+            new Sheet(this).setTitle(reds == 1 ? "Queda 1 parte en rojo" : "Quedan " + reds + " partes en rojo")
+                    .setMessage("¿Qué hago con ellas antes de guardar?")
+                    .setItems(new CharSequence[]{"Dejarlas (en negro)", "Quitarlas", "Guardar así, en rojo, para revisarlas después"}, (d, w) -> {
+                        if (w < 2) {
+                            String[] now = body.getText().toString().split("\\r?\\n", -1);
+                            for (int i = 0; i < now.length; i++) if (now[i].trim().startsWith("!! ")) now[i] = w == 0 ? now[i].trim().substring(3) : "";
+                            setBodyLines(now);
+                        }
+                        saveOrOpenChoice();
+                    }).show();
+            return;
+        }
+        saveOrOpenChoice();
+    }
+
+    private void saveOrOpenChoice() {
         new Sheet(this).setTitle("Guardar o abrir").setItems(new CharSequence[]{"Guardar en el teléfono (Word)", "Abrir en Google Docs"}, (d, w) -> {
             if (w == 0) export(); else openInDocs();
         }).show();
