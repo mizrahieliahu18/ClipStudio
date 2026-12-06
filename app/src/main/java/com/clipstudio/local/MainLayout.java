@@ -162,14 +162,14 @@ final class MainLayout {
         act.clipCount.setSelection(3);act.clipCount.setVisibility(android.view.View.GONE);
         act.clipDuration=act.spinner(act.createPage,new String[]{"15 segundos","30 segundos","45 segundos","60 segundos","90 segundos","120 segundos","180 segundos"});
         act.clipDuration.setSelection(3);act.clipDuration.setVisibility(android.view.View.GONE);
-        // What to make with act class: tick any mix; the app does it all in order without asking again.
+        // What to make with this class: tick any mix; the app does it all in order without asking again.
         LinearLayout plan=StudioUi.section(act.createPage,"¿Qué quieres hacer con esta clase?",null);
         act.wantClips=new CheckBox(act);act.wantMp4=new CheckBox(act);act.wantWord=new CheckBox(act);act.wantBrief=new CheckBox(act);
         StudioUi.check(plan,"Clips","Los mejores momentos, en vertical y con subtítulos.",act.wantClips,false);
         StudioUi.check(plan,"Guardar los clips en MP4","Listos en tu Galería para compartir.",act.wantMp4,true);
         StudioUi.check(plan,"Word de la clase","La clase completa, escrita y ordenada.",act.wantWord,false);
         StudioUi.check(plan,"Folleto semanal","Versión para imprimir, con tu diseño.",act.wantBrief,false);
-        // Which saved folleto design act class uses.
+        // Which saved folleto design this class uses.
         StudioUi.item(plan,"Diseño del folleto","",()->{
             java.util.List<String[]> designs=BookletDesign.list(act);CharSequence[] items=new CharSequence[designs.size()+1];
             int chosen=0;for(int k=0;k<designs.size();k++){items[k]=designs.get(k)[1];if(designs.get(k)[0].equals(act.chosenDesign()))chosen=k;}

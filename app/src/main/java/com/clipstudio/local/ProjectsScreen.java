@@ -295,7 +295,7 @@ final class ProjectsScreen {
             act.startActivity(intent);
         }));
     }
-    /** 1 = act class's Word/folleto is being made now, 2 = it waits in line, 0 = neither. */
+    /** 1 = this class's Word/folleto is being made now, 2 = it waits in line, 0 = neither. */
     int makingNow(ProjectFolders.Folder f,String output){
         ProcessingJob j=ProcessingJob.read(act);
         if(j!=null&&(ProcessingService.running||j.pending())&&JobLabels.makes(j.data,f,output))return 1;

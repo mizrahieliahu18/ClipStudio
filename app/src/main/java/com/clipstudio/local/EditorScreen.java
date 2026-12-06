@@ -480,11 +480,11 @@ final class EditorScreen {
         final Uri uri=act.source;final double a=act.seconds(act.start),b=act.seconds(act.end);final float person=act.look.frameX;
         String key=uri+"|"+Math.round(a*10)+"|"+Math.round(b*10)+"|"+Math.round(person*100);
         if(key.equals(act.trackKey)||act.tracking)return;
-        // Already followed in act session (same clip, trim and person): no need to look again.
+        // Already followed in this session (same clip, trim and person): no need to look again.
         FaceCrop known=act.trackCache.get(key);
         if(known==null)known=Tracks.stored(act,act.openProjectName,Tracks.key(uri.toString(),a,b,person));
         if(known!=null){act.previewTrack=known;act.trackKey=key;act.trackCache.put(key,known);return;}
-        // The background follow is on act clip right now: wait for it instead of looking twice.
+        // The background follow is on this clip right now: wait for it instead of looking twice.
         if(act.openProjectName!=null&&Tracks.busy(act.openProjectName)){
             act.waitClip=act.openProjectName;
             if(act.tapHintView instanceof TextView)((TextView)act.tapHintView).setText("Siguiendo a la persona · "+Math.max(0,Tracks.progress(act.waitClip))+"%");
@@ -496,7 +496,7 @@ final class EditorScreen {
         final int gen=act.trackGeneration;
         act.worker.execute(()->{
             FaceCrop t=null;
-            // Another clip opened meanwhile: stop looking at act one (it held up the next clip for a minute).
+            // Another clip opened meanwhile: stop looking at this one (it held up the next clip for a minute).
             try{t=FaceCrop.scan(act,uri,a,b,person,x->{if(gen!=act.trackGeneration)throw new java.util.concurrent.CancellationException();
                     // The percentage, so you can see it is working.
                     java.util.regex.Matcher pm=java.util.regex.Pattern.compile("(\\d+)%").matcher(x);

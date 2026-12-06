@@ -71,7 +71,7 @@ final class ExportFlow {
             act.startExport(uri, a, b, parsed, tint, mode, fontIndex, null, sample);
             return;
         }
-        // The preview already followed the person through act clip: the same path, no second look (it took a while).
+        // The preview already followed the person through this clip: the same path, no second look (it took a while).
         FaceCrop known = act.trackCache.get(uri+"|"+Math.round(a*10)+"|"+Math.round(act.seconds(act.end)*10)+"|"+Math.round(act.look.frameX*100));
         if (known == null) known = Tracks.stored(act, act.openProjectName, Tracks.key(uri.toString(), a, act.seconds(act.end), act.look.frameX));
         final FaceCrop ready = known;
