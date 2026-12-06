@@ -747,6 +747,9 @@ public class MainActivity extends Activity {
     /** The notices: newest first; opening one takes you there and clears it; "Borrar todos" clears the list. */
     private void showNotices(){
         org.json.JSONArray list=Notices.all(this);
+        // Seen here = read: the "listo / error" notification in the phone's top bar goes away (the one of a job that is
+        // still running stays).
+        try{getSystemService(android.app.NotificationManager.class).cancel(ProcessingService.DONE_NOTIFICATION);}catch(Exception ignored){}
         if(list.length()==0){Snack.show(this,"No tienes avisos.",null,null);return;}
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         final Sheet[] sheet=new Sheet[1];

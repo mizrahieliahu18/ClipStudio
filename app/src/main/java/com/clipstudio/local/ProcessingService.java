@@ -20,7 +20,7 @@ public final class ProcessingService extends Service {
     private static final String CHANNEL="derashtudio_working";
     // Done: one normal notification when the result is ready.
     private static final String DONE_CHANNEL="derashtudio_done";
-    private static final int DONE_NOTIFICATION=2;
+    static final int DONE_NOTIFICATION=2;
     private String lastStage="";
     private JobProgress overall;
     private String lastEta="";
