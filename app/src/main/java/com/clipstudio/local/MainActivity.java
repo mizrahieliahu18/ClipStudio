@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
     private EditText semanticFocus;
     private static final int AUDIO_DELAY_MS = 120;
     private long playGuard;
+    private boolean trimDragging;
     private final Runnable stopAtEnd = () -> { if (player != null && ready && boundedPlayback && player.isPlaying()) player.pause(); };
     private final Runnable previewLoop = new Runnable() {
         @Override public void run() {
@@ -133,8 +134,9 @@ public class MainActivity extends Activity {
                 playTime.setText(clockFine(position / 1000.0));
                 if(playButton!=null)playButton.setText(player.isPlaying()?"❚❚":"▶");
                 if(playIcon!=null)playIcon.setVisibility(player.isPlaying()?android.view.View.GONE:android.view.View.VISIBLE);
-                if(startBox!=null&&!startBox.hasFocus())startBox.setText(clockFine(seconds(start)));
-                if(endBox!=null&&!endBox.hasFocus())endBox.setText(clockFine(seconds(end)));
+                if(trimDragging&&(waveform==null||!waveform.dragging()))trimDragging=false;
+                if(startBox!=null&&!startBox.hasFocus()&&!trimDragging)startBox.setText(clockFine(seconds(start)));
+                if(endBox!=null&&!endBox.hasFocus()&&!trimDragging)endBox.setText(clockFine(seconds(end)));
                 // The screen shows the words a little before the speaker is heard (sound comes out later than
                 // the player reports); the subtitles wait that moment so they match the voice.
                 updateOverlay(player.isPlaying() ? Math.max(0, position - (int) (AUDIO_DELAY_MS * (look != null && look.speed > 0 ? look.speed : 1f))) : position);
@@ -494,7 +496,13 @@ public class MainActivity extends Activity {
         timeline = new SeekBar(this);
         timeline.setMax(1);
         addControl(layout, timeline);timeline.setVisibility(android.view.View.GONE);
-        waveform=new WaveformTrim(this,new WaveformTrim.Listener(){public void seek(double t){if(ready&&!working){player.seekTo((int)(t*1000));updateOverlay((int)(t*1000));}}public void trim(double a,double b){applyTrim(a,b);}});
+        waveform=new WaveformTrim(this,new WaveformTrim.Listener(){public void seek(double t){if(ready&&!working){player.seekTo((int)(t*1000));updateOverlay((int)(t*1000));}}public void trim(double a,double b){trimDragging=false;applyTrim(a,b);
+            note("Recorte: "+clockFine(a)+" a "+clockFine(b)+" · "+String.format(java.util.Locale.US,"%.1f s",b-a));}
+            // The Inicio / Fin boxes follow the edge as it moves, and the video shows that exact frame.
+            public void moving(double a,double b){trimDragging=true;
+                boolean startMoved=Math.abs(a-seconds(start))>0.001;
+                if(startBox!=null)startBox.setText(clockFine(a));if(endBox!=null)endBox.setText(clockFine(b));
+                if(ready&&!working){if(player.isPlaying())player.pause();int at=(int)((startMoved?a:b)*1000);player.seekTo(at);updateOverlay(at);}}});
         layout.addView(waveform,new LinearLayout.LayoutParams(-1,dp(96)));controls.add(waveform);
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onStartTrackingTouch(SeekBar bar) { seeking = true; }

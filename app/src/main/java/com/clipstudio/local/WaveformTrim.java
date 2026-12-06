@@ -6,7 +6,9 @@ import java.util.*;
 
 /** Actual decoded PCM peaks; drag either boundary or tap to seek. No fabricated waveform. */
 final class WaveformTrim extends View {
-    interface Listener {void seek(double t);void trim(double a,double b);}
+    interface Listener {void seek(double t);void trim(double a,double b);
+        /** While an edge is being dragged: the boxes show the time live. */
+        default void moving(double a,double b){}}
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Listener listener;
     private float[] peaks;
@@ -50,8 +52,19 @@ final class WaveformTrim extends View {
         paint.setColor(StudioUi.BRAND_MINT);paint.setStrokeWidth(dp(2));c.drawRect(a,dp(4),b,dp(7),paint);c.drawRect(a,h-dp(23),b,h-dp(20),paint);
         for(float edge:new float[]{a,b}){c.drawRoundRect(edge-dp(6),dp(4),edge+dp(6),h-dp(20),dp(3),dp(3),paint);paint.setColor(StudioUi.BG);c.drawRect(edge-dp(1),h*.32f,edge+dp(1),h*.58f,paint);paint.setColor(StudioUi.BRAND_MINT);}
         float cursor=x(play);if(cursor>=0&&cursor<=w){paint.setColor(Color.WHITE);paint.setStrokeWidth(dp(2));c.drawLine(cursor,0,cursor,h-dp(17),paint);}
-        // Start/end are shown and edited in the boxes under the wave.
+        // While an edge moves, its exact time rides above it (and the length of the clip, in the middle).
+        if(drag==1||drag==2){
+            float edge=drag==1?a:b;String label=fine(drag==1?start:end);
+            paint.setTextSize(dp(12));paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+            float tw=paint.measureText(label)+dp(14),bx=Math.max(0,Math.min(w-tw,edge-tw/2));
+            paint.setColor(StudioUi.BRAND_MINT);c.drawRoundRect(bx,h-dp(19),bx+tw,h-dp(1),dp(9),dp(9),paint);
+            paint.setColor(StudioUi.BG);paint.setTextAlign(Paint.Align.CENTER);c.drawText(label,bx+tw/2,h-dp(6),paint);
+            String len=String.format(Locale.US,"%.1f s",end-start);
+            paint.setColor(StudioUi.TEXT);paint.setTextAlign(Paint.Align.CENTER);
+            float lx=(a+b)/2;if(Math.abs(lx-edge)>tw)c.drawText(len,lx,h-dp(6),paint);
+        }
     }
+    private String fine(double n){if(n<0)n=0;long m=(long)(n/60);return String.format(Locale.US,"%d:%04.1f",m,n-m*60);}
     private String clock(double n){long s=(long)n;return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
     @Override public boolean onTouchEvent(android.view.MotionEvent e){
         if(!isEnabled()||right<=left)return false;
@@ -66,6 +79,7 @@ final class WaveformTrim extends View {
             if(drag==1)start=Math.max(left,Math.max(end-180,Math.min(end-.5,t(x))));
             else if(drag==2)end=Math.min(right,Math.min(start+180,Math.max(start+.5,t(x))));
             else if(drag==3){play=t(x);listener.seek(play);}
+            if(drag==1||drag==2)listener.moving(start,end);
             invalidate();return true;
         }
         if(e.getActionMasked()==MotionEvent.ACTION_UP){
@@ -77,4 +91,5 @@ final class WaveformTrim extends View {
         return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}
+    boolean dragging(){return drag==1||drag==2;}
 }
