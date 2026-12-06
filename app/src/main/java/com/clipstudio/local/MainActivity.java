@@ -731,38 +731,12 @@ public class MainActivity extends Activity {
         applyContentWidth();
         floatPreview();
     }
-    /** A finished job goes to the bell (once): what it was, in bold, and what happened under it. */
-    void paintReady(ProcessingJob j){
-        if(readyCard!=null)readyCard.setVisibility(android.view.View.GONE);
-        if(j==null||!"done".equals(j.data.optString("state")))return;
-        // It finished after all: its old error notice no longer applies.
-        for(int k=0;k<Notices.all(this).length();k++)if(("err-"+j.id).equals(Notices.all(this).optJSONObject(k).optString("id"))){Notices.remove(this,"err-"+j.id);break;}
-        if(!j.data.optString("kind").equals("redo")){
-            String text=cleanSummary(j.data.optString("message"));
-            Notices.add(this,"done-"+j.id,JobLabels.label(j.data),(text.isEmpty()?"Listo":text)+" · toca para abrir",false,j.data);
-        }
-        paintBell();
-    }
-    void paintBell(){
-        if(bellBadge==null)return;int n=Notices.count(this);
-        bellBadge.setVisibility(n>0?android.view.View.VISIBLE:android.view.View.GONE);bellBadge.setText(n>9?"9+":String.valueOf(n));
-    }
-    void showNotices(){
-        NoticeSheet.show(this,this::paintBell,this::openJob,()->{ProcessingJob pj=ProcessingJob.read(this);if(pj!=null&&pj.pending())jobMenu();});
-    }
+    void paintReady(ProcessingJob j){jobs.paintReady(j);}
+    void paintBell(){jobs.paintBell();}
+    void showNotices(){jobs.showNotices();}
     void showHistory(){TrashSheet.show(this,()->{quietSync(true);showFolders();});}
 
-    /** Where a finished job's notice leads: its Word or folleto, or its project. */
-    void openJob(org.json.JSONObject d){
-        String kind=d.optString("kind");
-        if((kind.equals("word")||(kind.equals("batch")&&!d.optBoolean("wantClips",true)))&&!d.optString("editorialFolder").isEmpty()){
-            Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",d.optString("editorialFolder"));
-            if(d.optBoolean("brief")&&(!d.optBoolean("wantWord",true)||!d.has("wantWord")&&kind.equals("word")))i.putExtra("completedOutput","brief");
-            startActivity(i);return;}
-        String src=d.optString("url").isEmpty()?d.optString("local"):d.optString("url");
-        for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(f.key().equals(ProjectFolders.key(src))){showFolder(f);return;}
-        showFolders();
-    }
+    void openJob(org.json.JSONObject d){jobs.openJob(d);}
 
     /** The one big invitation: soft teal glow, three clip frames, one clear button. */
     android.view.View heroCard(){
@@ -818,422 +792,52 @@ public class MainActivity extends Activity {
 
     // ---------- Nuevo proyecto: name from YouTube, drafts ----------
     boolean settingName,autoNamed,skipDraftAsk;String editingDraftId,titleFor;
-    /** With a YouTube link and no name typed by hand, the project takes the video's exact title. */
-    void fetchYoutubeTitle(String url){
-        String id=ProjectFolders.youtubeId(url==null?"":url.trim());
-        if(id==null||id.equals(titleFor))return;
-        if(projectName.getText().toString().trim().length()>0&&!autoNamed)return;
-        titleFor=id;
-        new Thread(()->{
-            String title=CreateDrafts.youtubeTitle(url);
-            if(title==null)return;
-            runOnUiThread(()->{
-                if(isDestroyed()||!id.equals(ProjectFolders.youtubeId(youtube.getText().toString().trim())))return;
-                if(projectName.getText().toString().trim().length()>0&&!autoNamed)return;
-                settingName=true;projectName.setText(title);projectName.setSelection(title.length());settingName=false;autoNamed=true;
-            });
-        },"yt-title").start();
-    }
-    boolean createDirty(){
-        return projectName!=null&&(projectName.getText().toString().trim().length()>0||youtube.getText().toString().trim().length()>0||automaticLocal!=null);
-    }
-    void clearCreateForm(){
-        settingName=true;projectName.setText("");settingName=false;autoNamed=false;titleFor=null;
-        youtube.setText("");automaticLocal=null;localName.setText("Ningún video elegido");
-        semanticFocus.setText("");batchTitle.setText("");editingDraftId=null;saveWizard();
-    }
-    void saveCreateDraft(){
-        try{
-            org.json.JSONObject d=new org.json.JSONObject();
-            d.put("id",editingDraftId!=null?editingDraftId:String.valueOf(System.currentTimeMillis()));
-            d.put("created",System.currentTimeMillis());
-            d.put("name",projectName.getText().toString().trim());d.put("youtube",youtube.getText().toString().trim());
-            d.put("local",automaticLocal==null?"":automaticLocal.toString());
-            d.put("count",clipCount.getSelectedItemPosition());d.put("duration",clipDuration.getSelectedItemPosition());
-            d.put("focus",semanticFocus.getText().toString());d.put("plan",planBits());d.put("batch",true);
-            CreateDrafts.save(this,d);
-        }catch(Exception ignored){}
-    }
-    void openCreateDraft(org.json.JSONObject d){
-        clearCreateForm();
-        editingDraftId=d.optString("id");
-        settingName=true;projectName.setText(d.optString("name"));settingName=false;
-        youtube.setText(d.optString("youtube"));
-        if(!d.optString("local").isEmpty()){automaticLocal=Uri.parse(d.optString("local"));localName.setText("Video del borrador");}
-        clipCount.setSelection(d.optInt("count",3));clipDuration.setSelection(d.optInt("duration",3));syncPills();
-        semanticFocus.setText(d.optString("focus"));if(d.has("plan"))planFromBits(d.optInt("plan"));
-        skipDraftAsk=true;showPage(createPage);skipDraftAsk=false;
-    }
-    /** Leaving "Nuevo proyecto" with something written: keep it as a draft or discard it. */
-    void askDraft(Runnable go){
-        new Sheet(this).setTitle("¿Guardar como borrador?")
-            .setMessage("Lo que escribiste se guarda en Proyectos para terminarlo después.")
-            .setNegativeButton("Descartar",(d,w)->{CreateDrafts.delete(this,editingDraftId);clearCreateForm();go.run();})
-            .setPositiveButton("Guardar borrador",(d,w)->{saveCreateDraft();clearCreateForm();note("Borrador guardado en Proyectos.");go.run();})
-            .setNeutralButton("Seguir editando",null).show();
-    }
+    void fetchYoutubeTitle(String url){home.fetchYoutubeTitle(url);}
+    boolean createDirty(){return home.createDirty();}
+    void clearCreateForm(){home.clearCreateForm();}
+    void saveCreateDraft(){home.saveCreateDraft();}
+    void openCreateDraft(org.json.JSONObject d){home.openCreateDraft(d);}
+    void askDraft(Runnable go){home.askDraft(go);}
 
-    void createLabel(String text){
-        TextView t=new TextView(this);t.setText(text);t.setTextSize(13);t.setTextColor(StudioUi.MUTED);
-        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setPadding(dp(4),dp(16),0,dp(8));createPage.addView(t);
-    }
+    void createLabel(String text){home.createLabel(text);}
 
-    LinearLayout.LayoutParams tileParams(boolean left){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(left)p.rightMargin=dp(6);else p.leftMargin=dp(6);return p;}
-    TextView homeLabel(String text){
-        TextView t=new TextView(this);t.setText(text);t.setTextSize(13);t.setTextColor(StudioUi.MUTED);
-        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setLetterSpacing(0.04f);
-        t.setPadding(dp(4),dp(28),0,dp(10));return t;}
-    LinearLayout homeTile(int icon,String title,String subtitle,Runnable action){
-        LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setPadding(dp(16),dp(16),dp(16),dp(18));tile.setMinimumHeight(dp(140));
-        tile.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,20));
-        android.widget.ImageView i=new android.widget.ImageView(this);i.setImageResource(icon);
-        i.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.ACCENT));
-        i.setBackground(StudioUi.shape(this,0x1a5ef0dd,0,14));i.setPadding(dp(10),dp(10),dp(10),dp(10));
-        tile.addView(i,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        android.view.View gap=new android.view.View(this);tile.addView(gap,new LinearLayout.LayoutParams(1,0,1));
-        TextView t=new TextView(this);t.setText(title);t.setTextSize(20);t.setTextColor(StudioUi.TEXT);t.setTypeface(StudioUi.display(this));
-        t.setPadding(0,dp(22),0,0);tile.addView(t);
-        TextView d=new TextView(this);d.setText(subtitle);d.setTextSize(13);d.setTextColor(StudioUi.MUTED);d.setPadding(0,dp(2),0,0);tile.addView(d);
-        tile.setClickable(true);tile.setFocusable(true);tile.setContentDescription(title+", "+subtitle);
-        tile.setOnClickListener(v->{if(!working)action.run();});StudioUi.pressable(tile);controls.add(tile);
-        return tile;
-    }
-    /** Shows the "Pendiente" group only with what is visible, with dividers between rows. */
-    void refreshPending(){
-        if(pendingCard==null)return;
-        boolean any=false;android.view.View previous=null;
-        for(int i=0;i<pendingCard.getChildCount();i++){android.view.View r=pendingCard.getChildAt(i);if(r.getVisibility()==android.view.View.VISIBLE)any=true;}
-        pendingLabel.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
-        pendingCard.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
-    }
-    void refreshRecent(){
-        if(recentStrip==null)return;
-        recentStrip.removeAllViews();
-        List<ProjectFolders.Folder> list=ProjectFolders.all(this,drafts);
-        boolean any=!list.isEmpty();
-        recentHeadRow.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
-        statsRow.removeAllViews();
-        int clipsTotal=drafts.names().length,docs=0;
-        for(ProjectFolders.Folder f:list)if(ProjectFolders.hasDocument(this,f,"full"))docs++;
-        String[][] stats={{String.valueOf(list.size()),list.size()==1?"proyecto":"proyectos"},{String.valueOf(clipsTotal),clipsTotal==1?"clip":"clips"},{String.valueOf(docs),docs==1?"documento":"documentos"}};
-        Runnable[] opens={this::showFolders,()->showLibrary("clips"),()->showLibrary("docs")};
-        for(int i=0;i<3;i++){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(10);
-            android.view.View st=stat(stats[i][0],stats[i][1]);final Runnable go=opens[i];
-            st.setClickable(true);st.setOnClickListener(v->{if(!working)go.run();});StudioUi.pressable(st);statsRow.addView(st,p);}
-        statsLabel.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);statsRow.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
-        for(int i=0;i<Math.min(6,list.size());i++){
-            ProjectFolders.Folder f=list.get(i);
-            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-            card.addView(coverView(f,16,9),new LinearLayout.LayoutParams(dp(176),-2));
-            TextView n=new TextView(this);n.setText(f.name);n.setTextSize(14);n.setTextColor(StudioUi.TEXT);n.setMaxLines(1);
-            n.setEllipsize(android.text.TextUtils.TruncateAt.END);n.setPadding(0,dp(8),0,0);n.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-            card.addView(n,new LinearLayout.LayoutParams(dp(176),-2));
-            TextView meta=new TextView(this);meta.setText(folderSummary(f));meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);
-            card.addView(meta,new LinearLayout.LayoutParams(dp(176),-2));
-            card.setClickable(true);card.setOnClickListener(v->{if(!working)showFolder(f);});StudioUi.pressable(card);
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);if(i>0)p.leftMargin=dp(12);recentStrip.addView(card,p);
-        }
-    }
+    LinearLayout.LayoutParams tileParams(boolean left){return home.tileParams(left);}
+    TextView homeLabel(String text){return home.homeLabel(text);}
+    LinearLayout homeTile(int icon,String title,String subtitle,Runnable action){return home.homeTile(icon,title,subtitle,action);}
+    void refreshPending(){home.refreshPending();}
+    void refreshRecent(){home.refreshRecent();}
 
-    void actionCard(LinearLayout parent,String title,String subtitle,boolean primary,Runnable action) {
-        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18),dp(18),dp(18),dp(18));
-        card.setBackground(StudioUi.shape(this,primary?StudioUi.ACCENT:StudioUi.SURFACE,0,16));
-        TextView heading=new TextView(this);heading.setText(title+"  ›");heading.setTextSize(21);heading.setTypeface(StudioUi.display(this));
-        heading.setTextColor(primary?StudioUi.ON_ACCENT:StudioUi.TEXT);card.addView(heading);
-        TextView text=new TextView(this);text.setText(subtitle);text.setTextSize(15);text.setTextColor(primary?StudioUi.ON_ACCENT:StudioUi.MUTED);
-        text.setPadding(0,dp(10),0,dp(6));card.addView(text);
-        card.setFocusable(true);card.setClickable(true);controls.add(card);
-        card.setOnClickListener(v->{if(!working)action.run();});StudioUi.pressable(card);StudioUi.add(parent,card);
-    }
+    void actionCard(LinearLayout parent,String title,String subtitle,boolean primary,Runnable action){home.actionCard(parent,title,subtitle,primary,action);}
     LinearLayout planDesignRow;
-    String chosenDesign(){
-        String id=getSharedPreferences("wizard",MODE_PRIVATE).getString("design","");
-        for(String[] x:BookletDesign.list(this))if(x[0].equals(id))return id;
-        return BookletDesign.active(this);
-    }
-    void paintPlanDesign(){
-        if(planDesignRow==null||wantBrief==null)return;
-        planDesignRow.setVisibility(wantBrief.isChecked()?android.view.View.VISIBLE:android.view.View.GONE);
-        StudioUi.rowDetailIn(planDesignRow,BookletDesign.name(this,chosenDesign()));
-    }
-    int planBits(){return (wantClips.isChecked()?1:0)|(wantMp4.isChecked()?2:0)|(wantWord.isChecked()?4:0)|(wantBrief.isChecked()?8:0);}
-    void planFromBits(int b){setPlan((b&1)!=0,(b&2)!=0,(b&4)!=0,(b&8)!=0);}
-    void setPlan(boolean clips,boolean mp4,boolean word,boolean brief){
-        if(wantClips==null)return;wantClips.setChecked(clips);wantMp4.setChecked(mp4&&clips);wantWord.setChecked(word);wantBrief.setChecked(brief);}
-    String planLabel(){
-        java.util.List<String> p=new java.util.ArrayList<>();
-        if(wantClips.isChecked())p.add(wantMp4.isChecked()?"clips en MP4":"clips");
-        if(wantWord.isChecked())p.add("Word");if(wantBrief.isChecked())p.add("folleto");
-        if(p.isEmpty())return "Empezar";
-        String j=p.size()==1?p.get(0):String.join(", ",p.subList(0,p.size()-1))+" y "+p.get(p.size()-1);
-        return "Hacer "+j;
-    }
-    void openEditorial() {
-        autosave();
-        Intent intent=new Intent(this,EditorialActivity.class);
-        intent.putExtra("url",youtube.getText().toString());
-        intent.putExtra("dictionary",getPreferences(MODE_PRIVATE).getString("dictionary",""));
-        if(automaticLocal!=null)intent.putExtra("local",automaticLocal);
-        startActivityForResult(intent,73);
-    }
-    void chooseAutomaticVideo() {
-        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("video/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(intent,11);
-    }
-    void generateAutomatic() {
-        final Uri uri=automaticLocal;
-        String entered=youtube.getText().toString().trim();
-        final String url;
-        if(uri==null) {
-            try{url=YouTubeEngine.checkUrl(entered);}
-            catch(Exception e){note("Elige un video o pega un enlace válido.");return;}
-        }else url="";
-        final String folderName=projectName.getText().toString().trim();
-        if(folderName.isEmpty()){note("Escribe el nombre del proyecto.");projectName.requestFocus();return;}
-        try{currentFolder=ProjectFolders.ensure(this,uri!=null?uri.toString():url,folderName);}catch(Exception e){note("No se pudo crear la carpeta del proyecto.");return;}
-        final int count=clipCount.getSelectedItemPosition()+1;
-        final int limit=new int[]{15,30,45,60,90,120,180}[clipDuration.getSelectedItemPosition()];
-        final String focus=semanticFocus.getText().toString();
-        final String rules=getPreferences(MODE_PRIVATE).getString("dictionary","");
-        final boolean ai=semanticSearch.isChecked();
-        final boolean deep="ia".equals(pickerChoice);
-        final WhisperEngine.Model selected=WhisperEngine.Model.values()[model.getSelectedItemPosition()];
-        getPreferences(MODE_PRIVATE).edit().putInt("model",model.getSelectedItemPosition()).putBoolean("semantic",ai).apply();
-        try{
-            org.json.JSONObject options=new org.json.JSONObject();
-            if(!wantClips.isChecked()&&!wantWord.isChecked()&&!wantBrief.isChecked()){note("Marca al menos una opción: clips, Word o folleto.");return;}
-            options.put("kind","batch");
-            options.put("wantClips",wantClips.isChecked());options.put("wantMp4",wantMp4.isChecked()&&wantClips.isChecked());
-            options.put("wantWord",wantWord.isChecked());options.put("brief",wantBrief.isChecked());options.put("redact",true);
-            if(wantBrief.isChecked())options.put("design",chosenDesign());
-            options.put("language",ClassLanguage.current(this));
-            options.put("title",batchTitle.getText().toString().trim().isEmpty()?"Conferencia":batchTitle.getText().toString().trim());
-            options.put("local",uri==null?"":uri.toString());options.put("url",url);
-            options.put("count",count);options.put("limit",limit);options.put("focus",focus);
-            options.put("dictionary",rules);options.put("semantic",ai);options.put("deep",deep);options.put("picker",pickerChoice);
-            options.put("model",selected.name());
-            autosave();submit(options);
-            CreateDrafts.delete(this,editingDraftId);clearCreateForm();showPage(homePage);
-        }catch(Exception e){note(e.getMessage());jobMenu();}
-    }
-    /** Starts the job, or puts it in line when another one is running or waiting to be resumed. */
-    void submit(org.json.JSONObject options)throws Exception{
-        if(ProcessingJob.occupied(this)){
-            int place=ProcessingJob.enqueue(this,options);
-            Popup.show(this,true,"Quedó en la fila",place==1?"Empieza en cuanto termine la tarea de ahora.":"Va en el lugar "+place+". Empieza cuando terminen las de antes.","Entendido",null,null,null);
-            refreshJob();return;
-        }
-        ProcessingJob.create(this,options);startProcessing();
-    }
-    void startProcessing(){
-        ProcessingService.start(this);
-        if(!askBackgroundData())askBatteryExemption();
-        if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},707);
-    }
-    /** Data Saver / "background data" off freezes downloads the moment you leave the app. */
-    boolean askBackgroundData(){
-        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
-        if(cm==null||!cm.isActiveNetworkMetered())return false;
-        if(cm.getRestrictBackgroundStatus()!=android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED)return false;
-        new Sheet(this).setTitle("Descargar en segundo plano")
-            .setMessage("Tu teléfono no deja que Derashtudio use datos móviles cuando sales de la app, así que la descarga se detiene. Permite «datos en segundo plano» o conéctate a Wi-Fi.")
-            .setNegativeButton("Ahora no",(d,w)->askBatteryExemption())
-            .setPositiveButton("Permitir",(d,w)->{
-                try{startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS,Uri.parse("package:"+getPackageName())));}
-                catch(Exception e){try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}}
-            }).show();
-        return true;
-    }
-    /** Samsung and others pause long tasks of "optimized" apps; ask once to be left alone while processing. */
-    void askBatteryExemption(){
-        android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);
-        if(pm==null||pm.isIgnoringBatteryOptimizations(getPackageName()))return;
-        android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
-        if(prefs.getBoolean("batteryAsked",false))return;
-        prefs.edit().putBoolean("batteryAsked",true).apply();
-        new Sheet(this).setTitle("Trabajar en segundo plano")
-            .setMessage("Para que el procesamiento siga con la pantalla apagada o mientras usas otras apps, permite que Derashtudio no tenga restricciones de batería. Solo consume batería mientras procesa.")
-            .setNegativeButton("Ahora no",null)
-            .setPositiveButton("Permitir",(d,w)->{
-                try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}
-                catch(Exception e){try{startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}catch(Exception ignored){}}
-            }).show();
-    }
-    void refreshJob(){
-        if(isDestroyed()||jobStatus==null)return;
-        ProcessingJob j=ProcessingJob.read(this);
-        String state=j==null?"":j.data.optString("state"),message=j==null?"":j.data.optString("message");
-        // While it runs, the top bar shows it (tap to pause). The row only appears when it needs a decision.
-        paintReady(j);
-        boolean needsAction=j!=null&&!ProcessingService.running&&j.pending();
-        jobRow.setVisibility(needsAction?android.view.View.VISIBLE:android.view.View.GONE);
-        String jobName=j==null?"":JobLabels.label(j.data);
-        if(needsAction)StudioUi.rowDetail(jobRow,(jobName.isEmpty()?"":jobName+" · ")+(state.equals("error")?"Toca para ver qué pasó":"Toca para reanudar"));
-        ((TextView)((LinearLayout)jobRow.getChildAt(0)).getChildAt(0)).setText(state.equals("error")?"Se detuvo una tarea":"Tarea en pausa");
-        int partial=j==null?0:j.clips().size();
-        boolean showReady=j!=null&&ProcessingService.running&&partial>0;
-        readyRow.setVisibility(showReady&&activePage==homePage?android.view.View.VISIBLE:android.view.View.GONE);
-        refreshPending();
-        if(showReady){
-            ((TextView)((LinearLayout)readyRow.getChildAt(0)).getChildAt(0)).setText(partial+(partial==1?" clip listo":" clips listos"));
-            StudioUi.rowDetail(readyRow,"Puedes verlos mientras se preparan los demás");
-            if(partial!=shownPartial&&activePage==resultsPage&&!working){shownPartial=partial;resultCards.removeAllViews();showResults(j.clips(),"Se siguen preparando los demás. Ya puedes elegir el estilo.");}
-        }
-        if(j==null)return;
-        jobStatus.setText(message);
-        if(ProcessingService.running&&!working&&ProcessingService.stopping){
-            progressPanel.paused(ProcessingService.cancelAfterStop?"Cancelando…":"Pausando… lo avanzado queda guardado",Math.max(0,j.data.optInt("overallPercent",0)));
-            progressPanel.cancelVisible(false);}
-        else if(ProcessingService.running&&!working){progressPanel.busy(true);progressPanel.cancelVisible(true);askPerson(j);
-            // One number for the whole project (never goes back) + time left; the stage text loses its own percent.
-            if(j.data.has("overallPercent")){int pct=j.data.optInt("overallPercent");
-                String stage=message.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim();
-                // Which job it is, first: with several in line, "Clip" or "Word" alone said nothing.
-                String eta=j.data.optString("eta","calculando tiempo");
-                progressPanel.show((jobName.isEmpty()?"":jobName+" · ")+pct+"%"+(eta.isEmpty()?"":" · "+eta)+queueNote()+"\n"+stage,pct);}
-            else progressPanel.show(message);}
-        else if(!working&&j.pending()){
-            // Any unfinished job shows here with its way back, also one cut off when Android closed the app
-            // (it stays marked "running" though nothing is running).
-            // A job stopped by an error also stays on screen with its way back (it used to vanish after an update).
-            int pct=j.data.optInt("overallPercent",-1);
-            progressPanel.cancelVisible(true);
-            progressPanel.paused((state.equals("error")?"Se detuvo por un error":state.equals("paused")?"En pausa":"Se interrumpió")+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar"+queueNote(),Math.max(0,pct));}
-        else if(!working){progressPanel.busy(false);progressPanel.clearStopped();progressPanel.cancelVisible(false);}
-        if(state.equals("error")&&!working&&!("err"+j.id+j.data.optString("message")).equals(lastErrorShown)){
-            lastErrorShown="err"+j.id+j.data.optString("message");
-            Notices.add(this,"err-"+j.id,JobLabels.label(j.data),"Se detuvo por un error: "+message.replace(" · Puedes reanudar desde Inicio.","")+" · toca para reanudar",true,j.data);paintBell();
-            Popup.show(this,false,"Se detuvo por un error",message.replace(" · Puedes reanudar desde Inicio.",""),"Reanudar",
-                    ()->{try{startProcessing();}catch(Exception e){note(e.getMessage());}},"Después",null);
-        }
-        // A finished job is shown once, not every time the app opens.
-        if(lastJobResult==null)lastJobResult=getSharedPreferences("home",MODE_PRIVATE).getString("lastShownJob","");
-        if(state.equals("done")&&!j.id.equals(lastJobResult)){
-            lastJobResult=j.id;getSharedPreferences("home",MODE_PRIVATE).edit().putString("lastShownJob",j.id).apply();quietSync(true);
-            if(j.data.optString("kind").equals("redo")){
-                // Redone clip open on screen: its new subtitles appear right away.
-                org.json.JSONObject redone=j.data.optJSONObject("redone");
-                if(redone!=null&&openProjectName!=null&&redone.has(openProjectName)&&activePage==editPage&&!working){
-                    caption.setText(redone.optString(openProjectName));refreshCaptions();autosave();}
-                note(cleanSummary(message));
-                return;
-            }
-            if(!j.clips().isEmpty()&&!working&&activePage==homePage)showResults(j.clips(),message);
-            else if(!working){String kind=j.data.optString("kind");
-                String what=kind.equals("word")?(j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",true)?"Tu folleto está listo":"Tu Word está listo"):"Listo";
-                Popup.show(this,true,what,cleanSummary(message),"Ver",()->{if(j.data.optString("editorialFolder").isEmpty())return;
-                    Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));startActivity(i);},"Cerrar",null);}
-        }
-    }
+    String chosenDesign(){return home.chosenDesign();}
+    void paintPlanDesign(){home.paintPlanDesign();}
+    int planBits(){return home.planBits();}
+    void planFromBits(int b){home.planFromBits(b);}
+    void setPlan(boolean clips,boolean mp4,boolean word,boolean brief){home.setPlan(clips,mp4,word,brief);}
+    String planLabel(){return home.planLabel();}
+    void openEditorial(){home.openEditorial();}
+    void chooseAutomaticVideo(){home.chooseAutomaticVideo();}
+    void generateAutomatic(){home.generateAutomatic();}
+    void submit(org.json.JSONObject options) throws Exception{home.submit(options);}
+    void startProcessing(){home.startProcessing();}
+    boolean askBackgroundData(){return home.askBackgroundData();}
+    void askBatteryExemption(){home.askBatteryExemption();}
+    void refreshJob(){jobs.refreshJob();}
     String lastErrorShown="";
-    void manageModels(){
-        if(working||ProcessingService.running){note("Pausa el procesamiento antes de administrar los modelos.");return;}
-        File[] candidates=ModelStorage.files(this);
-        if(candidates.length==0){note("Todavía no hay modelos descargados.");return;}
-        String[] names=new String[candidates.length];boolean[] checked=new boolean[names.length];
-        int quality=getPreferences(MODE_PRIVATE).getInt("model",2);
-        for(int i=0;i<names.length;i++){
-            String n=candidates[i].getName(),size=android.text.format.Formatter.formatFileSize(this,candidates[i].length()),label,note;boolean obsolete=false;
-            if(n.contains("tiny")){label="Transcripción · Español e inglés · Rápida";note=quality==0?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=0;}
-            else if(n.contains("base")){label="Transcripción · Español e inglés · Normal";note=quality==1?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=1;}
-            else if(n.contains("ivrit")){label="Transcripción · Hebreo";note="Solo para clases en hebreo · si no las haces, puedes borrarla";}
-            else if(n.contains("turbo")){label="Transcripción · Español e inglés · Máxima";note=quality==3?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=3;}
-            else if(n.contains("small")){label="Transcripción · Español e inglés · Precisa";note=quality==2?"La que usas ahora · recomendada":"Recomendada para nombres hebreos";}
-            else if(n.startsWith("gemma-4")){label="Redacción del Word · todos los idiomas";note="Escribe el Word y el folleto sin internet";}
-            else if(n.startsWith("Qwen3-")){label="Redacción anterior";note="Ya no se usa · bórrala";obsolete=true;}
-            else if(n.contains("2B")){label="Redacción en el teléfono";note="Escribe el Word sin internet y revisa clips";}
-            else if(n.contains("4B")){label="Redacción fina";note="Solo si activas «Redacción fina»";}
-            else if(n.endsWith(".onnx")||n.startsWith("tokenizer")){label="Buscar por tema"+(n.endsWith(".onnx")?"":" (diccionario)");note="Ayuda a elegir clips sin internet";}
-            else{label=n;note="";}
-            names[i]=label+" · "+size+(note.isEmpty()?"":"\n"+note);
-            checked[i]=obsolete;
-        }
-        new Sheet(this).setTitle("IA descargadas").setMessage("Marca las que quieras borrar. Si después la necesitas, se descarga otra vez sola.")
-            .setMultiChoiceItems(names,checked,(d,i,value)->checked[i]=value)
-            .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{
-                if(ProcessingService.running||working){note("Hay procesamiento activo.");return;}
-                new Sheet(this).setTitle("Liberar almacenamiento").setMessage("Se eliminarán únicamente los modelos seleccionados. Tus videos, Word y proyectos se conservarán. Se descargarán otra vez si los necesitas.")
-                    .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(x,y)->{
-                        if(ProcessingService.running||working)return;
-                        try{long freed=ModelStorage.remove(this,candidates,checked);note("Espacio liberado: "+android.text.format.Formatter.formatFileSize(this,freed));}
-                        catch(Exception|LinkageError e){note("Almacenamiento: "+e.getMessage());}
-                    }).show();
-            }).show();
-    }
-    void sharePublished(ProcessingJob job){
-        org.json.JSONObject items=job.data.optJSONObject("published");
-        if(items==null||items.length()==0){note("Aún no hay archivos exportados.");return;}
-        List<String> keys=new ArrayList<>();java.util.Iterator<String> iterator=items.keys();while(iterator.hasNext())keys.add(iterator.next());
-        String[] labels=new String[keys.size()];
-        for(int i=0;i<labels.length;i++){String k=keys.get(i);labels[i]=k.equals("full")?"Documento Word":k.equals("brief")?"Folleto Word":"Video "+(job.clips().indexOf(k)+1);}
-        new Sheet(this).setTitle("Compartir archivo").setItems(labels,(d,index)->{
-            String k=keys.get(index);Uri uri=Uri.parse(items.optString(k));
-            if(k.startsWith("clip_")){ShareTargets.video(this,uri);return;}
-            Intent send=new Intent(Intent.ACTION_SEND);send.setType(k.startsWith("clip_")?"video/mp4":"application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-            send.putExtra(Intent.EXTRA_STREAM,uri);send.setClipData(android.content.ClipData.newRawUri("Derashtudio",uri));send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(send,"Compartir"));
-        }).setNegativeButton("Cerrar",null).show();
-    }
-    void jobMenu(){
-        ProcessingJob j=ProcessingJob.read(this);
-        if(j==null){note("No hay una tarea pendiente.");return;}
-        if(ProcessingService.running||j.pending()||ProcessingJob.queue(this).length()>0){taskPanel();return;}
-        String message=j.data.optString("message");
-        org.json.JSONArray line=ProcessingJob.queue(this);
-        Sheet d=new Sheet(this).setTitle("Procesamiento").setMessage(message+(line.length()>0?"\n\nEn la fila: "+queueTitles(line):"")).setNeutralButton("Cerrar",null);
-        if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->{ProcessingService.pause(this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());progressPanel.cancelVisible(false);});
-        else if(j.pending())d.setPositiveButton("Reanudar",(x,w)->{try{startProcessing();}catch(Exception e){note(e.getMessage());}})
-                .setNegativeButton("Descartar",(x,w)->{try{ProcessingService.cancel(this);progressPanel.clearStopped();refreshJob();}catch(Exception e){note(e.getMessage());}});
-        if(line.length()>0&&!j.pending()&&!ProcessingService.running)d.setPositiveButton("Empezar la fila",(x,w)->startProcessing());
-        if(line.length()>0)d.setNeutralButton("Ver la fila",(x,w)->showQueue());
-        else if(!j.clips().isEmpty())d.setPositiveButton("Ver clips",(x,w)->showResults(j.clips(),message));
-        if(!ProcessingService.running&&!j.data.optString("editorialFolder").isEmpty()&&!j.pending())d.setNegativeButton("Abrir Word",(x,w)->{Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));
-                if(!j.data.optBoolean("wantWord",true)&&j.data.optBoolean("brief"))i.putExtra("completedOutput","brief");startActivity(i);});
-        if(!ProcessingService.running&&j.data.optJSONObject("published")!=null&&!j.pending())d.setNeutralButton("Compartir archivos",(x,w)->sharePublished(j));
-        d.show();
-    }
+    void manageModels(){jobs.manageModels();}
+    void sharePublished(ProcessingJob job){jobs.sharePublished(job);}
+    void jobMenu(){jobs.jobMenu();}
     void showLibrary(){ showFolders(); }
-    void confirmCancel(){
-        new Sheet(this).setTitle("¿Cancelar esta tarea?").setMessage("Se detiene y se quita. Lo que ya quedó guardado en el proyecto se conserva."+(ProcessingJob.queue(this).length()>0?" Luego empieza la siguiente de la fila.":""))
-            .setNegativeButton("Seguir",null).setPositiveButton("Cancelar tarea",(d,w)->{
-                try{ProcessingService.cancel(this);}catch(Exception e){note(e.getMessage());}
-                if(ProcessingService.running)progressPanel.paused("Cancelando…",progressPanel.bar.getProgress());else progressPanel.clearStopped();
-                progressPanel.cancelVisible(false);refreshJob();}).show();
-    }
-    String queueNote(){int n=ProcessingJob.queue(this).length();return n==0?"":" · "+n+" en la fila";}
+    void confirmCancel(){jobs.confirmCancel();}
+    String queueNote(){return jobs.queueNote();}
     static String queueTitles(org.json.JSONArray q){
         StringBuilder b=new StringBuilder();
         for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);if(o==null)continue;if(b.length()>0)b.append(", ");
             b.append(o.optString("title",o.optString("kind").equals("export")?"Exportar clips":"Tarea"));}
         return b.toString();
     }
-    void taskPanel(){
-        TaskPanel.show(this,new TaskPanel.Host(){
-            public void pause(){ProcessingService.pause(MainActivity.this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());progressPanel.cancelVisible(false);}
-            public void start(){startProcessing();}
-            public void cancel(){confirmCancel();}
-            public void refresh(){refreshJob();}
-            public void again(){handler.postDelayed(MainActivity.this::taskPanel,220);}
-            public void note(String m){MainActivity.this.note(m);}});
-    }
-    /** The jobs waiting their turn; tap one to take it out of the line. */
-    void showQueue(){
-        org.json.JSONArray q=ProcessingJob.queue(this);
-        if(q.length()==0){note("No hay nada en la fila.");return;}
-        CharSequence[] items=new CharSequence[q.length()];
-        for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);String k=o==null?"":o.optString("kind");
-            String what=k.equals("export")?"Exportar clips":k.equals("word")?"Word":"Clase";
-            items[i]=(i+1)+". "+(o==null?"Tarea":o.optString("title",what))+" · "+what;}
-        new Sheet(this).setTitle("En la fila").setMessage("Se hacen en este orden, una tras otra. Toca una para quitarla.").setItems(items,(x,w)->
-            new Sheet(this).setTitle("¿Quitar de la fila?").setMessage(items[w].toString()).setNegativeButton("Cancelar",null)
-                .setPositiveButton("Quitar",(y,z)->{try{ProcessingJob.unqueue(this,w);refreshJob();}catch(Exception e){note(e.getMessage());}}).show())
-            .setNegativeButton("Cerrar",null).show();
-    }
+    void taskPanel(){jobs.taskPanel();}
+    void showQueue(){jobs.showQueue();}
 
     /** Projects tab: one card per video, with its cover, name and what it contains. */
     LinearLayout folderGrid;
@@ -1632,6 +1236,8 @@ public class MainActivity extends Activity {
 
     // ---------- Undo / redo ----------
     final EditHistory history=new EditHistory();
+    final JobsScreen jobs=new JobsScreen(this);
+    final HomeScreen home=new HomeScreen(this);
     final ProjectsScreen projects=new ProjectsScreen(this);
     void recordHistory(Bundle now){if(history.record(now))paintHistory();}
     void resetHistory(){history.reset();paintHistory();}
