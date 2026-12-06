@@ -2042,6 +2042,7 @@ public class MainActivity extends Activity {
                     final android.graphics.Bitmap f=frame;
                     runOnUiThread(()->{
                         redoStarting=false;
+                        if(uri.equals(source)&&!player.isPlaying())player.reload();
                         if(isDestroyed())return;
                         if(f==null||f.getWidth()<=f.getHeight()){redoInBackground();return;}
                         showPersonPicker(f,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla","El clip se centra en ella. Después se rehacen los subtítulos, en segundo plano.",
@@ -2754,6 +2755,7 @@ public class MainActivity extends Activity {
             try{t=FaceCrop.scan(this,uri,a,b,person,x->{});}catch(Exception ignored){}
             final FaceCrop track=t;
             runOnUiThread(()->{tracking=false;if(tapHintView instanceof TextView)((TextView)tapHintView).setText("Toca el video para reproducir o pausar");
+                if(uri.equals(source)&&!player.isPlaying())player.reload();
                 if(isDestroyed()||!uri.equals(source))return;
                 previewTrack=track!=null&&track.foundFace()?track:null;trackKey=key;
                 // The trim or the person may have changed while it looked: look again.

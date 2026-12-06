@@ -20,7 +20,10 @@ final class VerticalPreview extends TextureView implements TextureView.SurfaceTe
     VerticalPreview(Context c){super(c);setSurfaceTextureListener(this);}
     void setOnPreparedListener(MediaPlayer.OnPreparedListener l){onPrepared=l;}
     void setOnErrorListener(MediaPlayer.OnErrorListener l){onError=l;}
-    void setVideoURI(Uri u){stopPlayback();uri=u;if(isAvailable())open();}
+    void setVideoURI(Uri u){stopPlayback();uri=u;retries=0;if(isAvailable())open();}
+    private int retries;
+    /** Opens the same video again where it was (after heavy picture reading, in case the picture went black). */
+    void reload(){if(uri==null||!isAvailable())return;position=getCurrentPosition();boolean was=isPlaying();open();if(was)postDelayed(this::start,400);}
     private void open(){
         if(uri==null||!isAvailable())return;
         releasePlayer();
@@ -35,7 +38,12 @@ final class VerticalPreview extends TextureView implements TextureView.SurfaceTe
                 if(onPrepared!=null)onPrepared.onPrepared(v);
             });
             m.setOnVideoSizeChangedListener((v,w,h)->{if(player==v){videoWidth=w;videoHeight=h;crop();}});
-            m.setOnErrorListener((v,w,e)->{if(player==v){prepared=false;return onError!=null&&onError.onError(v,w,e);}return true;});
+            m.setOnErrorListener((v,w,e)->{if(player!=v)return true;prepared=false;
+                // The phone ran out of video decoders for a moment (the app was reading pictures of the same video):
+                // open it again instead of leaving the preview black.
+                if(retries<3){retries++;position=Math.max(position,0);postDelayed(this::open,500L*retries);return true;}
+                return onError!=null&&onError.onError(v,w,e);});
+            m.setOnInfoListener((v,what,extra)->{if(what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START)retries=0;return false;});
             m.prepareAsync();
         }catch(Exception e){prepared=false;if(onError!=null)onError.onError(player,MediaPlayer.MEDIA_ERROR_UNKNOWN,0);releasePlayer();}
     }
