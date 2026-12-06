@@ -739,7 +739,7 @@ public class MainActivity extends Activity {
         for(int k=0;k<Notices.all(this).length();k++)if(("err-"+j.id).equals(Notices.all(this).optJSONObject(k).optString("id"))){Notices.remove(this,"err-"+j.id);break;}
         if(!j.data.optString("kind").equals("redo")){
             String text=cleanSummary(j.data.optString("message"));
-            Notices.add(this,"done-"+j.id,jobLabel(j.data),(text.isEmpty()?"Listo":text)+" · toca para abrir",false,j.data);
+            Notices.add(this,"done-"+j.id,JobLabels.label(j.data),(text.isEmpty()?"Listo":text)+" · toca para abrir",false,j.data);
         }
         paintBell();
     }
@@ -747,57 +747,10 @@ public class MainActivity extends Activity {
         if(bellBadge==null)return;int n=Notices.count(this);
         bellBadge.setVisibility(n>0?android.view.View.VISIBLE:android.view.View.GONE);bellBadge.setText(n>9?"9+":String.valueOf(n));
     }
-    /** The notices: newest first; opening one takes you there and clears it; "Borrar todos" clears the list. */
     private void showNotices(){
-        org.json.JSONArray list=Notices.all(this);
-        // Seen here = read: the "listo / error" notification in the phone's top bar goes away (the one of a job that is
-        // still running stays).
-        try{getSystemService(android.app.NotificationManager.class).cancel(ProcessingService.DONE_NOTIFICATION);}catch(Exception ignored){}
-        if(list.length()==0){Snack.show(this,"No tienes avisos.",null,null);return;}
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
-        final Sheet[] sheet=new Sheet[1];
-        for(int i=0;i<list.length();i++){
-            org.json.JSONObject n=list.optJSONObject(i);if(n==null)continue;
-            boolean error=n.optBoolean("error");
-            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(14),dp(12),dp(14),dp(12));
-            row.setBackground(StudioUi.shape(this,error?(StudioUi.LIGHT?0xffffecec:0xff3a1416):StudioUi.SURFACE_HI,error?StudioUi.ALERT:0,12));
-            TextView t=new TextView(this);t.setText(n.optString("title"));t.setTextSize(15);t.setTextColor(error?StudioUi.ALERT:StudioUi.TEXT);
-            t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));row.addView(t);
-            TextView d=new TextView(this);d.setText(n.optString("text"));d.setTextSize(13);d.setTextColor(error?StudioUi.ALERT:StudioUi.MUTED);d.setPadding(0,dp(3),0,0);row.addView(d);
-            final String id=n.optString("id");final org.json.JSONObject job=n.optJSONObject("job");
-            row.setOnClickListener(v->{Notices.remove(this,id);paintBell();if(sheet[0]!=null)sheet[0].dismiss();
-                if(error){ProcessingJob pj=ProcessingJob.read(this);if(pj!=null&&pj.pending())jobMenu();}else if(job!=null)openJob(job);});
-            StudioUi.pressable(row);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);box.addView(row,rp);
-        }
-        ScrollView sc=new ScrollView(this);sc.addView(box);
-        sheet[0]=new Sheet(this).setTitle("Avisos").setView(sc)
-            .setNegativeButton("Borrar todos",(x,w)->{Notices.clear(this);paintBell();}).setPositiveButton("Cerrar",null);
-        sheet[0].show();
+        NoticeSheet.show(this,this::paintBell,this::openJob,()->{ProcessingJob pj=ProcessingJob.read(this);if(pj!=null&&pj.pending())jobMenu();});
     }
-    /** "Papelera y versiones": newest first; one tap (and a yes) puts that copy back. */
-    private void showHistory(){
-        java.util.List<History.Entry> all=History.all(this);
-        if(all.isEmpty()){Snack.show(this,"No hay nada en la papelera.",null,null);return;}
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
-        final Sheet[] sheet=new Sheet[1];
-        java.text.DateFormat when=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT);
-        for(History.Entry e:all){
-            String why=e.why.equals("eliminado")?"Borrado":e.why.equals("conflicto")?"Otra versión (cambiado en dos aparatos)":e.why.equals("antes")?"Antes de recuperar":"Reemplazado al sincronizar";
-            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(14),dp(12),dp(14),dp(12));
-            row.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,12));
-            TextView t=new TextView(this);t.setText(e.name);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));row.addView(t);
-            TextView d=new TextView(this);d.setText(why+" · "+when.format(new java.util.Date(e.when)));d.setTextSize(13);d.setTextColor(StudioUi.MUTED);row.addView(d);
-            row.setOnClickListener(v->new Sheet(this).setTitle("¿Recuperar?").setMessage(e.name+"\n\nVuelve a quedar como estaba entonces. Lo que hay ahora se guarda aquí mismo, por si acaso.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Recuperar",(x,y)->{
-                    try{History.restore(this,e);if(sheet[0]!=null)sheet[0].dismiss();Snack.show(this,"Recuperado.",null,null);quietSync(true);showFolders();}
-                    catch(Exception ex){note("No se pudo recuperar: "+ex.getMessage());}}).show());
-            StudioUi.pressable(row);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);box.addView(row,rp);
-        }
-        ScrollView sc=new ScrollView(this);sc.addView(box);
-        sheet[0]=new Sheet(this).setTitle("Papelera y versiones").setView(sc).setPositiveButton("Cerrar",null);sheet[0].show();
-    }
+    private void showHistory(){TrashSheet.show(this,()->{quietSync(true);showFolders();});}
 
     /** Where a finished job's notice leads: its Word or folleto, or its project. */
     private void openJob(org.json.JSONObject d){
@@ -1120,7 +1073,7 @@ public class MainActivity extends Activity {
         paintReady(j);
         boolean needsAction=j!=null&&!ProcessingService.running&&j.pending();
         jobRow.setVisibility(needsAction?android.view.View.VISIBLE:android.view.View.GONE);
-        String jobName=j==null?"":jobLabel(j.data);
+        String jobName=j==null?"":JobLabels.label(j.data);
         if(needsAction)StudioUi.rowDetail(jobRow,(jobName.isEmpty()?"":jobName+" · ")+(state.equals("error")?"Toca para ver qué pasó":"Toca para reanudar"));
         ((TextView)((LinearLayout)jobRow.getChildAt(0)).getChildAt(0)).setText(state.equals("error")?"Se detuvo una tarea":"Tarea en pausa");
         int partial=j==null?0:j.clips().size();
@@ -1155,7 +1108,7 @@ public class MainActivity extends Activity {
         else if(!working){progressPanel.busy(false);progressPanel.clearStopped();progressPanel.cancelVisible(false);}
         if(state.equals("error")&&!working&&!("err"+j.id+j.data.optString("message")).equals(lastErrorShown)){
             lastErrorShown="err"+j.id+j.data.optString("message");
-            Notices.add(this,"err-"+j.id,jobLabel(j.data),"Se detuvo por un error: "+message.replace(" · Puedes reanudar desde Inicio.","")+" · toca para reanudar",true,j.data);paintBell();
+            Notices.add(this,"err-"+j.id,JobLabels.label(j.data),"Se detuvo por un error: "+message.replace(" · Puedes reanudar desde Inicio.","")+" · toca para reanudar",true,j.data);paintBell();
             Popup.show(this,false,"Se detuvo por un error",message.replace(" · Puedes reanudar desde Inicio.",""),"Reanudar",
                     ()->{try{startProcessing();}catch(Exception e){note(e.getMessage());}},"Después",null);
         }
@@ -1252,23 +1205,6 @@ public class MainActivity extends Activity {
                 if(ProcessingService.running)progressPanel.paused("Cancelando…",progressPanel.bar.getProgress());else progressPanel.clearStopped();
                 progressPanel.cancelVisible(false);refreshJob();}).show();
     }
-    /** What kind of job it is, in words: "Word y folleto", "Folleto", "Clips", "Rehacer clip"… */
-    private static String jobKind(org.json.JSONObject d){
-        String k=d.optString("kind","clips");
-        switch(k){
-            case "word":return d.optBoolean("brief")?(d.has("wantWord")&&d.optBoolean("wantWord")?"Word y folleto":"Folleto"):"Word";
-            case "redo":return "Rehacer clip";
-            case "export":return "Exportar clips";
-            case "batch":return "Proyecto nuevo";
-            default:return "Clips";
-        }
-    }
-    /** Kind and name together, so a job always says what it is: "Word y folleto · La ultima guerra". */
-    private static String jobLabel(org.json.JSONObject d){
-        String kind=jobKind(d),title=d.optString("title",d.optString("projectName","")).trim();
-        if(title.isEmpty())return kind;
-        return title.startsWith(kind)?title:kind+" · "+title;
-    }
     private String queueNote(){int n=ProcessingJob.queue(this).length();return n==0?"":" · "+n+" en la fila";}
     private static String queueTitles(org.json.JSONArray q){
         StringBuilder b=new StringBuilder();
@@ -1276,88 +1212,14 @@ public class MainActivity extends Activity {
             b.append(o.optString("title",o.optString("kind").equals("export")?"Exportar clips":"Tarea"));}
         return b.toString();
     }
-    /**
-     * Tapping the mini bar: what is being done now (pause or resume, cancel) and the line after it, which you can
-     * reorder or trim.
-     */
     private void taskPanel(){
-        ProcessingJob j=ProcessingJob.read(this);
-        org.json.JSONArray q=ProcessingJob.queue(this);
-        boolean running=ProcessingService.running,pending=j!=null&&j.pending();
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
-        final Sheet[] sheet=new Sheet[1];
-        Runnable again=()->{if(sheet[0]!=null)sheet[0].dismiss();handler.postDelayed(this::taskPanel,220);};
-        if(j!=null&&(running||pending)){
-            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(14),dp(12),dp(14),dp(10));
-            boolean stopped=!running||ProcessingService.stopping;
-            card.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,stopped?StudioUi.ALERT:0,14));
-            LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name=new TextView(this);name.setText(jobLabel(j.data));name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
-            name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-            int pct=Math.max(0,j.data.optInt("overallPercent",0));
-            TextView pv=new TextView(this);pv.setText(pct+"%");pv.setTextSize(14);pv.setTextColor(stopped?StudioUi.ALERT:StudioUi.ACCENT);top.addView(pv);
-            card.addView(top);
-            ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress(pct);
-            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(stopped?StudioUi.ALERT:StudioUi.ACCENT));
-            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(StudioUi.TRACK));
-            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(4));bp.topMargin=dp(8);bp.bottomMargin=dp(8);card.addView(bar,bp);
-            TextView detail=new TextView(this);
-            String msg=j.data.optString("message").replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","");
-            detail.setText(running?(j.data.optString("eta","").isEmpty()?msg:j.data.optString("eta")+" · "+msg):(j.data.optString("state").equals("error")?"Se detuvo por un error":"En pausa"));
-            detail.setTextSize(13);detail.setTextColor(StudioUi.MUTED);detail.setMaxLines(2);card.addView(detail);
-            LinearLayout buttons=new LinearLayout(this);buttons.setGravity(Gravity.END);buttons.setPadding(0,dp(6),0,0);
-            TextView pause=new TextView(this);pause.setText(running?"Pausar":"Reanudar");pause.setTextSize(14);pause.setTextColor(StudioUi.TEXT);pause.setPadding(dp(12),dp(10),dp(12),dp(10));
-            pause.setOnClickListener(v->{if(ProcessingService.running){ProcessingService.pause(this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());progressPanel.cancelVisible(false);}
-                else try{startProcessing();}catch(Exception e){note(e.getMessage());}
-                if(sheet[0]!=null)sheet[0].dismiss();});
-            TextView cancel=new TextView(this);cancel.setText("Cancelar");cancel.setTextSize(14);cancel.setTextColor(StudioUi.ALERT);cancel.setPadding(dp(12),dp(10),dp(4),dp(10));
-            cancel.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();confirmCancel();});
-            if(!ProcessingService.stopping)buttons.addView(pause);buttons.addView(cancel);
-            card.addView(buttons);
-            box.addView(card);
-        }
-        if(q.length()>0){
-            TextView head=new TextView(this);head.setText("En fila");head.setTextSize(13);head.setTextColor(StudioUi.MUTED);head.setPadding(dp(2),dp(18),0,dp(4));box.addView(head);
-            for(int i=0;i<q.length();i++){
-                org.json.JSONObject o=q.optJSONObject(i);String k=o==null?"":o.optString("kind");
-                String what=o==null?"Tarea":jobKind(o);
-                String title=o==null?"Tarea":jobLabel(o);
-                // Each waiting job: its place and name, and under it three clear buttons with words (Antes, Después,
-                // Quitar); the arrows alone were hard to notice.
-                LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));
-                row.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,12));
-                TextView t=new TextView(this);t.setText((i+1)+"  "+(title.startsWith(what)?title:what+" · "+title));t.setTextSize(14);t.setTextColor(StudioUi.TEXT);
-                t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(t);
-                LinearLayout buttons=new LinearLayout(this);buttons.setPadding(0,dp(8),0,0);
-                final int at=i;
-                String[] names={"↑  Antes","↓  Después","✕  Quitar"};
-                for(int b=0;b<3;b++){
-                    boolean off=(b==0&&i==0)||(b==1&&i==q.length()-1);
-                    TextView bt=new TextView(this);bt.setText(names[b]);bt.setTextSize(13);bt.setGravity(Gravity.CENTER);
-                    int color=b==2?StudioUi.ALERT:StudioUi.TEXT;
-                    bt.setTextColor(off?StudioUi.TRACK:color);
-                    bt.setBackground(StudioUi.shape(this,0,b==2?StudioUi.ALERT:StudioUi.TRACK,18));
-                    bt.setEnabled(!off);
-                    LinearLayout.LayoutParams bp2=new LinearLayout.LayoutParams(0,dp(36),1);if(b>0)bp2.leftMargin=dp(6);
-                    final int which=b;
-                    final String label=t.getText().toString();
-                    bt.setOnClickListener(v->{StudioUi.haptic(v,false);
-                        // Taking a job out of the line asks first (it is easy to tap by mistake).
-                        if(which==2){new Sheet(this).setTitle("¿Quitar de la fila?").setMessage(label+"\n\nNo se hará.").setNegativeButton("Dejarla",null)
-                            .setPositiveButton("Quitar",(x,y)->{try{ProcessingJob.unqueue(this,at);}catch(Exception e){note(e.getMessage());}refreshJob();again.run();}).show();return;}
-                        try{ProcessingJob.move(this,at,which==0?-1:1);}catch(Exception e){note(e.getMessage());}
-                        refreshJob();again.run();});
-                    buttons.addView(bt,bp2);
-                }
-                row.addView(buttons);
-                LinearLayout.LayoutParams rp2=new LinearLayout.LayoutParams(-1,-2);rp2.bottomMargin=dp(8);
-                box.addView(row,rp2);
-            }
-            if(!running&&!pending){TextView start=new TextView(this);start.setText("Empezar la fila");start.setTextSize(14);start.setTextColor(StudioUi.ACCENT);start.setPadding(dp(2),dp(14),0,dp(4));
-                start.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();startProcessing();});box.addView(start);}
-        }
-        sheet[0]=new Sheet(this).setTitle(running?"Trabajando ahora":pending?"Tarea detenida":"En la fila").setView(box).setNegativeButton("Cerrar",null);
-        sheet[0].show();
+        TaskPanel.show(this,new TaskPanel.Host(){
+            public void pause(){ProcessingService.pause(MainActivity.this);progressPanel.paused("Pausando… lo avanzado queda guardado",progressPanel.bar.getProgress());progressPanel.cancelVisible(false);}
+            public void start(){startProcessing();}
+            public void cancel(){confirmCancel();}
+            public void refresh(){refreshJob();}
+            public void again(){handler.postDelayed(MainActivity.this::taskPanel,220);}
+            public void note(String m){MainActivity.this.note(m);}});
     }
     /** The jobs waiting their turn; tap one to take it out of the line. */
     private void showQueue(){
@@ -1674,20 +1536,10 @@ public class MainActivity extends Activity {
     /** 1 = this class's Word/folleto is being made now, 2 = it waits in line, 0 = neither. */
     private int makingNow(ProjectFolders.Folder f,String output){
         ProcessingJob j=ProcessingJob.read(this);
-        if(j!=null&&(ProcessingService.running||j.pending())&&makes(j.data,f,output))return 1;
+        if(j!=null&&(ProcessingService.running||j.pending())&&JobLabels.makes(j.data,f,output))return 1;
         org.json.JSONArray q=ProcessingJob.queue(this);
-        for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);if(o!=null&&makes(o,f,output))return 2;}
+        for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);if(o!=null&&JobLabels.makes(o,f,output))return 2;}
         return 0;
-    }
-    private static boolean makes(org.json.JSONObject d,ProjectFolders.Folder f,String output){
-        String kind=d.optString("kind");
-        if(!kind.equals("word")&&!kind.equals("batch"))return false;
-        String src=d.optString("url").isEmpty()?d.optString("local"):d.optString("url");
-        if(src.isEmpty()||!ProjectFolders.key(src).equals(f.key()))return false;
-        boolean brief=d.optBoolean("brief");
-        if(output.equals("brief"))return brief;
-        // The Word: every Word job, except a folleto alone.
-        return kind.equals("batch")?d.optBoolean("wantWord",true):!(brief&&!d.has("wantWord"));
     }
 
     /** Three-dot button: 44dp tap target, quiet until pressed. */

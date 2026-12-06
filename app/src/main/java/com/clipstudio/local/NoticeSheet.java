@@ -1,0 +1,40 @@
+package com.clipstudio.local;
+
+import android.app.Activity;
+import android.graphics.Typeface;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** The bell's list: newest first; opening one goes there and clears it; seeing them clears the phone's notification. */
+final class NoticeSheet {
+    private NoticeSheet() { }
+    /** The notices: newest first; opening one takes you there and clears it; "Borrar todos" clears the list. */
+    static void show(Activity a, Runnable changed, java.util.function.Consumer<org.json.JSONObject> open, Runnable resume){
+        org.json.JSONArray list=Notices.all(a);
+        // Seen here = read: the "listo / error" notification in the phone's top bar goes away (the one of a job that is
+        // still running stays).
+        try{a.getSystemService(android.app.NotificationManager.class).cancel(ProcessingService.DONE_NOTIFICATION);}catch(Exception ignored){}
+        if(list.length()==0){Snack.show(a,"No tienes avisos.",null,null);return;}
+        LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
+        final Sheet[] sheet=new Sheet[1];
+        for(int i=0;i<list.length();i++){
+            org.json.JSONObject n=list.optJSONObject(i);if(n==null)continue;
+            boolean error=n.optBoolean("error");
+            LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(StudioUi.dp(a,14),StudioUi.dp(a,12),StudioUi.dp(a,14),StudioUi.dp(a,12));
+            row.setBackground(StudioUi.shape(a,error?(StudioUi.LIGHT?0xffffecec:0xff3a1416):StudioUi.SURFACE_HI,error?StudioUi.ALERT:0,12));
+            TextView t=new TextView(a);t.setText(n.optString("title"));t.setTextSize(15);t.setTextColor(error?StudioUi.ALERT:StudioUi.TEXT);
+            t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));row.addView(t);
+            TextView d=new TextView(a);d.setText(n.optString("text"));d.setTextSize(13);d.setTextColor(error?StudioUi.ALERT:StudioUi.MUTED);d.setPadding(0,StudioUi.dp(a,3),0,0);row.addView(d);
+            final String id=n.optString("id");final org.json.JSONObject job=n.optJSONObject("job");
+            row.setOnClickListener(v->{Notices.remove(a,id);changed.run();if(sheet[0]!=null)sheet[0].dismiss();
+                if(error)resume.run();else if(job!=null)open.accept(job);});
+            StudioUi.pressable(row);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(a,8);box.addView(row,rp);
+        }
+        ScrollView sc=new ScrollView(a);sc.addView(box);
+        sheet[0]=new Sheet(a).setTitle("Avisos").setView(sc)
+            .setNegativeButton("Borrar todos",(x,w)->{Notices.clear(a);changed.run();}).setPositiveButton("Cerrar",null);
+        sheet[0].show();
+    }
+}
