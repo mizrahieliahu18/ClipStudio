@@ -21,9 +21,17 @@ final class GeminiWriter {
     private static final String[] MODELS = {"gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"};
     private static final String PREFS = "gemini";
 
-    static String key(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("key", "").trim(); }
+    /** The personal key, encrypted on the phone with the Android Keystore (read once, then kept in memory). */
+    private static volatile String cachedKey;
+    static String key(Context c) {
+        String k = cachedKey;
+        if (k == null) { k = SecretStore.get(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key").trim(); cachedKey = k; }
+        return k;
+    }
     static void setKey(Context c, String key) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("key", key == null ? "" : key.trim()).apply();
+        String k = key == null ? "" : key.trim();
+        SecretStore.put(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key", k);
+        cachedKey = k;
     }
 
     static boolean online(Context c) {
