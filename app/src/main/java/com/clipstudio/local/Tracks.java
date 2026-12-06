@@ -93,6 +93,10 @@ final class Tracks {
     private static void run(Context c) {
         DraftStore drafts = new DraftStore(c);
         while (true) {
+            // A big job (transcribing, writing, exporting) goes first: following waits, so the phone isn't doing
+            // two heavy things at once (heat, battery).
+            int waited = 0;
+            while (ProcessingService.running && waited < 3600) { try { Thread.sleep(5000); } catch (InterruptedException e) { return; } waited += 5; }
             String clip;
             synchronized (Tracks.class) {
                 clip = null;
