@@ -246,7 +246,7 @@ final class EditorialProject {
                     last = end;
                 }
                 if (text.length() > 0) appendBlock(blocks, a0, last, text.toString(), timed);
-                state.put("transcriber", "gemini");
+                state.put("transcriber", "gemini"); state.remove("geminiFailed");
                 state.put("transcribed", true);
                 save();
                 return;
