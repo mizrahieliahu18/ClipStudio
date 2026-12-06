@@ -261,14 +261,17 @@ final class CloudMedia {
                 status = prefix + "subiendo un clip"; notifyUi();
                 String finalPrefix = prefix;
                 fresh.id = upload(remoteName(clip), piece, fresh, p -> status = finalPrefix + "subiendo un clip · " + p + "%");
+                prefs(c).edit().remove("strikes_" + clip).apply();
                 Remote old = remote.put(clip, fresh);
                 if (old != null) try { delete(old.id); } catch (Exception ignored) { }
                 saveRemote(c, remote);
             } catch (IOException e) {
                 if (e.getMessage() != null && e.getMessage().contains("venció")) return;
-                markFailed(clip, source, a, b);
+                // No connection or Drive busy: a passing problem, tried again on the next sync (not marked).
+                if (temporary(e)) { status = "Sin conexión con Drive; se reintenta solo"; return; }
+                strike(clip, source, a, b);
             } catch (Exception e) {
-                markFailed(clip, source, a, b);
+                strike(clip, source, a, b);
             } finally {
                 if (piece != null) piece.delete();
                 notifyUi();
@@ -290,6 +293,22 @@ final class CloudMedia {
     /** A clip whose piece could not be made (the video is damaged, for example) is not retried until it changes. */
     private boolean failed(String clip, String source, double a, double b) {
         return prefs(c).getString("fail_" + clip, "").equals(hash(source) + "|" + a + "|" + b);
+    }
+    /** Network trouble (no signal, timeouts, Drive busy or over its limit) rather than a problem with the clip. */
+    static boolean temporary(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.UnknownHostException || t instanceof java.net.SocketException || t instanceof java.io.InterruptedIOException
+                    || t instanceof javax.net.ssl.SSLException || t instanceof java.net.ConnectException) return true;
+            String m = String.valueOf(t.getMessage());
+            if (m.contains(" 429") || m.contains(" 500") || m.contains(" 502") || m.contains(" 503") || m.contains(" 504")) return true;
+        }
+        return false;
+    }
+    /** A clip is only given up on after three failures in a row (then until it changes). */
+    private void strike(String clip, String source, double a, double b) {
+        int n = prefs(c).getInt("strikes_" + clip, 0) + 1;
+        prefs(c).edit().putInt("strikes_" + clip, n).apply();
+        if (n >= 3) { markFailed(clip, source, a, b); prefs(c).edit().remove("strikes_" + clip).apply(); }
     }
     private void markFailed(String clip, String source, double a, double b) {
         prefs(c).edit().putString("fail_" + clip, hash(source) + "|" + a + "|" + b).apply();
