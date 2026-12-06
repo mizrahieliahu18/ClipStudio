@@ -1,0 +1,40 @@
+package com.clipstudio.local;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import static org.junit.Assert.*;
+
+/** Transcription by parts: what is kept, what counts as a loop. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
+public class TranscriptionChecks {
+    private static GeminiWriter.Line l(double t, String s) { return new GeminiWriter.Line(t, s); }
+
+    @Test public void theRabRepeatingHimselfIsKept() {
+        List<GeminiWriter.Line> in = new ArrayList<>();
+        in.add(l(10, "Bueno, bueno y bueno: así lo dice el versículo."));
+        in.add(l(40, "Otra idea en medio."));
+        in.add(l(70, "Bueno, bueno y bueno: así lo dice el versículo."));
+        assertEquals(3, GeminiWriter.join(in).size());
+    }
+
+    @Test public void anAiStutterAtTheSameSecondGoes() {
+        List<GeminiWriter.Line> in = new ArrayList<>();
+        in.add(l(12, "Que los jajamim tenían una tradición."));
+        in.add(l(12.5, "Que los jajamim tenían una tradición."));
+        in.add(l(15, "Y entonces dijo."));
+        assertEquals(2, GeminiWriter.join(in).size());
+    }
+
+    @Test public void partsCoverTheWholeClass() {
+        double duration = 3509; // 58:29
+        int n = GeminiWriter.parts(duration);
+        assertEquals(12, n);
+        assertEquals(0, GeminiWriter.partStart(0), 0);
+        assertEquals(duration, GeminiWriter.partEnd(n - 1, duration), 0);
+        for (int p = 1; p < n; p++) assertEquals(GeminiWriter.partEnd(p - 1, duration), GeminiWriter.partStart(p), 0);
+    }
+}
