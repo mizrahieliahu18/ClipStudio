@@ -43,6 +43,9 @@ final class FaceCrop implements MatrixTransformation {
     /** @param person where the chosen person is (0..1, -1 = not chosen): the face nearest to them is followed. */
     static FaceCrop scan(Context context, Uri uri, double start, double end, float person,
                          YouTubeEngine.Status status) throws Exception {
+        // First the whole body (profile, back, walking): the face detector below only sees faces from the front.
+        BodyTrack.Samples body = BodyTrack.scan(context, uri, start, end, person, status);
+        if (body != null && body.found >= Math.max(2, body.times.length * .3)) return follow(body);
         List<Long> times = new ArrayList<>();
         List<Float> xs = new ArrayList<>(), ys = new ArrayList<>(), seen = new ArrayList<>();
         float x = person >= 0 ? person : .5f, y = .5f;
@@ -121,6 +124,74 @@ final class FaceCrop implements MatrixTransformation {
         // How low the face usually is decides how close the camera comes.
         if (!seen.isEmpty()) { java.util.Collections.sort(seen); crop.zoom = zoomFor(seen.get(seen.size() / 2)); }
         return crop;
+    }
+
+    /**
+     * A camera path like a gimbal operator who knows the scene: the clip is already recorded, so the box starts
+     * moving a moment before the person does (centered smoothing), stays still for small sways (dead zone),
+     * glides to where they reappear when they were hidden, and keeps both hands inside when they gesture.
+     */
+    static FaceCrop follow(BodyTrack.Samples b) {
+        int n = b.times.length;
+        float[] x = new float[n], y = new float[n], lo = new float[n], hi = new float[n];
+        // Moments the person was not seen: from where they were to where they show up again.
+        int prev = -1;
+        for (int i = 0; i <= n; i++) {
+            if (i < n && !b.seen[i]) continue;
+            int from = prev < 0 ? i : prev, to = i < n ? i : prev;
+            if (to < 0) break;
+            for (int k = prev + 1; k < Math.min(i + 1, n); k++) {
+                float f = to == from ? 0 : (k - from) / (float) (to - from);
+                f = Math.max(0, Math.min(1, f));
+                x[k] = b.x[from] + (b.x[to] - b.x[from]) * f;
+                y[k] = b.y[from] + (b.y[to] - b.y[from]) * f;
+                lo[k] = b.left[from] + (b.left[to] - b.left[from]) * f;
+                hi[k] = b.right[from] + (b.right[to] - b.right[from]) * f;
+            }
+            prev = i;
+        }
+        // Hands inside: the head is the center, moved just enough to fit the arms when they fit at all.
+        float window = Math.min(1f, (9f / 16f) / b.aspect) / 1.15f, margin = .02f;
+        for (int i = 0; i < n; i++) {
+            if (hi[i] - lo[i] + 2 * margin <= window)
+                x[i] = Math.max(hi[i] - window / 2 + margin, Math.min(lo[i] + window / 2 - margin, x[i]));
+        }
+        double step = n > 1 ? (b.times[n - 1] - b.times[0]) / 1e6 / (n - 1) : .25;
+        float[] px = deadZone(smooth(x, .3 / step), .035f);
+        px = smooth(px, .2 / step);
+        float[] py = deadZone(smooth(y, .5 / step), .03f);
+        py = smooth(py, .3 / step);
+        FaceCrop crop = new FaceCrop(b.times.clone(), px, py, true);
+        java.util.List<Float> seen = new ArrayList<>();
+        for (int i = 0; i < n; i++) if (b.seen[i]) seen.add(b.y[i]);
+        if (!seen.isEmpty()) { java.util.Collections.sort(seen); crop.zoom = zoomFor(seen.get(seen.size() / 2)); }
+        return crop;
+    }
+    /** Gaussian smoothing over both directions (no lag), sigma in samples. */
+    private static float[] smooth(float[] v, double sigma) {
+        if (sigma < .5) return v.clone();
+        int r = (int) Math.ceil(sigma * 2.5);
+        float[] out = new float[v.length];
+        for (int i = 0; i < v.length; i++) {
+            double sum = 0, wsum = 0;
+            for (int k = -r; k <= r; k++) {
+                int j = Math.max(0, Math.min(v.length - 1, i + k));
+                double w = Math.exp(-k * k / (2 * sigma * sigma));
+                sum += v[j] * w; wsum += w;
+            }
+            out[i] = (float) (sum / wsum);
+        }
+        return out;
+    }
+    /** The camera only moves when the person leaves a small middle zone; forward and back, so it is not late. */
+    private static float[] deadZone(float[] v, float zone) {
+        float[] f = new float[v.length], g = new float[v.length];
+        float cam = v.length > 0 ? v[0] : 0;
+        for (int i = 0; i < v.length; i++) { float d = v[i] - cam; if (Math.abs(d) > zone) cam += d - Math.signum(d) * zone; f[i] = cam; }
+        cam = v.length > 0 ? v[v.length - 1] : 0;
+        for (int i = v.length - 1; i >= 0; i--) { float d = v[i] - cam; if (Math.abs(d) > zone) cam += d - Math.signum(d) * zone; g[i] = cam; }
+        for (int i = 0; i < v.length; i++) f[i] = (f[i] + g[i]) / 2;
+        return f;
     }
 
     /** A still crop centered on {@code x} (0 = left edge, 1 = right edge of the video), face at height {@code y}. */
