@@ -12,6 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # "[version 1.9.5]" in the commit keeps that version name (the build number still grows, so phones update).
+      - name: Version name
+        shell: bash
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          V=$(printf '%s' "$MSG" | grep -oE '\[version [0-9]+(\.[0-9]+)+\]' | grep -oE '[0-9]+(\.[0-9]+)+' | head -1 || true)
+          if [ -n "$V" ]; then echo "VERSION_NAME=$V" >> "$GITHUB_ENV"; fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -98,6 +106,7 @@ jobs:
           # From build 190 on: 1.9.N, the last number grows (build 211 is 1.9.21).
           N=${{ github.run_number }}
           if [ "$N" -ge 190 ]; then VERSION="1.9.$((N-190))"; else VERSION=$(echo "$N" | sed 's/./&./g; s/\.$//'); fi
+          if [ -n "$VERSION_NAME" ]; then VERSION="$VERSION_NAME"; fi
           TAG="v${VERSION}-build${{ github.run_number }}"
           cp app/build/outputs/apk/release/app-release.apk "Derashtudio-${VERSION}.apk"
           git log -1 --pretty=%B > notes.txt

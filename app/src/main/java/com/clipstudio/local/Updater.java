@@ -32,6 +32,15 @@ final class Updater {
     }
 
     /** 177 → "1.7.7". */
+    /** "v1.9.5-build196" → "1.9.5": the release's own name (a version can keep its name across builds). */
+    static String nameOf(Release r) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^v(.+)-build\\d+$").matcher(r.tag == null ? "" : r.tag);
+        return m.find() ? m.group(1) : dotted(r.build);
+    }
+    /** The installed version's name, as it was built. */
+    static String installedName(android.content.Context c) {
+        try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception e) { return dotted(installed(c)); }
+    }
     static String dotted(long build) { return build >= 190 ? "1.9." + (build - 190) : String.join(".", String.valueOf(build).split("")); }
 
     static final class Release { long build; String url; long size; String tag; }
@@ -65,7 +74,7 @@ final class Updater {
                 if (!manual && now - prefs(c).getLong(key, 0) < 24L * 60 * 60 * 1000) return;
                 prefs(c).edit().putLong(key, now).apply();
                 new Sheet(a).setTitle("Hay una versión nueva")
-                        .setMessage("Versión " + dotted(found.build) + " · " + Math.max(1, Math.round(found.size / 1_000_000.0)) + " MB. Toca Actualizar, espera la descarga y toca el archivo. Tus proyectos se quedan igual.")
+                        .setMessage("Versión " + nameOf(found) + " · " + Math.max(1, Math.round(found.size / 1_000_000.0)) + " MB. Toca Actualizar, espera la descarga y toca el archivo. Tus proyectos se quedan igual.")
                         .setNegativeButton("Ahora no", null)
                         .setPositiveButton("Actualizar", (d, w) -> download(a, found)).show();
             });
