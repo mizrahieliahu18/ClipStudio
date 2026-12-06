@@ -1008,4 +1008,21 @@ final class StudioUi {
         root.requestApplyInsets();
         return root;
     }
+    /** Opens by growing from 0 to its height (what is below slides down), no fly-in. */
+    static void expand(android.view.View v){
+        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(((android.view.View)v.getParent()).getWidth()-dp(v.getContext(),32),android.view.View.MeasureSpec.AT_MOST),android.view.View.MeasureSpec.UNSPECIFIED);
+        int target=v.getMeasuredHeight();
+        v.getLayoutParams().height=0;v.setAlpha(0f);v.setVisibility(android.view.View.VISIBLE);v.requestLayout();
+        android.animation.ValueAnimator a=android.animation.ValueAnimator.ofInt(0,target);a.setDuration(220);a.setInterpolator(StudioUi.EASE_OUT);
+        a.addUpdateListener(x->{v.getLayoutParams().height=(int)x.getAnimatedValue();v.setAlpha(x.getAnimatedFraction());v.requestLayout();});
+        a.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator an){v.getLayoutParams().height=-2;v.requestLayout();}});
+        a.start();
+    }
+    static void collapse(android.view.View v){
+        int from=v.getHeight();
+        android.animation.ValueAnimator a=android.animation.ValueAnimator.ofInt(from,0);a.setDuration(180);a.setInterpolator(StudioUi.EASE_OUT);
+        a.addUpdateListener(x->{v.getLayoutParams().height=(int)x.getAnimatedValue();v.setAlpha(1f-x.getAnimatedFraction());v.requestLayout();});
+        a.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator an){v.setVisibility(android.view.View.GONE);v.getLayoutParams().height=-2;}});
+        a.start();
+    }
 }

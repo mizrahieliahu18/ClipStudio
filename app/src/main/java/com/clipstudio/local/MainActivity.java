@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
     private static int restoreSettingsScroll=-1;
     private long lastQuietSync;
     private LinearLayout geminiRow;
-    private boolean testingKey;
+
     private TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon,hookOverlay;private android.view.View undoButton,redoButton;
     private LinearLayout shellRoot,editStage,readyCard;private ClipLook look=new ClipLook();private EditText hookField;
     private java.util.function.IntConsumer capSizePills,titleModePills,titlePosPills,capPosPills,capBgPills;private Switch dimSwitch;private LinearLayout titleExtras;private android.view.View dimView;
@@ -1790,22 +1790,8 @@ public class MainActivity extends Activity {
         handler.postDelayed(hideGlass,5000);
     }
     /** Opens by growing from 0 to its height (what is below slides down), no fly-in. */
-    private void expand(android.view.View v){
-        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(((android.view.View)v.getParent()).getWidth()-dp(32),android.view.View.MeasureSpec.AT_MOST),android.view.View.MeasureSpec.UNSPECIFIED);
-        int target=v.getMeasuredHeight();
-        v.getLayoutParams().height=0;v.setAlpha(0f);v.setVisibility(android.view.View.VISIBLE);v.requestLayout();
-        android.animation.ValueAnimator a=android.animation.ValueAnimator.ofInt(0,target);a.setDuration(220);a.setInterpolator(StudioUi.EASE_OUT);
-        a.addUpdateListener(x->{v.getLayoutParams().height=(int)x.getAnimatedValue();v.setAlpha(x.getAnimatedFraction());v.requestLayout();});
-        a.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator an){v.getLayoutParams().height=-2;v.requestLayout();}});
-        a.start();
-    }
-    private void collapse(android.view.View v){
-        int from=v.getHeight();
-        android.animation.ValueAnimator a=android.animation.ValueAnimator.ofInt(from,0);a.setDuration(180);a.setInterpolator(StudioUi.EASE_OUT);
-        a.addUpdateListener(x->{v.getLayoutParams().height=(int)x.getAnimatedValue();v.setAlpha(1f-x.getAnimatedFraction());v.requestLayout();});
-        a.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator an){v.setVisibility(android.view.View.GONE);v.getLayoutParams().height=-2;}});
-        a.start();
-    }
+    private void expand(android.view.View v){StudioUi.expand(v);}
+    private void collapse(android.view.View v){StudioUi.collapse(v);}
     private void setSpeed(float value){look.speed=value;paintSpeed();if(player!=null)player.setSpeed(value);if(!restoring&&!applyingHistory)autosave();}
     private void paintSpeed(){
         if(speedChip!=null)speedChip.setText(ClipLook.speedLabel(look.speed));
@@ -2849,42 +2835,7 @@ public class MainActivity extends Activity {
         if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(GeminiWriter.key(this).isEmpty()
             ?"Opcional · calidad tipo NotebookLM con internet":"Activada · con internet el Word lo escribe Gemini");
     }
-    private void editGemini(){
-        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
-        EditText key=dictionaryField(form,"Tu clave de Gemini","Pega aquí la clave");
-        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setTypeface(Typeface.DEFAULT);
-        key.setText(GeminiWriter.key(this));
-        TextView how=new TextView(this);how.setTextSize(13);how.setTextColor(StudioUi.MUTED);how.setPadding(dp(4),dp(14),0,0);how.setLineSpacing(0,1.2f);
-        how.setText("Cómo obtenerla (gratis, 2 min): entra a aistudio.google.com con tu cuenta de Google → «Get API key» → «Create API key» → cópiala y pégala aquí.\n\n"
-            +"Sin internet, o si se acaba el uso gratuito, la app usa sola la IA del teléfono. La clave se guarda solo en este aparato. "
-            +"El texto de la clase pasa por Google para redactarlo.");
-        form.addView(how);
-        TextView state=new TextView(this);state.setTextSize(14);state.setPadding(dp(4),dp(14),0,0);state.setVisibility(android.view.View.GONE);
-        form.addView(state,1+form.indexOfChild(key));
-        Sheet sheet=new Sheet(this);sheet.setTitle("Redacción con Gemini");
-        sheet.setMessage("El Word sale como en NotebookLM: completo, ordenado y con estructura de libro.").setView(form)
-            .setNegativeButton(GeminiWriter.key(this).isEmpty()?"Cancelar":"Quitar clave",(d,w)->{if(!GeminiWriter.key(this).isEmpty()){GeminiWriter.setKey(this,"");paintGemini();note("Gemini desactivado.");}})
-            .setPositiveManual("Guardar",()->{
-                String k=key.getText().toString().trim().replaceAll("\\s+","");
-                state.setVisibility(android.view.View.VISIBLE);
-                if(k.length()<20){state.setTextColor(Sheet.DANGER);state.setText("Esa clave está incompleta. Cópiala completa desde AI Studio.");return;}
-                if(testingKey)return;testingKey=true;
-                state.setTextColor(StudioUi.MUTED);state.setText("Probando la clave con Google…");
-                new Thread(()->{
-                    String error=null;
-                    try{GeminiWriter.check(k);}catch(Exception e){error=e.getMessage()==null?"No hubo respuesta de Google.":e.getMessage();}
-                    final String err=error;
-                    runOnUiThread(()->{
-                        testingKey=false;
-                        if(err!=null&&!err.contains("gratuito")){state.setTextColor(Sheet.DANGER);state.setText(err+(err.contains("respuesta")||err.contains("timeout")?" Revisa tu internet.":""));return;}
-                        GeminiWriter.setKey(this,k);paintGemini();
-                        state.setTextColor(StudioUi.ACCENT);state.setText(err==null?"¡Listo! Gemini quedó activado.":"Clave guardada. "+err);
-                        state.postDelayed(sheet::dismiss,1400);
-                    });
-                },"gemini-check").start();
-            });
-        sheet.show();
-    }
+    private void editGemini(){SettingsSheets.gemini(this,this::paintGemini,this::note);}
 
     // ---------- sync ----------
     private Sheet syncSheet;private TextView syncState;

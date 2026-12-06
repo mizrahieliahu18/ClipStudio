@@ -131,4 +131,42 @@ final class SettingsSheets {
         });
         sheet.show();
     }
+    /** Only one key test at a time. */
+    private static boolean testingKey;
+    static void gemini(Activity a,Runnable changed,java.util.function.Consumer<String> note){
+        LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);
+        EditText key=field(a,form,"Tu clave de Gemini","Pega aquí la clave");
+        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setTypeface(Typeface.DEFAULT);
+        key.setText(GeminiWriter.key(a));
+        TextView how=new TextView(a);how.setTextSize(13);how.setTextColor(StudioUi.MUTED);how.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);how.setLineSpacing(0,1.2f);
+        how.setText("Cómo obtenerla (gratis, 2 min): entra a aistudio.google.com con tu cuenta de Google → «Get API key» → «Create API key» → cópiala y pégala aquí.\n\n"
+            +"Sin internet, o si se acaba el uso gratuito, la app usa sola la IA del teléfono. La clave se guarda solo en este aparato. "
+            +"El texto de la clase pasa por Google para redactarlo.");
+        form.addView(how);
+        TextView state=new TextView(a);state.setTextSize(14);state.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);state.setVisibility(android.view.View.GONE);
+        form.addView(state,1+form.indexOfChild(key));
+        Sheet sheet=new Sheet(a);sheet.setTitle("Redacción con Gemini");
+        sheet.setMessage("El Word sale como en NotebookLM: completo, ordenado y con estructura de libro.").setView(form)
+            .setNegativeButton(GeminiWriter.key(a).isEmpty()?"Cancelar":"Quitar clave",(d,w)->{if(!GeminiWriter.key(a).isEmpty()){GeminiWriter.setKey(a,"");changed.run();note.accept("Gemini desactivado.");}})
+            .setPositiveManual("Guardar",()->{
+                String k=key.getText().toString().trim().replaceAll("\\s+","");
+                state.setVisibility(android.view.View.VISIBLE);
+                if(k.length()<20){state.setTextColor(Sheet.DANGER);state.setText("Esa clave está incompleta. Cópiala completa desde AI Studio.");return;}
+                if(testingKey)return;testingKey=true;
+                state.setTextColor(StudioUi.MUTED);state.setText("Probando la clave con Google…");
+                new Thread(()->{
+                    String error=null;
+                    try{GeminiWriter.check(k);}catch(Exception e){error=e.getMessage()==null?"No hubo respuesta de Google.":e.getMessage();}
+                    final String err=error;
+                    a.runOnUiThread(()->{
+                        testingKey=false;
+                        if(err!=null&&!err.contains("gratuito")){state.setTextColor(Sheet.DANGER);state.setText(err+(err.contains("respuesta")||err.contains("timeout")?" Revisa tu internet.":""));return;}
+                        GeminiWriter.setKey(a,k);changed.run();
+                        state.setTextColor(StudioUi.ACCENT);state.setText(err==null?"¡Listo! Gemini quedó activado.":"Clave guardada. "+err);
+                        state.postDelayed(sheet::dismiss,1400);
+                    });
+                },"gemini-check").start();
+            });
+        sheet.show();
+    }
 }
