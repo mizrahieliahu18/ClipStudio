@@ -319,6 +319,17 @@ public final class ProcessingService extends Service {
                 }
                 retries=0;
                 boolean cancelled=finalState.equals("discarded");
+                // The bell gets it here, where the job ends (the screen may be closed, or the next job may start
+                // right away and the screen would only ever see that one).
+                try{
+                    if(finalState.equals("done")&&!job.data.optString("kind").equals("redo"))
+                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),result+" · toca para abrir",false,job.data);
+                    else if(finalState.equals("error"))
+                        Notices.add(this,"err-"+job.id,JobLabels.label(job.data),"Se detuvo por un error: "+result.replace(" · Puedes reanudar desde Inicio.","")+" · toca para reanudar",true,job.data);
+                    else if(finalState.equals("done")&&job.data.optString("kind").equals("redo"))
+                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),"Subtítulos rehechos",false,job.data);
+                }catch(Exception ignored){}
+                MainActivity.bellChanged();
                 stopping=false;cancelAfterStop=false;
                 // Done (or cancelled): the next job in line starts right away, in the same session.
                 if((finalState.equals("done")&&!pause&&!timeout)||cancelled){

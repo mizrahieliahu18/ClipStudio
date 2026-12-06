@@ -396,6 +396,9 @@ public class MainActivity extends Activity {
 
     // ---------- Undo / redo ----------
     final EditHistory history=new EditHistory();
+    /** The screen showing now (to repaint the bell when a job ends in the background). */
+    static java.lang.ref.WeakReference<MainActivity> shown=new java.lang.ref.WeakReference<>(null);
+    static void bellChanged(){MainActivity m=shown.get();if(m!=null)m.runOnUiThread(m::paintBell);}
     final MainLayout mainLayout=new MainLayout(this);
     final ExportFlow exports=new ExportFlow(this);
     final YouTubeFlow youtubeFlow=new YouTubeFlow(this);
@@ -744,7 +747,7 @@ public class MainActivity extends Activity {
     String ago(long when){return sync.ago(when);}
     void quietSync(boolean force){sync.quietSync(force);}
     @Override protected void onResume(){
-        super.onResume();quietSync(false);paintPlanDesign();Updater.resume(this);Updater.check(this,false);
+        super.onResume();shown=new java.lang.ref.WeakReference<>(this);paintBell();quietSync(false);paintPlanDesign();Updater.resume(this);Updater.check(this,false);
         // If Android (e.g. Samsung's battery saver) killed the work mid-way, continue where it stopped.
         try{ProcessingJob j=ProcessingJob.read(this);
             if(j!=null&&!ProcessingService.running&&("running".equals(j.data.optString("state"))||"queued".equals(j.data.optString("state")))){
