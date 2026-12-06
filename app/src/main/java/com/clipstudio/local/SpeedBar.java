@@ -51,15 +51,23 @@ final class SpeedBar extends View {
 
     @Override protected void onDraw(Canvas c) {
         float y = trackY(), h = StudioUi.dp(getContext(), 3);
-        c.drawRoundRect(left(), y - h, right(), y + h, h, h, track);
-        c.drawRoundRect(left(), y - h, xOf(speed), y + h, h, h, fill);
+        float d = getResources().getDisplayMetrics().density, out = 10 * d;
+        // The track reaches a little past 1× and 2×, so the end dots sit on it and show.
+        c.drawRoundRect(left() - out, y - h, right() + out, y + h, h, h, track);
+        c.drawRoundRect(left() - out, y - h, xOf(speed), y + h, h, h, fill);
         for (float p : ClipLook.SPEEDS) {
             float x = xOf(p);
             boolean on = Math.abs(p - speed) < 0.001f, passed = p <= speed;
-            dot.setColor(passed ? 0xffffffff : StudioUi.MUTED);
-            c.drawCircle(x, y, on ? 0 : 3.5f * getResources().getDisplayMetrics().density, dot);
             label.setColor(on ? StudioUi.ACCENT : StudioUi.MUTED);
             c.drawText(ClipLook.speedLabel(p), x, y + StudioUi.dp(getContext(), 34), label);
+            if (on) continue;
+            // A clear dot with an edge: white on the colored part, gray on the rest.
+            dot.setStyle(Paint.Style.FILL);
+            dot.setColor(passed ? 0xffffffff : StudioUi.SURFACE);
+            c.drawCircle(x, y, 5.5f * d, dot);
+            dot.setStyle(Paint.Style.STROKE); dot.setStrokeWidth(2 * d);
+            dot.setColor(passed ? StudioUi.ACCENT : StudioUi.MUTED);
+            c.drawCircle(x, y, 5.5f * d, dot);
         }
         float tx = xOf(speed), r = StudioUi.dp(getContext(), 13);
         c.drawCircle(tx, y, r, thumb);

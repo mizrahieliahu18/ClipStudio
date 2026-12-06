@@ -43,14 +43,16 @@ final class FaceCrop implements MatrixTransformation {
         try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
             retriever.setDataSource(context, uri);
             double length = end - start;
-            int count = Math.max(2, Math.min(120, (int)Math.ceil(length / 1.25) + 1));
+            // A look every half second, at the exact moment (not the nearest keyframe, which can be seconds away
+            // and left the box behind the person).
+            int count = Math.max(2, Math.min(240, (int)Math.ceil(length / 0.5) + 1));
             for (int i = 0; i < count; i++) {
                 double t = Math.min(Math.max(0, length - .04), i * length / (count - 1));
                 status.set("Reencuadrando rostro · " + (i + 1) + "/" + count + " (" + (100 * i / count) + "%)");
                 Bitmap frame = null, rgb = null;
                 try {
                     frame = retriever.getScaledFrameAtTime(Math.round((start + t) * 1000000),
-                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 800, 800);
+                            MediaMetadataRetriever.OPTION_CLOSEST, 800, 800);
                     if (frame != null) {
                         int width = frame.getWidth() & ~1;
                         int height = frame.getHeight();
@@ -82,11 +84,8 @@ final class FaceCrop implements MatrixTransformation {
                                         ny = Math.min(1, fy + .13f);
                                     }
                                 }
-                                if (best >= 0) {
-                                    x = found ? x * .55f + nx * .45f : nx;
-                                    y = found ? y * .55f + ny * .45f : ny;
-                                    found = true;
-                                }
+                                // Where the face is now (smoothed afterwards without lag, see below).
+                                if (best >= 0) { x = nx; y = ny; found = true; }
                             }
                         }
                     }
@@ -103,9 +102,14 @@ final class FaceCrop implements MatrixTransformation {
         float[] px = new float[ts.length], py = new float[ts.length];
         for (int i = 0; i < ts.length; i++) {
             ts[i] = times.get(i);
-            px[i] = xs.get(i);
-            py[i] = ys.get(i);
+            // Centered average of the moments around (before and after): steady, and centered on the person
+            // instead of trailing behind them.
+            float sx = 0, sy = 0; int n = 0;
+            for (int k = Math.max(0, i - 2); k <= Math.min(ts.length - 1, i + 2); k++) { sx += xs.get(k); sy += ys.get(k); n++; }
+            px[i] = sx / n; py[i] = sy / n;
         }
+        // Small wobbles (under 3 % of the width) do not move the box.
+        for (int i = 1; i < px.length; i++) if (Math.abs(px[i] - px[i - 1]) < .03f) px[i] = px[i - 1];
         return new FaceCrop(ts, px, py, found);
     }
 
