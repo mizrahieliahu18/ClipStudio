@@ -1078,7 +1078,9 @@ public class MainActivity extends Activity {
             // One number for the whole project (never goes back) + time left; the stage text loses its own percent.
             if(j.data.has("overallPercent")){int pct=j.data.optInt("overallPercent");
                 String stage=message.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim();
-                progressPanel.show(pct+"% · "+j.data.optString("eta","calculando tiempo")+queueNote()+"\n"+stage,pct);}
+                // Which job it is, first: with several in line, "Clip" or "Word" alone said nothing.
+                String eta=j.data.optString("eta","calculando tiempo");
+                progressPanel.show((jobName.isEmpty()?"":jobName+" · ")+pct+"%"+(eta.isEmpty()?"":" · "+eta)+queueNote()+"\n"+stage,pct);}
             else progressPanel.show(message);}
         else if(!working&&j.pending()){
             // Any unfinished job shows here with its way back, also one cut off when Android closed the app
@@ -1250,7 +1252,12 @@ public class MainActivity extends Activity {
                     ImageView iv=new ImageView(this);iv.setImageResource(icons[b]);iv.setPadding(dp(10),dp(10),dp(10),dp(10));
                     iv.setImageTintList(android.content.res.ColorStateList.valueOf(b==2?StudioUi.ALERT:StudioUi.MUTED));iv.setContentDescription(names[b]);
                     final int which=b;
-                    iv.setOnClickListener(v->{StudioUi.haptic(v,false);try{if(which==2)ProcessingJob.unqueue(this,at);else ProcessingJob.move(this,at,which==0?-1:1);}catch(Exception e){note(e.getMessage());}
+                    final String label=t.getText().toString();
+                    iv.setOnClickListener(v->{StudioUi.haptic(v,false);
+                        // Taking a job out of the line asks first (it is easy to tap by mistake).
+                        if(which==2){new Sheet(this).setTitle("¿Quitar de la fila?").setMessage(label+"\n\nNo se hará.").setNegativeButton("Dejarla",null)
+                            .setPositiveButton("Quitar",(x,y)->{try{ProcessingJob.unqueue(this,at);}catch(Exception e){note(e.getMessage());}refreshJob();again.run();}).show();return;}
+                        try{ProcessingJob.move(this,at,which==0?-1:1);}catch(Exception e){note(e.getMessage());}
                         refreshJob();again.run();});
                     row.addView(iv,new LinearLayout.LayoutParams(dp(44),dp(44)));
                 }
@@ -1918,6 +1925,15 @@ public class MainActivity extends Activity {
         TextView colorTitle=new TextView(this);colorTitle.setText("Color de la letra");colorTitle.setTextSize(16);colorTitle.setTextColor(StudioUi.TEXT);
         colorTitle.setPadding(dp(2),dp(18),0,dp(4));looks.addView(colorTitle);
         looks.addView(colorRow);
+        // 2b. Background color, the line right under the letter color (only Clásico and Pop have a background).
+        backSection=new LinearLayout(this);backSection.setOrientation(LinearLayout.VERTICAL);looks.addView(backSection);
+        TextView backTitle=new TextView(this);backTitle.setText("Color del fondo");backTitle.setTextSize(16);backTitle.setTextColor(StudioUi.TEXT);
+        backTitle.setPadding(dp(2),dp(14),0,dp(4));backSection.addView(backTitle);
+        if(backLineView.getParent()!=null)((android.view.ViewGroup)backLineView.getParent()).removeView(backLineView);
+        backSection.addView(backLineView);
+        LinearLayout back=new LinearLayout(this);back.setOrientation(LinearLayout.VERTICAL);back.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,16));
+        LinearLayout.LayoutParams bkp=new LinearLayout.LayoutParams(-1,-2);bkp.topMargin=dp(10);backSection.addView(back,bkp);
+        alphaBar=slider(back,"Transparencia del fondo",10,100,100,v->{look.captionAlpha=Math.round(v*2.55f);lookChanged();},v->v==100?"Sólido":(100-v)+"% transparente");
         // 3. Letter: typeface and size.
         LinearLayout letter=StudioUi.section(looks,"Letra",null);
         fontPills=StudioUi.choice(letter,"Tipografía",null,new String[]{"Normal","Condensada","Serif","Gruesa"},font.getSelectedItemPosition(),i->{font.setSelection(i);lookChanged();});
@@ -1925,13 +1941,6 @@ public class MainActivity extends Activity {
         // 4. Position.
         LinearLayout where=StudioUi.section(looks,"Posición",null);
         capPosPills=StudioUi.choice(where,"Subtítulos",null,POSITION_NAMES,nearest(look.captionPos),i->{look.captionPos=POSITIONS[i];lookChanged();});
-        // 5. Background: only Clásico and Pop have one.
-        backSection=new LinearLayout(this);backSection.setOrientation(LinearLayout.VERTICAL);looks.addView(backSection);
-        LinearLayout back=StudioUi.section(backSection,"Fondo",null);
-        LinearLayout bl=new LinearLayout(this);bl.setOrientation(LinearLayout.VERTICAL);bl.setPadding(dp(12),dp(12),dp(12),dp(4));
-        if(backLineView.getParent()!=null)((android.view.ViewGroup)backLineView.getParent()).removeView(backLineView);
-        bl.addView(backLineView);back.addView(bl);
-        alphaBar=slider(back,"Transparencia",10,100,100,v->{look.captionAlpha=Math.round(v*2.55f);lookChanged();},v->v==100?"Sólido":(100-v)+"% transparente");
         // 6. Title.
         LinearLayout card=StudioUi.section(looks,"Título",null);
         titleModePills=StudioUi.choice(card,"Mostrar el título",null,new String[]{"No","Al inicio","Al final","Todo el tiempo"},look.titleMode,i->{
@@ -2198,7 +2207,7 @@ public class MainActivity extends Activity {
         autosave();
         try{
             org.json.JSONObject options=new org.json.JSONObject();
-            options.put("kind","redo");options.put("title","Rehacer clip");
+            options.put("kind","redo");options.put("title","Rehacer clip"+(activeTitle==null||activeTitle.trim().isEmpty()?"":" · "+activeTitle.trim()));
             options.put("redo",new org.json.JSONArray().put(openProjectName));
             if(ProcessingJob.occupied(this)){int place=ProcessingJob.enqueue(this,options);note("Rehacer clip quedó en la fila (lugar "+place+"). Puedes seguir usando la app.");refreshJob();}
             else{ProcessingJob.create(this,options);startProcessing();note("Rehaciendo los subtítulos en segundo plano. Puedes rehacer otro clip.");}

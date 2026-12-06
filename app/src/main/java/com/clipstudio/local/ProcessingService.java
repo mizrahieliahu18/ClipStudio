@@ -166,8 +166,16 @@ public final class ProcessingService extends Service {
                     double a=Double.parseDouble(play.getString("start","0")),b=Double.parseDouble(play.getString("end","0"));
                     WhisperEngine.Model m=WhisperEngine.Model.values()[Math.max(0,Math.min(WhisperEngine.Model.values().length-1,clip.getInt("model",WhisperEngine.Model.BASE.ordinal())))];
                     final String prefix=n>1?"Clip "+(i+1)+" de "+n+" · ":"";
-                    status(prefix+"Rehaciendo subtítulos…");
-                    String raw=WhisperEngine.transcribe(this,source,a,b,m,t->status(prefix+t));
+                    final int at=i,of=n;
+                    // One number for the whole job: reading the audio is the first fifth, writing the words the rest.
+                    java.util.function.Consumer<String> say=t->{
+                        java.util.regex.Matcher pm=java.util.regex.Pattern.compile("(\\d{1,3})\\s*%").matcher(t);int p=-1;while(pm.find())p=Integer.parseInt(pm.group(1));
+                        boolean writing=t.toLowerCase(java.util.Locale.ROOT).contains("whisper")||t.toLowerCase(java.util.Locale.ROOT).contains("transcrib");
+                        double phase=p<0?(writing?20:0):writing?20+.8*Math.min(100,p):.2*Math.min(100,p);
+                        try{d.put("overallPercent",(int)Math.min(99,Math.round((at+phase/100)*100/of)));d.put("eta","");}catch(Exception ignored){}
+                        status(prefix+(writing?"Escribiendo los subtítulos":"Leyendo el audio")+(p>=0?" ("+p+"%)":"")+"…");};
+                    say.accept("Leyendo el audio");
+                    String raw=WhisperEngine.transcribe(this,source,a,b,m,say::accept);
                     String text=Captions.serialize(Captions.readable(Captions.parse(CaptionDictionary.apply(raw,dictionary,b-a),b-a)));
                     if(text.isEmpty())continue;
                     Bundle fresh=drafts.load(name);

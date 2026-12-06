@@ -785,13 +785,19 @@ public final class EditorialActivity extends Activity {
         legend.setText("✓ está en el " + what() + " · vacío: no se usó · rojo: no cupo. Toca una parte para comparar.");
         legend.setPadding(0, 0, 0, StudioUi.dp(this, 10));
         list.addView(legend);
+        // A document written in one go (Gemini) keeps no text per part: each paragraph of the document is matched to
+        // the part of the class whose words it shares most.
+        String[] matched = matchParagraphs(blocks, docLines);
         for (int i = 0; i < blocks.length(); i++) {
             org.json.JSONObject b = blocks.optJSONObject(i);
             String piece = written == null ? "" : written.optString(i, "");
             String probe = probe(piece);
             int state = 0; // 0 not used, 1 in, 2 red
             String inDoc = "";
-            if (!probe.isEmpty() && doc.contains(probe)) {
+            if (probe.isEmpty() && matched[i] != null) {
+                state = matched[i].startsWith("!! ") ? 2 : 1;
+                inDoc = matched[i].replaceFirst("^!! ", "");
+            } else if (!probe.isEmpty() && doc.contains(probe)) {
                 state = 1;
                 for (String l : docLines) if (WordText.marksOff(l).contains(probe)) { if (l.trim().startsWith("!! ")) state = 2; break; }
                 inDoc = paragraphsOf(docLines, probe);
@@ -851,6 +857,53 @@ public final class EditorialActivity extends Activity {
     }
 
     /** A recognizable slice of a written part, to find it in the document even after small edits. */
+    /** For each part of the class, the document's paragraphs that came from it (null = none); "!! " first when red. */
+    private static String[] matchParagraphs(org.json.JSONArray blocks, String[] docLines) {
+        int n = blocks.length();
+        String[] out = new String[n];
+        java.util.List<java.util.Set<String>> said = new java.util.ArrayList<>();
+        java.util.Map<String, Integer> df = new java.util.HashMap<>();
+        for (int i = 0; i < n; i++) {
+            java.util.Set<String> w = words(blocks.optJSONObject(i) == null ? "" : blocks.optJSONObject(i).optString("raw"));
+            said.add(w);
+            for (String x : w) df.merge(x, 1, Integer::sum);
+        }
+        String heading = null;
+        int last = 0;
+        for (String line : docLines) {
+            String l = line.trim();
+            if (l.isEmpty()) continue;
+            if (WordText.heading(l) != null) { heading = l; continue; }
+            java.util.Set<String> pw = words(WordText.marksOff(l.replaceFirst("^!! ", "")));
+            if (pw.size() < 4) continue;
+            double total = 0;
+            for (String x : pw) total += Math.log(1.0 + n / (double) df.getOrDefault(x, 1));
+            int best = -1; double bestScore = 0;
+            // The document follows the class in order: look from a little before the last match onward.
+            for (int i = Math.max(0, last - 2); i < n; i++) {
+                double sc = 0;
+                for (String x : pw) if (said.get(i).contains(x)) sc += Math.log(1.0 + n / (double) df.getOrDefault(x, 1));
+                sc /= Math.max(1e-6, total);
+                if (sc > bestScore) { bestScore = sc; best = i; }
+            }
+            if (best < 0 || bestScore < .2) continue;
+            last = best;
+            boolean red = l.startsWith("!! ");
+            String text = WordText.marksOff(l.replaceFirst("^!! ", ""));
+            if (out[best] == null) out[best] = (red ? "!! " : "") + (heading != null ? WordText.heading(heading) + "\n\n" : "") + text;
+            else out[best] = (red && !out[best].startsWith("!! ") ? "!! " : "") + out[best] + "\n\n" + text;
+            heading = null;
+        }
+        return out;
+    }
+    /** The meaningful words of a text (no accents, no short words). */
+    private static java.util.Set<String> words(String text) {
+        java.util.Set<String> w = new java.util.HashSet<>();
+        String plain = java.text.Normalizer.normalize(text.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        for (String x : plain.split("[^a-z0-9ñ]+")) if (x.length() >= 5) w.add(x);
+        return w;
+    }
+
     private static String probe(String piece) {
         for (String l : piece.split("\\r?\\n")) {
             String x = WordText.marksOff(l.trim().replaceFirst("^!! ", ""));
@@ -955,7 +1008,10 @@ public final class EditorialActivity extends Activity {
         if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar la transcripción."); return; }
         new Sheet(this).setTitle("Rehacer el " + what())
                 .setMessage("Se vuelve a escribir a partir de la misma clase; no se transcribe otra vez.")
-                .setItems(new CharSequence[]{"Rehacer igual", "Con otros ajustes"}, (d, w) -> { if (w == 0) redo(null, null, -1); else redoSettings(); }).show();
+                .setItems(new CharSequence[]{"Rehacer igual", "Rehacer ambos (Word y folleto)", "Con otros ajustes"}, (d, w) -> {
+                    if (w == 0) redo(null, null, -1);
+                    else if (w == 1) { redoBoth = true; redo(null, null, -1); }
+                    else redoSettings(); }).show();
     }
 
     /** Different settings before writing again: what to redo, who writes, folleto design and page limit. */
@@ -967,7 +1023,7 @@ public final class EditorialActivity extends Activity {
         final String[] designId = {design().id};
         final int[] pages = {BookletDesign.load(this, designId[0]).maxPages};
         LinearLayout card = StudioUi.section(box, null, null);
-        StudioUi.choice(card, "Qué rehacer", null, new String[]{"Folleto", "Word completo"}, target[0].equals("brief") ? 0 : 1, i -> target[0] = i == 0 ? "brief" : "full");
+        StudioUi.choice(card, "Qué rehacer", null, new String[]{"Folleto", "Word completo", "Ambos"}, target[0].equals("brief") ? 0 : 1, i -> target[0] = i == 0 ? "brief" : i == 1 ? "full" : "both");
         StudioUi.choice(card, "Quién escribe", null, new String[]{"Gemini", "IA del teléfono"}, writer[0].equals("phone") ? 1 : 0, i -> writer[0] = i == 1 ? "phone" : "gemini");
         java.util.List<String[]> all = BookletDesign.list(this);
         String[] names = new String[all.size()];
@@ -985,17 +1041,20 @@ public final class EditorialActivity extends Activity {
                     // The page limit belongs to the design: saved there, so the next folletos use it too.
                     BookletDesign.Design ds = BookletDesign.load(this, designId[0]);
                     if (ds.maxPages != pages[0]) { ds.maxPages = pages[0]; BookletDesign.save(this, ds); }
-                    selectedOutput = target[0];
+                    if (target[0].equals("both")) redoBoth = true; else selectedOutput = target[0];
                     redo(writer[0], designId[0], pages[0]);
                 }).show();
     }
 
     /** Clears the chosen text (and its edits) and writes it again from the saved transcription. */
+    /** "Ambos": the Word and the folleto are written again together. */
+    private boolean redoBoth;
     private void redo(String writer, String designId, int pages) {
+        final boolean both = redoBoth; redoBoth = false;
         try {
             saveEdit();
-            boolean brief = briefShown();
-            if (brief) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
+            boolean brief = both || briefShown();
+            if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {
                 project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited");
                 project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited");
@@ -1007,15 +1066,18 @@ public final class EditorialActivity extends Activity {
             boolean yt = project.state.optBoolean("youtube");
             options.put("kind", "word"); options.put("url", yt ? project.key : ""); options.put("local", yt ? "" : project.key);
             options.put("method", project.state.optString("method", "whisper")); options.put("model", project.state.optString("model", "BASE"));
-            options.put("brief", brief); options.put("redact", true); options.put("dictionary", project.state.optString("dictionary"));
+            options.put("brief", brief); options.put("redact", true);
+            if (both) options.put("wantWord", true); options.put("dictionary", project.state.optString("dictionary"));
             options.put("title", title.getText().toString().trim().isEmpty() ? "Conferencia" : title.getText().toString().trim());
             options.put("author", author.getText().toString()); options.put("date", date.getText().toString());
             options.put("writer", project.state.optString("writerChoice", "gemini"));
             if (!project.state.optString("design").isEmpty()) options.put("design", project.state.optString("design"));
             if (ProcessingJob.occupied(this)) {
                 int place = ProcessingJob.enqueue(this, options);
-                Popup.show(this, true, "Quedó en la fila", place == 1 ? "Se rehace en cuanto termine la tarea de ahora." : "Va en el lugar " + place + ".", "Entendido", null, null, null);
-                body.setText(""); return;
+                // Nothing to show here meanwhile: back to the project; the mini bar shows the line.
+                Popup.show(this, true, "Quedó en la fila", (place == 1 ? "Se rehace en cuanto termine la tarea de ahora." : "Va en el lugar " + place + ".")
+                        + " Lo ves en la barra de abajo.", "Entendido", this::finish, null, null);
+                return;
             }
             ProcessingJob j = ProcessingJob.create(this, options); observedJob = j.id;
             ProcessingService.start(this);
