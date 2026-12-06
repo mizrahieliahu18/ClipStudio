@@ -245,6 +245,16 @@ final class StudioUi {
         name.setSpan(new android.text.style.ForegroundColorSpan(BRAND_MINT), 6, name.length(),
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         view.setTextColor(BRAND_LIGHT);
+        // The "D" is the one of the app icon (the open D with the mint play inside), not a plain letter.
+        try {
+            android.graphics.drawable.Drawable outer = c.getDrawable(R.drawable.wordmark_d_outer).mutate(), inner = c.getDrawable(R.drawable.wordmark_d_inner).mutate();
+            outer.setTint(BRAND_LIGHT); inner.setTint(BRAND_MINT);
+            android.graphics.drawable.LayerDrawable d = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{outer, inner});
+            float px = size * c.getResources().getDisplayMetrics().scaledDensity;
+            int h = Math.round(px * .74f), w = Math.round(h * 44f / 50f);
+            d.setBounds(0, 0, w, h);
+            name.setSpan(new android.text.style.ImageSpan(d, android.text.style.DynamicDrawableSpan.ALIGN_BASELINE), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } catch (Exception ignored) { }
         view.setText(name);
         view.setTextSize(size);
         view.setTypeface(display(c));
