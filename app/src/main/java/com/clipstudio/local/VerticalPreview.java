@@ -42,15 +42,23 @@ final class VerticalPreview extends TextureView implements TextureView.SurfaceTe
     private void crop(){
         if(videoWidth<=0||videoHeight<=0||getWidth()<=0||getHeight()<=0)return;
         float vw=getWidth(),vh=getHeight();
-        float scale=Math.max(vw/videoWidth,vh/videoHeight);
+        // Same framing as the export: closer when the speaker is low in the picture, centered on them.
+        float zoom=fixedZoom>0?fixedZoom:FaceCrop.zoomFor(focusY);
+        float scale=Math.max(vw/videoWidth,vh/videoHeight)*zoom;
         Matrix matrix=new Matrix();
         matrix.setScale(videoWidth*scale/vw,videoHeight*scale/vh,vw/2,vh/2);
-        // Same framing as the export: centered on the speaker, never past the edge of the video.
-        if(focusX>=0){float w=videoWidth*scale,spare=(w-vw)/2;matrix.postTranslate(Math.max(-spare,Math.min(spare,(.5f-focusX)*w)),0);}
+        float w=videoWidth*scale,h=videoHeight*scale,spareX=(w-vw)/2,spareY=(h-vh)/2;
+        if(focusX>=0)matrix.postTranslate(Math.max(-spareX,Math.min(spareX,(.5f-focusX)*w)),0);
+        if(focusY>=0&&spareY>0){float center=focusY+FaceCrop.HEADROOM*vh/h;matrix.postTranslate(0,Math.max(-spareY,Math.min(spareY,(.5f-center)*h)));}
         setTransform(matrix);
     }
-    private float focusX=-1;
+    private float focusX=-1,focusY=-1;
     void setFocusX(float x){focusX=x;crop();}
+    /** Where the speaker's face is (0..1 each); a face low in the picture brings the camera a little closer. */
+    void setFocus(float x,float y){focusX=x;focusY=y;fixedZoom=-1;crop();}
+    /** While following: the closeness stays the same as the export's, only the position moves. */
+    void setFocus(float x,float y,float zoom){focusX=x;focusY=y;fixedZoom=zoom;crop();}
+    private float fixedZoom=-1;
     private void releasePlayer(){
         prepared=false;
         if(player!=null){player.release();player=null;}

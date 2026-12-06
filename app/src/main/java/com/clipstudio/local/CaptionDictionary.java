@@ -361,8 +361,31 @@ final class CaptionDictionary {
      * Rule: every word in fonética (Hebrew in Latin letters) starts with a capital letter: "la teshubá" → "la Teshubá".
      * Uses the known spellings (defaults + the user's dictionary), so ordinary Spanish words are never touched.
      */
+    private static final Pattern SHOUT = Pattern.compile("(?<![\\p{L}\\p{M}])(\\p{Lu}{3,})(?![\\p{L}\\p{M}])");
+    /** Real acronyms keep their capitals. */
+    private static final java.util.Set<String> ACRONYMS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "ONU", "EEUU", "USA", "CDMX", "UNAM", "IVA", "SAT", "DNA", "ADN", "TV", "PDF", "OK", "IA", "AI"));
+
+    /**
+     * Subtitles and documents never shout: a word the transcription wrote ALL IN CAPITALS («TOB», «UMETIV») becomes
+     * «Tob», «Umetiv». Known acronyms stay.
+     */
+    static String calm(String text) {
+        if (text == null || text.isEmpty()) return text;
+        Matcher m = SHOUT.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            String w = m.group(1);
+            String fixed = ACRONYMS.contains(w) ? w : w.charAt(0) + w.substring(1).toLowerCase(java.util.Locale.ROOT);
+            m.appendReplacement(out, Matcher.quoteReplacement(fixed));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
     static String capitalizeTerms(String text, String rules) {
         if (text == null || text.isEmpty()) return text;
+        text = calm(text);
         String key = rules == null ? "" : rules;
         if (terms == null || !key.equals(termsFor)) {
             java.util.Map<String, String> map = new java.util.HashMap<>();
@@ -385,8 +408,7 @@ final class CaptionDictionary {
         StringBuffer out = new StringBuffer();
         while (m.find()) {
             String found = m.group(1), want = canonical.get(found.toLowerCase(java.util.Locale.ROOT));
-            // Keep words written ALL IN CAPITALS as they are (titles, emphasis).
-            if (want == null || found.equals(found.toUpperCase(java.util.Locale.ROOT))) want = found;
+            if (want == null) want = found;
             m.appendReplacement(out, Matcher.quoteReplacement(want));
         }
         m.appendTail(out);

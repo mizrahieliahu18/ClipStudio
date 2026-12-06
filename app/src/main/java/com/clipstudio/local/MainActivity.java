@@ -119,7 +119,8 @@ public class MainActivity extends Activity {
                 if (boundedPlayback && !player.isPlaying() && stop > 0 && position > stop) position = stop;
                 if (!seeking) timeline.setProgress(position);
                 if (previewTrack != null && faceTracking.isChecked())
-                    player.setFocusX(previewTrack.xAt(Math.max(0, (long) (position - seconds(start) * 1000)) * 1000L));
+                {long at = Math.max(0, (long) (position - seconds(start) * 1000)) * 1000L;
+                    player.setFocus(previewTrack.xAt(at), previewTrack.yAt(at), previewTrack.zoom());}
                 if(waveform!=null)waveform.position(position/1000.0);
                 // Running clock with tenths, in the same time as the Inicio / Fin boxes: pause and read the exact second.
                 playTime.setText(clockFine(position / 1000.0));
@@ -528,10 +529,7 @@ public class MainActivity extends Activity {
         android.view.View gap=new android.view.View(this);nudge.addView(gap,new LinearLayout.LayoutParams(dp(12),1));
         nudge.addView(nudgeGroup(false),new LinearLayout.LayoutParams(0,-2,1));
         layout.addView(nudge,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout speedCard=StudioUi.section(layout,"Velocidad",null);
-        speedRecorte=new SpeedBar(this);speedRecorte.listen((sp,done)->setSpeed(sp));
-        LinearLayout.LayoutParams srp=new LinearLayout.LayoutParams(-1,-2);srp.topMargin=dp(6);srp.bottomMargin=dp(6);
-        speedCard.addView(speedRecorte,srp);
+        // Speed lives in one place only: the panel that opens under the video from the speed button.
         playIcon=new TextView(this);playIcon.setText("▶");playIcon.setTextSize(26);playIcon.setGravity(Gravity.CENTER);playIcon.setTextColor(Color.WHITE);
         playIcon.setBackground(StudioUi.shape(this,0x88000000,0,36));playIcon.setPadding(dp(4),0,0,0);
         frame.addView(playIcon,new FrameLayout.LayoutParams(dp(72),dp(72),Gravity.CENTER));
@@ -2034,7 +2032,7 @@ public class MainActivity extends Activity {
                         if(isDestroyed())return;
                         if(f==null||f.getWidth()<=f.getHeight()){transcribe();return;}
                         showPersonPicker(f,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla","El clip se centra en ella. Después se rehacen los subtítulos.",
-                            x->{look.frameX=x;player.setFocusX(x);faceTracking.setChecked(true);paintPersonRow();lookChanged();transcribe();},this::transcribe);
+                            x->{look.frameX=x;look.frameY=lastPickedY;player.setFocus(x,look.frameY);faceTracking.setChecked(true);paintPersonRow();lookChanged();transcribe();},this::transcribe);
                     });
                 });
             }).show();
@@ -2518,7 +2516,7 @@ public class MainActivity extends Activity {
     private final Bundle carried=new Bundle();
     private static final String[] CARRY={"segA","segB"};
     private void loadSource(Uri uri, Bundle state) {
-        if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); look.frameX = -1; player.setFocusX(-1); }
+        if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); look.frameX = -1; look.frameY = -1; player.setFocus(-1, -1); }
         waveformVersion++;lastExportUri=null;
         source = uri;
         ready = false;
@@ -2572,7 +2570,7 @@ public class MainActivity extends Activity {
     private void showPersonPicker(android.graphics.Bitmap frame){
         showPersonPicker(frame,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla",
             "El clip vertical se centra en ella. Con «Seguir a la persona» encendido, el cuadro la sigue a ella y no a otras caras.",
-            x->{look.frameX=x;player.setFocusX(x);faceTracking.setChecked(true);paintPersonRow();lookChanged();},null);
+            x->{look.frameX=x;look.frameY=lastPickedY;player.setFocus(x,look.frameY);faceTracking.setChecked(true);paintPersonRow();lookChanged();},null);
     }
     private void showPersonPicker(android.graphics.Bitmap one,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
         showPersonPicker(java.util.Collections.singletonList(one),start,title,message,done,skip);
@@ -2612,7 +2610,7 @@ public class MainActivity extends Activity {
         }
         Sheet sheet=new Sheet(this).setTitle(title).setMessage(message).setView(content)
             .setNegativeButton(skip==null?"Cancelar":"Que la app la busque",skip==null?null:(d,w)->skip.run())
-            .setPositiveButton("Listo",(d,w)->done.accept(sel[0]));
+            .setPositiveButton("Listo",(d,w)->{lastPickedY=FaceCrop.faceYNear(frames.get(at[0]),sel[0]);done.accept(sel[0]);});
         // Closing it (back, tapping outside, dragging the bar down) also works: then the app looks for the face itself.
         if(skip!=null)sheet.setOnCancelListener(x->skip.run());
         sheet.show();
@@ -2620,6 +2618,8 @@ public class MainActivity extends Activity {
 
     /** While clips are being made: asked once, as soon as a picture of the class is ready. */
     private final java.util.Set<String> personAsked=new java.util.HashSet<>();
+    /** How high the face is where you tapped (found in that picture), -1 if none there. */
+    private float lastPickedY=-1;
     private Runnable morePictures;
     private void askPerson(ProcessingJob j){
         if(working||j==null||personAsked.contains(j.id)||PersonPicker.answered(this,j.id))return;
@@ -2635,14 +2635,14 @@ public class MainActivity extends Activity {
         morePictures=()->{for(java.io.File f:PersonPicker.frames(this,id))if(shown.add(f.getName())){android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath());if(b!=null)frames.add(b);}};
         showPersonPicker(frames,.5f,"Selecciona a la persona que habla",
             "Si no sale (una intro, un título), toca «Otra imagen». Tócala en la imagen: todos los clips de esta clase se centran en ella. La clase se sigue procesando.",
-            x->{PersonPicker.choose(this,id,x);note("Listo: los clips se centran en ella.");},
-            ()->PersonPicker.choose(this,id,-2f));
+            x->{PersonPicker.choose(this,id,x,lastPickedY);note("Listo: los clips se centran en ella.");},
+            ()->PersonPicker.choose(this,id,-2f,-1f));
     }
 
     /** The followed face over the clip, so the preview moves like the MP4 ("Seguir a la persona"). */
     private FaceCrop previewTrack;private String trackKey="";private boolean tracking;
     private void ensureTrack(){
-        if(faceTracking==null||!faceTracking.isChecked()||source==null||!ready){previewTrack=null;trackKey="";if(player!=null&&look!=null)player.setFocusX(look.frameX);return;}
+        if(faceTracking==null||!faceTracking.isChecked()||source==null||!ready){previewTrack=null;trackKey="";if(player!=null&&look!=null)player.setFocus(look.frameX,look.frameY);return;}
         final Uri uri=source;final double a=seconds(start),b=seconds(end);final float person=look.frameX;
         String key=uri+"|"+Math.round(a*10)+"|"+Math.round(b*10)+"|"+Math.round(person*100);
         if(key.equals(trackKey)||tracking)return;
@@ -2663,11 +2663,16 @@ public class MainActivity extends Activity {
     /** Clips made before framing existed: find the speaker once, then the preview and the export center on them. */
     private void ensureFrame(){
         // -1: never looked. -2: an older search found nobody (it looked at small pictures): try once more. -3: nobody.
-        if((look.frameX!=-1f&&look.frameX!=-2f)||source==null)return;
+        // Also clips that know where the person is left-right but not how high (from before the closer framing).
+        boolean needY=look.frameX>=0&&look.frameY<0;
+        if(((look.frameX!=-1f&&look.frameX!=-2f)&&!needY)||source==null)return;
         final Uri uri=source;final double a=seconds(start),b=seconds(end);
         worker.execute(()->{
-            float found=FaceCrop.findX(this,uri,a,b);final float x=found<0?-3f:found;
-            runOnUiThread(()->{if(isDestroyed()||!uri.equals(source))return;look.frameX=x;player.setFocusX(x);paintPersonRow();autosave();});
+            float[] face=FaceCrop.findFace(this,uri,a,b);
+            runOnUiThread(()->{if(isDestroyed()||!uri.equals(source))return;
+                if(!needY)look.frameX=face[0]<0?-3f:face[0];
+                look.frameY=face[0]<0?-2f:face[1];
+                player.setFocus(look.frameX,look.frameY);paintPersonRow();autosave();});
         });
     }
 
@@ -3443,7 +3448,7 @@ public class MainActivity extends Activity {
         Bundle state = fromCloud(original);
         restoring = true;
         activeTitle=state.getString("clipTitle","");activeReason=state.getString("clipReason","");activeGroup=state.getString("clipGroup","");
-        look=ClipLook.read(state);paintHook();resetHistory();player.setFocusX(look.frameX);paintPersonRow();
+        look=ClipLook.read(state);paintHook();resetHistory();player.setFocus(look.frameX,look.frameY);paintPersonRow();
         searchResult = null;
         start.setText(state.getString("start", "0"));
         end.setText(state.getString("end", "60"));

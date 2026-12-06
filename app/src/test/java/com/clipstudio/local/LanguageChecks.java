@@ -21,7 +21,8 @@ public class LanguageChecks {
 
     @Test public void foneticaStartsWithCapital() {
         assertEquals("dijo el Rambam que la Teshubá y el Shabat", CaptionDictionary.applyText("dijo el rambam que la teshubá y el shabat", "", "es"));
-        assertEquals("la casa de TORÁ", CaptionDictionary.capitalizeTerms("la casa de TORÁ", ""));
+        assertEquals("la casa de Torá", CaptionDictionary.capitalizeTerms("la casa de TORÁ", ""));
+        assertEquals("saber dar Tob Umetiv y la ONU", CaptionDictionary.calm("saber dar TOB UMETIV y la ONU"));
         assertEquals("una sara cosa", CaptionDictionary.capitalizeTerms("una sara cosa", ""));
     }
 

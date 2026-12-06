@@ -230,7 +230,8 @@ final class AutoClipEngine {
                 state.putString("clipTitle",s.getString("title"));state.putString("clipReason",s.getString("reason"));if(!s.optString("hook").isEmpty()){state.putString("hookTitle",s.optString("hook"));}
                 // The suggested title waits in "Título" until you turn it on: it never appears in the video by itself.
                 state.putInt("hookMode",ClipLook.TITLE_OFF);state.putBoolean("hookOn",false);
-                state.putFloat("frameX",PersonPicker.frameFor(c,jobId,uri,a,b));
+                float[] face=PersonPicker.frameFor(c,jobId,uri,a,b);
+                state.putFloat("frameX",face[0]);state.putFloat("frameY",face[1]);
                 // The box finds the person and follows them if they move.
                 state.putInt("faceTracking",1);
                 state.putString("clipGroup",jobId);state.putString("youtube",online?url:"");

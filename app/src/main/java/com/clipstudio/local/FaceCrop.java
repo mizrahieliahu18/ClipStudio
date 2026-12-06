@@ -20,6 +20,13 @@ final class FaceCrop implements MatrixTransformation {
     private final float[] xs, ys;
     private float cropX = 1, cropY = 1;
     private final boolean foundFace;
+    /** Closer than the full height when the face sits low (a wall above the head otherwise). */
+    private float zoom = 1f;
+    /** The face goes this far above the center of the vertical clip (a third from the top). */
+    static final float HEADROOM = .17f;
+
+    /** 1 when the face is in the upper part of the picture; up to 1.25× closer the lower it is. -1 = not known. */
+    static float zoomFor(float faceY) { return faceY < 0 ? 1f : Math.max(1f, Math.min(1.25f, 1f + (faceY - .35f) * 1.2f)); }
 
     private FaceCrop(long[] times, float[] xs, float[] ys, boolean foundFace) {
         this.times = times;
@@ -37,7 +44,7 @@ final class FaceCrop implements MatrixTransformation {
     static FaceCrop scan(Context context, Uri uri, double start, double end, float person,
                          YouTubeEngine.Status status) throws Exception {
         List<Long> times = new ArrayList<>();
-        List<Float> xs = new ArrayList<>(), ys = new ArrayList<>();
+        List<Float> xs = new ArrayList<>(), ys = new ArrayList<>(), seen = new ArrayList<>();
         float x = person >= 0 ? person : .5f, y = .5f;
         boolean found = person >= 0;
         try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
@@ -81,11 +88,11 @@ final class FaceCrop implements MatrixTransformation {
                                     if (score > best) {
                                         best = score;
                                         nx = fx;
-                                        ny = Math.min(1, fy + .13f);
+                                        ny = fy;
                                     }
                                 }
                                 // Where the face is now (smoothed afterwards without lag, see below).
-                                if (best >= 0) { x = nx; y = ny; found = true; }
+                                if (best >= 0) { x = nx; y = ny; found = true; seen.add(ny); }
                             }
                         }
                     }
@@ -110,20 +117,65 @@ final class FaceCrop implements MatrixTransformation {
         }
         // Small wobbles (under 3 % of the width) do not move the box.
         for (int i = 1; i < px.length; i++) if (Math.abs(px[i] - px[i - 1]) < .03f) px[i] = px[i - 1];
-        return new FaceCrop(ts, px, py, found);
+        FaceCrop crop = new FaceCrop(ts, px, py, found);
+        // How low the face usually is decides how close the camera comes.
+        if (!seen.isEmpty()) { java.util.Collections.sort(seen); crop.zoom = zoomFor(seen.get(seen.size() / 2)); }
+        return crop;
     }
 
-    /** A still crop centered on {@code x} (0 = left edge, 1 = right edge of the video). */
-    static FaceCrop fixed(float x) {
-        return new FaceCrop(new long[]{0}, new float[]{x}, new float[]{.5f}, true);
+    /** A still crop centered on {@code x} (0 = left edge, 1 = right edge of the video), face at height {@code y}. */
+    static FaceCrop fixed(float x) { return fixed(x, -1); }
+    static FaceCrop fixed(float x, float y) {
+        FaceCrop f = new FaceCrop(new long[]{0}, new float[]{x}, new float[]{y < 0 ? .5f : y}, true);
+        f.zoom = zoomFor(y);
+        return f;
+    }
+
+    /** Height of the face nearest to {@code x} in this picture (0..1), or -1. */
+    static float faceYNear(Bitmap frame, float x) {
+        try {
+            int w = Math.min(800, frame.getWidth()) & ~1, h = Math.round(frame.getHeight() * (w / (float) frame.getWidth()));
+            Bitmap small = Bitmap.createScaledBitmap(frame, w, h, true);
+            Bitmap rgb = small.copy(Bitmap.Config.RGB_565, false);
+            if (small != frame) small.recycle();
+            FaceDetector.Face[] faces = new FaceDetector.Face[5];
+            int n = new FaceDetector(w, h, 5).findFaces(rgb, faces);
+            rgb.recycle();
+            float best = Float.MAX_VALUE, y = -1;
+            PointF p = new PointF();
+            for (int i = 0; i < n; i++) {
+                if (faces[i] == null || faces[i].confidence() < .3f) continue;
+                faces[i].getMidPoint(p);
+                float d = Math.abs(p.x / w - x);
+                if (d < best) { best = d; y = p.y / h; }
+            }
+            return best < .2f ? y : -1;
+        } catch (Exception e) { return -1; }
+    }
+
+    float zoom() { return zoom; }
+    /** Face height at this moment (0..1), for the preview. */
+    float yAt(long timeUs) {
+        int i = 0;
+        while (i + 1 < times.length && times[i + 1] <= timeUs) i++;
+        float y = ys[i];
+        if (i + 1 < times.length && times[i + 1] > times[i]) {
+            float f = Math.max(0, Math.min(1, (float) (timeUs - times[i]) / (times[i + 1] - times[i])));
+            y += (ys[i + 1] - y) * f;
+        }
+        return y;
     }
 
     /**
      * Where the speaker usually is, left to right (0..1), from a few frames of the clip; -2 if no face was seen.
      * A wide class video cropped to vertical used to keep the middle, which is often the wall next to the rabbi.
      */
-    static float findX(Context context, Uri uri, double start, double end) {
+    static float findX(Context context, Uri uri, double start, double end) { return findFace(context, uri, start, end)[0]; }
+
+    /** {x, y} of the speaker's face (median of a few moments); {-2, -1} when nobody was seen. */
+    static float[] findFace(Context context, Uri uri, double start, double end) {
         List<Float> found = new ArrayList<>();
+        List<float[]> pairs = new ArrayList<>();
         try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
             retriever.setDataSource(context, uri);
             int count = 12;
@@ -141,32 +193,32 @@ final class FaceCrop implements MatrixTransformation {
                     if (rgb == null) continue;
                     FaceDetector.Face[] faces = new FaceDetector.Face[5];
                     int total = new FaceDetector(width, height, 5).findFaces(rgb, faces);
-                    float best = -1, bx = -1;
+                    float best = -1, bx = -1, by = -1;
                     PointF point = new PointF();
                     for (int j = 0; j < total; j++) {
                         FaceDetector.Face f = faces[j];
                         if (f == null || f.confidence() < .3f) continue;
                         // The biggest face: the one speaking at the front, not the audience.
-                        if (f.eyesDistance() > best) { best = f.eyesDistance(); f.getMidPoint(point); bx = point.x / width; }
+                        if (f.eyesDistance() > best) { best = f.eyesDistance(); f.getMidPoint(point); bx = point.x / width; by = point.y / height; }
                     }
-                    if (bx >= 0) found.add(bx);
+                    if (bx >= 0) { found.add(bx); pairs.add(new float[]{bx, by}); }
                 } catch (Exception ignored) {
                 } finally {
                     if (rgb != null) rgb.recycle();
                     if (frame != null) frame.recycle();
                 }
             }
-        } catch (Exception e) { return -2; }
-        if (found.isEmpty()) return -2;
-        java.util.Collections.sort(found);
-        return found.get(found.size() / 2);
+        } catch (Exception e) { return new float[]{-2, -1}; }
+        if (pairs.isEmpty()) return new float[]{-2, -1};
+        pairs.sort((a, b) -> Float.compare(a[0], b[0]));
+        return pairs.get(pairs.size() / 2);
     }
 
     @Override public Size configure(int width, int height) {
         float aspect = (float) width / height;
         float target = 9f / 16f;
-        cropX = Math.min(1, target / aspect);
-        cropY = Math.min(1, aspect / target);
+        cropX = Math.min(1, target / aspect) / zoom;
+        cropY = Math.min(1, aspect / target) / zoom;
         return new Size(1080, 1920);
     }
 
@@ -192,7 +244,7 @@ final class FaceCrop implements MatrixTransformation {
             y += (ys[i + 1] - y) * f;
         }
         float cx = Math.max(cropX - 1, Math.min(1 - cropX, 2 * x - 1));
-        float cy = Math.max(cropY - 1, Math.min(1 - cropY, 1 - 2 * y));
+        float cy = Math.max(cropY - 1, Math.min(1 - cropY, 1 - 2 * (y + HEADROOM * cropY)));
         Matrix matrix = new Matrix();
         matrix.postTranslate(-cx, -cy);
         matrix.postScale(1 / cropX, 1 / cropY);

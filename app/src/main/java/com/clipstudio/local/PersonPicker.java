@@ -25,8 +25,8 @@ final class PersonPicker {
     static boolean answered(Context c, String jobId) { return answer(c, jobId) != -1f; }
 
     /** Saves the answer and centers the job's clips already made on it. */
-    static void choose(Context c, String jobId, float x) {
-        prefs(c).edit().putFloat(jobId, x).apply();
+    static void choose(Context c, String jobId, float x, float y) {
+        prefs(c).edit().putFloat(jobId, x).putFloat("y_" + jobId, y).apply();
         if (x < 0) return;
         DraftStore store = new DraftStore(c);
         for (String name : store.names()) {
@@ -34,6 +34,7 @@ final class PersonPicker {
                 Bundle s = store.load(name);
                 if (s == null || !jobId.equals(s.getString("clipGroup"))) continue;
                 s.putFloat("frameX", x);
+                s.putFloat("frameY", y);
                 s.putInt("faceTracking", 1);
                 store.save(name, s);
             } catch (Exception ignored) { }
@@ -41,9 +42,13 @@ final class PersonPicker {
     }
 
     /** Where a new clip of this job is centered: your tap, or the face search when you skipped. */
-    static float frameFor(Context c, String jobId, Uri uri, double a, double b) {
+    static float[] frameFor(Context c, String jobId, Uri uri, double a, double b) {
         float x = answer(c, jobId);
-        return x >= 0 ? x : FaceCrop.findX(c, uri, a, b);
+        if (x >= 0) {
+            float y = prefs(c).getFloat("y_" + jobId, -1f);
+            return new float[]{x, y >= 0 ? y : FaceCrop.findFace(c, uri, a, b)[1]};
+        }
+        return FaceCrop.findFace(c, uri, a, b);
     }
 
     private static File numbered(Context c, String jobId, int i, String ext) {

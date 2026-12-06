@@ -157,9 +157,13 @@ final class Captions {
             int i=0;
             while(i<words.length) {
                 int j=i,chars=0;
-                while(j<words.length&&(j==i||(j-i<8&&chars+words[j].length()+1<=42))) {
+                // Up to two short lines per screen; it ends at a comma or period when one comes after a few words,
+                // and does not leave one or two words alone for the next screen.
+                while(j<words.length&&(j==i||(j-i<7&&chars+words[j].length()+1<=36))) {
                     chars+=words[j].length()+1;j++;
+                    if(chars>=14&&words[j-1].matches(".*[.,;:?!…]$"))break;
                 }
+                if(words.length-j<=2&&words.length-j>0&&chars+String.join(" ",java.util.Arrays.copyOfRange(words,j,words.length)).length()<=44)j=words.length;
                 boolean exact=cue.wordStarts!=null&&cue.wordStarts.length==words.length;
                 double a=i==0?cue.start:exact?cue.wordStarts[i]:cue.start+(cue.end-cue.start)*i/words.length;
                 double b=j==words.length?cue.end:exact?cue.wordStarts[j]:cue.start+(cue.end-cue.start)*j/words.length;
@@ -196,12 +200,27 @@ final class Captions {
         double step = 1.0 / 50;
         List<Cue> out = new ArrayList<>();
         double previousEnd = 0;
-        for (Cue c : input) {
+        for (Cue original : input) {
+            Cue c = original;
+            // Whisper sometimes places a whole phrase in a silence a second or two before it is said (and the
+            // phrases after it follow late). A phrase that is mostly silent moves to where the voice starts, its
+            // words with it; one that would begin before the previous ends moves after it.
+            double span = c.end - c.start;
+            int a0 = (int) Math.floor(c.start / step), a1 = Math.min(frames - 1, (int) Math.ceil(c.end / step)), voiced = 0;
+            for (int f = Math.max(0, a0); f <= a1; f++) if (rms[f] > threshold) voiced++;
+            double fraction = a1 > a0 ? voiced / (double) (a1 - a0 + 1) : 1;
+            double base = Math.max(previousEnd, c.start);
+            if (fraction < 0.35) {
+                for (int f = (int) Math.floor(base / step); f < frames - 1 && f * step <= c.start + 2.5; f++)
+                    if (rms[f] > threshold && rms[f + 1] > threshold) { base = Math.max(base, f * step - 0.04); break; }
+            }
+            // Moved later, it is squeezed rather than pushed whole: the phrases after it stay where they are said.
+            if (base > c.start + 0.01) c = retime(c, base, Math.max(c.end, base + Math.min(span, 1.2)));
             String[] w = words(c.text);
             boolean exact = c.wordStarts != null && c.wordStarts.length == w.length && w.length > 0;
             double first = exact ? c.wordStarts[0] : c.start, last = exact ? c.wordStarts[w.length - 1] : c.start;
             // Start: the first voiced moment near the first word (Whisper is often a little early or late).
-            double from = Math.max(previousEnd, Math.max(c.start - 0.15, first - 0.35)), to = Math.min(c.end - 0.2, first + 0.6);
+            double from = Math.max(previousEnd, Math.max(c.start - 0.15, first - 0.35)), to = Math.min(c.end - 0.2, first + 1.0);
             double start = Math.max(previousEnd, c.start);
             for (int f = (int) Math.floor(from / step); f < frames - 1 && f * step <= to; f++)
                 if (rms[f] > threshold && rms[f + 1] > threshold) { start = Math.max(previousEnd, f * step - 0.04); break; }
@@ -215,7 +234,10 @@ final class Captions {
                 else if (lastVoice >= 0 && ++quiet >= 12) break;
             }
             if (lastVoice >= 0) end = Math.min(c.end, Math.max(lastVoice + 0.15, exact ? last + 0.15 : start + 0.3));
+            if (end > (pcm.length / (double) rate)) end = pcm.length / (double) rate;
             if (end < start + 0.3) end = Math.min(c.end, start + 0.3);
+            // A phrase moved later keeps enough time to be read.
+            if (end < start + Math.min(span, 1.2)) end = start + Math.min(span, 1.2);
             if (end <= start) { out.add(c); previousEnd = c.end; continue; }
             double[] times = null;
             if (exact) {
@@ -263,20 +285,29 @@ final class Captions {
         return out;
     }
 
+    /**
+     * Two even lines at most: the break goes where both halves are most alike (after a comma or period when one is
+     * close), never leaving one word alone on a line.
+     */
     static String wrap(String text) {
-        StringBuilder out = new StringBuilder();
-        int n = 0;
-        for (String word : words(text)) {
-            if (n > 0 && n + 1 + word.length() > 22) {
-                out.append('\n');
-                n = 0;
-            }
-            if (n > 0) {
-                out.append(' ');
-                n++;
-            }
-            out.append(word);
-            n += word.length();
+        String[] w = words(text);
+        int total = text.trim().length();
+        if (w.length < 2 || total <= 22) return String.join(" ", w);
+        int best = -1; double score = Double.MAX_VALUE;
+        for (int k = 1; k < w.length; k++) {
+            int left = String.join(" ", java.util.Arrays.copyOfRange(w, 0, k)).length();
+            int right = String.join(" ", java.util.Arrays.copyOfRange(w, k, w.length)).length();
+            double sc = Math.max(left, right) + (w[k - 1].matches(".*[.,;:?!…]$") ? -3 : 0) + ((k == 1 || k == w.length - 1) ? 6 : 0);
+            if (sc < score) { score = sc; best = k; }
+        }
+        String a = String.join(" ", java.util.Arrays.copyOfRange(w, 0, best)), b = String.join(" ", java.util.Arrays.copyOfRange(w, best, w.length));
+        if (Math.max(a.length(), b.length()) <= 28) return a + "\n" + b;
+        // Very long (rare): three even lines.
+        StringBuilder out = new StringBuilder(); int n = 0, per = (int) Math.ceil(total / 3.0) + 2;
+        for (String word : w) {
+            if (n > 0 && n + 1 + word.length() > per) { out.append('\n'); n = 0; }
+            if (n > 0) { out.append(' '); n++; }
+            out.append(word); n += word.length();
         }
         return out.toString();
     }
