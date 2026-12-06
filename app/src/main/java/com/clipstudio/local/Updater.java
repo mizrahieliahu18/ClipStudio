@@ -32,7 +32,7 @@ final class Updater {
     }
 
     /** 177 → "1.7.7". */
-    static String dotted(long build) { return String.join(".", String.valueOf(build).split("")); }
+    static String dotted(long build) { return build >= 190 ? "1.9." + (build - 190) : String.join(".", String.valueOf(build).split("")); }
 
     static final class Release { long build; String url; long size; String tag; }
 

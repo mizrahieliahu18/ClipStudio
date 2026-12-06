@@ -33,7 +33,9 @@ android {
         // GitHub's build number, so the app can tell when a newer version is out.
         versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '6')
         // 177 → "1.7.7": the build number with dots.
-        versionName((System.getenv('GITHUB_RUN_NUMBER') ?: '6').toList().join('.'))
+        // From build 190 on: 1.9.N, the last number grows (build 211 is 1.9.21).
+        def run = Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '6')
+        versionName(run >= 190 ? "1.9.${run - 190}" : String.valueOf(run).toList().join('.'))
     }
     ndkVersion '28.2.13676358'
     externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }

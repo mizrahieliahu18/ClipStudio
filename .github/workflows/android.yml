@@ -95,7 +95,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Build 177 is version 1.7.7. The tag keeps "build177" so copies that look for it still find updates.
-          VERSION=$(echo "${{ github.run_number }}" | sed 's/./&./g; s/\.$//')
+          # From build 190 on: 1.9.N, the last number grows (build 211 is 1.9.21).
+          N=${{ github.run_number }}
+          if [ "$N" -ge 190 ]; then VERSION="1.9.$((N-190))"; else VERSION=$(echo "$N" | sed 's/./&./g; s/\.$//'); fi
           TAG="v${VERSION}-build${{ github.run_number }}"
           cp app/build/outputs/apk/release/app-release.apk "Derashtudio-${VERSION}.apk"
           git log -1 --pretty=%B > notes.txt

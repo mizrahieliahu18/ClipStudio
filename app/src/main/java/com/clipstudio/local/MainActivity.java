@@ -1241,28 +1241,36 @@ public class MainActivity extends Activity {
                 org.json.JSONObject o=q.optJSONObject(i);String k=o==null?"":o.optString("kind");
                 String what=k.equals("export")?"Exportar clips":k.equals("word")?"Word":k.equals("redo")?"Rehacer clip":"Clase";
                 String title=o==null?"Tarea":o.optString("title",what);
-                LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(52));
-                TextView t=new TextView(this);t.setText((i+1)+". "+(title.equals(what)?what:what+" · "+title));t.setTextSize(14);t.setTextColor(StudioUi.TEXT);
-                t.setMaxLines(1);t.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+                // Each waiting job: its place and name, and under it three clear buttons with words (Antes, Después,
+                // Quitar); the arrows alone were hard to notice.
+                LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));
+                row.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,12));
+                TextView t=new TextView(this);t.setText((i+1)+"  "+(title.startsWith(what)?title:what+" · "+title));t.setTextSize(14);t.setTextColor(StudioUi.TEXT);
+                t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(t);
+                LinearLayout buttons=new LinearLayout(this);buttons.setPadding(0,dp(8),0,0);
                 final int at=i;
-                int[] icons={R.drawable.ic_up,R.drawable.ic_down,R.drawable.ic_close};
-                String[] names={"Subir","Bajar","Quitar de la fila"};
+                String[] names={"↑  Antes","↓  Después","✕  Quitar"};
                 for(int b=0;b<3;b++){
-                    if(b==0&&i==0)continue;if(b==1&&i==q.length()-1)continue;
-                    ImageView iv=new ImageView(this);iv.setImageResource(icons[b]);iv.setPadding(dp(10),dp(10),dp(10),dp(10));
-                    iv.setImageTintList(android.content.res.ColorStateList.valueOf(b==2?StudioUi.ALERT:StudioUi.MUTED));iv.setContentDescription(names[b]);
+                    boolean off=(b==0&&i==0)||(b==1&&i==q.length()-1);
+                    TextView bt=new TextView(this);bt.setText(names[b]);bt.setTextSize(13);bt.setGravity(Gravity.CENTER);
+                    int color=b==2?StudioUi.ALERT:StudioUi.TEXT;
+                    bt.setTextColor(off?StudioUi.TRACK:color);
+                    bt.setBackground(StudioUi.shape(this,0,b==2?StudioUi.ALERT:StudioUi.TRACK,18));
+                    bt.setEnabled(!off);
+                    LinearLayout.LayoutParams bp2=new LinearLayout.LayoutParams(0,dp(36),1);if(b>0)bp2.leftMargin=dp(6);
                     final int which=b;
                     final String label=t.getText().toString();
-                    iv.setOnClickListener(v->{StudioUi.haptic(v,false);
+                    bt.setOnClickListener(v->{StudioUi.haptic(v,false);
                         // Taking a job out of the line asks first (it is easy to tap by mistake).
                         if(which==2){new Sheet(this).setTitle("¿Quitar de la fila?").setMessage(label+"\n\nNo se hará.").setNegativeButton("Dejarla",null)
                             .setPositiveButton("Quitar",(x,y)->{try{ProcessingJob.unqueue(this,at);}catch(Exception e){note(e.getMessage());}refreshJob();again.run();}).show();return;}
                         try{ProcessingJob.move(this,at,which==0?-1:1);}catch(Exception e){note(e.getMessage());}
                         refreshJob();again.run();});
-                    row.addView(iv,new LinearLayout.LayoutParams(dp(44),dp(44)));
+                    buttons.addView(bt,bp2);
                 }
-                box.addView(row);
-                if(i<q.length()-1){android.view.View line=new android.view.View(this);line.setBackgroundColor(StudioUi.TRACK);box.addView(line,new LinearLayout.LayoutParams(-1,Math.max(1,dp(1)/2)));}
+                row.addView(buttons);
+                LinearLayout.LayoutParams rp2=new LinearLayout.LayoutParams(-1,-2);rp2.bottomMargin=dp(8);
+                box.addView(row,rp2);
             }
             if(!running&&!pending){TextView start=new TextView(this);start.setText("Empezar la fila");start.setTextSize(14);start.setTextColor(StudioUi.ACCENT);start.setPadding(dp(2),dp(14),0,dp(4));
                 start.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();startProcessing();});box.addView(start);}
