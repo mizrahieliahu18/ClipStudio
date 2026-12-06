@@ -72,7 +72,8 @@ final class WaveformTrim extends View {
         if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
             oldStart=start;oldEnd=end;
             float da=Math.abs(x-x(start)),db=Math.abs(x-x(end));
-            drag=Math.min(da,db)<=dp(24)?(da<=db?1:2):3;
+            // A thin grab zone on each edge (it used to catch taps meant for the wave).
+            drag=Math.min(da,db)<=dp(10)?(da<=db?1:2):3;
             getParent().requestDisallowInterceptTouchEvent(true);return true;
         }
         if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
