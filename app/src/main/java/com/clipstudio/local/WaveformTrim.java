@@ -68,7 +68,6 @@ final class WaveformTrim extends View {
         paint.setColor(StudioUi.BRAND_MINT);paint.setStrokeWidth(dp(2));c.drawRect(a,dp(4),b,dp(7),paint);c.drawRect(a,h-dp(23),b,h-dp(20),paint);
         for(float edge:new float[]{a,b}){c.drawRoundRect(edge-dp(6),dp(4),edge+dp(6),h-dp(20),dp(3),dp(3),paint);paint.setColor(StudioUi.BG);c.drawRect(edge-dp(1),h*.32f,edge+dp(1),h*.58f,paint);paint.setColor(StudioUi.BRAND_MINT);}
         float cursor=x(play);if(cursor>=0&&cursor<=w){paint.setColor(Color.WHITE);paint.setStrokeWidth(dp(2));c.drawLine(cursor,0,cursor,h-dp(17),paint);}
-        if(zoomed){paint.setColor(StudioUi.TEXT);paint.setTextSize(dp(11));paint.setTextAlign(Paint.Align.RIGHT);c.drawText("Acercado 5×",w-dp(8),dp(18),paint);}
         // While an edge moves, its exact time rides above it (and the length of the clip, in the middle).
         if(drag==1||drag==2){
             float edge=drag==1?a:b;String label=fine(drag==1?start:end);
@@ -98,9 +97,13 @@ final class WaveformTrim extends View {
             // Moved before the hold: no zoom (it is a normal drag).
             if(!zoomed&&Math.abs(x-downX)>dp(6))removeCallbacks(zoomIn);
             // Zoomed and pushing against a side: the view slides along.
-            if(zoomed&&(drag==1||drag==2)){double span=right-left,step=span*.02;
-                if(x<dp(16)&&left>baseLeft){left=Math.max(baseLeft,left-step);right=left+span;}
-                else if(x>getWidth()-dp(16)&&right<baseRight){right=Math.min(baseRight,right+step);left=right-span;}}
+            // Gently: the deeper into the side, the faster, and never more than a sliver per step (it used to yank
+            // the view all the way to the end).
+            if(zoomed&&(drag==1||drag==2)){double span=right-left;float zone=dp(28);
+                float into=x<zone?(zone-x)/zone:x>getWidth()-zone?(x-(getWidth()-zone))/zone:0;
+                double step=span*.003*Math.min(1,into);
+                if(x<zone&&left>baseLeft){left=Math.max(baseLeft,left-step);right=left+span;}
+                else if(x>getWidth()-zone&&right<baseRight){right=Math.min(baseRight,right+step);left=right-span;}}
             if(drag==1)start=Math.max(left,Math.max(end-180,Math.min(end-.5,t(x))));
             else if(drag==2)end=Math.min(right,Math.min(start+180,Math.max(start+.5,t(x))));
             else if(drag==3){play=t(x);listener.seek(play);}

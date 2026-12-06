@@ -464,7 +464,7 @@ public class MainActivity extends Activity {
         LinearLayout about=StudioUi.section(settingsPage,"Versión","Derashtudio se actualiza solo.");
         StudioUi.item(about,"Buscar actualización","Tienes la versión "+Updater.dotted(Updater.installed(this))+".",()->Updater.check(this,true));
 
-        LinearLayout back=StudioUi.back(this,"Proyecto",()->{if(working)return;autosave();if(libraryKind!=null)showLibrary(libraryKind);else if(currentFolder!=null)showFolder(currentFolder);else showFolders();});
+        LinearLayout back=StudioUi.back(this,"Proyecto",()->{if(working)return;autosave();backFromClip();});
         editPage.addView(back,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout editHead=new LinearLayout(this);editHead.setGravity(Gravity.CENTER_VERTICAL);
         TextView editTitle=new TextView(this);editTitle.setText("Editar clip");editTitle.setTextSize(28);editTitle.setTextColor(StudioUi.TEXT);editTitle.setTypeface(StudioUi.display(this));
@@ -1380,7 +1380,7 @@ public class MainActivity extends Activity {
         cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         cover.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,14));cover.setClipToOutline(true);
         DraftStore store=drafts;android.content.Context app=getApplicationContext();
-        Thumbs.into(cover,()->{
+        Thumbs.into(cover,"folder-"+f.key(),()->{
             android.graphics.Bitmap b=ProjectFolders.cover(app,f);
             // The class is on the other device: the first clip's picture (from its cloud piece) stands in.
             if(b==null)for(String clip:ProjectFolders.clips(store,f)){try{b=ProjectFolders.clipCover(app,clip,store.load(clip));}catch(Exception ignored){}if(b!=null)break;}
@@ -1438,7 +1438,8 @@ public class MainActivity extends Activity {
         folderPage.addView(header);
 
         List<String> clips=ProjectFolders.clips(drafts,f);
-        LinearLayout clipList=new LinearLayout(this);clipList.setOrientation(LinearLayout.VERTICAL);clipList.setVisibility(android.view.View.GONE);
+        LinearLayout clipList=new LinearLayout(this);clipList.setOrientation(LinearLayout.VERTICAL);
+        clipList.setVisibility(returning&&returnClipsOpen?android.view.View.VISIBLE:android.view.View.GONE);folderClipList=clipList;
         LinearLayout clipsRow=StudioUi.row(this,"Clips",clips.isEmpty()?"Aún no hay clips · toca para crear":(clips.size()==1?"1 clip":clips.size()+" clips")+" · toca para verlos",()->{
             if(clips.isEmpty()){startClipsFor(f);return;}
             boolean show=clipList.getVisibility()!=android.view.View.VISIBLE;
@@ -1477,7 +1478,7 @@ public class MainActivity extends Activity {
         }
         currentFolder=null;libraryKind=kind;
         if(!any)label(folderPage,clipsOnly?"Todavía no hay clips.":"Todavía no hay documentos.");
-        showPage(folderPage);StudioUi.stagger(folderPage);
+        showPage(folderPage);if(!returning)StudioUi.stagger(folderPage);
     }
 
     /** Covers on screen, to show how far the following of each clip is. */
@@ -1492,7 +1493,7 @@ public class MainActivity extends Activity {
             thumb.setColorFilter(null);pct.setText("");
             // Just finished: the cover is made again, framed on the person.
             if(wasBusy){Bundle st=null;try{st=drafts.load(clip);}catch(Exception ignored){}final Bundle fs=st;
-                if(fs!=null)Thumbs.into(thumb,()->ProjectFolders.clipCover(getApplicationContext(),clip,fs));}
+                if(fs!=null){Thumbs.forget("clip-"+clip);Thumbs.into(thumb,"clip-"+clip,()->ProjectFolders.clipCover(getApplicationContext(),clip,fs));}}
         }else{
             android.graphics.ColorMatrix m=new android.graphics.ColorMatrix();m.setSaturation(p/100f);
             thumb.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));pct.setText(p+"%");
@@ -1516,7 +1517,7 @@ public class MainActivity extends Activity {
             pctView.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));pctView.setShadowLayer(dp(3),0,0,0xcc000000);
             cover.addView(pctView,new android.widget.FrameLayout.LayoutParams(-1,-1));
             item.addView(cover,new LinearLayout.LayoutParams(StudioUi.dp(this,54),StudioUi.dp(this,96)));
-            Thumbs.into(thumb,()->ProjectFolders.clipCover(getApplicationContext(),clip,state));
+            Thumbs.into(thumb,"clip-"+clip,()->ProjectFolders.clipCover(getApplicationContext(),clip,state));
             if(follow)Tracks.want(this,clip,state);
             coverViews.put(clip,new android.view.View[]{thumb,pctView});
             paintCover(clip);
@@ -1607,7 +1608,7 @@ public class MainActivity extends Activity {
                     int w=b.getWidth(),h=b.getHeight(),cw=w,ch=w*9/16;if(ch>h){ch=h;cw=h*16/9;}
                     android.graphics.Bitmap crop=android.graphics.Bitmap.createBitmap(b,(w-cw)/2,(h-ch)/2,cw,ch);
                     android.graphics.Bitmap out=android.graphics.Bitmap.createScaledBitmap(crop,Math.min(960,cw),Math.min(960,cw)*9/16,true);
-                    try(java.io.FileOutputStream o=new java.io.FileOutputStream(ProjectFolders.thumbFile(this,"folder-"+f.key()))){out.compress(android.graphics.Bitmap.CompressFormat.JPEG,88,o);}
+                    try(java.io.FileOutputStream o=new java.io.FileOutputStream(ProjectFolders.thumbFile(this,"folder-"+f.key()))){out.compress(android.graphics.Bitmap.CompressFormat.JPEG,88,o);}Thumbs.forget("folder-"+f.key());
                     getSharedPreferences("covers",MODE_PRIVATE).edit().putBoolean(f.key(),true).apply();ok=true;
                 }
             }catch(Exception ignored){}
@@ -1627,7 +1628,7 @@ public class MainActivity extends Activity {
                 startActivityForResult(Intent.createChooser(i,"Elige la portada"),92);};
             if(getSharedPreferences("covers",MODE_PRIVATE).getBoolean(f.key(),false))
                 new Sheet(this).setTitle("Portada").setItems(new CharSequence[]{"Elegir otra imagen","Volver a la original"},(d,w)->{
-                    if(w==0)pick.run();else{cover.delete();getSharedPreferences("covers",MODE_PRIVATE).edit().remove(f.key()).apply();if(fromList)showFolders();else showFolder(f);}}).show();
+                    if(w==0)pick.run();else{cover.delete();Thumbs.forget("folder-"+f.key());getSharedPreferences("covers",MODE_PRIVATE).edit().remove(f.key()).apply();if(fromList)showFolders();else showFolder(f);}}).show();
             else pick.run();
         });
         labels.add("Archivar proyecto");actions.add(()->archiveProject(f));
@@ -2385,7 +2386,18 @@ public class MainActivity extends Activity {
      * Opens a clip with its latest saved edits (never the copy from when the list was drawn).
      * The clip already open comes back exactly as it was, undo history included.
      */
+    /** Where you were when you opened a clip: how far down, and whether the clip list was open. */
+    private int returnScroll=-1;private boolean returnClipsOpen,returning;private LinearLayout folderClipList;
+    /** Back from a clip (arrow or gesture): the same screen, list open or not, at the same height, without redrawing in steps. */
+    private void backFromClip(){
+        returning=true;
+        try{if(libraryKind!=null)showLibrary(libraryKind);else if(currentFolder!=null)showFolder(currentFolder);else showFolders();}
+        finally{returning=false;}
+        final int y=returnScroll;
+        if(y>0){scroll.post(()->scroll.post(()->scroll.scrollTo(0,y)));}
+    }
     private void openClip(String name,Bundle listed){
+        if(activePage==folderPage){returnScroll=scroll.getScrollY();returnClipsOpen=folderClipList!=null&&folderClipList.getVisibility()==android.view.View.VISIBLE;}
         CloudMedia.archived(this,name,false);
         if(name.equals(openProjectName)&&source!=null){showPage(editPage);return;}
         autosave();
@@ -3767,8 +3779,7 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if(working){note("Hay una operación en curso.");return;}
         autosave();
-        if(activePage==editPage&&libraryKind!=null){showLibrary(libraryKind);return;}
-        if(activePage==editPage&&currentFolder!=null){showFolder(currentFolder);return;}
+        if(activePage==editPage&&(libraryKind!=null||currentFolder!=null)){backFromClip();return;}
         if(activePage==folderPage&&libraryKind!=null){libraryKind=null;showPage(homePage);return;}
         if(activePage==editPage||activePage==folderPage){showFolders();return;}
         if(activePage!=homePage){showPage(homePage);return;}super.onBackPressed();
