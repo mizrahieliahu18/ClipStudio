@@ -3700,8 +3700,17 @@ public class MainActivity extends Activity {
         note(fixed==0?"Diccionario guardado.":"Diccionario guardado · se corrigieron "+(fixed==1?"1 clip":fixed+" clips")+".");
     }
 
+    private boolean proxyAccepted;
     private void render(boolean sample) {
         if (working || !valid()) return;
+        // The original video is on the other device: only the light cloud copy (720p) is here. Said before exporting,
+        // so a lower-quality MP4 is never a surprise.
+        if (!sample && fragmentUri != null && fragmentUri.equals(source) && !proxyAccepted) {
+            Popup.show(this, false, "El video original no está en este aparato",
+                    "Aquí solo está la copia ligera de la nube (720p). El MP4 saldrá con menos calidad. Para la calidad completa, exporta desde el aparato que tiene el video original.",
+                    "Exportar así", () -> { proxyAccepted = true; try { render(false); } finally { proxyAccepted = false; } }, "Cancelar", null);
+            return;
+        }
         final List<Captions.Cue> parsed;
         try {
             parsed = cues();
