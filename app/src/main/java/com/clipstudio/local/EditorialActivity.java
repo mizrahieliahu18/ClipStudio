@@ -173,7 +173,7 @@ public final class EditorialActivity extends Activity {
         // The real pages (what the Word will look like); the old continuous text stays hidden.
         paper.setVisibility(View.GONE);
         redCard = new LinearLayout(this); redCard.setOrientation(LinearLayout.VERTICAL);
-        int rp = StudioUi.dp(this, 16); redCard.setPadding(rp, rp, rp, StudioUi.dp(this, 10));
+        int redPad = StudioUi.dp(this, 16); redCard.setPadding(redPad, redPad, redPad, StudioUi.dp(this, 10));
         redCard.setBackground(StudioUi.shape(this, StudioUi.LIGHT ? 0xffffecec : 0xff3a1416, StudioUi.ALERT, 16));
         ((android.graphics.drawable.GradientDrawable) redCard.getBackground()).setStroke(StudioUi.dp(this, 2), StudioUi.ALERT);
         redText = new TextView(this); redText.setTextSize(15); redText.setTextColor(StudioUi.TEXT); redText.setLineSpacing(0, 1.15f);
