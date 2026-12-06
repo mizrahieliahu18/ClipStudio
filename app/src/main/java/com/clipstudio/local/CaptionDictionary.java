@@ -352,7 +352,10 @@ final class CaptionDictionary {
 
     /** Hebrew words written in Latin letters that are not in the rules above but still go capitalized. */
     private static final String[] EXTRA_TERMS = {"Jésed", "Bitajón", "Gueulá", "Galut", "Kidush", "Havdalá", "Sucá", "Janucá", "Purim",
-            "Neshamá", "Olam Hazé", "Olam Habá", "Halajá", "Kedushá", "Tikún", "Hakadosh Baruj Hu", "Baruj Hashem", "Tzaar", "Shavuot"};
+            "Neshamá", "Olam Hazé", "Olam Habá", "Halajá", "Kedushá", "Tikún", "Hakadosh Baruj Hu", "Baruj Hashem", "Tzaar", "Shavuot",
+            // Words that kept coming out in small letters.
+            "Tov", "Tob", "Umetiv", "Umetib", "Segulá", "Segulot", "Yetzer Hará", "Yetzer Hatov", "Mashíaj", "Zejut", "Kavaná", "Jojmá",
+            "Daat", "Yirat Shamáyim", "Ahabat Israel", "Shalom Bait", "Lashón Hará", "Bitul Torá", "Kidush Hashem", "Hishtadlut", "Midot"};
     private static volatile Pattern terms;
     private static volatile java.util.Map<String, String> canonical;
     private static volatile String termsFor;
