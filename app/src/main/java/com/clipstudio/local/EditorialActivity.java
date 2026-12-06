@@ -1057,10 +1057,14 @@ public final class EditorialActivity extends Activity {
         if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar la transcripción."); return; }
         new Sheet(this).setTitle("Rehacer el " + what())
                 .setMessage("Se vuelve a escribir a partir de la misma clase; no se transcribe otra vez.")
-                .setItems(new CharSequence[]{"Rehacer igual", "Rehacer ambos (Word y folleto)", "Con otros ajustes"}, (d, w) -> {
+                .setItems(new CharSequence[]{"Rehacer igual", "Rehacer ambos (Word y folleto)", "Con otros ajustes", "Volver a escuchar la clase y rehacer"}, (d, w) -> {
                     if (w == 0) redo(null, null, -1);
                     else if (w == 1) { redoBoth = true; redo(null, null, -1); }
-                    else redoSettings(); }).show();
+                    else if (w == 2) redoSettings();
+                    else new Sheet(this).setTitle("Volver a escuchar la clase")
+                            .setMessage("Se transcribe otra vez todo el audio y luego se escriben el Word y el folleto. Sirve si la transcripción salió con partes repetidas o faltantes. Tarda más.")
+                            .setNegativeButton("Cancelar", null).setPositiveButton("Empezar", (x, y) -> { relisten = true; redoBoth = true; redo(null, null, -1); }).show();
+                }).show();
     }
 
     /** Different settings before writing again: what to redo, who writes, folleto design and page limit. */
@@ -1093,11 +1097,14 @@ public final class EditorialActivity extends Activity {
 
     /** Clears the chosen text (and its edits) and writes it again from the saved transcription. */
     /** "Ambos": the Word and the folleto are written again together. */
-    private boolean redoBoth;
+    private boolean redoBoth, relisten;
     private void redo(String writer, String designId, int pages) {
         final boolean both = redoBoth; redoBoth = false;
+        final boolean again = relisten; relisten = false;
         try {
             saveEdit();
+            // The class is listened to again: the old transcription (with its repeated stretches) goes.
+            if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); }
             boolean brief = both || briefShown();
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {

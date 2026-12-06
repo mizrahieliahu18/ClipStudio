@@ -125,7 +125,7 @@ final class GeminiWriter {
     static final class Line { final double start; final String text; Line(double s, String t) { start = s; text = t; } }
 
     /**
-     * Uploads the class audio (Files API), asks for a faithful transcription in 20-minute parts with
+     * Uploads the class audio (Files API), asks for a faithful transcription in 5-minute parts with
      * [mm:ss] marks, then deletes the file. Returns phrases with absolute times.
      */
     static java.util.List<Line> transcribe(Context c, String key, android.net.Uri audio, double duration, String terms, String language, YouTubeEngine.Status status) throws Exception {
@@ -174,12 +174,16 @@ final class GeminiWriter {
                 g.setRequestProperty("x-goog-api-key", key); g.setConnectTimeout(20000); g.setReadTimeout(30000);
                 file = new JSONObject(read(g));
             }
-            // 4) transcribe in 20-minute parts, so no answer is ever cut
+            // 4) transcribe in 5-minute parts: with 20-minute parts Gemini got into loops, writing the same sentences
+            // again and again for ten minutes (whole stretches of the class lost). A part that still repeats itself is
+            // asked again once, and repeated lines are dropped.
             java.util.List<Line> lines = new java.util.ArrayList<>();
-            int parts = (int) Math.max(1, Math.ceil(duration / 1200.0));
+            int parts = (int) Math.max(1, Math.ceil(duration / PART));
             for (int part = 0; part < parts; part++) {
                 if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Transcripción pausada.");
-                double a = part * 1200.0, b = Math.min(duration, a + 1200.0);
+                double a = part * PART, b = Math.min(duration, a + PART);
+                java.util.List<Line> got = null;
+                for (int attempt = 0; attempt < 2; attempt++) {
                 int pct = 10 + (int) (90.0 * part / parts);
                 status.set("Gemini está escuchando la clase · parte " + (part + 1) + " de " + parts + " (" + pct + "%)");
                 String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, SOLO la parte del audio desde " + clock(a) + " hasta " + clock(b) + ". "
@@ -193,12 +197,21 @@ final class GeminiWriter {
                         .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
                 String text = generateBody(key, body);
                 java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
+                java.util.List<Line> these = new java.util.ArrayList<>();
                 while (m.find()) {
                     double t = (m.group(1) == null ? 0 : Integer.parseInt(m.group(1)) * 3600) + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
                     if (t < a - 5 || t > b + 5) continue; // keep only this part
                     String line = m.group(4).trim();
-                    if (!line.isEmpty()) lines.add(new Line(t, line));
+                    if (!line.isEmpty()) these.add(new Line(t, line));
                 }
+                got = these;
+                if (!looping(these, a, b)) break;
+                status.set("Gemini se repitió en la parte " + (part + 1) + "; se vuelve a pedir (" + pct + "%)");
+                }
+                // Lines already said (in this part or the one before) are a loop, not the class: they go.
+                java.util.Set<String> said = new java.util.HashSet<>();
+                for (int k = Math.max(0, lines.size() - 40); k < lines.size(); k++) said.add(norm(lines.get(k).text));
+                for (Line l : got) if (said.add(norm(l.text)) || norm(l.text).length() < 12) lines.add(l);
             }
             if (lines.size() < 3) throw new java.io.IOException("Gemini no devolvió la transcripción.");
             return lines;
@@ -206,6 +219,19 @@ final class GeminiWriter {
             try { HttpURLConnection d = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/" + name).openConnection();
                 d.setRequestMethod("DELETE"); d.setRequestProperty("x-goog-api-key", key); d.getResponseCode(); } catch (Exception ignored) { }
         }
+    }
+
+    /** Five minutes of audio per request. */
+    private static final double PART = 300.0;
+    private static String norm(String t) { return t.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim(); }
+    /** A part that repeats its own lines, or stops long before its end, came back in a loop. */
+    private static boolean looping(java.util.List<Line> got, double a, double b) {
+        if (got.size() < 3) return b - a > 60;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        int repeated = 0;
+        for (Line l : got) { String n = norm(l.text); if (n.length() >= 12 && !seen.add(n)) repeated++; }
+        double reached = got.get(got.size() - 1).start;
+        return repeated > got.size() / 5 || (b - a > 120 && reached < a + (b - a) * .5);
     }
 
     private static String clock(double s) { int t = (int) s; return String.format(java.util.Locale.US, "%02d:%02d", t / 60, t % 60); }
