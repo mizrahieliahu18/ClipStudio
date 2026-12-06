@@ -9,12 +9,14 @@ import org.json.*;
 
 final class DraftStore {
     private final File folder;
+    private final Context context;
     /** Keys saved in their own fields; the rest go in the typed "x" extras. */
     private static final Set<String> FIXED = new HashSet<>(Arrays.asList("source", "start", "end", "caption", "youtube", "activeUrl",
             "clipTitle", "clipReason", "clipGroup", "openProjectName", "exportUri", "color", "style", "model", "position", "faceTracking",
             "font", "duration", "interrupted", "semanticResult", "suggestions"));
 
     DraftStore(Context context) {
+        this.context = context.getApplicationContext();
         folder = new File(context.getFilesDir(), "projects");
         folder.mkdirs();
     }
@@ -126,6 +128,8 @@ final class DraftStore {
 
     /** Removes a saved clip (its edits and subtitles). Exported MP4 files in the gallery are kept. */
     void delete(String name) {
+        // Kept in "Papelera y versiones" first: a deleted clip can be brought back.
+        History.keep(context, context.getFilesDir(), "projects/" + name + ".json", "eliminado");
         new android.util.AtomicFile(new File(folder, name + ".json")).delete();
     }
 }

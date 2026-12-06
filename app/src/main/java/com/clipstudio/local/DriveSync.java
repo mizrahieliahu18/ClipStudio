@@ -168,6 +168,7 @@ final class DriveSync {
     private final Context c;
     private final String token;
     private final File root;
+    private int conflicts;
     private DriveSync(Context c, String token) { this.c = c; this.token = token; this.root = c.getFilesDir(); }
 
     /** Relative paths of everything that travels between devices. */
@@ -195,6 +196,11 @@ final class DriveSync {
         paths.addAll(remote.keySet());
         paths.addAll(keys(state));
         int changed = 0;
+        // A listing from Drive that came back short (a dropped page, a hiccup) must not look like "deleted on the
+        // other device": if many files we had synced are suddenly missing there, nothing local is deleted this time.
+        int known = 0, gone = 0;
+        for (String path : keys(state)) if (allowed(path)) { known++; if (!remote.containsKey(path)) gone++; }
+        boolean deletionsOk = gone <= Math.max(3, known * 3 / 10);
         for (String path : paths) {
             if (!allowed(path)) continue;
             File file = new File(root, path);
@@ -208,9 +214,19 @@ final class DriveSync {
             switch (action) {
                 case NONE: continue;
                 case UPLOAD:
+                    // Both changed and this device's version wins: the other one is kept too, never just overwritten.
+                    if (r != null && s != null && !r.optString("modifiedTime").equals(s.optString("remote", null))) {
+                        File other = new File(c.getCacheDir(), "sync-other");
+                        try { download(r.getString("id"), other); History.keepFile(c, path, other, "conflicto"); conflicts++; }
+                        catch (Exception ignored) { } finally { other.delete(); }
+                    }
                     r = upload(path, file, r == null ? null : r.optString("id"));
                     break;
                 case DOWNLOAD:
+                    // Both devices changed it: the version that loses is kept in "Papelera y versiones".
+                    boolean conflict = s != null && local >= 0 && local != s.optLong("local", -1);
+                    if (local >= 0) History.keep(c, root, path, conflict ? "conflicto" : "reemplazado");
+                    if (conflict) conflicts++;
                     download(r.getString("id"), file);
                     break;
                 case MERGE:
@@ -221,6 +237,9 @@ final class DriveSync {
                     r = upload(path, file, r.getString("id"));
                     break;
                 case DELETE_LOCAL:
+                    if (!deletionsOk) continue;
+                    // Deleted on the other device: kept here in "Papelera y versiones" before it goes.
+                    History.keep(c, root, path, "eliminado");
                     file.delete();
                     File parent = file.getParentFile();
                     if (path.startsWith("editorial/") && parent != null) wipe(parent);
@@ -241,6 +260,8 @@ final class DriveSync {
         }
         writeState(state);
         importPrefs();
+        if (conflicts > 0) Notices.add(c, "conflict-" + System.currentTimeMillis(), "Sincronización",
+                conflicts + (conflicts == 1 ? " cambio hecho" : " cambios hechos") + " en los dos aparatos a la vez. Se guardó la otra versión en Ajustes · Papelera y versiones.", false, null);
         return changed;
     }
 

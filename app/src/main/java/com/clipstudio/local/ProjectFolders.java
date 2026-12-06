@@ -300,7 +300,11 @@ final class ProjectFolders {
             drafts.delete(name);
             thumbFile(c, "clip-" + name).delete();
         }
-        for (EditorialProject.Summary p : EditorialProject.summaries(c)) if (key(p.key).equals(f.key())) wipe(p.folder);
+        for (EditorialProject.Summary p : EditorialProject.summaries(c)) if (key(p.key).equals(f.key())) {
+            History.keep(c, c.getFilesDir(), "editorial/" + p.folder.getName() + "/project.json", "eliminado");
+            wipe(p.folder);
+        }
+        History.keep(c, c.getFilesDir(), "folders.json", "eliminado");
         thumbFile(c, "folder-" + f.key()).delete();
         List<Folder> list = read(c);
         list.removeIf(x -> x.id.equals(f.id) || x.key().equals(f.key()));

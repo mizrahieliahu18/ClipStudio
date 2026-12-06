@@ -78,6 +78,8 @@ final class EditorialProject {
 
     /** Deletes the Word ("full") or the folleto ("brief") with its edits; the transcription stays for "Rehacer". */
     void clearOutput(String output) throws Exception {
+        // The Word or folleto deleted is kept in "Papelera y versiones" first.
+        History.keep(context, context.getFilesDir(), "editorial/" + folder.getName() + "/project.json", "eliminado");
         if ("brief".equals(output)) { state.put("brief", ""); state.put("briefs", new JSONArray()); state.remove("briefEdited"); }
         else { state.put("full", ""); state.put("drafts", new JSONArray()); state.remove("fullEdited"); }
         save();

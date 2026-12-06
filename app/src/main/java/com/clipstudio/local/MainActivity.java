@@ -474,6 +474,9 @@ public class MainActivity extends Activity {
         syncRow=(LinearLayout)sync.getChildAt(sync.getChildCount()-1);
         paintSync(null);
         StudioUi.item(sync,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",this::backupMenu);
+        // Nothing is lost for good: what sync replaced or deleted, and what you deleted, can be brought back.
+        LinearLayout trash=StudioUi.section(settingsPage,"Papelera y versiones","Clips, Word, folletos y proyectos borrados o reemplazados por la sincronización (60 días).");
+        StudioUi.item(trash,"Ver y recuperar","Toca uno para volverlo a poner",this::showHistory);
         LinearLayout about=StudioUi.section(settingsPage,"Versión","Derashtudio se actualiza solo.");
         StudioUi.item(about,"Buscar actualización","Tienes la versión "+Updater.installedName(this)+".",()->Updater.check(this,true));
 
@@ -772,6 +775,30 @@ public class MainActivity extends Activity {
             .setNegativeButton("Borrar todos",(x,w)->{Notices.clear(this);paintBell();}).setPositiveButton("Cerrar",null);
         sheet[0].show();
     }
+    /** "Papelera y versiones": newest first; one tap (and a yes) puts that copy back. */
+    private void showHistory(){
+        java.util.List<History.Entry> all=History.all(this);
+        if(all.isEmpty()){Snack.show(this,"No hay nada en la papelera.",null,null);return;}
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        final Sheet[] sheet=new Sheet[1];
+        java.text.DateFormat when=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT);
+        for(History.Entry e:all){
+            String why=e.why.equals("eliminado")?"Borrado":e.why.equals("conflicto")?"Otra versión (cambiado en dos aparatos)":e.why.equals("antes")?"Antes de recuperar":"Reemplazado al sincronizar";
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(14),dp(12),dp(14),dp(12));
+            row.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,12));
+            TextView t=new TextView(this);t.setText(e.name);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));row.addView(t);
+            TextView d=new TextView(this);d.setText(why+" · "+when.format(new java.util.Date(e.when)));d.setTextSize(13);d.setTextColor(StudioUi.MUTED);row.addView(d);
+            row.setOnClickListener(v->new Sheet(this).setTitle("¿Recuperar?").setMessage(e.name+"\n\nVuelve a quedar como estaba entonces. Lo que hay ahora se guarda aquí mismo, por si acaso.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Recuperar",(x,y)->{
+                    try{History.restore(this,e);if(sheet[0]!=null)sheet[0].dismiss();Snack.show(this,"Recuperado.",null,null);quietSync(true);showFolders();}
+                    catch(Exception ex){note("No se pudo recuperar: "+ex.getMessage());}}).show());
+            StudioUi.pressable(row);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);box.addView(row,rp);
+        }
+        ScrollView sc=new ScrollView(this);sc.addView(box);
+        sheet[0]=new Sheet(this).setTitle("Papelera y versiones").setView(sc).setPositiveButton("Cerrar",null);sheet[0].show();
+    }
+
     /** Where a finished job's notice leads: its Word or folleto, or its project. */
     private void openJob(org.json.JSONObject d){
         String kind=d.optString("kind");
