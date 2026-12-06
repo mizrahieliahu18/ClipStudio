@@ -219,7 +219,20 @@ public class MainActivity extends Activity {
             if (working) { new Sheet(this).setTitle("¿Cancelar?").setMessage("Se detiene lo que se está haciendo en esta pantalla. Lo guardado no se pierde.")
                     .setNegativeButton("Seguir esperando", null).setPositiveButton("Cancelar", (d, w) -> cancelTask()).show(); return; }
             ProcessingJob pj = ProcessingJob.read(this); if (ProcessingService.running || (pj != null && pj.pending())) jobMenu(); });
-        brandMark=StudioUi.wordmark(this, 34);layout.addView(brandMark);
+        brandMark=StudioUi.wordmark(this, 34);
+        // The name, and at its right the bell with how many notices are waiting.
+        brandHeader=new LinearLayout(this);brandHeader.setGravity(Gravity.CENTER_VERTICAL);
+        brandHeader.addView(brandMark,new LinearLayout.LayoutParams(0,-2,1));
+        FrameLayout bell=new FrameLayout(this);bell.setContentDescription("Avisos");
+        ImageView bellIcon=new ImageView(this);bellIcon.setImageResource(R.drawable.ic_bell);bellIcon.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.TEXT));
+        bellIcon.setPadding(dp(10),dp(10),dp(10),dp(10));bell.addView(bellIcon,new FrameLayout.LayoutParams(dp(48),dp(48)));
+        bellBadge=new TextView(this);bellBadge.setTextSize(11);bellBadge.setTextColor(0xffffffff);bellBadge.setGravity(Gravity.CENTER);
+        bellBadge.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));bellBadge.setBackground(StudioUi.shape(this,StudioUi.ALERT,0,10));
+        bellBadge.setPadding(dp(5),0,dp(5),0);bellBadge.setMinWidth(dp(20));
+        bell.addView(bellBadge,new FrameLayout.LayoutParams(-2,dp(20),Gravity.TOP|Gravity.END));
+        bell.setOnClickListener(v->showNotices());StudioUi.pressable(bell);
+        brandHeader.addView(bell,new LinearLayout.LayoutParams(dp(52),dp(52)));
+        layout.addView(brandHeader);bellView=bell;paintBell();
         String[] sections={"Inicio","Proyectos","Ajustes"};
         int[] icons={R.drawable.ic_tab_home,R.drawable.ic_tab_projects,R.drawable.ic_tab_settings};
         for(int n=0;n<sections.length;n++){
@@ -706,7 +719,8 @@ public class MainActivity extends Activity {
             StudioUi.rowDetail(continueRow,activeTitle==null||activeTitle.isEmpty()?"Último clip abierto":activeTitle);refreshPending();}
         if(target==homePage)refreshRecent();
         if(editStage!=null)editStage.setVisibility(target==editPage?android.view.View.VISIBLE:android.view.View.GONE);
-        if(brandMark!=null)brandMark.setVisibility(target==editPage?android.view.View.GONE:android.view.View.VISIBLE);
+        if(brandHeader!=null)brandHeader.setVisibility(target==editPage?android.view.View.GONE:android.view.View.VISIBLE);
+        if(bellView!=null){bellView.setVisibility(target==homePage?android.view.View.VISIBLE:android.view.View.INVISIBLE);paintBell();}
         if(target!=editPage&&player!=null)player.pause();
         if(target!=resultsPage&&captionStudio!=null)captionStudio.stop();
         if(target==editPage&&ready)loadWaveform();
@@ -714,38 +728,57 @@ public class MainActivity extends Activity {
         applyContentWidth();
         floatPreview();
     }
-    /** "Tu Word de … está listo · Abrir": stays on Inicio until opened or dismissed. */
+    /** A finished job goes to the bell (once): what it was, in bold, and what happened under it. */
     private void paintReady(ProcessingJob j){
-        if(readyCard==null)return;
-        String ack=getSharedPreferences("home",MODE_PRIVATE).getString("readyAck","");
-        boolean done=j!=null&&"done".equals(j.data.optString("state"))&&!j.id.equals(ack);
-        if(!done){readyCard.setVisibility(android.view.View.GONE);return;}
-        readyCard.removeAllViews();readyCard.setGravity(Gravity.CENTER_VERTICAL);
-        readyCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,StudioUi.ACCENT,18));readyCard.setPadding(dp(16),dp(14),dp(8),dp(14));
-        String kind=j.data.optString("kind"),name=j.data.optString("title",j.data.optString("projectName",""));
-        String what=kind.equals("word")?"Tu Word":"Tus clips";
-        if(kind.equals("batch")){boolean c=j.data.optBoolean("wantClips",true),w=j.data.optBoolean("wantWord",true),b=j.data.optBoolean("brief");
-            what=c&&(w||b)?"Tus clips y tu "+(w?"Word":"folleto"):c?"Tus clips":w&&b?"Tu Word y tu folleto":w?"Tu Word":"Tu folleto";}
-        final boolean single=what.startsWith("Tu ")&&!what.contains(" y ");
-        android.view.View dot=new android.view.View(this);StudioUi.mark(dot,true);readyCard.addView(dot,new LinearLayout.LayoutParams(dp(32),dp(32)));
-        LinearLayout t=new LinearLayout(this);t.setOrientation(LinearLayout.VERTICAL);t.setPadding(dp(12),0,dp(8),0);
-        TextView a=new TextView(this);a.setText(what+(name.isEmpty()?"":" de "+name)+(single?" está listo":" están listos"));
-        a.setTextSize(15);a.setTextColor(StudioUi.TEXT);a.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));a.setMaxLines(2);t.addView(a);
-        TextView b=new TextView(this);b.setText("Toca para abrir");b.setTextSize(13);b.setTextColor(StudioUi.MUTED);t.addView(b);
-        readyCard.addView(t,new LinearLayout.LayoutParams(0,-2,1));
-        TextView x=new TextView(this);x.setText("✕");x.setTextSize(16);x.setTextColor(StudioUi.MUTED);x.setGravity(Gravity.CENTER);
-        x.setContentDescription("Descartar");x.setOnClickListener(v->{getSharedPreferences("home",MODE_PRIVATE).edit().putString("readyAck",j.id).apply();readyCard.setVisibility(android.view.View.GONE);});
-        readyCard.addView(x,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        readyCard.setOnClickListener(v->{
-            getSharedPreferences("home",MODE_PRIVATE).edit().putString("readyAck",j.id).apply();readyCard.setVisibility(android.view.View.GONE);
-            if((kind.equals("word")||(kind.equals("batch")&&!j.data.optBoolean("wantClips",true)))&&!j.data.optString("editorialFolder").isEmpty()){Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));
-                if(!j.data.optBoolean("wantWord",true)&&j.data.optBoolean("brief"))i.putExtra("completedOutput","brief");startActivity(i);}
-            else{String src=j.data.optString("url").isEmpty()?j.data.optString("local"):j.data.optString("url");
-                for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(f.key().equals(ProjectFolders.key(src))){showFolder(f);return;}
-                showFolders();}
-        });
-        StudioUi.pressable(readyCard);
-        if(readyCard.getVisibility()!=android.view.View.VISIBLE){readyCard.setVisibility(android.view.View.VISIBLE);StudioUi.enter(readyCard,true);}
+        if(readyCard!=null)readyCard.setVisibility(android.view.View.GONE);
+        if(j==null||!"done".equals(j.data.optString("state")))return;
+        // It finished after all: its old error notice no longer applies.
+        for(int k=0;k<Notices.all(this).length();k++)if(("err-"+j.id).equals(Notices.all(this).optJSONObject(k).optString("id"))){Notices.remove(this,"err-"+j.id);break;}
+        if(!j.data.optString("kind").equals("redo")){
+            String text=cleanSummary(j.data.optString("message"));
+            Notices.add(this,"done-"+j.id,jobLabel(j.data),(text.isEmpty()?"Listo":text)+" · toca para abrir",false,j.data);
+        }
+        paintBell();
+    }
+    private void paintBell(){
+        if(bellBadge==null)return;int n=Notices.count(this);
+        bellBadge.setVisibility(n>0?android.view.View.VISIBLE:android.view.View.GONE);bellBadge.setText(n>9?"9+":String.valueOf(n));
+    }
+    /** The notices: newest first; opening one takes you there and clears it; "Borrar todos" clears the list. */
+    private void showNotices(){
+        org.json.JSONArray list=Notices.all(this);
+        if(list.length()==0){Snack.show(this,"No tienes avisos.",null,null);return;}
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        final Sheet[] sheet=new Sheet[1];
+        for(int i=0;i<list.length();i++){
+            org.json.JSONObject n=list.optJSONObject(i);if(n==null)continue;
+            boolean error=n.optBoolean("error");
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(14),dp(12),dp(14),dp(12));
+            row.setBackground(StudioUi.shape(this,error?(StudioUi.LIGHT?0xffffecec:0xff3a1416):StudioUi.SURFACE_HI,error?StudioUi.ALERT:0,12));
+            TextView t=new TextView(this);t.setText(n.optString("title"));t.setTextSize(15);t.setTextColor(error?StudioUi.ALERT:StudioUi.TEXT);
+            t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));row.addView(t);
+            TextView d=new TextView(this);d.setText(n.optString("text"));d.setTextSize(13);d.setTextColor(error?StudioUi.ALERT:StudioUi.MUTED);d.setPadding(0,dp(3),0,0);row.addView(d);
+            final String id=n.optString("id");final org.json.JSONObject job=n.optJSONObject("job");
+            row.setOnClickListener(v->{Notices.remove(this,id);paintBell();if(sheet[0]!=null)sheet[0].dismiss();
+                if(error){ProcessingJob pj=ProcessingJob.read(this);if(pj!=null&&pj.pending())jobMenu();}else if(job!=null)openJob(job);});
+            StudioUi.pressable(row);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);box.addView(row,rp);
+        }
+        ScrollView sc=new ScrollView(this);sc.addView(box);
+        sheet[0]=new Sheet(this).setTitle("Avisos").setView(sc)
+            .setNegativeButton("Borrar todos",(x,w)->{Notices.clear(this);paintBell();}).setPositiveButton("Cerrar",null);
+        sheet[0].show();
+    }
+    /** Where a finished job's notice leads: its Word or folleto, or its project. */
+    private void openJob(org.json.JSONObject d){
+        String kind=d.optString("kind");
+        if((kind.equals("word")||(kind.equals("batch")&&!d.optBoolean("wantClips",true)))&&!d.optString("editorialFolder").isEmpty()){
+            Intent i=new Intent(this,EditorialActivity.class);i.putExtra("completedFolder",d.optString("editorialFolder"));
+            if(d.optBoolean("brief")&&(!d.optBoolean("wantWord",true)||!d.has("wantWord")&&kind.equals("word")))i.putExtra("completedOutput","brief");
+            startActivity(i);return;}
+        String src=d.optString("url").isEmpty()?d.optString("local"):d.optString("url");
+        for(ProjectFolders.Folder f:ProjectFolders.all(this,drafts))if(f.key().equals(ProjectFolders.key(src))){showFolder(f);return;}
+        showFolders();
     }
 
     /** The one big invitation: soft teal glow, three clip frames, one clear button. */
@@ -1092,6 +1125,7 @@ public class MainActivity extends Activity {
         else if(!working){progressPanel.busy(false);progressPanel.clearStopped();progressPanel.cancelVisible(false);}
         if(state.equals("error")&&!working&&!("err"+j.id+j.data.optString("message")).equals(lastErrorShown)){
             lastErrorShown="err"+j.id+j.data.optString("message");
+            Notices.add(this,"err-"+j.id,jobLabel(j.data),"Se detuvo por un error: "+message.replace(" · Puedes reanudar desde Inicio.","")+" · toca para reanudar",true,j.data);paintBell();
             Popup.show(this,false,"Se detuvo por un error",message.replace(" · Puedes reanudar desde Inicio.",""),"Reanudar",
                     ()->{try{startProcessing();}catch(Exception e){note(e.getMessage());}},"Después",null);
         }
@@ -1704,7 +1738,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView[] editTabs;
-    private TextView brandMark;
+    private TextView brandMark,bellBadge;private LinearLayout brandHeader;private android.view.View bellView;
     private LinearLayout editRow;
     private void layoutEditRow(){
         if(editRow==null)return;
