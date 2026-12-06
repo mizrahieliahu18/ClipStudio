@@ -1629,15 +1629,38 @@ public class MainActivity extends Activity {
     private void documentRow(ProjectFolders.Folder f,String output,String title,String what){
         EditorialProject doc=ProjectFolders.document(this,f,output);
         boolean ready=doc!=null&&!doc.text(output).trim().isEmpty();
-        String detail=ready?"Listo · toca para abrir":what+" · toca para crearlo";
+        // Being made (or redone) right now, or waiting in line: say so, and opening it shows the progress.
+        int making=makingNow(f,output);
+        String detail=making==1?"Se está haciendo · toca para ver el avance":making==2?"En la fila · se hace después":ready?"Listo · toca para abrir":what+" · toca para crearlo";
         StudioUi.add(folderPage,StudioUi.row(this,title,detail,()->{
             if(working)return;
+            if(making==1){startActivity(new Intent(this,EditorialActivity.class));return;}
+            if(making==2){jobMenu();return;}
             Intent intent=new Intent(this,EditorialActivity.class);
             intent.putExtra("dictionary",getPreferences(MODE_PRIVATE).getString("dictionary",""));
             if(ready){intent.putExtra("completedFolder",doc.folder.getName());intent.putExtra("completedOutput",output);}
             else{if(ProjectFolders.youtubeId(f.source)!=null)intent.putExtra("url",f.source);intent.putExtra("title",f.name);intent.putExtra("output",output);}
             startActivity(intent);
         }));
+    }
+
+    /** 1 = this class's Word/folleto is being made now, 2 = it waits in line, 0 = neither. */
+    private int makingNow(ProjectFolders.Folder f,String output){
+        ProcessingJob j=ProcessingJob.read(this);
+        if(j!=null&&(ProcessingService.running||j.pending())&&makes(j.data,f,output))return 1;
+        org.json.JSONArray q=ProcessingJob.queue(this);
+        for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);if(o!=null&&makes(o,f,output))return 2;}
+        return 0;
+    }
+    private static boolean makes(org.json.JSONObject d,ProjectFolders.Folder f,String output){
+        String kind=d.optString("kind");
+        if(!kind.equals("word")&&!kind.equals("batch"))return false;
+        String src=d.optString("url").isEmpty()?d.optString("local"):d.optString("url");
+        if(src.isEmpty()||!ProjectFolders.key(src).equals(f.key()))return false;
+        boolean brief=d.optBoolean("brief");
+        if(output.equals("brief"))return brief;
+        // The Word: every Word job, except a folleto alone.
+        return kind.equals("batch")?d.optBoolean("wantWord",true):!(brief&&!d.has("wantWord"));
     }
 
     /** Three-dot button: 44dp tap target, quiet until pressed. */

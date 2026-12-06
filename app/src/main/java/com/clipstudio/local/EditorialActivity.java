@@ -694,8 +694,12 @@ public final class EditorialActivity extends Activity {
         if(ProcessingService.running&&docOpen){
             int pct=j.data.optInt("overallPercent",-1);
             String low=j.data.optString("message").toLowerCase(java.util.Locale.ROOT);
-            String what=j.data.optBoolean("brief")||low.contains("folleto")?"Haciendo el folleto":"Trabajando en otra clase";
-            progressPanel.busy(true);progressPanel.show(what+"…"+(pct>=0?" "+pct+"%":""),pct);inlineJob=j.id;return;
+            // What is really happening now (the Word is written before the folleto), how far, and the time left.
+            String what=low.contains("folleto")?"Haciendo el folleto":low.contains("redact")?"Redactando el Word":low.contains("escuch")||low.contains("transcrib")?"Escuchando la clase":"Trabajando";
+            java.util.regex.Matcher sm=java.util.regex.Pattern.compile("\\((\\d{1,3})%\\)").matcher(j.data.optString("message"));
+            String step=sm.find()?" (este paso "+sm.group(1)+"%)":"";
+            String eta=j.data.optString("eta","");
+            progressPanel.busy(true);progressPanel.show(what+(pct>=0?" · "+pct+"%":"")+step+(eta.isEmpty()?"":" · "+eta),pct);inlineJob=j.id;return;
         }
         if(inlineJob!=null&&!ProcessingService.running){
             progressPanel.busy(false);
@@ -1057,10 +1061,12 @@ public final class EditorialActivity extends Activity {
         if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar la transcripción."); return; }
         new Sheet(this).setTitle("Rehacer el " + what())
                 .setMessage("Se vuelve a escribir a partir de la misma clase; no se transcribe otra vez.")
-                .setItems(new CharSequence[]{"Rehacer igual", "Rehacer ambos (Word y folleto)", "Con otros ajustes"}, (d, w) -> {
-                    if (w == 0) redo(null, null, -1);
-                    else if (w == 1) { redoBoth = true; redo(null, null, -1); }
-                    else redoSettings();
+                .setItems(new CharSequence[]{"Con los mismos ajustes", "Con otros ajustes"}, (d, w) -> {
+                    if (w == 1) { redoSettings(); return; }
+                    // What to redo, asked in the middle of the screen.
+                    String one = briefShown() ? "Solo el folleto" : "Solo el Word";
+                    Popup.show(this, true, "¿Qué rehago?", "El folleto se escribe a partir del Word.",
+                            "Word y folleto", () -> { redoBoth = true; redo(null, null, -1); }, one, () -> redo(null, null, -1));
                 }).show();
     }
 
