@@ -401,14 +401,14 @@ final class EditorialProject {
                     StringBuilder all = new StringBuilder();
                     JSONArray bl = state.getJSONArray("blocks");
                     for (int i = 0; i < bl.length(); i++) all.append(prose(bl.getJSONObject(i).optString("raw"))).append("\n\n");
-                    status.set("Redactando el Word con Gemini…");
-                    full = clean(GeminiWriter.full(geminiKey, all.toString(), glossary(),
-                            WritingStyle.get(context) + "\n" + WordFeedback.hints(context), state.optString("title"), language()));
+                    final String source = all.toString();
+                    full = clean(ticking(status, "Redactando el Word con Gemini", () -> GeminiWriter.full(geminiKey, source, glossary(),
+                            WritingStyle.get(context) + "\n" + WordFeedback.hints(context), state.optString("title"), language())));
                     state.put("full", full); state.put("writer", "gemini"); save();
                 }
                 if (!brief) return full;
-                status.set("Preparando el folleto con Gemini…");
-                String b = clean(GeminiWriter.brief(geminiKey, full, language(), briefWords()));
+                final String written = full;
+                String b = clean(ticking(status, "Preparando el folleto con Gemini", () -> GeminiWriter.brief(geminiKey, written, language(), briefWords())));
                 state.put("brief", b); save();
                 return b;
             } catch (java.util.concurrent.CancellationException e) { throw e; }
@@ -541,6 +541,27 @@ final class EditorialProject {
     }
 
     /** Most words the folleto may have, from Ajustes › Diseño del folleto (0 = no limit). */
+    /**
+     * Gemini answers in one go (one to several minutes, with nothing to count meanwhile): the status says how long it
+     * has been writing every 15 s, so the screen never sits on the same frozen line.
+     */
+    private static String ticking(YouTubeEngine.Status status, String what, java.util.concurrent.Callable<String> call) throws Exception {
+        long t0 = System.currentTimeMillis();
+        status.set(what + "…");
+        java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread tick = new Thread(() -> {
+            while (!done.get()) {
+                try { Thread.sleep(15000); } catch (InterruptedException e) { return; }
+                if (done.get()) return;
+                long s = (System.currentTimeMillis() - t0) / 1000;
+                try { status.set(what + " · lleva " + (s < 60 ? s + " s" : (s / 60) + " min " + (s % 60 < 10 ? "0" : "") + (s % 60) + " s") + " (suele tardar de 1 a 5 min)"); }
+                catch (Exception ignored) { }
+            }
+        }, "gemini-tick");
+        tick.setDaemon(true); tick.start();
+        try { return call.call(); } finally { done.set(true); tick.interrupt(); }
+    }
+
     private int briefWords() {
         BookletDesign.Design d = BookletDesign.load(context, state.optString("design"));
         return d.maxPages <= 0 ? 0 : Math.round(d.maxPages * d.wordsPerPage() * 0.85f);

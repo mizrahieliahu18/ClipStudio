@@ -94,6 +94,9 @@ public final class EditorialActivity extends Activity {
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.topMargin = StudioUi.dp(this, 22); layout.addView(choices, cp);
         output = new StudioUi.Picker(this, null, new String[]{"Documento completo", "Folleto semanal"}); layout.addView(output); controls.add(output);
         if ("brief".equals(getIntent().getStringExtra("output"))) output.setSelection(1);
+        // Opened to create a Word or folleto (not to watch a job): the form shows even while another job runs; what you
+        // start then waits in line. It used to show the other job's loading screen instead.
+        if (getIntent().hasExtra("output") && getIntent().getStringExtra("completedFolder") == null) newWhileBusy = true;
         java.util.function.IntConsumer outputPills = StudioUi.choice(choices, "Qué quieres", "El documento completo de la clase, o el folleto corto.",
                 new String[]{"Documento completo", "Folleto"}, output.getSelectedItemPosition(), i -> {
                     output.setSelection(i);
@@ -706,7 +709,7 @@ public final class EditorialActivity extends Activity {
             }
         }
         if(ProcessingService.running&&newWhileBusy){int pct=j.data.optInt("overallPercent",-1);progressPanel.busy(true);
-            progressPanel.show("Trabajando en otra clase…"+(pct>=0?" "+pct+"%":""),pct);return;}
+            progressPanel.show("Hay una tarea en curso"+(pct>=0?" ("+pct+"%)":"")+" · lo que pidas aquí queda en la fila",pct);return;}
         // The folleto open while only the Word is being redone: the folleto is not touched, so it is shown as it is.
         if(ProcessingService.running&&!j.data.optBoolean("brief")&&briefShown()&&project!=null&&!editedText(project,"brief").trim().isEmpty()){
             int pct=j.data.optInt("overallPercent",-1);
