@@ -1057,13 +1057,10 @@ public final class EditorialActivity extends Activity {
         if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar la transcripción."); return; }
         new Sheet(this).setTitle("Rehacer el " + what())
                 .setMessage("Se vuelve a escribir a partir de la misma clase; no se transcribe otra vez.")
-                .setItems(new CharSequence[]{"Rehacer igual", "Rehacer ambos (Word y folleto)", "Con otros ajustes", "Volver a escuchar la clase y rehacer"}, (d, w) -> {
+                .setItems(new CharSequence[]{"Rehacer igual", "Rehacer ambos (Word y folleto)", "Con otros ajustes"}, (d, w) -> {
                     if (w == 0) redo(null, null, -1);
                     else if (w == 1) { redoBoth = true; redo(null, null, -1); }
-                    else if (w == 2) redoSettings();
-                    else new Sheet(this).setTitle("Volver a escuchar la clase")
-                            .setMessage("Se transcribe otra vez todo el audio y luego se escriben el Word y el folleto. Sirve si la transcripción salió con partes repetidas o faltantes. Tarda más.")
-                            .setNegativeButton("Cancelar", null).setPositiveButton("Empezar", (x, y) -> { relisten = true; redoBoth = true; redo(null, null, -1); }).show();
+                    else redoSettings();
                 }).show();
     }
 
@@ -1097,10 +1094,28 @@ public final class EditorialActivity extends Activity {
 
     /** Clears the chosen text (and its edits) and writes it again from the saved transcription. */
     /** "Ambos": the Word and the folleto are written again together. */
-    private boolean redoBoth, relisten;
+    private boolean redoBoth;
+    /** The transcription repeats itself: the same sentences in several parts (a loop, not the class). */
+    private static boolean repeats(org.json.JSONArray blocks) {
+        if (blocks == null || blocks.length() < 4) return false;
+        java.util.Map<String, Integer> count = new java.util.HashMap<>();
+        int lines = 0, dup = 0;
+        for (int i = 0; i < blocks.length(); i++) {
+            org.json.JSONObject b = blocks.optJSONObject(i);
+            if (b == null) continue;
+            for (String l : b.optString("raw").split("\\r?\\n")) {
+                String n = l.replaceAll("\\[[^\\]]*\\]", "").toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+                if (n.length() < 25) continue;
+                lines++;
+                if (count.merge(n, 1, Integer::sum) > 1) dup++;
+            }
+        }
+        return lines > 0 && dup > Math.max(3, lines / 12);
+    }
     private void redo(String writer, String designId, int pages) {
         final boolean both = redoBoth; redoBoth = false;
-        final boolean again = relisten; relisten = false;
+        // A transcription with repeated stretches (Gemini looping) is not reused: the class is listened to again.
+        final boolean again = repeats(project.state.optJSONArray("blocks"));
         try {
             saveEdit();
             // The class is listened to again: the old transcription (with its repeated stretches) goes.
