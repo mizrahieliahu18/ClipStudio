@@ -154,6 +154,8 @@ final class FaceCrop implements MatrixTransformation {
     }
 
     float zoom() { return zoom; }
+    /** The closeness you chose with the box (wins over the automatic one). */
+    FaceCrop zoom(float z) { if (z > 0) zoom = Math.max(1f, Math.min(2f, z)); return this; }
     /** Face height at this moment (0..1), for the preview. */
     float yAt(long timeUs) {
         int i = 0;

@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
                 if (!seeking) timeline.setProgress(position);
                 if (previewTrack != null && faceTracking.isChecked())
                 {long at = Math.max(0, (long) (position - seconds(start) * 1000)) * 1000L;
-                    player.setFocus(previewTrack.xAt(at), previewTrack.yAt(at), previewTrack.zoom());}
+                    player.setFocus(previewTrack.xAt(at), previewTrack.yAt(at), look.zoom > 0 ? look.zoom : previewTrack.zoom());}
                 if(waveform!=null)waveform.position(position/1000.0);
                 // Running clock with tenths, in the same time as the Inicio / Fin boxes: pause and read the exact second.
                 playTime.setText(clockFine(position / 1000.0));
@@ -2032,7 +2032,7 @@ public class MainActivity extends Activity {
                         if(isDestroyed())return;
                         if(f==null||f.getWidth()<=f.getHeight()){transcribe();return;}
                         showPersonPicker(f,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla","El clip se centra en ella. Después se rehacen los subtítulos.",
-                            x->{look.frameX=x;look.frameY=lastPickedY;player.setFocus(x,look.frameY);faceTracking.setChecked(true);paintPersonRow();lookChanged();transcribe();},this::transcribe);
+                            x->{look.frameX=x;look.frameY=lastPickedY;look.zoom=lastPickedZoom;applyFocus();faceTracking.setChecked(true);paintPersonRow();lookChanged();transcribe();},this::transcribe);
                     });
                 });
             }).show();
@@ -2516,7 +2516,7 @@ public class MainActivity extends Activity {
     private final Bundle carried=new Bundle();
     private static final String[] CARRY={"segA","segB"};
     private void loadSource(Uri uri, Bundle state) {
-        if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); look.frameX = -1; look.frameY = -1; player.setFocus(-1, -1); }
+        if (state == null) { clipYoutube = null; clipOrigin = null; canonicalSource = null; sourceOffset = 0; fragmentUri = null; carried.clear(); look.frameX = -1; look.frameY = -1; look.zoom = -1; player.setFocus(-1, -1); }
         waveformVersion++;lastExportUri=null;
         source = uri;
         ready = false;
@@ -2570,51 +2570,89 @@ public class MainActivity extends Activity {
     private void showPersonPicker(android.graphics.Bitmap frame){
         showPersonPicker(frame,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla",
             "El clip vertical se centra en ella. Con «Seguir a la persona» encendido, el cuadro la sigue a ella y no a otras caras.",
-            x->{look.frameX=x;look.frameY=lastPickedY;player.setFocus(x,look.frameY);faceTracking.setChecked(true);paintPersonRow();lookChanged();},null);
+            x->{look.frameX=x;look.frameY=lastPickedY;look.zoom=lastPickedZoom;applyFocus();faceTracking.setChecked(true);paintPersonRow();lookChanged();},null);
     }
     private void showPersonPicker(android.graphics.Bitmap one,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
         showPersonPicker(java.util.Collections.singletonList(one),start,title,message,done,skip);
     }
     /** Several pictures: "Otra imagen" moves to the next moment of the class (for intros where the person is not seen yet). */
     private void showPersonPicker(java.util.List<android.graphics.Bitmap> frames,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
+        // The box: drag it to the person, pinch (or − / +) to choose how close. It starts where the app suggests.
         final float[] sel={start};final int[] at={0};
+        float faceY=FaceCrop.faceYNear(frames.get(0),start);
+        final float[] zoom={look.zoom>0?look.zoom:FaceCrop.zoomFor(faceY)};
+        final float[] cy={faceY>=0?faceY+FaceCrop.HEADROOM/zoom[0]:.5f};
         final Runnable refill=morePictures;morePictures=null;
+        final TextView closeness=new TextView(this);
         android.view.View pick=new android.view.View(this){
             final android.graphics.Paint shade=new android.graphics.Paint(),line=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             {shade.setColor(0x99000000);line.setStyle(android.graphics.Paint.Style.STROKE);line.setStrokeWidth(dp(3));line.setColor(StudioUi.ACCENT);}
+            final android.view.ScaleGestureDetector pinch=new android.view.ScaleGestureDetector(getContext(),new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
+                @Override public boolean onScale(android.view.ScaleGestureDetector d){setZoom(zoom[0]*d.getScaleFactor());return true;}});
+            float lastX,lastY;
             @Override protected void onMeasure(int w,int h){android.graphics.Bitmap frame=frames.get(at[0]);int width=MeasureSpec.getSize(w);setMeasuredDimension(width,Math.round(width*frame.getHeight()/(float)frame.getWidth()));}
             @Override protected void onDraw(android.graphics.Canvas c){
                 android.graphics.Bitmap frame=frames.get(at[0]);
                 int w=getWidth(),h=getHeight();
                 c.drawBitmap(frame,null,new android.graphics.Rect(0,0,w,h),null);
-                // What the vertical clip keeps: a 9:16 box the height of the picture, around the chosen person.
-                float bw=Math.min(w,h*9f/16f),cx=Math.max(bw/2,Math.min(w-bw/2,sel[0]*w));
-                c.drawRect(0,0,cx-bw/2,h,shade);c.drawRect(cx+bw/2,0,w,h,shade);
-                c.drawRoundRect(cx-bw/2+dp(2),dp(2),cx+bw/2-dp(2),h-dp(2),dp(8),dp(8),line);
+                float bh=h/zoom[0],bw=Math.min(w,bh*9f/16f);
+                float x0=Math.max(0,Math.min(w-bw,sel[0]*w-bw/2)),y0=Math.max(0,Math.min(h-bh,cy[0]*h-bh/2));
+                c.drawRect(0,0,w,y0,shade);c.drawRect(0,y0+bh,w,h,shade);c.drawRect(0,y0,x0,y0+bh,shade);c.drawRect(x0+bw,y0,w,y0+bh,shade);
+                c.drawRoundRect(x0+dp(2),y0+dp(2),x0+bw-dp(2),y0+bh-dp(2),dp(8),dp(8),line);
             }
             @Override public boolean onTouchEvent(android.view.MotionEvent e){
                 getParent().requestDisallowInterceptTouchEvent(true);
-                sel[0]=Math.max(0,Math.min(1,e.getX()/getWidth()));invalidate();
-                if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP)StudioUi.haptic(this,false);
-                return true;
+                pinch.onTouchEvent(e);
+                if(e.getPointerCount()>1||pinch.isInProgress()){lastX=-1;return true;}
+                switch(e.getActionMasked()){
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        // A tap puts the box on that spot; then it follows the finger.
+                        sel[0]=Math.max(0,Math.min(1,e.getX()/getWidth()));if(zoom[0]>1.01f)cy[0]=Math.max(0,Math.min(1,e.getY()/getHeight()));
+                        lastX=e.getX();lastY=e.getY();invalidate();return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        if(lastX<0){lastX=e.getX();lastY=e.getY();return true;}
+                        sel[0]=Math.max(0,Math.min(1,sel[0]+(e.getX()-lastX)/getWidth()));
+                        cy[0]=Math.max(0,Math.min(1,cy[0]+(e.getY()-lastY)/getHeight()));
+                        lastX=e.getX();lastY=e.getY();invalidate();return true;
+                    case android.view.MotionEvent.ACTION_UP:StudioUi.haptic(this,false);return true;
+                    default:return true;
+                }
             }
+            void setZoom(float z){zoom[0]=Math.max(1f,Math.min(1.8f,z));closeness.setText(zoomText(zoom[0]));invalidate();}
         };
-        android.view.View content=pick;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.addView(pick);
+        // How close: − / + and the value, under the picture.
+        LinearLayout zoomRow=new LinearLayout(this);zoomRow.setGravity(Gravity.CENTER_VERTICAL);zoomRow.setPadding(0,dp(12),0,0);
+        TextView minus=new TextView(this),plus=new TextView(this);
+        for(TextView b:new TextView[]{minus,plus}){b.setTextSize(22);b.setGravity(Gravity.CENTER);b.setTextColor(StudioUi.TEXT);b.setBackground(StudioUi.shape(this,StudioUi.SURFACE_HI,0,22));StudioUi.pressable(b);}
+        minus.setText("−");plus.setText("+");
+        closeness.setTextSize(15);closeness.setTextColor(StudioUi.TEXT);closeness.setGravity(Gravity.CENTER);closeness.setText(zoomText(zoom[0]));
+        zoomRow.addView(minus,new LinearLayout.LayoutParams(dp(44),dp(44)));zoomRow.addView(closeness,new LinearLayout.LayoutParams(0,-2,1));zoomRow.addView(plus,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        minus.setOnClickListener(v->{zoom[0]=Math.max(1f,zoom[0]-.1f);closeness.setText(zoomText(zoom[0]));pick.invalidate();});
+        plus.setOnClickListener(v->{zoom[0]=Math.min(1.8f,zoom[0]+.1f);closeness.setText(zoomText(zoom[0]));pick.invalidate();});
+        box.addView(zoomRow);
+        TextView tip=new TextView(this);tip.setTextSize(13);tip.setTextColor(StudioUi.MUTED);tip.setGravity(Gravity.CENTER);tip.setPadding(0,dp(8),0,0);
+        tip.setText("Arrastra el recuadro a la persona. Pellizca o usa − / + para acercar; revisa que no se corten manos ni hombros.");
+        box.addView(tip);
         if(frames.size()>1||refill!=null){
-            LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.addView(pick);
             TextView other=new TextView(this);other.setGravity(Gravity.CENTER);other.setTextSize(16);other.setTextColor(StudioUi.ACCENT);
             other.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));other.setPadding(0,dp(14),0,dp(4));
             other.setText("Otra imagen  ›");
             other.setOnClickListener(v->{if(refill!=null)refill.run();at[0]=(at[0]+1)%frames.size();other.setText("Otra imagen  ›   ("+(at[0]+1)+" de "+frames.size()+")");pick.requestLayout();pick.invalidate();StudioUi.haptic(v,false);});
-            box.addView(other);content=box;
+            box.addView(other);
         }
-        Sheet sheet=new Sheet(this).setTitle(title).setMessage(message).setView(content)
+        Sheet sheet=new Sheet(this).setTitle(title).setMessage(message).setView(box)
             .setNegativeButton(skip==null?"Cancelar":"Que la app la busque",skip==null?null:(d,w)->skip.run())
-            .setPositiveButton("Listo",(d,w)->{lastPickedY=FaceCrop.faceYNear(frames.get(at[0]),sel[0]);done.accept(sel[0]);});
+            .setPositiveButton("Listo",(d,w)->{
+                // The pipeline puts the face a third from the top: the face height that gives exactly this box.
+                lastPickedZoom=zoom[0];lastPickedY=zoom[0]>1.01f?cy[0]-FaceCrop.HEADROOM/zoom[0]:FaceCrop.faceYNear(frames.get(at[0]),sel[0]);
+                done.accept(sel[0]);});
         // Closing it (back, tapping outside, dragging the bar down) also works: then the app looks for the face itself.
         if(skip!=null)sheet.setOnCancelListener(x->skip.run());
         sheet.show();
     }
+    private static String zoomText(float z){return z<1.02f?"Toda la altura":"Acercamiento "+String.format(java.util.Locale.US,"%.1f",z).replace(".0","")+"×";}
+    private float lastPickedZoom=-1;
 
     /** While clips are being made: asked once, as soon as a picture of the class is ready. */
     private final java.util.Set<String> personAsked=new java.util.HashSet<>();
@@ -2635,14 +2673,17 @@ public class MainActivity extends Activity {
         morePictures=()->{for(java.io.File f:PersonPicker.frames(this,id))if(shown.add(f.getName())){android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath());if(b!=null)frames.add(b);}};
         showPersonPicker(frames,.5f,"Selecciona a la persona que habla",
             "Si no sale (una intro, un título), toca «Otra imagen». Tócala en la imagen: todos los clips de esta clase se centran en ella. La clase se sigue procesando.",
-            x->{PersonPicker.choose(this,id,x,lastPickedY);note("Listo: los clips se centran en ella.");},
+            x->{PersonPicker.choose(this,id,x,lastPickedY,lastPickedZoom);note("Listo: los clips se centran en ella.");},
             ()->PersonPicker.choose(this,id,-2f,-1f));
     }
+
+    /** The preview framed like the export: the box you chose, or the automatic one. */
+    private void applyFocus(){if(player==null||look==null)return;if(look.zoom>0)player.setFocus(look.frameX,look.frameY,look.zoom);else player.setFocus(look.frameX,look.frameY);}
 
     /** The followed face over the clip, so the preview moves like the MP4 ("Seguir a la persona"). */
     private FaceCrop previewTrack;private String trackKey="";private boolean tracking;
     private void ensureTrack(){
-        if(faceTracking==null||!faceTracking.isChecked()||source==null||!ready){previewTrack=null;trackKey="";if(player!=null&&look!=null)player.setFocus(look.frameX,look.frameY);return;}
+        if(faceTracking==null||!faceTracking.isChecked()||source==null||!ready){previewTrack=null;trackKey="";if(player!=null&&look!=null)applyFocus();return;}
         final Uri uri=source;final double a=seconds(start),b=seconds(end);final float person=look.frameX;
         String key=uri+"|"+Math.round(a*10)+"|"+Math.round(b*10)+"|"+Math.round(person*100);
         if(key.equals(trackKey)||tracking)return;
@@ -2672,7 +2713,7 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{if(isDestroyed()||!uri.equals(source))return;
                 if(!needY)look.frameX=face[0]<0?-3f:face[0];
                 look.frameY=face[0]<0?-2f:face[1];
-                player.setFocus(look.frameX,look.frameY);paintPersonRow();autosave();});
+                applyFocus();paintPersonRow();autosave();});
         });
     }
 
@@ -3346,7 +3387,7 @@ public class MainActivity extends Activity {
         worker.execute(() -> {
             FaceCrop crop = null;
             try {
-                crop = FaceCrop.scan(this, uri, a, b, look.frameX, this::note);
+                crop = FaceCrop.scan(this, uri, a, b, look.frameX, this::note).zoom(look.zoom);
             } catch (Exception e) {
                 android.util.Log.w("ClipStudio", "Face tracking; centered fallback", e);
             }
@@ -3448,7 +3489,7 @@ public class MainActivity extends Activity {
         Bundle state = fromCloud(original);
         restoring = true;
         activeTitle=state.getString("clipTitle","");activeReason=state.getString("clipReason","");activeGroup=state.getString("clipGroup","");
-        look=ClipLook.read(state);paintHook();resetHistory();player.setFocus(look.frameX,look.frameY);paintPersonRow();
+        look=ClipLook.read(state);paintHook();resetHistory();applyFocus();paintPersonRow();
         searchResult = null;
         start.setText(state.getString("start", "0"));
         end.setText(state.getString("end", "60"));

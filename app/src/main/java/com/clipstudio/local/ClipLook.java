@@ -53,6 +53,7 @@ final class ClipLook {
         l.captionScale = Math.max(0.6f, Math.min(1.8f, b.getFloat("capScale", 1f)));
         l.frameX = b.getFloat("frameX", -1f);
         l.frameY = b.getFloat("frameY", -1f);
+        l.zoom = b.getFloat("zoom", -1f);
         return l;
     }
 
@@ -69,14 +70,17 @@ final class ClipLook {
         b.putFloat("capScale", captionScale);
         b.putFloat("frameX", frameX);
         b.putFloat("frameY", frameY);
+        b.putFloat("zoom", zoom);
     }
 
     /** Where the speaker is, left to right (0..1): the vertical crop is centered there. -1 not looked yet, -2 no face. */
     float frameX = -1f;
     /** How high the speaker's face is (0..1, -1 unknown): a low face brings the vertical clip a little closer. */
     float frameY = -1f;
+    /** How close the vertical clip is, chosen with the box (1 = full height); -1 = automatic from {@link #frameY}. */
+    float zoom = -1f;
 
-    String key() { return frameX + "|" + frameY + "|" + titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground + "|" + speed + "|" + captionScale + "|" + captionAlpha; }
+    String key() { return frameX + "|" + frameY + "|" + zoom + "|" + titleMode + "|" + title + "|" + titlePos + "|" + captionPos + "|" + dim + "|" + captionBackground + "|" + speed + "|" + captionScale + "|" + captionAlpha; }
 
     /** Is the title on screen at this second of a clip that lasts {@code duration}? */
     boolean titleVisible(double t, double duration) {

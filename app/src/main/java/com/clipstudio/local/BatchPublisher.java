@@ -71,7 +71,7 @@ final class BatchPublisher {
         // "Seguir a la persona": the face is followed in the batch export too (it used to stay still here).
         FaceCrop follow=null;
         if(state.getInt("faceTracking",0)!=0){
-            try{follow=FaceCrop.scan(c,source,a,b,state.getFloat("frameX",-1f),t->{});}catch(Exception ignored){}
+            try{follow=FaceCrop.scan(c,source,a,b,state.getFloat("frameX",-1f),t->{}).zoom(state.getFloat("zoom",-1f));}catch(Exception ignored){}
         }
         final FaceCrop crop=follow;
         CountDownLatch complete=new CountDownLatch(1);

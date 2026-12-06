@@ -231,7 +231,7 @@ final class AutoClipEngine {
                 // The suggested title waits in "Título" until you turn it on: it never appears in the video by itself.
                 state.putInt("hookMode",ClipLook.TITLE_OFF);state.putBoolean("hookOn",false);
                 float[] face=PersonPicker.frameFor(c,jobId,uri,a,b);
-                state.putFloat("frameX",face[0]);state.putFloat("frameY",face[1]);
+                state.putFloat("frameX",face[0]);state.putFloat("frameY",face[1]);state.putFloat("zoom",PersonPicker.zoomFor(c,jobId));
                 // The box finds the person and follows them if they move.
                 state.putInt("faceTracking",1);
                 state.putString("clipGroup",jobId);state.putString("youtube",online?url:"");
