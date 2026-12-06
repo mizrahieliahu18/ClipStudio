@@ -254,6 +254,8 @@ final class EditorialProject {
             catch (Exception e) {
                 state.put("blocks", new JSONArray()); blocks = state.getJSONArray("blocks");
                 status.set("Gemini no pudo escuchar la clase (" + e.getMessage() + "). Se escucha en el teléfono…");
+                // Kept so the screen can say why it is slow (the phone listens much slower than Gemini).
+                state.put("geminiFailed", String.valueOf(e.getMessage()));
             }
         }
         if (blocks.length() == 0) state.put("timelineVersion", 1);
@@ -262,7 +264,8 @@ final class EditorialProject {
         while (a + .02 < duration) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
             double b = Math.min(duration, a + 90);
-            String prefix = "Escuchando la clase · " + shortTime(a, duration) + " de " + shortTime(duration, duration) + " ";
+            String why = state.optString("geminiFailed");
+            String prefix = "Escuchando la clase en el teléfono" + (why.isEmpty() ? "" : " (Gemini: " + why + ")") + " · " + shortTime(a, duration) + " de " + shortTime(duration, duration) + " ";
             final int done = (int)Math.floor(100 * a / duration);
             status.set(prefix + "(" + done + "%)");
             final double blockStart = a, blockEnd = b;

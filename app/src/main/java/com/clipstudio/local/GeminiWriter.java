@@ -2,6 +2,7 @@ package com.clipstudio.local;
 
 import android.content.Context;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -129,6 +130,10 @@ final class GeminiWriter {
      * [mm:ss] marks, then deletes the file. Returns phrases with absolute times.
      */
     static java.util.List<Line> transcribe(Context c, String key, android.net.Uri audio, double duration, String terms, String language, YouTubeEngine.Status status) throws Exception {
+        // First choice: each five-minute stretch cut into its own small file and sent alone (only those minutes count
+        // against the free allowance, and three go at once). Audio that can't be cut uses the whole-file way below.
+        java.util.List<Line> cut = transcribeCut(c, key, audio, duration, terms, language, status);
+        if (cut != null) return cut;
         String mime = c.getContentResolver().getType(audio);
         String path = audio.getPath() == null ? "" : audio.getPath().toLowerCase(java.util.Locale.ROOT);
         if (mime == null || mime.isEmpty()) mime = path.endsWith(".webm") ? "audio/webm" : path.endsWith(".mp3") || path.endsWith(".audio") ? "audio/mpeg" : path.endsWith(".mp4") ? "video/mp4" : "audio/mp4";
@@ -214,6 +219,92 @@ final class GeminiWriter {
             try { HttpURLConnection d = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/" + name).openConnection();
                 d.setRequestMethod("DELETE"); d.setRequestProperty("x-goog-api-key", key); d.getResponseCode(); } catch (Exception ignored) { }
         }
+    }
+
+    /** Cut into five-minute files, three at a time; null when the audio can't be cut (then the old way is used). */
+    private static java.util.List<Line> transcribeCut(Context c, String key, android.net.Uri audio, double duration, String terms, String language, YouTubeEngine.Status status) throws Exception {
+        int parts = (int) Math.max(1, Math.ceil(duration / PART));
+        File dir = new File(c.getCacheDir(), "gemini-parts");
+        dir.mkdirs();
+        File probe = new File(dir, "probe");
+        String type = AudioCut.cut(c, audio, 0, Math.min(duration, 5), probe);
+        probe.delete();
+        if (type == null) return null;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+        java.util.concurrent.ExecutorCompletionService<Integer> done = new java.util.concurrent.ExecutorCompletionService<>(pool);
+        @SuppressWarnings("unchecked") java.util.List<Line>[] got = new java.util.List[parts];
+        status.set("Gemini está escuchando la clase · 0 de " + parts + " partes (0%)");
+        try {
+            for (int part = 0; part < parts; part++) {
+                final int p = part;
+                done.submit(() -> {
+                    double a = p * PART, b = Math.min(duration, a + PART);
+                    File f = new File(dir, "part" + p);
+                    try {
+                        String t = AudioCut.cut(c, audio, a, b, f);
+                        if (t == null) throw new java.io.IOException("No se pudo cortar el audio.");
+                        byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
+                        got[p] = listenInline(key, t, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), a, b, terms, language);
+                    } finally { f.delete(); }
+                    return p;
+                });
+            }
+            for (int finished = 0; finished < parts; ) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Transcripción pausada.");
+                java.util.concurrent.Future<Integer> f = done.poll(2, java.util.concurrent.TimeUnit.SECONDS);
+                if (f == null) continue;
+                try { f.get(); } catch (java.util.concurrent.ExecutionException e) {
+                    Throwable cause = e.getCause();
+                    throw cause instanceof Exception ? (Exception) cause : new java.io.IOException(String.valueOf(cause));
+                }
+                finished++;
+                status.set("Gemini está escuchando la clase · " + finished + " de " + parts + " partes (" + (100 * finished / parts) + "%)");
+            }
+        } finally { pool.shutdownNow(); }
+        java.util.List<Line> lines = new java.util.ArrayList<>();
+        for (int part = 0; part < parts; part++) {
+            java.util.Set<String> said = new java.util.HashSet<>();
+            for (int k = Math.max(0, lines.size() - 40); k < lines.size(); k++) said.add(norm(lines.get(k).text));
+            for (Line l : got[part]) if (said.add(norm(l.text)) || norm(l.text).length() < 12) lines.add(l);
+        }
+        if (lines.size() < 3) throw new java.io.IOException("Gemini no devolvió la transcripción.");
+        return lines;
+    }
+
+    /** One stretch sent as its own audio; times come back from its start and are moved to the class's clock. */
+    private static java.util.List<Line> listenInline(String key, String mime, String base64, double a, double b, String terms, String language) throws Exception {
+        java.util.List<Line> got = new java.util.ArrayList<>();
+        for (int attempt = 0; attempt < 4; attempt++) {
+            String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, todo este audio. "
+                    + "Es un trozo de una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
+                    + "Una frase por línea, cada una con su tiempo desde el inicio de ESTE audio, así: [mm:ss] texto. "
+                    + "No agregues nada más: ni títulos, ni notas, ni comentarios.";
+            JSONObject body = new JSONObject()
+                    .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray()
+                            .put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime).put("data", base64)))
+                            .put(new JSONObject().put("text", prompt)))))
+                    .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
+            String text;
+            try { text = generateBody(key, body); }
+            catch (java.io.IOException e) {
+                // The free allowance per minute ran out with three at once: wait a little and ask again.
+                if (String.valueOf(e.getMessage()).contains("uso gratuito") && attempt < 3) { Thread.sleep(20000L * (attempt + 1)); continue; }
+                throw e;
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
+            java.util.List<Line> these = new java.util.ArrayList<>();
+            double len = b - a;
+            while (m.find()) {
+                double t = (m.group(1) == null ? 0 : Integer.parseInt(m.group(1)) * 3600) + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
+                if (t > len + 5) continue;
+                String line = m.group(4).trim();
+                if (!line.isEmpty()) these.add(new Line(a + Math.min(t, len), line));
+            }
+            got = these;
+            if (!looping(these, a, b)) break;
+            if (attempt >= 1) break;
+        }
+        return got;
     }
 
     /** One five-minute part, asked again once if it comes back in a loop. */
