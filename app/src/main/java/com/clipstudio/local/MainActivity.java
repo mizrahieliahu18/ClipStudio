@@ -2027,10 +2027,12 @@ public class MainActivity extends Activity {
      */
     private void redoClip(){redoClip(true);}
     /** @param ask from the editor's menu it asks first; from the project's ⋮ it starts at once (you already chose it). */
+    private boolean redoStarting;
     private void redoClip(boolean ask){
-        if(working)return;
+        if(working||redoStarting||pickerOpen)return;
         if(source==null||!ready){redoAfterOpen=true;return;}
         Runnable go=()->{
+                if(redoStarting)return;redoStarting=true;
                 final Uri uri=source;final double t=(seconds(start)+seconds(end))/2;
                 worker.execute(()->{
                     android.graphics.Bitmap frame=null;
@@ -2039,6 +2041,7 @@ public class MainActivity extends Activity {
                     }catch(Exception ignored){}
                     final android.graphics.Bitmap f=frame;
                     runOnUiThread(()->{
+                        redoStarting=false;
                         if(isDestroyed())return;
                         if(f==null||f.getWidth()<=f.getHeight()){redoInBackground();return;}
                         showPersonPicker(f,look.frameX>=0?look.frameX:.5f,"Toca a la persona que habla","El clip se centra en ella. Después se rehacen los subtítulos, en segundo plano.",
@@ -2603,7 +2606,10 @@ public class MainActivity extends Activity {
         showPersonPicker(java.util.Collections.singletonList(one),start,title,message,done,skip);
     }
     /** Several pictures: "Otra imagen" moves to the next moment of the class (for intros where the person is not seen yet). */
+    /** Only one "choose the person" screen at a time (two requests close together used to open it twice). */
+    private boolean pickerOpen;
     private void showPersonPicker(java.util.List<android.graphics.Bitmap> frames,float start,String title,String message,java.util.function.Consumer<Float> done,Runnable skip){
+        if(pickerOpen)return;
         // The box: drag it to the person; pull a corner (like the logo) to choose how close. It starts where the app suggests.
         final float[] sel={start};final int[] at={0};
         float faceY=FaceCrop.faceYNear(frames.get(0),start);
@@ -2701,6 +2707,8 @@ public class MainActivity extends Activity {
                 done.accept(sel[0]);});
         // Closing it (back, tapping outside, dragging the bar down) also works: then the app looks for the face itself.
         if(skip!=null)sheet.setOnCancelListener(x->skip.run());
+        sheet.setOnDismissListener(x->pickerOpen=false);
+        pickerOpen=true;
         sheet.show();
     }
     private static String zoomText(float z){return z<1.02f?"Toda la altura":"Acercamiento "+String.format(java.util.Locale.US,"%.1f",z).replace(".0","")+"×";}
