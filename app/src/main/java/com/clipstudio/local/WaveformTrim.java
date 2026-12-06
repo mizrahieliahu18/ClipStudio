@@ -24,7 +24,21 @@ final class WaveformTrim extends View {
         }
         return result;
     }
+    /** The whole audio the wave covers; left/right is the part on screen (narrower while zoomed). */
+    private double baseLeft,baseRight=1;
+    private boolean zoomed;
+    private float downX;
+    /** Holding the finger still on the bar: it zooms in around the finger (5×) for exact frames; letting go zooms out. */
+    private final Runnable zoomIn=()->{
+        if(zoomed||drag==0||peaks==null)return;
+        double span=Math.max(2,(baseRight-baseLeft)/5),t0=t(downX),f=downX/Math.max(1,getWidth());
+        double l=Math.max(baseLeft,Math.min(baseRight-span,t0-f*span));
+        left=l;right=l+span;zoomed=true;
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);invalidate();
+    };
+    private void zoomOut(){removeCallbacks(zoomIn);if(zoomed){zoomed=false;left=baseLeft;right=baseRight;invalidate();}}
     void loading(double l,double r,double a,double b){
+        zoomOut();baseLeft=l;baseRight=Math.max(l+.01,r);
         left=l;right=Math.max(l+.01,r);start=a;end=b;peaks=null;empty="Leyendo onda de audio…";invalidate();
     }
     void setPeaks(float[] values){peaks=values;invalidate();}
@@ -43,8 +57,10 @@ final class WaveformTrim extends View {
         else{
             float mid=(h-dp(20))/2,scale=mid-dp(8);
             paint.setStrokeWidth(Math.max(dp(1),w/peaks.length*.72f));paint.setStrokeCap(Paint.Cap.ROUND);
+            if(zoomed)paint.setStrokeWidth(Math.max(dp(1),Math.min(dp(6),x(baseLeft+(baseRight-baseLeft)/peaks.length)-x(baseLeft))*.72f));
             for(int i=0;i<peaks.length;i++){
-                float x=w*(i+.5f)/peaks.length,amp=Math.max(dp(1),scale*(float)Math.sqrt(peaks[i]));
+                float x=x(baseLeft+(baseRight-baseLeft)*(i+.5)/peaks.length),amp=Math.max(dp(1),scale*(float)Math.sqrt(peaks[i]));
+                if(x<-dp(4)||x>w+dp(4))continue;
                 paint.setColor(x>=a&&x<=b?StudioUi.BRAND_MINT:StudioUi.TRACK);c.drawLine(x,mid-amp,x,mid+amp,paint);
             }
             paint.setStrokeCap(Paint.Cap.BUTT);
@@ -52,6 +68,7 @@ final class WaveformTrim extends View {
         paint.setColor(StudioUi.BRAND_MINT);paint.setStrokeWidth(dp(2));c.drawRect(a,dp(4),b,dp(7),paint);c.drawRect(a,h-dp(23),b,h-dp(20),paint);
         for(float edge:new float[]{a,b}){c.drawRoundRect(edge-dp(6),dp(4),edge+dp(6),h-dp(20),dp(3),dp(3),paint);paint.setColor(StudioUi.BG);c.drawRect(edge-dp(1),h*.32f,edge+dp(1),h*.58f,paint);paint.setColor(StudioUi.BRAND_MINT);}
         float cursor=x(play);if(cursor>=0&&cursor<=w){paint.setColor(Color.WHITE);paint.setStrokeWidth(dp(2));c.drawLine(cursor,0,cursor,h-dp(17),paint);}
+        if(zoomed){paint.setColor(StudioUi.TEXT);paint.setTextSize(dp(11));paint.setTextAlign(Paint.Align.RIGHT);c.drawText("Acercado 5×",w-dp(8),dp(18),paint);}
         // While an edge moves, its exact time rides above it (and the length of the clip, in the middle).
         if(drag==1||drag==2){
             float edge=drag==1?a:b;String label=fine(drag==1?start:end);
@@ -74,9 +91,16 @@ final class WaveformTrim extends View {
             float da=Math.abs(x-x(start)),db=Math.abs(x-x(end));
             // A thin grab zone on each edge (it used to catch taps meant for the wave).
             drag=Math.min(da,db)<=dp(10)?(da<=db?1:2):3;
+            downX=x;removeCallbacks(zoomIn);postDelayed(zoomIn,450);
             getParent().requestDisallowInterceptTouchEvent(true);return true;
         }
         if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
+            // Moved before the hold: no zoom (it is a normal drag).
+            if(!zoomed&&Math.abs(x-downX)>dp(6))removeCallbacks(zoomIn);
+            // Zoomed and pushing against a side: the view slides along.
+            if(zoomed&&(drag==1||drag==2)){double span=right-left,step=span*.02;
+                if(x<dp(16)&&left>baseLeft){left=Math.max(baseLeft,left-step);right=left+span;}
+                else if(x>getWidth()-dp(16)&&right<baseRight){right=Math.min(baseRight,right+step);left=right-span;}}
             if(drag==1)start=Math.max(left,Math.max(end-180,Math.min(end-.5,t(x))));
             else if(drag==2)end=Math.min(right,Math.min(start+180,Math.max(start+.5,t(x))));
             else if(drag==3){play=t(x);listener.seek(play);}
@@ -86,9 +110,9 @@ final class WaveformTrim extends View {
         if(e.getActionMasked()==MotionEvent.ACTION_UP){
             if(drag==1||drag==2)listener.trim(start,end);
             else if(drag==3)listener.seek(t(x));
-            drag=0;getParent().requestDisallowInterceptTouchEvent(false);performClick();invalidate();return true;
+            drag=0;zoomOut();getParent().requestDisallowInterceptTouchEvent(false);performClick();invalidate();return true;
         }
-        if(e.getActionMasked()==MotionEvent.ACTION_CANCEL){start=oldStart;end=oldEnd;drag=0;invalidate();getParent().requestDisallowInterceptTouchEvent(false);return true;}
+        if(e.getActionMasked()==MotionEvent.ACTION_CANCEL){start=oldStart;end=oldEnd;drag=0;zoomOut();invalidate();getParent().requestDisallowInterceptTouchEvent(false);return true;}
         return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}
