@@ -95,6 +95,26 @@ final class FreeWriter {
         android.widget.EditText r = field(c, box, "OpenRouter · clave API", SecretStore.get(p, ROUTER), true);
         android.widget.EditText a = field(c, box, "Cloudflare · ID de cuenta", p.getString("freeCloudflareAccount", ""), false);
         android.widget.EditText f = field(c, box, "Cloudflare · token Workers AI", SecretStore.get(p, CF), true);
+        android.widget.Button verify = new android.widget.Button(c);
+        verify.setText("Comprobar claves"); StudioUi.button(verify, false); box.addView(verify);
+        android.widget.TextView result = new android.widget.TextView(c); result.setTextColor(StudioUi.MUTED); box.addView(result);
+        verify.setOnClickListener(v -> {
+            final String gm = gemini.getText().toString().trim(), gg = g.getText().toString().trim(),
+                    rr = r.getText().toString().trim(), aa = a.getText().toString().trim(), ff = f.getText().toString().trim();
+            verify.setEnabled(false); result.setText("Comprobando acceso, sin generar texto…");
+            new Thread(() -> {
+                java.util.ArrayList<String> checks = new java.util.ArrayList<>();
+                if (!gm.isEmpty()) { try { GeminiWriter.check(gm); checks.add("Gemini: clave aceptada"); } catch (Exception e) { checks.add("Gemini: acceso no confirmado"); } }
+                if (!gg.isEmpty()) checks.add(checkAccess("Groq", "https://api.groq.com/openai/v1/models", gg));
+                if (!rr.isEmpty()) checks.add(checkAccess("OpenRouter", "https://openrouter.ai/api/v1/key", rr));
+                if (!ff.isEmpty() || !aa.isEmpty()) checks.add(aa.matches("[a-fA-F0-9]{32}") && !ff.isEmpty()
+                    ? checkAccess("Cloudflare", "https://api.cloudflare.com/client/v4/user/tokens/verify", ff)
+                    : "Cloudflare: falta ID de cuenta o token");
+                final String message = checks.isEmpty() ? "Todavía no hay claves." : String.join("\n", checks)
+                    + "\nLa comprobación no garantiza cuota disponible ni permisos de generación.";
+                c.runOnUiThread(() -> { if (!c.isDestroyed()) { result.setText(message); verify.setEnabled(true); } });
+            }, "ai-key-check").start();
+        });
         android.widget.ScrollView scroll = new android.widget.ScrollView(c); scroll.addView(box);
         new Sheet(c).setTitle("APIs de IA").setView(scroll)
             .setNegativeButton("Cancelar", null).setPositiveButton("Guardar", (d,w) -> {
@@ -105,6 +125,17 @@ final class FreeWriter {
                 p.edit().putString("freeCloudflareAccount", a.getText().toString().trim()).apply();
                 changed.run();
             }).show();
+    }
+    private static String checkAccess(String name, String url, String key) {
+        HttpURLConnection h = null;
+        try {
+            h = (HttpURLConnection) new URL(url).openConnection();
+            h.setInstanceFollowRedirects(false); h.setConnectTimeout(10000); h.setReadTimeout(15000);
+            h.setRequestProperty("Authorization", "Bearer " + key);
+            int code = h.getResponseCode();
+            return name + (code >= 200 && code < 300 ? ": acceso aceptado" : ": acceso no confirmado (HTTP " + code + ")");
+        } catch (Exception e) { return name + ": no se pudo comprobar"; }
+        finally { if (h != null) h.disconnect(); }
     }
     private static android.widget.EditText field(Context c, android.widget.LinearLayout box, String label, String value, boolean secret) {
         android.widget.TextView t = new android.widget.TextView(c); t.setText(label); box.addView(t);
