@@ -253,7 +253,7 @@ final class StudioUi {
             float px = size * c.getResources().getDisplayMetrics().scaledDensity;
             int h = Math.round(px * .74f), w = Math.round(h * 44f / 50f);
             d.setBounds(0, 0, w, h);
-            name.setSpan(new android.text.style.ImageSpan(d, android.text.style.DynamicDrawableSpan.ALIGN_BASELINE), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            name.setSpan(new WordmarkDSpan(d), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         } catch (Exception ignored) { }
         view.setText(name);
         view.setTextSize(size);
@@ -262,6 +262,26 @@ final class StudioUi {
         view.setSingleLine(true);
         return view;
     }
+    /** Keep the icon on the text baseline, independent of line padding/descent, with a small optical lift. */
+    static final class WordmarkDSpan extends android.text.style.ImageSpan {
+        WordmarkDSpan(android.graphics.drawable.Drawable drawable) {
+            super(drawable, android.text.style.DynamicDrawableSpan.ALIGN_BASELINE);
+        }
+
+        int drawableTop(int baseline, android.graphics.Paint paint) {
+            return baseline - getDrawable().getBounds().bottom
+                    - Math.round(paint.getTextSize() * .04f);
+        }
+
+        @Override public void draw(android.graphics.Canvas canvas, CharSequence text,
+                int start, int end, float x, int top, int y, int bottom, android.graphics.Paint paint) {
+            int save = canvas.save();
+            canvas.translate(x, drawableTop(y, paint));
+            getDrawable().draw(canvas);
+            canvas.restoreToCount(save);
+        }
+    }
+
     /** Back: a round button with an arrow, then where it goes, in the same size as the options. */
     static LinearLayout back(Context c, String label, Runnable action) {
         LinearLayout row = new LinearLayout(c);

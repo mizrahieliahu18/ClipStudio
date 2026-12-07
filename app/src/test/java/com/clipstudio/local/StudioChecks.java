@@ -76,6 +76,23 @@ public class StudioChecks {
             highlighted.add(text.subSequence(text.getSpanStart(span), text.getSpanEnd(span)).toString());
         assertEquals(new java.util.HashSet<>(java.util.Arrays.asList("s", "tudio")), highlighted);
     }
+    @Test public void brandIconAlignsToActualTextBaseline() {
+        Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+        TextView mark = StudioUi.wordmark(a, 34);
+        android.text.Spanned text = (android.text.Spanned) mark.getText();
+        StudioUi.WordmarkDSpan[] spans = text.getSpans(0, 1, StudioUi.WordmarkDSpan.class);
+        assertEquals(1, spans.length);
+        assertEquals(0, text.getSpanStart(spans[0]));
+        assertEquals(1, text.getSpanEnd(spans[0]));
+        android.graphics.Paint paint = new android.graphics.Paint();
+        paint.setTextSize(34f);
+        int h = spans[0].getDrawable().getBounds().bottom;
+        assertTrue(h > 0);
+        assertEquals(100 - h - 1, spans[0].drawableTop(100, paint));
+        assertEquals(150 - h - 1, spans[0].drawableTop(150, paint));
+        paint.setTextSize(68f);
+        assertEquals(100 - h - 3, spans[0].drawableTop(100, paint));
+    }
     @Test public void workspaceKeepsChildrenAcrossWidths() {
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
         StudioUi.Workspace workspace = new StudioUi.Workspace(a);
