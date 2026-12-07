@@ -163,7 +163,7 @@ final class GeminiWriter {
     }
 
     static JSONObject reviewWord(String key, String transcript, String document, String plan) throws Exception {
-        String text = EditorialProtocol.checked(generate(key, EditorialProtocol.AUDIT
+        String text = EditorialProtocol.checked(generateJson(key, EditorialProtocol.AUDIT
                 + "\nMapa de cobertura (comprueba también la transcripción, no solo el mapa):\n" + plan
                 + "\n\nTRANSCRIPCIÓN ORIGINAL:\n" + transcript + "\n\nDOCUMENTO:\n" + document), FINISH.get()).trim();
         if (text.startsWith("\u0060\u0060\u0060")) text = text.replaceAll("^\u0060\u0060\u0060[a-zA-Z]*\\s*", "").replaceAll("\u0060\u0060\u0060\\s*$", "").trim();
@@ -191,7 +191,7 @@ final class GeminiWriter {
     }
 
     private static JSONObject editorialJson(String key, String prompt) throws Exception {
-        String response = EditorialProtocol.checked(generate(key, prompt), FINISH.get()).trim();
+        String response = EditorialProtocol.checked(generateJson(key, prompt), FINISH.get()).trim();
         if (response.startsWith("\u0060\u0060\u0060"))
             response = response.replaceAll("^\u0060\u0060\u0060[a-zA-Z]*\\s*", "").replaceAll("\u0060\u0060\u0060\\s*$", "").trim();
         return new JSONObject(response);
@@ -506,6 +506,10 @@ final class GeminiWriter {
                 + "Escribe «Rab» con B. Responde solo con el texto.\n\n" + paragraph).trim();
     }
 
+    private static String generateJson(String key, String prompt) throws Exception {
+        FreeWriter free=FreeWriter.ACTIVE.get();
+        return free==null?generate(key,prompt):free.generate(prompt,true);
+    }
     private static String generate(String key, String prompt) throws Exception {
         FreeWriter free = FreeWriter.ACTIVE.get();
         if (free != null) return free.generate(prompt);
