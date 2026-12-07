@@ -209,6 +209,7 @@ public class MainActivity extends Activity {
         boolean changed=activePage!=target;
         if(changed&&activePage==createPage)StudioUi.cancelAutofill(this);
         activePage=target;
+        if(progressPanel!=null)progressPanel.recheck();
         for(LinearLayout p:order)
             if(p!=null)p.setVisibility(p==target?android.view.View.VISIBLE:android.view.View.GONE);
         if(changed&&target!=null)StudioUi.enter(target,from<0||to>=from);
@@ -599,11 +600,14 @@ public class MainActivity extends Activity {
         editor.setBusy(false);
         progressPanel.busy(false);
         if (message != null) progressPanel.show(message);
+        progressPanel.recheck();
         if (message != null && message.matches("(?is).*(guardado|exportad|preparados|listo).*") && !message.toLowerCase(Locale.ROOT).startsWith("error"))
             StudioUi.success(progressPanel);
         autosave();
     }
 
+    /** "Reanudar" tapped while the pause was still finishing: starts again once it has stopped. */
+    boolean resumeWanted;
     int taskGen;volatile boolean taskCancelled;
     void task(Runnable work) {
         if (!begin()) return;

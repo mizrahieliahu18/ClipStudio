@@ -36,9 +36,11 @@ final class JobsScreen {
         }
         if(j==null)return;
         act.jobStatus.setText(message);
+        if(act.resumeWanted&&!ProcessingService.running&&j.pending()){act.resumeWanted=false;try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}return;}
         if(ProcessingService.running&&!act.working&&ProcessingService.stopping){
-            act.progressPanel.paused(ProcessingService.cancelAfterStop?"Cancelando…":"Pausando… lo avanzado queda guardado",Math.max(0,j.data.optInt("overallPercent",0)));
-            act.progressPanel.cancelVisible(false);}
+            if(act.resumeWanted)act.progressPanel.show("Reanudando…");
+            else{act.progressPanel.paused(ProcessingService.cancelAfterStop?"Cancelando…":"En pausa · toca ▶ para reanudar",Math.max(0,j.data.optInt("overallPercent",0)));
+            act.progressPanel.cancelVisible(!ProcessingService.cancelAfterStop);}}
         else if(ProcessingService.running&&!act.working){act.progressPanel.busy(true);act.progressPanel.cancelVisible(true);act.askPerson(j);
             // One number for the whole project (never goes back) + time left; the stage text loses its own percent.
             if(j.data.has("overallPercent")){int pct=j.data.optInt("overallPercent");
@@ -134,7 +136,7 @@ final class JobsScreen {
         String message=j.data.optString("message");
         org.json.JSONArray line=ProcessingJob.queue(act);
         Sheet d=new Sheet(act).setTitle("Procesamiento").setMessage(message+(line.length()>0?"\n\nEn la fila: "+act.queueTitles(line):"")).setNeutralButton("Cerrar",null);
-        if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->{ProcessingService.pause(act);act.progressPanel.paused("Pausando… lo avanzado queda guardado",act.progressPanel.bar.getProgress());act.progressPanel.cancelVisible(false);});
+        if(ProcessingService.running)d.setPositiveButton("Pausar",(x,w)->{ProcessingService.pause(act);act.progressPanel.paused("En pausa · toca ▶ para reanudar",act.progressPanel.bar.getProgress());act.progressPanel.cancelVisible(true);});
         else if(j.pending())d.setPositiveButton("Reanudar",(x,w)->{try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}})
                 .setNegativeButton("Descartar",(x,w)->{try{ProcessingService.cancel(act);act.progressPanel.clearStopped();refreshJob();}catch(Exception e){act.note(e.getMessage());}});
         if(line.length()>0&&!j.pending()&&!ProcessingService.running)d.setPositiveButton("Empezar la fila",(x,w)->act.startProcessing());
@@ -155,7 +157,7 @@ final class JobsScreen {
     String queueNote(){int n=ProcessingJob.queue(act).length();return n==0?"":" · "+n+" en la fila";}
     void taskPanel(){
         TaskPanel.show(act,new TaskPanel.Host(){
-            public void pause(){ProcessingService.pause(act);act.progressPanel.paused("Pausando… lo avanzado queda guardado",act.progressPanel.bar.getProgress());act.progressPanel.cancelVisible(false);}
+            public void pause(){ProcessingService.pause(act);act.progressPanel.paused("En pausa · toca ▶ para reanudar",act.progressPanel.bar.getProgress());act.progressPanel.cancelVisible(true);}
             public void start(){act.startProcessing();}
             public void cancel(){confirmCancel();}
             public void refresh(){refreshJob();}

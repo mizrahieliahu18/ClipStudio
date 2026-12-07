@@ -37,9 +37,12 @@ final class MainLayout {
         act.tabBar = new StudioUi.TabBar(act);
         act.shellRoot = StudioUi.shell(act, act.scroll, act.progressPanel, act.tabBar);
         act.progressPanel.onCancel(act::confirmCancel);
+        act.progressPanel.hideWhen(()->act.activePage!=null&&act.activePage==act.editPage&&!act.working&&!act.progressPanel.noting());
         // The mini bar's own button: pause what runs, or pick a stopped job back up.
         act.progressPanel.onAction(()->{
-            if(ProcessingService.running){ProcessingService.pause(act);act.progressPanel.paused("Pausando… lo avanzado queda guardado",act.progressPanel.bar.getProgress());act.progressPanel.cancelVisible(false);}
+            // Play shows right after pausing; tapped while it is still stopping, it starts again as soon as it stops.
+            if(ProcessingService.running&&ProcessingService.stopping){if(!ProcessingService.cancelAfterStop){act.resumeWanted=true;act.progressPanel.show("Reanudando…");}}
+            else if(ProcessingService.running){ProcessingService.pause(act);act.progressPanel.paused("En pausa · toca ▶ para reanudar",act.progressPanel.bar.getProgress());act.progressPanel.cancelVisible(true);}
             else{ProcessingJob pj=ProcessingJob.read(act);if(pj!=null&&pj.pending())try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}}});
         act.progressPanel.setOnClickListener(v -> {
             if (act.working) { new Sheet(act).setTitle("¿Cancelar?").setMessage("Se detiene lo que se está haciendo en esta pantalla. Lo guardado no se pierde.")
@@ -409,12 +412,11 @@ final class MainLayout {
         FrameLayout.LayoutParams scp0=new FrameLayout.LayoutParams(-2,act.dp(34),Gravity.TOP|Gravity.END);scp0.topMargin=act.dp(10);scp0.rightMargin=act.dp(10);
         frame.addView(act.speedChip,scp0);
         act.speedChip.setOnClickListener(v->{if(act.working)return;act.toggleSpeedGlass(frame);StudioUi.haptic(v,false);});
-        // When the video gets small (progress bar on screen, keyboard open) the title sat under the speed button:
+        // When the video gets small (keyboard open, small window) the title sat under the speed button:
         // then the button steps aside and comes back when there is room again.
         frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            boolean title=act.hookField!=null&&act.hookField.getText().toString().trim().length()>0;
             boolean small=(b-t)<act.dp(330);
-            int want=title&&small?android.view.View.GONE:android.view.View.VISIBLE;
+            int want=small?android.view.View.GONE:android.view.View.VISIBLE;
             if(act.speedChip.getVisibility()!=want)act.speedChip.post(()->act.speedChip.setVisibility(want));});
         TextView hint=new TextView(act);hint.setText("Toca el video para reproducir o pausar · arrastra los extremos de la onda para recortar");
         hint.setTextSize(12);hint.setTextColor(StudioUi.MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,act.dp(6),0,act.dp(18));

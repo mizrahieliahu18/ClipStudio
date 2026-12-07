@@ -369,7 +369,9 @@ final class StudioUi {
         void onAction(Runnable r) { onAction = r; action.setOnClickListener(r == null ? null : v -> { haptic(v, false); r.run(); }); }
         void cancelVisible(boolean on) { action.setVisibility(on && onAction != null ? VISIBLE : GONE); }
         private void paintIcons() {
-            icon.setImageResource(alerting ? R.drawable.ic_alert : R.drawable.ic_sync);
+            // Paused: the pause sign; only an error gets the warning triangle (a paused job looked like a failure).
+            boolean failed = alerting && message != null && message.getText().toString().toLowerCase(java.util.Locale.ROOT).matches("(?s).*(error|se interrumpi).*");
+            icon.setImageResource(!alerting ? R.drawable.ic_sync : failed ? R.drawable.ic_alert : R.drawable.ic_pause);
             icon.setImageTintList(ColorStateList.valueOf(alerting ? ALERT : ACCENT));
             action.setImageResource(alerting ? R.drawable.ic_play : R.drawable.ic_pause);
             action.setContentDescription(alerting ? "Reanudar" : "Pausar");
@@ -467,9 +469,19 @@ final class StudioUi {
             bar.setIndeterminate(false);
             // Stopped (paused or error) stands out in red: intense red edge, pale red inside.
             alert(true);
+            paintIcons();
             bar.setProgressTintList(ColorStateList.valueOf(ALERT));
             bar.setProgress(Math.max(0, Math.min(100, percent)));
         }
+        /** The clip editor wants the room: there the bar only shows for the editor's own work. */
+        private int wanted = GONE;
+        private java.util.function.BooleanSupplier hiddenWhen;
+        void hideWhen(java.util.function.BooleanSupplier s) { hiddenWhen = s; }
+        @Override public void setVisibility(int v) { wanted = v; super.setVisibility(hiddenWhen != null && hiddenWhen.getAsBoolean() ? GONE : v); }
+        void recheck() { setVisibility(wanted); }
+        private long noteAt = -10000;
+        /** A short message just said (like "MP4 guardado"): it shows even in the editor. */
+        boolean noting() { return !busy && !alerting && android.os.SystemClock.uptimeMillis() - noteAt < 4500; }
         private boolean alerting;
         private void alert(boolean on) {
             if (alerting == on) return;
@@ -482,6 +494,7 @@ final class StudioUi {
         }
         void show(String text, int percent) {
             if ((text == null || text.trim().isEmpty()) && !busy) { setVisibility(GONE); return; }
+            if (!busy) noteAt = android.os.SystemClock.uptimeMillis();
             alert(false);
             icon.setVisibility(busy ? VISIBLE : GONE);
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
