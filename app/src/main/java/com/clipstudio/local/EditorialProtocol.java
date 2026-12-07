@@ -30,7 +30,7 @@ final class EditorialProtocol {
         """;
 
     static final class IncompleteException extends IOException {
-        IncompleteException(String why) { super("Gemini no terminó el Word (" + why + "). Reintenta sin perder la transcripción."); }
+        IncompleteException(String why) { super("La IA no terminó el Word (" + why + "). Reintenta sin perder la transcripción."); }
     }
 
     static String checked(String text, String finish) throws IncompleteException {
