@@ -27,7 +27,7 @@ final class SourceLoader {
         if(clip!=null&&DriveSync.enabled(act)&&!act.cloudTried.contains(clip)){
             // First choice: the clip's own piece in the cloud.
             act.cloudTried.add(clip);
-            if(!act.begin()){act.note("Espera a que termine lo que se está procesando.");return;}
+            if(!act.begin(true)){act.note("Espera a que termine lo que se está procesando.");return;}
             act.progressPanel.show("Bajando este clip de la nube…");
             DriveSync.token(act,(token,error)->{
                 if(token==null){endRecover();act.cloudTried.remove(clip);recoverOther(state);return;}
@@ -51,7 +51,7 @@ final class SourceLoader {
         double a=act.parseD(state.getString("segA",""),-1),b=act.parseD(state.getString("segB",""),-1);
         if(!url.isEmpty()&&a>=0&&b>a){
             String name=act.openProjectName;
-            if(!act.begin()){act.note("Espera a que termine lo que se está procesando.");return;}
+            if(!act.begin(true)){act.note("Espera a que termine lo que se está procesando.");return;}
             act.progressPanel.show("Bajando el video de este clip (se hizo en otro aparato)…");
             new Thread(()->{
                 try{

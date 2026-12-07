@@ -56,7 +56,7 @@ final class ExportFlow {
         if (parsed.isEmpty()) {
             new Sheet(act).setTitle("Faltan subtítulos").setMessage("Genera los subtítulos antes de previsualizar o exportar.").setPositiveButton("Generar", (d,w)->act.transcribe()).setNegativeButton("Cancelar",null).show();return;
         }
-        if (!act.begin()) return;
+        if (!act.begin(true)) return;
         act.player.pause();
         act.progressPanel.busy(true);
         act.progressPanel.show("Preparando exportación…");
