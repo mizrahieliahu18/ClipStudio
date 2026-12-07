@@ -742,10 +742,9 @@ public class MainActivity extends Activity {
     void paintGemini(){
         if(geminiRow==null)return;
         LinearLayout texts=(LinearLayout)geminiRow.getChildAt(0);
-        if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(GeminiWriter.key(this).isEmpty()
-            ?"Opcional · calidad tipo NotebookLM con internet":"Activada · con internet el Word lo escribe Gemini");
+        if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(FreeWriter.summary(this));
     }
-    void editGemini(){SettingsSheets.gemini(this,this::paintGemini,this::note);}
+    void editGemini(){FreeWriter.settings(this,this::paintGemini);}
 
     // ---------- sync ----------
     void syncTapped(){sync.syncTapped();}
