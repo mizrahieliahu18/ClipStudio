@@ -73,7 +73,9 @@ final class TaskPanel {
                     bt.setTextColor(off?StudioUi.TRACK:color);
                     bt.setBackground(StudioUi.shape(a,0,b==2?StudioUi.ALERT:StudioUi.TRACK,18));
                     bt.setEnabled(!off);
-                    LinearLayout.LayoutParams bp2=new LinearLayout.LayoutParams(0,StudioUi.dp(a,36),1);if(b>0)bp2.leftMargin=StudioUi.dp(a,6);
+                    // First can't go before, last can't go after: those simply aren't shown (grey looked broken).
+                    if(off)continue;
+                    LinearLayout.LayoutParams bp2=new LinearLayout.LayoutParams(0,StudioUi.dp(a,36),1);if(buttons.getChildCount()>0)bp2.leftMargin=StudioUi.dp(a,6);
                     final int which=b;
                     final String label=t.getText().toString();
                     bt.setOnClickListener(v->{StudioUi.haptic(v,false);
