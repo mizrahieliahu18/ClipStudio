@@ -14,7 +14,9 @@ final class FreeWriter {
     private static final String GROQ = "freeGroq", ROUTER = "freeRouter", CF = "freeCloudflare";
     static final ThreadLocal<FreeWriter> ACTIVE = new ThreadLocal<>();
     private final String groq, router, cf, account, selected;
-    private final java.util.Set<String> exhausted = new java.util.HashSet<>();
+    private final java.util.Map<String,String> exhausted = new java.util.HashMap<>();
+    private long groqWindow = 0;
+    private int groqReserved = 0;
     private FreeWriter(Context c, String selected) {
         this.selected = selected;
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -36,6 +38,7 @@ final class FreeWriter {
             default: return hasGroq() || hasRouter() || hasCloudflare();
         }
     }
+    boolean groqOnly() { return "groq".equals(selected) || ("free".equals(selected) && hasGroq() && !hasRouter() && !hasCloudflare()); }
     static boolean cloudMode(String mode) { return "free".equals(mode) || "groq".equals(mode) || "router".equals(mode) || "cloudflare".equals(mode); }
     static boolean ready(Context c) { return load(c).configured(); }
     static boolean available(Context c, String mode) {
@@ -156,7 +159,7 @@ final class FreeWriter {
         java.util.ArrayList<String> errors = new java.util.ArrayList<>();
         for (String name : order) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
-            if (exhausted.contains(name)) continue;
+            if (exhausted.containsKey(name)) { errors.add(name + ": " + exhausted.get(name)); continue; }
             String key, url, model;
             switch (name) {
                 case "Groq": key = groq; url = "https://api.groq.com/openai/v1/chat/completions"; model = "openai/gpt-oss-120b"; break;
@@ -165,23 +168,40 @@ final class FreeWriter {
                 default: key = router; url = "https://openrouter.ai/api/v1/chat/completions"; model = "openrouter/free";
             }
             if (key.isEmpty()) continue;
-            try { return request(name, url, key, model, prompt); }
+            try {
+                if ("Groq".equals(name)) reserveGroq(prompt);
+                return request(name, url, key, model, prompt);
+            }
             catch (InterruptedIOException e) { if (Thread.currentThread().isInterrupted()) throw e; errors.add(name + ": tiempo agotado"); }
             catch (java.util.concurrent.CancellationException e) { throw e; }
-            catch (HttpError e) { if (e.code == 401 || e.code == 403 || e.code == 402 || e.code == 429) exhausted.add(name); errors.add(name + ": HTTP " + e.code); }
-            catch (Exception e) { if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada."); errors.add(name + ": respuesta incompleta o no disponible"); }
+            catch (HttpError e) { if (e.code == 401 || e.code == 403 || e.code == 402 || e.code == 429) exhausted.put(name,e.getMessage()); errors.add(name + ": " + e.getMessage()); }
+            catch (Exception e) { if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada."); errors.add(name + ": " + (e instanceof IOException ? String.valueOf(e.getMessage()) : "respuesta inválida (" + e.getClass().getSimpleName() + ")")); }
         }
         throw new IOException("IA gratuita no disponible. " + String.join("; ", errors) + ". Se conserva el avance; no se usarán modelos de pago.");
     }
     private static final class HttpError extends IOException {
-        final int code; HttpError(int code) { super("HTTP " + code); this.code = code; }
+        final int code; HttpError(int code, String detail) { super("HTTP " + code + " · " + detail); this.code = code; }
+    }
+    private static int groqInput(String prompt) { return (int)Math.ceil(prompt.length()/2.7) + 100; }
+    private static int groqOutput(String prompt) { return Math.min(3200, 7200-groqInput(prompt)); }
+    private void reserveGroq(String prompt) throws Exception {
+        int amount = groqInput(prompt) + groqOutput(prompt);
+        if (groqOutput(prompt) < 900) throw new IOException("La petición supera el presupuesto de Groq gratuito; se necesita dividir más el texto.");
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now-groqWindow >= 61000 || groqWindow==0) { groqWindow=now; groqReserved=0; }
+        if (groqReserved+amount>7200) {
+            long delay=Math.max(0,61000-(now-groqWindow));
+            Thread.sleep(delay);
+            groqWindow=android.os.SystemClock.elapsedRealtime(); groqReserved=0;
+        }
+        groqReserved+=amount;
     }
     private static String request(String name, String url, String key, String model, String prompt) throws Exception {
         GeminiWriter.FINISH.remove();
         JSONObject body = new JSONObject().put("model", model).put("stream", false)
             .put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", prompt)));
         if ("Groq".equals(name)) {
-            body.put("max_completion_tokens", Math.min(6000, Math.max(768, 6500 - prompt.length()/3)));
+            body.put("max_completion_tokens", groqOutput(prompt));
             body.put("reasoning_effort", "low");
         } else body.put("max_tokens", 32768);
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
@@ -193,7 +213,19 @@ final class FreeWriter {
         try {
             try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
             int code = h.getResponseCode();
-            if (code < 200 || code >= 300) throw new HttpError(code);
+            if (code < 200 || code >= 300) {
+                String detail;
+                switch (code) {
+                    case 400: detail="petición rechazada o modelo no compatible"; break;
+                    case 401: detail="clave inválida"; break;
+                    case 402: detail="requiere saldo o facturación"; break;
+                    case 403: detail="sin permiso para el modelo"; break;
+                    case 413: detail="petición demasiado grande"; break;
+                    case 429: detail="límite de uso alcanzado"; String after=h.getHeaderField("Retry-After"); if(after!=null && after.matches("[0-9]{1,8}")) detail+="; reintentar después de "+after+" s"; break;
+                    default: detail="servicio no disponible";
+                }
+                throw new HttpError(code, detail);
+            }
             ByteArrayOutputStream buf = new ByteArrayOutputStream();
             try (InputStream in = h.getInputStream()) {
                 byte[] b = new byte[8192]; int n;
@@ -206,7 +238,7 @@ final class FreeWriter {
             JSONObject response = new JSONObject(buf.toString("UTF-8"));
             if (response.has("error")) throw new IOException("Error del proveedor.");
             JSONObject choice = response.getJSONArray("choices").getJSONObject(0);
-            if (!"stop".equals(choice.optString("finish_reason"))) throw new IOException("Respuesta incompleta.");
+            if (!"stop".equals(choice.optString("finish_reason"))) throw new IOException("Respuesta incompleta: " + ("length".equals(choice.optString("finish_reason")) ? "límite de salida" : "final no confirmado"));
             String text = choice.getJSONObject("message").optString("content", "").trim();
             if (text.isEmpty() || "null".equals(text)) throw new IOException("Respuesta vacía.");
             GeminiWriter.FINISH.set("STOP");
