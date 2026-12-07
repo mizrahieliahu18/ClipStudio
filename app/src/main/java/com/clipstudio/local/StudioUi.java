@@ -258,8 +258,11 @@ final class StudioUi {
             android.graphics.drawable.LayerDrawable d = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{outer, inner});
             float px = size * c.getResources().getDisplayMetrics().scaledDensity;
             int h = Math.round(px * .74f), w = Math.round(h * 44f / 50f);
-            d.setBounds(0, 0, w, h);
-            name.setSpan(new android.text.style.ImageSpan(d, android.text.style.DynamicDrawableSpan.ALIGN_BASELINE), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            // It sat lower than the other letters: an empty strip under it lifts it onto the line.
+            int lift = Math.round(h * .12f);
+            android.graphics.drawable.InsetDrawable raised = new android.graphics.drawable.InsetDrawable(d, 0, 0, 0, lift);
+            raised.setBounds(0, 0, w, h + lift);
+            name.setSpan(new android.text.style.ImageSpan(raised, android.text.style.DynamicDrawableSpan.ALIGN_BASELINE), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         } catch (Exception ignored) { }
         view.setText(name);
         view.setTextSize(size);
