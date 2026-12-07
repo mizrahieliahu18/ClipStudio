@@ -45,12 +45,18 @@ final class History {
     /** While a whole project is being deleted, its copies are listed together so it comes back with one tap. */
     private static final ThreadLocal<java.util.List<String>> GROUP = new ThreadLocal<>();
     static void startGroup() { GROUP.set(new ArrayList<>()); }
-    static void endGroup(Context c, org.json.JSONObject folder) {
+    static void endGroup(Context c, org.json.JSONObject folder) { endGroup(c, folder, null); }
+    static void endGroup(Context c, org.json.JSONObject folder, File cover) {
         java.util.List<String> g = GROUP.get(); GROUP.remove();
         if (g == null) return;
         try {
             File d = new File(dir(c), "groups"); d.mkdirs();
             org.json.JSONObject o = new org.json.JSONObject().put("folder", folder).put("files", new org.json.JSONArray(g)).put("when", System.currentTimeMillis());
+            if (cover != null && cover.isFile()) {
+                File to = new File(d, System.currentTimeMillis() + ".jpg");
+                Files.copy(cover.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                o.put("cover", to.getPath());
+            }
             Files.write(new File(d, System.currentTimeMillis() + ".json").toPath(), o.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception ignored) { }
     }
@@ -75,6 +81,7 @@ final class History {
         for (int i = 0; i < files.length(); i++) names.add(files.getString(i));
         for (Entry e : all(c)) if (names.contains(e.file.getName()) && !e.path.equals("folders.json")) restore(c, e);
         new File(g.getString("file")).delete();
+        if (g.has("cover")) new File(g.getString("cover")).delete();
     }
 
     /** The clip's cover, kept beside its copy so the list can show which clip it is. */

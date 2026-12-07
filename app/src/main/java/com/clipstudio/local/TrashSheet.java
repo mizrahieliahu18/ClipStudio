@@ -28,13 +28,19 @@ final class TrashSheet {
             TextView t=new TextView(a);t.setText(title);t.setTextColor(StudioUi.TEXT);t.setTextSize(15);t.setTypeface(StudioUi.display(a));row.addView(t);
             TextView d=new TextView(a);d.setText("Borrado con "+n+(n==1?" cosa adentro · ":" cosas adentro · ")+when.format(new java.util.Date(g.optLong("when"))));
             d.setTextColor(StudioUi.MUTED);d.setTextSize(13);row.addView(d);
-            row.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,12));
-            row.setOnClickListener(v->new Sheet(a).setTitle("¿Recuperar el proyecto?").setMessage(title+"\n\nVuelve con sus clips, Word y folleto.")
+            LinearLayout pl=new LinearLayout(a);pl.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            pl.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,12));pl.setPadding(StudioUi.dp(a,10),0,0,0);
+            java.io.File pc=g.has("cover")?new java.io.File(g.optString("cover")):null;
+            if(pc!=null&&pc.isFile()){android.widget.ImageView img=new android.widget.ImageView(a);img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                img.setImageBitmap(android.graphics.BitmapFactory.decodeFile(pc.getPath()));img.setClipToOutline(true);img.setBackground(StudioUi.shape(a,StudioUi.SURFACE,0,10));
+                LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(StudioUi.dp(a,48),StudioUi.dp(a,64));ip.rightMargin=StudioUi.dp(a,2);pl.addView(img,ip);}
+            pl.addView(row,new LinearLayout.LayoutParams(0,-2,1));
+            pl.setOnClickListener(v->new Sheet(a).setTitle("¿Recuperar el proyecto?").setMessage(title+"\n\nVuelve con sus clips, Word y folleto.")
                 .setNegativeButton("Cancelar",null).setPositiveButton("Recuperar",(x,y)->{
                     try{ProjectFolders.bringBack(a,folder);History.restoreGroup(a,g);if(sheet[0]!=null)sheet[0].dismiss();Snack.show(a,"Proyecto recuperado.",null,null);restored.run();}
                     catch(Exception ex){Snack.show(a,"No se pudo recuperar: "+ex.getMessage(),null,null);}}).show());
-            StudioUi.pressable(row);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(a,8);box.addView(row,rp);
+            StudioUi.pressable(pl);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(a,8);box.addView(pl,rp);
         }
         for(History.Entry e:all){
             if(grouped.contains(e.file.getName()))continue;

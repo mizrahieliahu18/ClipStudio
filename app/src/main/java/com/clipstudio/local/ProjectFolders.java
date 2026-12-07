@@ -297,8 +297,11 @@ final class ProjectFolders {
     /** Deletes the folder with its clips, Word, folleto, transcripts and thumbnails. Gallery MP4s stay. */
     static synchronized void delete(Context c, DraftStore drafts, Folder f) throws Exception {
         History.startGroup();
+        // The project's picture is kept beside it, so the trash shows which project it was.
+        File cover = new File(c.getCacheDir(), "deleted-cover.jpg");
+        try { java.nio.file.Files.copy(thumbFile(c, "folder-" + f.key()).toPath(), cover.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); } catch (Exception e) { cover.delete(); }
         try { deleteAll(c, drafts, f); }
-        finally { try { History.endGroup(c, new JSONObject().put("id", f.id).put("name", f.name).put("source", f.source).put("created", f.created)); } catch (Exception ignored) { History.endGroup(c, null); } }
+        finally { try { History.endGroup(c, new JSONObject().put("id", f.id).put("name", f.name).put("source", f.source).put("created", f.created), cover); } catch (Exception ignored) { History.endGroup(c, null); } cover.delete(); }
     }
     /** Puts a deleted project's folder back in the list (its clips and documents come back from the trash). */
     static synchronized void bringBack(Context c, JSONObject o) throws Exception {
