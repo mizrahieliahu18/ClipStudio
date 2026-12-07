@@ -287,8 +287,10 @@ public final class ProcessingService extends Service {
                 check();
                 if(d.optBoolean("redact",true)){
                     timingStage("Redacción");
-                    if(!batch)project.draft(wantBrief,this::status);
-                    else{if(wantWord)project.draft(false,this::status);if(wantBrief){timingStage("Folleto");project.draft(true,this::status);}}
+                    if(batch || (wantBrief && d.optBoolean("wantWord",false))){
+                        if(wantWord)project.draft(false,this::status);
+                        if(wantBrief){timingStage("Folleto");project.draft(true,this::status);}
+                    }else project.draft(wantBrief,this::status);
                 }
                 d.put("editorialFolder",project.folder.getName());
                 d.put("wordDone",true);job.save();
@@ -336,7 +338,7 @@ public final class ProcessingService extends Service {
                 }
                 else message=names.size()+" MP4 guardados en Galería/Derashtudio.";
             }
-            else if(kind.equals("word"))message=d.optBoolean("redact",true)?"Borrador editorial listo para revisión.":"Transcripción guardada.";
+            else if(kind.equals("word"))message=d.optBoolean("redact",true)?(wantBrief&&d.optBoolean("wantWord",false)?"Word y folleto listos para revisión.":"Borrador editorial listo para revisión."):"Transcripción guardada.";
         }catch(CancellationException e){state="paused";message="Tarea pausada. Reanuda desde Inicio.";}
         catch(Exception|LinkageError e){state=pause||timeout?"paused":"error";message=(state.equals("paused")?"Tarea pausada.":"Error: "+e.getMessage())+" · Puedes reanudar desde Inicio.";}
         finally{
