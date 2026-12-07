@@ -96,6 +96,9 @@ public final class ProcessingService extends Service {
             pause=true;YouTubeEngine.stopDownloads();
             // Stop right away, not at the end of the block being transcribed (that could take minutes).
             if(running)WhisperEngine.abort();
+            // Waiting on the network or on the video encoder used to hold the pause for a long while:
+            // waking the work thread makes it stop at once (what was saved stays saved).
+            Thread t=workThread;if(running&&t!=null)t.interrupt();
             return START_NOT_STICKY;
         }
         if(running)return START_STICKY;
@@ -142,7 +145,10 @@ public final class ProcessingService extends Service {
         String stage=stage(text);
         if(!stage.equals(lastStage)||!eta.equals(lastEta)){lastStage=stage;lastEta=eta;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification(text,true));}
     }
+    private volatile Thread workThread;
     private void execute(){
+        // A pause from the last job may have left the thread flagged; this one starts clean.
+        Thread.interrupted();workThread=Thread.currentThread();
         String state="done",message="Procesamiento terminado.";
         try{
             JSONObject d=job.data;
