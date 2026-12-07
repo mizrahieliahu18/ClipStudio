@@ -287,7 +287,7 @@ public final class ProcessingService extends Service {
                 check();
                 if(d.optBoolean("redact",true)){
                     timingStage("Redacción");
-                    if(batch || (wantBrief && d.optBoolean("wantWord",false))){
+                    if(batch || EditorialOutput.fromFlags(d.optBoolean("wantWord",false),wantBrief)==EditorialOutput.BOTH){
                         if(wantWord)project.draft(false,this::status);
                         if(wantBrief){timingStage("Folleto");project.draft(true,this::status);}
                     }else project.draft(wantBrief,this::status);
