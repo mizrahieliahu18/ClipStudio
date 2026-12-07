@@ -233,7 +233,7 @@ final class EditorialProject {
         // Gemini listens to the class (much faster, better with Hebrew) when there is a key and internet,
         // unless the user chose the phone. Any failure falls back to Whisper below.
         String geminiKey = GeminiWriter.key(context);
-        boolean geminiOk = !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context);
+        boolean geminiOk = !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && !"free".equals(state.optString("writerChoice")) && GeminiWriter.online(context);
         // Gemini hears the class in five-minute parts; each part is saved the moment it is ready, so a pause, a crash
         // or a quota stop never makes it hear the same minutes again. Parts Gemini could not hear are heard by the
         // phone (Whisper), only those.
@@ -470,6 +470,17 @@ final class EditorialProject {
     }
 
     String draft(boolean brief, YouTubeEngine.Status status) throws Exception {
+        if (!"free".equals(state.optString("writerChoice"))) return draftInternal(brief, status);
+        FreeWriter free = FreeWriter.load(context);
+        if (!free.configured()) throw new EditorialProtocol.IncompleteException("configura una clave de IA gratuita");
+        if (!GeminiWriter.online(context)) throw new EditorialProtocol.IncompleteException("sin conexión; se conserva el avance");
+        FreeWriter.ACTIVE.set(free);
+        try { return draftInternal(brief, status); }
+        finally { FreeWriter.ACTIVE.remove(); }
+    }
+
+    private String draftInternal(boolean brief, YouTubeEngine.Status status) throws Exception {
+        final boolean freeMode = FreeWriter.ACTIVE.get() != null;
         if (!state.optBoolean("transcribed")) throw new IllegalStateException("Primero termina la transcripción.");
         String cached = text(brief ? "brief" : "full");
         if (STAMP.matcher(cached).find()) { // an older draft copied the transcript with times: write it again
@@ -478,11 +489,11 @@ final class EditorialProject {
         }
         if (!cached.trim().isEmpty()) return cached;
         if ("es".equals(language()) && state.has("editorialWork") && !"phone".equals(state.optString("writerChoice"))
-                && (GeminiWriter.key(context).isEmpty() || !GeminiWriter.online(context)))
+                && !freeMode && (GeminiWriter.key(context).isEmpty() || !GeminiWriter.online(context)))
             throw new EditorialProtocol.IncompleteException("sin conexión o clave de Gemini; se conserva el avance");
         // Optional: the user's own Gemini key writes the whole class at once (book quality).
-        String geminiKey = GeminiWriter.key(context);
-        if (!geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context)) {
+        String geminiKey = freeMode ? "" : GeminiWriter.key(context);
+        if (freeMode || (!geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context))) {
             try {
                 String full = text("full");
                 if (full.trim().isEmpty()) {
@@ -497,7 +508,7 @@ final class EditorialProject {
                                 WritingStyle.get(context) + "\n" + WordFeedback.hints(context), state.optString("title"), language())));
                         full = completed(geminiKey, source, full, "Word", status);
                     }
-                    state.put("full", full); state.put("writer", "gemini");
+                    state.put("full", full); state.put("writer", freeMode ? "free" : "gemini");
                     if (editorialSpanish) { state.put("editorialProtocol", 1); state.remove("editorialWork"); }
                     save();
                 }
@@ -511,7 +522,7 @@ final class EditorialProject {
                 return b;
             } catch (java.util.concurrent.CancellationException e) { throw e; }
             catch (Exception e) {
-                if ("es".equals(language()) && e instanceof EditorialProtocol.IncompleteException) throw e;
+                if (freeMode || ("es".equals(language()) && e instanceof EditorialProtocol.IncompleteException)) throw e;
                 status.set("Gemini no disponible (" + e.getMessage() + "). Se redacta en el teléfono…");
             }
         }
