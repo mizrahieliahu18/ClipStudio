@@ -51,4 +51,9 @@ public class TranscriptionChecks {
         org.json.JSONArray m = new org.json.JSONArray().put(new org.json.JSONObject().put("after", "no existe").put("text", "Lo que faltaba."));
         assertTrue(EditorialProject.insertMissing(doc, m).endsWith("Lo que faltaba."));
     }
+    @Test public void teachingPutBackMustHaveBeenSaid() {
+        String source = "El rabino contó la historia del veneno y explicó que el rencor envenena primero al que lo guarda.";
+        assertTrue(EditorialProject.said("La historia del veneno enseña que el rencor envenena al que lo guarda.", source));
+        org.junit.Assert.assertFalse(EditorialProject.said("Maimónides escribió sobre la caridad anónima en Egipto.", source));
+    }
 }

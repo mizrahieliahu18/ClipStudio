@@ -800,6 +800,30 @@ public final class EditorialActivity extends Activity {
         legend.setText("✓ la mayor parte está en el " + what() + " · vacío: casi no se usó · rojo: no cupo. El % dice cuánto de esa parte quedó. Toca una para comparar.");
         legend.setPadding(0, 0, 0, StudioUi.dp(this, 10));
         list.addView(legend);
+        // How the last check went: what was put back, if it could not finish, and sentences the class never said.
+        org.json.JSONObject rv = project.state.optJSONObject("review" + what());
+        StringBuilder say = new StringBuilder();
+        if (project.state.has("cut" + what())) say.append("⚠ Gemini cortó la redacción antes del final. Conviene rehacer el ").append(what()).append(".\n");
+        if (rv != null) {
+            if (!rv.optBoolean("complete", true)) say.append("⚠ La revisión de enseñanzas no se completó: puede faltar algo.\n");
+            int added = rv.optInt("added"), dropped = rv.optInt("dropped");
+            if (added > 0) say.append("Se agregaron ").append(added).append(added == 1 ? " parte que faltaba.\n" : " partes que faltaban.\n");
+            if (dropped > 0) say.append(dropped).append(dropped == 1 ? " propuesta no se agregó: no coincidía con la clase.\n" : " propuestas no se agregaron: no coincidían con la clase.\n");
+            org.json.JSONArray inv = rv.optJSONArray("invented");
+            if (inv != null && inv.length() > 0) {
+                say.append("Frases que la clase no dijo (revísalas):");
+                for (int k = 0; k < Math.min(8, inv.length()); k++) say.append("\n• ").append(inv.optString(k));
+                say.append("\n");
+            }
+        }
+        if (say.length() > 0) {
+            TextView rvText = new TextView(this); rvText.setTextSize(14); rvText.setTextColor(StudioUi.TEXT);
+            rvText.setText(say.toString().trim()); rvText.setTextIsSelectable(true);
+            rvText.setBackground(StudioUi.shape(this, StudioUi.SURFACE_HI, 0, 12));
+            rvText.setPadding(StudioUi.dp(this, 12), StudioUi.dp(this, 10), StudioUi.dp(this, 12), StudioUi.dp(this, 10));
+            LinearLayout.LayoutParams rvp = new LinearLayout.LayoutParams(-1, -2); rvp.bottomMargin = StudioUi.dp(this, 12);
+            list.addView(rvText, rvp);
+        }
         // A document written in one go (Gemini) keeps no text per part: each paragraph of the document is matched to
         // the part of the class whose words it shares most.
         Object[] cov = coverage(blocks, docLines);

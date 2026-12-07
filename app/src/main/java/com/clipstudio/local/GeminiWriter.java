@@ -473,7 +473,12 @@ final class GeminiWriter {
         return callBody(key, model, body);
     }
 
+    /** Why Gemini stopped writing, for the last answer on this thread ("MAX_TOKENS" = cut off before the end). */
+    static final ThreadLocal<String> FINISH = new ThreadLocal<>();
+    /** The answer came back cut (too long, or blocked): the text is kept, but whoever uses it is told. */
+    static boolean cutShort() { String f = FINISH.get(); return f != null && !f.isEmpty() && !f.equals("STOP"); }
     private static String callBody(String key, String model, JSONObject body) throws Exception {
+        FINISH.remove();
         java.util.function.IntConsumer progress = PROGRESS.get();
         if (progress != null) return stream(key, model, body, progress);
         HttpURLConnection h = (HttpURLConnection) new URL(
@@ -499,6 +504,7 @@ final class GeminiWriter {
         JSONObject res = new JSONObject(text);
         JSONArray candidates = res.optJSONArray("candidates");
         if (candidates == null || candidates.length() == 0) throw new java.io.IOException("Gemini no devolvió texto.");
+        FINISH.set(candidates.getJSONObject(0).optString("finishReason", ""));
         JSONArray parts = candidates.getJSONObject(0).optJSONObject("content") == null ? null
                 : candidates.getJSONObject(0).getJSONObject("content").optJSONArray("parts");
         StringBuilder out = new StringBuilder();
@@ -546,6 +552,8 @@ final class GeminiWriter {
                 try { res = new JSONObject(data); } catch (Exception e) { continue; }
                 JSONArray candidates = res.optJSONArray("candidates");
                 if (candidates == null || candidates.length() == 0) continue;
+                String why = candidates.getJSONObject(0).optString("finishReason", "");
+                if (!why.isEmpty()) FINISH.set(why);
                 JSONObject content = candidates.getJSONObject(0).optJSONObject("content");
                 JSONArray parts = content == null ? null : content.optJSONArray("parts");
                 if (parts == null) continue;
@@ -557,6 +565,8 @@ final class GeminiWriter {
                 progress.accept(out.length());
             }
         }
+        // The stream ended without saying it finished: the connection was cut mid-answer.
+        if (FINISH.get() == null) FINISH.set("CUT");
         if (out.toString().trim().isEmpty()) throw new java.io.IOException("Gemini no devolvió texto.");
         return out.toString().trim();
     }

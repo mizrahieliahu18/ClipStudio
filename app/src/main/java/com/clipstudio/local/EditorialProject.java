@@ -643,7 +643,11 @@ final class EditorialProject {
             shown[0] = p;
             try { status.set(what + " (" + p + "%)"); } catch (RuntimeException e) { throw e; }
         });
-        try { String r = call.call(); status.set(what + " (100%)"); return r; }
+        try { String r = call.call(); status.set(what + " (100%)");
+            // Gemini stopped before the end (too long, blocked, connection cut): kept, but marked so it is said.
+            String doc = what.contains("folleto") ? "folleto" : "Word";
+            try { if (GeminiWriter.cutShort()) state.put("cut" + doc, GeminiWriter.FINISH.get()); else state.remove("cut" + doc); } catch (Exception ignored) { }
+            return r; }
         finally { GeminiWriter.PROGRESS.remove(); }
     }
 
@@ -661,13 +665,37 @@ final class EditorialProject {
             org.json.JSONObject r;
             try { r = GeminiWriter.review(key, source, doc, language()); } finally { GeminiWriter.PROGRESS.remove(); }
             JSONArray missing = r.optJSONArray("missing"), invented = r.optJSONArray("invented");
-            state.put("review" + what, new org.json.JSONObject().put("added", missing == null ? 0 : missing.length())
+            // Each teaching put back is checked against the class itself: one whose words the class didn't say is
+            // left out (the check could invent too).
+            JSONArray kept = new JSONArray(); int dropped = 0;
+            if (missing != null) for (int i = 0; i < missing.length(); i++) {
+                org.json.JSONObject m = missing.optJSONObject(i);
+                if (m != null && said(m.optString("text"), source)) kept.put(m); else dropped++;
+            }
+            missing = kept;
+            state.put("review" + what, new org.json.JSONObject().put("added", missing.length()).put("dropped", dropped)
+                    .put("complete", !GeminiWriter.cutShort())
                     .put("invented", invented == null ? new JSONArray() : invented));
-            if (missing == null || missing.length() == 0) return doc;
+            if (missing.length() == 0) return doc;
             status.set("Agregando " + missing.length() + (missing.length() == 1 ? " parte que faltaba" : " partes que faltaban") + " al " + what + "…");
             return clean(insertMissing(doc, missing));
         } catch (java.util.concurrent.CancellationException e) { throw e;
-        } catch (Exception e) { return doc; }
+        } catch (Exception e) {
+            // The check could not finish: the document stays as it was, and the screen says it was not checked.
+            try { state.put("review" + what, new org.json.JSONObject().put("complete", false).put("error", String.valueOf(e.getMessage()))); } catch (Exception ignored) { }
+            return doc; }
+    }
+    /** Most of the longer words of this paragraph were said in the class (by their first letters, to allow for
+     *  endings that change when the text is written up). */
+    static boolean said(String text, String source) {
+        java.util.Set<String> heard = new java.util.HashSet<>();
+        for (String w : source.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) if (w.length() >= 4) heard.add(w.substring(0, Math.min(5, w.length())));
+        int words = 0, found = 0;
+        for (String w : text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) {
+            if (w.length() < 4) continue;
+            words++; if (heard.contains(w.substring(0, Math.min(5, w.length())))) found++;
+        }
+        return words > 0 && found >= Math.ceil(words * .6);
     }
     /** Each missing paragraph after the one whose first words Gemini named; unmatched ones at the end of the text. */
     static String insertMissing(String doc, JSONArray missing) {
