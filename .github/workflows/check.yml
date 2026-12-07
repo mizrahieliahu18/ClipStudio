@@ -33,6 +33,8 @@ jobs:
           java -cp /tmp/t com.clipstudio.local.ClipSelectorChecks
           javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/EditorialDocx.java app/src/main/java/com/clipstudio/local/WordText.java app/src/main/java/com/clipstudio/local/EditorialProtocol.java tests/EditorialDocxChecks.java
           java -cp /tmp/t com.clipstudio.local.EditorialDocxChecks
+          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/JobTiming.java tests/JobTimingChecks.java
+          java -cp /tmp/t com.clipstudio.local.JobTimingChecks
       - name: Compile the app (all errors at once)
         run: gradle --no-daemon :app:compileDebugJavaWithJavac -Pandroid.javaCompile.suppressSourceTargetDeprecationWarning=true
       - name: Android unit tests

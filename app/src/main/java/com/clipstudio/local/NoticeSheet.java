@@ -15,8 +15,21 @@ final class NoticeSheet {
         // Seen here = read: the "listo / error" notification in the phone's top bar goes away (the one of a job that is
         // still running stays).
         try{a.getSystemService(android.app.NotificationManager.class).cancel(ProcessingService.DONE_NOTIFICATION);}catch(Exception ignored){}
-        if(list.length()==0){Snack.show(a,"No tienes avisos.",null,null);return;}
+        org.json.JSONObject timing=Notices.lastTiming(a);
+        if(list.length()==0 && timing.optString("text").isEmpty()){Snack.show(a,"No tienes avisos.",null,null);return;}
         LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
+        boolean shown=false;
+        for(int i=0;i<list.length();i++){
+            org.json.JSONObject n=list.optJSONObject(i);
+            if(n!=null&&(n.optString("id").equals("done-"+timing.optString("id"))||n.optString("id").equals("err-"+timing.optString("id")))){shown=true;break;}
+        }
+        if(!shown&&!timing.optString("text").isEmpty()){
+            TextView time=new TextView(a);time.setText("Último procesamiento\n"+timing.optString("title")+"\n"+timing.optString("text"));
+            time.setTextColor(StudioUi.TEXT);time.setTextSize(14);time.setTextIsSelectable(true);
+            time.setPadding(StudioUi.dp(a,14),StudioUi.dp(a,12),StudioUi.dp(a,14),StudioUi.dp(a,12));
+            time.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,12));
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.bottomMargin=StudioUi.dp(a,8);box.addView(time,tp);
+        }
         final Sheet[] sheet=new Sheet[1];
         for(int i=0;i<list.length();i++){
             org.json.JSONObject n=list.optJSONObject(i);if(n==null)continue;

@@ -133,6 +133,7 @@ public final class ProcessingService extends Service {
     private void status(String text){
         check();
         long now=SystemClock.elapsedRealtime();
+        recordTiming(JobTiming.stage(text),now,false);
         if(now-lastWrite<450&&!text.contains("100%"))return;
         lastWrite=now;
         String eta="";
@@ -143,34 +144,36 @@ public final class ProcessingService extends Service {
             try{job.data.put("overall",overall.fraction());job.data.put("eta",eta);job.data.put("overallPercent",pct);}catch(Exception ignored){}
         }
         String stage=stage(text);
-        // How long each part takes (to see where a long job spends its time): seconds per stage, kept with the job.
-        try{String key=stage.replaceAll("\\s*\\d+\\s*/\\s*\\d+","").replaceAll("[…\\.]+$","").trim();
-            if(key.length()>60)key=key.substring(0,60);
-            if(timedStage!=null){org.json.JSONObject t=job.data.optJSONObject("times");if(t==null){t=new org.json.JSONObject();job.data.put("times",t);}
-                t.put(timedStage,t.optLong(timedStage)+(now-timedSince)/1000);}
-            timedStage=key.isEmpty()?null:key;timedSince=now;}catch(Exception ignored){}
+        recordTiming(null,now,true);
         try{job.update("running",text);}catch(Exception e){throw new IllegalStateException("No se pudo guardar el avance.",e);}
         if(!stage.equals(lastStage)||!eta.equals(lastEta)){lastStage=stage;lastEta=eta;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification(text,true));}
     }
     private volatile Thread workThread;
-    private String timedStage;private long timedSince;
-    /** " · Tardó 39 min (Transcribiendo 20, Redactando 12…)": only for jobs over 5 minutes. */
-    private String times(){
+    private JobTiming timing;
+    private synchronized void beginTiming(){
+        Map<String,Long> previous=new LinkedHashMap<>();
+        JSONObject saved=job.data.optJSONObject("timesMs");
+        if(saved!=null)for(Iterator<String> i=saved.keys();i.hasNext();){String k=i.next();previous.put(k,saved.optLong(k));}
+        timing=new JobTiming(previous,SystemClock.elapsedRealtime());
+    }
+    private synchronized void recordTiming(String stage,long now,boolean persist){
+        if(timing==null)return;
         try{
-            org.json.JSONObject t=job.data.optJSONObject("times");if(t==null)return "";
-            if(timedStage!=null){t.put(timedStage,t.optLong(timedStage)+(SystemClock.elapsedRealtime()-timedSince)/1000);timedStage=null;job.save();}
-            java.util.List<String> keys=new java.util.ArrayList<>();long total=0;
-            for(java.util.Iterator<String> i=t.keys();i.hasNext();){String k=i.next();keys.add(k);total+=t.optLong(k);}
-            if(total<300)return "";
-            keys.sort((x,y)->Long.compare(t.optLong(y),t.optLong(x)));
-            StringBuilder b=new StringBuilder(" · Tardó "+Math.round(total/60.0)+" min (");
-            for(int i=0;i<Math.min(4,keys.size());i++){if(i>0)b.append(", ");b.append(keys.get(i)).append(' ').append(Math.max(1,Math.round(t.optLong(keys.get(i))/60.0))).append(" min");}
-            return b.append(")").toString();
-        }catch(Exception e){return "";}
+            timing.move(stage,now);
+            if(persist)job.data.put("timesMs",new JSONObject(timing.snapshot()));
+        }catch(Exception ignored){}
+    }
+    private void timingStage(String stage){recordTiming(stage,SystemClock.elapsedRealtime(),true);}
+    private synchronized String finishTiming(){
+        if(timing==null)return "";
+        recordTiming(null,SystemClock.elapsedRealtime(),true);
+        String summary=JobTiming.summary(timing.snapshot());
+        timing=null;
+        return summary;
     }
     private void execute(){
         // A pause from the last job may have left the thread flagged; this one starts clean.
-        Thread.interrupted();workThread=Thread.currentThread();timedStage=null;
+        Thread.interrupted();workThread=Thread.currentThread();beginTiming();
         String state="done",message="Procesamiento terminado.";
         try{
             JSONObject d=job.data;
@@ -242,6 +245,7 @@ public final class ProcessingService extends Service {
             overall.restore(d.optDouble("overall",0));
             if(!doClips)overall.wordPart();
             if(doClips){
+                timingStage("Selección de clips");
                 // First rule for clips: a picture of the class is readied so you can tap the person who speaks.
                 final Uri pu=uri;final String pUrl=url;final String pJob=job.id;
                 new Thread(()->PersonPicker.prepare(getApplicationContext(),pJob,pu,pUrl),"person-frame").start();
@@ -269,16 +273,19 @@ public final class ProcessingService extends Service {
                 project.state.put("author",d.optString("author",""));
                 project.state.put("date",d.optString("date"));project.state.put("writerChoice",d.optString("writer","gemini"));
                 if(!d.optString("design").isEmpty())project.state.put("design",d.optString("design"));project.save();
+                timingStage("Transcripción");
                 project.transcribe(this::status);
                 check();
                 if(d.optBoolean("redact",true)){
+                    timingStage("Redacción");
                     if(!batch)project.draft(wantBrief,this::status);
-                    else{if(wantWord)project.draft(false,this::status);if(wantBrief)project.draft(true,this::status);}
+                    else{if(wantWord)project.draft(false,this::status);if(wantBrief){timingStage("Folleto");project.draft(true,this::status);}}
                 }
                 d.put("editorialFolder",project.folder.getName());
                 d.put("wordDone",true);job.save();
             }
             if(batch||kind.equals("export")){
+                timingStage("Exportación");
                 java.util.List<String> formats=new java.util.ArrayList<>();
                 if(batch&&wantWord)formats.add("full");
                 if(batch&&wantBrief)formats.add("brief");
@@ -326,6 +333,7 @@ public final class ProcessingService extends Service {
         finally{
             if(cancelAfterStop&&state.equals("paused")){state="discarded";message="Tarea cancelada. Lo ya guardado en el proyecto se conserva.";}
             if(timeout){state="paused";message="Android limitó el tiempo de procesamiento. Abre Derashtudio para reanudar.";}
+            final String elapsed=finishTiming();
             try{job.update(state,message);}catch(Exception ignored){}
             final String result=message,finalState=state;
             releaseWake();
@@ -350,12 +358,14 @@ public final class ProcessingService extends Service {
                 // The bell gets it here, where the job ends (the screen may be closed, or the next job may start
                 // right away and the screen would only ever see that one).
                 try{
+                    if((finalState.equals("done")||finalState.equals("error"))&&!elapsed.isEmpty())
+                        Notices.rememberTiming(this,job.id,JobLabels.label(job.data),elapsed);
                     if(finalState.equals("done")&&!job.data.optString("kind").equals("redo"))
-                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),result+times()+" · toca para abrir",false,job.data);
+                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),result+(elapsed.isEmpty()?"":"\n\n"+elapsed)+" · toca para abrir",false,job.data);
                     else if(finalState.equals("error"))
-                        Notices.add(this,"err-"+job.id,JobLabels.label(job.data),"Se detuvo por un error: "+result.replace(" · Puedes reanudar desde Inicio.","")+" · toca para reanudar",true,job.data);
+                        Notices.add(this,"err-"+job.id,JobLabels.label(job.data),"Se detuvo por un error: "+result.replace(" · Puedes reanudar desde Inicio.","")+(elapsed.isEmpty()?"":"\n\n"+elapsed)+" · toca para reanudar",true,job.data);
                     else if(finalState.equals("done")&&job.data.optString("kind").equals("redo"))
-                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),"Subtítulos rehechos",false,job.data);
+                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),"Subtítulos rehechos"+(elapsed.isEmpty()?"":"\n\n"+elapsed),false,job.data);
                 }catch(Exception ignored){}
                 MainActivity.bellChanged();
                 stopping=false;cancelAfterStop=false;

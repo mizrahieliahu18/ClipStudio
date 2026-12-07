@@ -17,6 +17,17 @@ final class Notices {
     }
     static int count(Context c) { return all(c).length(); }
 
+    /** Independent of the dismissible bell notices; the last measured run remains consultable. */
+    static synchronized void rememberTiming(Context c,String id,String title,String elapsed){
+        try{
+            JSONObject n=new JSONObject().put("id",id).put("title",title).put("text",elapsed);
+            prefs(c).edit().putString("lastTiming",n.toString()).apply();
+        }catch(Exception ignored){}
+    }
+    static synchronized JSONObject lastTiming(Context c){
+        try{return new JSONObject(prefs(c).getString("lastTiming","{}"));}catch(Exception e){return new JSONObject();}
+    }
+
     /** @param error shown in red. @param job what opening it leads to (the job's data). */
     static synchronized void add(Context c, String id, String title, String text, boolean error, JSONObject job) {
         try {
