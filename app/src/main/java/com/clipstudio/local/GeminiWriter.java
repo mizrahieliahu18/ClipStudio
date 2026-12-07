@@ -477,7 +477,7 @@ final class GeminiWriter {
     private static String generateBody(String key, JSONObject body) throws Exception {
         Exception last = null;
         for (String model : MODELS) {
-            try { return callBody(key, model, body); } catch (Retry e) { last = e; }
+            try { return callBody(key, model, body); } catch (Retry e) { if (last == null || !last.getMessage().startsWith("Límite de solicitudes")) last = e; }
         }
         throw last == null ? new java.io.IOException("Gemini no respondió") : last;
     }
@@ -510,7 +510,7 @@ final class GeminiWriter {
         Exception last = null;
         for (String model : MODELS) {
             try { return call(key, model, prompt); }
-            catch (Retry e) { last = e; }
+            catch (Retry e) { if (last == null || !last.getMessage().startsWith("Límite de solicitudes")) last = e; }
         }
         throw last == null ? new java.io.IOException("Gemini no respondió") : last;
     }
@@ -559,7 +559,7 @@ final class GeminiWriter {
         if (code == 404) throw new Retry("modelo no disponible");
         if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
         if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
-        if (code == 429) throw new java.io.IOException("Se acabó el uso gratuito de Gemini por ahora.");
+        if (code == 429) throw new Retry("Límite de solicitudes de Gemini para este modelo.");
         if (code >= 500) throw new Retry("Gemini ocupado");
         if (code >= 400) throw new java.io.IOException("Gemini respondió " + code);
         JSONObject res = new JSONObject(text);
@@ -601,7 +601,7 @@ final class GeminiWriter {
             if (code == 404) throw new Retry("modelo no disponible");
             if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
             if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
-            if (code == 429) throw new java.io.IOException("Se acabó el uso gratuito de Gemini por ahora.");
+            if (code == 429) throw new Retry("Límite de solicitudes de Gemini para este modelo.");
             if (code >= 500) throw new Retry("Gemini ocupado");
             throw new java.io.IOException("Gemini respondió " + code);
         }
