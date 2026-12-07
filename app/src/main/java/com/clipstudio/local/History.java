@@ -20,16 +20,19 @@ final class History {
     private static String code(String path) { return path.replace('/', '~'); }
 
     /** Copies the file at {@code root/path} into the history, if it exists. */
-    static void keep(Context c, File root, String path, String why) {
+    /** True when the copy is safely made (or there was nothing to copy); false means: don't overwrite or delete. */
+    static boolean keep(Context c, File root, String path, String why) {
         File f = new File(root, path);
-        if (f.isFile()) keepFile(c, path, f, why);
+        return !f.isFile() || keepFile(c, path, f, why);
     }
-    static void keepFile(Context c, String path, File f, String why) {
+    static boolean keepFile(Context c, String path, File f, String why) {
+        File to = new File(dir(c), System.currentTimeMillis() + "_" + why + "_" + code(path));
         try {
-            File to = new File(dir(c), System.currentTimeMillis() + "_" + why + "_" + code(path));
             Files.copy(f.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            trim(c, path);
-        } catch (Exception ignored) { }
+            if (to.length() != f.length()) { to.delete(); return false; }
+        } catch (Exception e) { to.delete(); return false; }
+        try { trim(c, path); } catch (Exception ignored) { }
+        return true;
     }
     private static void trim(Context c, String path) {
         List<Entry> mine = new ArrayList<>();

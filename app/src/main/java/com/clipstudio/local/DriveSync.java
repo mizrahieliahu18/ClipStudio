@@ -191,6 +191,12 @@ final class DriveSync {
     int sync() throws Exception {
         exportPrefs();
         JSONObject state = readState();
+        // Another Google account than last time: what this device remembers about "the cloud" belongs to the other
+        // account, so nothing is deleted on either side because of it; everything is compared as new.
+        String account = account();
+        String before = prefs(c).getString("account", "");
+        if (account != null && !before.isEmpty() && !before.equalsIgnoreCase(account)) state = new JSONObject();
+        if (account != null) prefs(c).edit().putString("account", account).apply();
         Map<String, JSONObject> remote = listRemote();
         Set<String> paths = new HashSet<>(localPaths());
         paths.addAll(remote.keySet());
@@ -217,15 +223,19 @@ final class DriveSync {
                     // Both changed and this device's version wins: the other one is kept too, never just overwritten.
                     if (r != null && s != null && !r.optString("modifiedTime").equals(s.optString("remote", null))) {
                         File other = new File(c.getCacheDir(), "sync-other");
-                        try { download(r.getString("id"), other); History.keepFile(c, path, other, "conflicto"); conflicts++; }
+                        // If the other version could not be kept, this one is not uploaded over it (next time).
+                        boolean kept = false;
+                        try { download(r.getString("id"), other); kept = History.keepFile(c, path, other, "conflicto"); if (kept) conflicts++; }
                         catch (Exception ignored) { } finally { other.delete(); }
+                        if (!kept) continue;
                     }
                     r = upload(path, file, r == null ? null : r.optString("id"));
                     break;
                 case DOWNLOAD:
                     // Both devices changed it: the version that loses is kept in "Papelera y versiones".
                     boolean conflict = s != null && local >= 0 && local != s.optLong("local", -1);
-                    if (local >= 0) History.keep(c, root, path, conflict ? "conflicto" : "reemplazado");
+                    // No copy, no overwrite: if the copy can't be made (full storage...), this file waits.
+                    if (local >= 0 && !History.keep(c, root, path, conflict ? "conflicto" : "reemplazado")) continue;
                     if (conflict) conflicts++;
                     download(r.getString("id"), file);
                     break;
@@ -239,7 +249,7 @@ final class DriveSync {
                 case DELETE_LOCAL:
                     if (!deletionsOk) continue;
                     // Deleted on the other device: kept here in "Papelera y versiones" before it goes.
-                    History.keep(c, root, path, "eliminado");
+                    if (!History.keep(c, root, path, "eliminado")) continue;
                     file.delete();
                     File parent = file.getParentFile();
                     if (path.startsWith("editorial/") && parent != null) wipe(parent);
@@ -335,6 +345,12 @@ final class DriveSync {
         return body;
     }
 
+    /** The signed-in Google account's email, or null if Drive did not say. */
+    private String account() {
+        try { return new JSONObject(read(open("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)", "GET")))
+                .getJSONObject("user").optString("emailAddress", null); }
+        catch (Exception e) { return null; }
+    }
     private Map<String, JSONObject> listRemote() throws Exception {
         Map<String, JSONObject> out = new HashMap<>();
         String page = null;
