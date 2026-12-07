@@ -63,7 +63,9 @@ final class SettingsSheets {
                 row.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
                 TextView remove=new TextView(a);remove.setText("✕");remove.setTextSize(16);remove.setTextColor(StudioUi.MUTED);
                 remove.setGravity(Gravity.CENTER);remove.setContentDescription("Quitar "+r[1]);StudioUi.pressable(remove);
-                remove.setOnClickListener(v->{rules.remove(r);persist.run();refresh[0].run();});
+                // Asks first: one tap on the ✕ by mistake used to take it away.
+                remove.setOnClickListener(v->new Sheet(a).setTitle("¿Quitar esta corrección?").setMessage(r[0]+"  →  "+r[1])
+                        .setNegativeButton("Dejarla",null).setPositiveButton("Quitar",(x,y)->{rules.remove(r);persist.run();refresh[0].run();}).show());
                 row.addView(remove,new LinearLayout.LayoutParams(StudioUi.dp(a,48),StudioUi.dp(a,48)));
                 LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(a,8);list.addView(row,rp);
             }
