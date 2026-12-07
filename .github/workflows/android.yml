@@ -55,6 +55,10 @@ jobs:
           java -cp /tmp/clipstudio-tests com.clipstudio.local.JobTimingChecks
           javac -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/SubjectLock.java tests/SubjectLockChecks.java
           java -cp /tmp/clipstudio-tests com.clipstudio.local.SubjectLockChecks
+      - name: Verify Groq budget and editorial progress
+        run: |
+          javac -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/GroqBudget.java app/src/main/java/com/clipstudio/local/JobProgress.java app/src/main/java/com/clipstudio/local/JobTiming.java tests/GroqBudgetChecks.java
+          java -cp /tmp/clipstudio-tests com.clipstudio.local.GroqBudgetChecks
       - name: Android layout and persistence tests
         run: gradle --no-daemon testDebugUnitTest
       - run: gradle --no-daemon assembleDebug
@@ -93,7 +97,6 @@ jobs:
           python3 scripts/check_apk.py "$APK"
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
-        continue-on-error: true
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[firmar]')
         with:
           name: ClipStudio-Release-experimental
