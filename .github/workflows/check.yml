@@ -35,6 +35,8 @@ jobs:
           java -cp /tmp/t com.clipstudio.local.EditorialDocxChecks
           javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/JobTiming.java tests/JobTimingChecks.java
           java -cp /tmp/t com.clipstudio.local.JobTimingChecks
+          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/SubjectLock.java tests/SubjectLockChecks.java
+          java -cp /tmp/t com.clipstudio.local.SubjectLockChecks
       - name: Compile the app (all errors at once)
         run: gradle --no-daemon :app:compileDebugJavaWithJavac -Pandroid.javaCompile.suppressSourceTargetDeprecationWarning=true
       - name: Android unit tests

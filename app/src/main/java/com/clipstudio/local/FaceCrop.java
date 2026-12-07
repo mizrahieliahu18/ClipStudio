@@ -50,12 +50,17 @@ final class FaceCrop implements MatrixTransformation {
         // First the whole body (profile, back, walking): the face detector below only sees faces from the front.
         BodyTrack.Samples body = BodyTrack.scan(context, uri, start, end, person, status,
                 partial == null ? null : p -> partial.accept(follow(p)));
-        if (body != null && body.found >= Math.max(2, body.times.length * .3)) { FaceCrop f = follow(body); f.how = "cuerpo"; return f; }
+        // A sparse but confirmed body path is safer than switching to a different, larger face.
+        if (body != null && (body.found >= Math.max(2, body.times.length * .3) || (person >= 0 && body.found >= 2))) {
+            FaceCrop f = follow(body); f.how = "cuerpo"; return f;
+        }
         if (body != null && BodyTrack.lastError.isEmpty()) BodyTrack.lastError = "lo vio en " + body.found + " de " + body.times.length + " momentos";
         List<Long> times = new ArrayList<>();
         List<Float> xs = new ArrayList<>(), ys = new ArrayList<>(), seen = new ArrayList<>();
         float x = person >= 0 ? person : .5f, y = .5f;
         boolean found = person >= 0;
+        float lastSize = -1;
+        boolean detected = false;
         try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
             retriever.setDataSource(context, uri);
             double length = end - start;
@@ -83,25 +88,30 @@ final class FaceCrop implements MatrixTransformation {
                                 FaceDetector detector = new FaceDetector(width, height, 5);
                                 FaceDetector.Face[] faces = new FaceDetector.Face[5];
                                 int total = detector.findFaces(rgb, faces);
-                                float best = -1;
+                                float best = -1, second = -1;
                                 PointF point = new PointF();
-                                float nx = x, ny = y;
+                                float nx = x, ny = y, ns = lastSize;
                                 for (int j = 0; j < total; j++) {
                                     FaceDetector.Face f = faces[j];
                                     if (f == null || f.confidence() < .35f) continue;
                                     f.getMidPoint(point);
                                     float fx = point.x / width;
                                     float fy = point.y / height;
-                                    float distance = found ? Math.abs(fx - x) + Math.abs(fy - y) : 0;
-                                    float score = (f.eyesDistance() / width) / (1 + 3 * distance);
+                                    float size = f.eyesDistance() / width;
+                                    float dx = Math.abs(fx - x), dy = Math.abs(fy - y);
+                                    // The fallback has no clothing evidence: do not chase a distant new face.
+                                    if (found && dx > (detected ? .18f : .20f)) continue;
+                                    if (detected && (dy > .18f || Math.abs(size-lastSize)/Math.max(size,lastSize) > .55f)) continue;
+                                    float score = found ? 1f / (1f + 7f*dx + (detected ? 3f*dy : 0f)) : size;
                                     if (score > best) {
-                                        best = score;
-                                        nx = fx;
-                                        ny = fy;
-                                    }
+                                        second = best; best = score;
+                                        nx = fx; ny = fy; ns = size;
+                                    } else if (score > second) second = score;
                                 }
                                 // Where the face is now (smoothed afterwards without lag, see below).
-                                if (best >= 0) { x = nx; y = ny; found = true; seen.add(ny); }
+                                if (best >= 0 && (!found || second < 0 || best-second > .10f)) {
+                                    x = nx; y = ny; lastSize = ns; detected = true; found = true; seen.add(ny);
+                                }
                             }
                         }
                     }

@@ -57,9 +57,7 @@ final class BodyTrack {
         Samples s = new Samples();
         s.times = new long[count]; s.x = new float[count]; s.y = new float[count];
         s.left = new float[count]; s.right = new float[count]; s.seen = new boolean[count];
-        float lastX = person >= 0 ? person : -1, lastWidth = -1;
-        double lastSeen = -10;
-        float[] signature = null;
+        SubjectLock subject = new SubjectLock(person);
         try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
             retriever.setDataSource(context, uri);
             for (int i = 0; i < count; i++) {
@@ -77,44 +75,17 @@ final class BodyTrack {
                     PoseLandmarkerResult r = marker.detectForVideo(image, Math.round(t * 1000));
                     List<List<NormalizedLandmark>> poses = r.landmarks();
                     if (poses == null || poses.isEmpty()) continue;
-                    // Each body: where its head is, how wide its shoulders are, the colors of its clothes.
-                    int best = -1, second = -1;
-                    float bestCost = Float.MAX_VALUE, secondCost = Float.MAX_VALUE;
+                    // Appearance and motion must agree; after a gap confirm across multiple frames.
                     float[][] info = new float[poses.size()][];
                     float[][] colors = new float[poses.size()][];
                     for (int p = 0; p < poses.size(); p++) {
                         info[p] = describe(poses.get(p));
-                        if (info[p] == null) continue;
-                        colors[p] = clothes(frame, poses.get(p));
-                        float cost;
-                        if (lastX < 0) cost = -info[p][4];  // nothing chosen: the biggest (closest) body
-                        else {
-                            // How far a person can move since they were last seen.
-                            float reach = (float) (.12 + .5 * Math.min(3, t - lastSeen));
-                            if (signature == null) reach = .2f;
-                            float dx = Math.abs(info[p][0] - lastX);
-                            if (dx > reach) continue;
-                            cost = dx / reach;
-                            if (signature != null && colors[p] != null) {
-                                float diff = distance(signature, colors[p]);
-                                if (diff > .55f) continue;   // dressed differently: someone else
-                                cost += 2 * diff;
-                            }
-                            if (lastWidth > 0) cost += Math.abs(info[p][4] - lastWidth) / Math.max(info[p][4], lastWidth);
-                        }
-                        if (cost < bestCost) { second = best; secondCost = bestCost; best = p; bestCost = cost; }
-                        else if (cost < secondCost) { second = p; secondCost = cost; }
+                        if (info[p] != null) colors[p] = clothes(frame, poses.get(p));
                     }
+                    int best = subject.pick(info, colors, t, i);
                     if (best < 0) continue;
-                    // Two bodies that fit almost equally well: wait (the box holds) rather than jump to the wrong one.
-                    if (second >= 0 && signature != null && secondCost - bestCost < .15f) continue;
                     float[] b = info[best];
                     s.x[i] = b[0]; s.y[i] = b[1]; s.left[i] = b[2]; s.right[i] = b[3]; s.seen[i] = true; s.found++;
-                    lastX = b[0]; lastWidth = b[4]; lastSeen = t;
-                    if (colors[best] != null) {
-                        if (signature == null) signature = colors[best];
-                        else for (int k = 0; k < signature.length; k++) signature[k] = .9f * signature[k] + .1f * colors[best][k];
-                    }
                 } catch (java.util.concurrent.CancellationException e) { throw e;
                 } catch (Exception e) { if (lastError.isEmpty()) lastError = String.valueOf(e.getMessage());
                 } finally { if (frame != null) frame.recycle(); }

@@ -28,7 +28,7 @@ final class Tracks {
 
     /** The same key the editor uses: video, trim and chosen person. */
     static String key(String source, double a, double b, float person) {
-        return source + "|" + Math.round(a * 10) + "|" + Math.round(b * 10) + "|" + Math.round(person * 100);
+        return "follow-v2|" + source + "|" + Math.round(a * 10) + "|" + Math.round(b * 10) + "|" + Math.round(person * 100);
     }
     private static File file(Context c, String clip) {
         File dir = new File(c.getFilesDir(), "tracks");
