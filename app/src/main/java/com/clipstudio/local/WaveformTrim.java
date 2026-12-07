@@ -91,11 +91,16 @@ final class WaveformTrim extends View {
             // A thin grab zone on each edge (it used to catch taps meant for the wave).
             drag=Math.min(da,db)<=dp(10)?(da<=db?1:2):3;
             downX=x;removeCallbacks(zoomIn);postDelayed(zoomIn,450);
+            // The time shows the moment the edge is touched, not only once it moves.
+            if(drag==1||drag==2)listener.moving(start,end);
             getParent().requestDisallowInterceptTouchEvent(true);return true;
         }
         if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
             // Moved before the hold: no zoom (it is a normal drag).
-            if(!zoomed&&Math.abs(x-downX)>dp(6))removeCallbacks(zoomIn);
+            // A finger held "still" still rolls a little as it presses down (6 dp cancelled the hold now and then):
+            // only a real slide counts.
+            if(!zoomed&&Math.abs(x-downX)>dp(14))removeCallbacks(zoomIn);
+            if(!zoomed&&Math.abs(x-downX)<=dp(14)&&(drag==1||drag==2)){invalidate();return true;}
             // Zoomed and pushing against a side: the view slides along.
             // Gently: the deeper into the side, the faster, and never more than a sliver per step (it used to yank
             // the view all the way to the end).
