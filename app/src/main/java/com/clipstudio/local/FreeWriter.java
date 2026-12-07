@@ -31,7 +31,7 @@ final class FreeWriter {
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         int pad = StudioUi.dp(c, 20); box.setPadding(pad, 0, pad, 0);
         android.widget.TextView info = new android.widget.TextView(c);
-        info.setText("Usa exclusivamente cuentas gratuitas sin facturación, créditos ni recargas. Configura uno o varios proveedores. El texto de la clase se envía solo a los proveedores que habilites. OpenRouter usa exclusivamente openrouter/free. Las claves se guardan cifradas.");
+        info.setText("Usa exclusivamente cuentas gratuitas sin facturación, créditos ni recargas. Configura uno o varios proveedores. El texto de la clase se envía solo a los proveedores que habilites. Si configuras Groq, también se enviarán fragmentos de audio a Groq para transcribirlos. OpenRouter usa exclusivamente openrouter/free. Las claves se guardan cifradas.");
         box.addView(info);
         android.widget.EditText g = field(c, box, "Groq · clave API", SecretStore.get(p, GROQ), true);
         android.widget.EditText r = field(c, box, "OpenRouter · clave API", SecretStore.get(p, ROUTER), true);
