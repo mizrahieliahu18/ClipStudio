@@ -101,7 +101,7 @@ final class PersonPickerSheet {
             box.addView(other);
         }
         Sheet sheet=new Sheet(a).setTitle(title).setMessage(message).setView(box)
-            .setNegativeButton(skip==null?"Cancelar":"Que la app la busque",skip==null?null:(d,w)->skip.run())
+            .setNegativeButton(skip==null?"Cancelar":"Automático",skip==null?null:(d,w)->skip.run())
             .setPositiveButton("Listo",(d,w)->{
                 // The pipeline puts the face a third from the top: the face height that gives exactly this box.
                 done.picked(sel[0],zoom[0]>1.01f?cy[0]-FaceCrop.HEADROOM/zoom[0]:FaceCrop.faceYNear(frames.get(at[0]),sel[0]),zoom[0]);});

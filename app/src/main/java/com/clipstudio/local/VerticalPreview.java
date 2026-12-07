@@ -61,11 +61,24 @@ final class VerticalPreview extends TextureView implements TextureView.SurfaceTe
         setTransform(matrix);
     }
     private float focusX=-1,focusY=-1;
-    void setFocusX(float x){focusX=x;crop();}
+    void setFocusX(float x){move(x,focusY,fixedZoom);}
     /** Where the speaker's face is (0..1 each); a face low in the picture brings the camera a little closer. */
-    void setFocus(float x,float y){focusX=x;focusY=y;fixedZoom=-1;crop();}
+    void setFocus(float x,float y){move(x,y,-1);}
     /** While following: the closeness stays the same as the export's, only the position moves. */
-    void setFocus(float x,float y,float zoom){focusX=x;focusY=y;fixedZoom=zoom;crop();}
+    void setFocus(float x,float y,float zoom){move(x,y,zoom);}
+    /** A big jump (picking the person, then the follow taking over) glides there instead of snapping side to side;
+     *  the small steps of following play straight. */
+    private android.animation.ValueAnimator glide;
+    private void move(float x,float y,float zoom){
+        boolean far=focusX>=0&&x>=0&&Math.abs(x-focusX)>.06f;
+        if(glide!=null){glide.cancel();glide=null;}
+        if(!far||!android.animation.ValueAnimator.areAnimatorsEnabled()){focusX=x;focusY=y;fixedZoom=zoom;crop();return;}
+        final float fx=focusX,fy=focusY;fixedZoom=zoom;
+        glide=android.animation.ValueAnimator.ofFloat(0f,1f);glide.setDuration(320);
+        glide.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        glide.addUpdateListener(an->{float k=(float)an.getAnimatedValue();focusX=fx+(x-fx)*k;focusY=fy<0||y<0?y:fy+(y-fy)*k;crop();});
+        glide.start();
+    }
     private float fixedZoom=-1;
     private void releasePlayer(){
         prepared=false;
