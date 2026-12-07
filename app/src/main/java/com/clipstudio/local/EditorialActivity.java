@@ -675,12 +675,12 @@ public final class EditorialActivity extends Activity {
         progressPanel.setVisibility(View.GONE);
         String msg=j.data.optString("message"),low=msg.toLowerCase(java.util.Locale.ROOT);
         int pct=j.data.optInt("overallPercent",-1);
-        String title=!running?"En pausa":low.contains("bajando")?"Bajando la IA · solo la primera vez":low.contains("abriendo la ia")?"Abriendo la IA del teléfono":low.contains("folleto")?"Preparando el folleto":low.contains("redact")?"Redactando el Word"
+        String title=!running?("error".equals(j.data.optString("state"))?"Se detuvo por un error":"En pausa"):low.contains("bajando")?"Bajando la IA · solo la primera vez":low.contains("abriendo la ia")?"Abriendo la IA del teléfono":low.contains("folleto")?"Preparando el folleto":low.contains("analizando sección")?"Analizando la clase":low.contains("auditando sección")?"Auditando el Word":low.contains("redact")?"Redactando el Word"
             :low.contains("escuchando")||low.contains("transcrib")?"Escuchando la clase":low.contains("descarg")?"Descargando el audio":"Preparando…";
         // You opened the folleto while both are being made: the Word comes first, the folleto is made from it.
         if(running&&j.data.optBoolean("brief")&&!low.contains("folleto")&&briefShown())title="Primero el Word, luego el folleto";
         cardTitle.setText(title);
-        cardStage.setText(running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():"Lo avanzado está guardado. Reanuda cuando quieras.");
+        cardStage.setText(!running && "error".equals(j.data.optString("state")) ? msg : running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():"Lo avanzado está guardado. Reanuda cuando quieras.");
         cardPercent.setText(pct>=0?pct+"%":"…");
         cardEta.setText(running?j.data.optString("eta",""):"");
         cardBar.setIndeterminate(pct<0&&running);
@@ -1196,13 +1196,13 @@ public final class EditorialActivity extends Activity {
     private void redo(String writer, String designId, int pages) {
         final boolean both = redoBoth; redoBoth = false;
         // A transcription with repeated stretches (Gemini looping) is not reused: the class is listened to again.
-        final boolean again = repeats(project.state.optJSONArray("blocks"));
+        final boolean suspicious = repeats(project.state.optJSONArray("blocks"));
         try {
             saveEdit();
             if (!History.keep(this, getFilesDir(), "editorial/" + project.folder.getName() + "/project.json", "rehacer"))
                 throw new java.io.IOException("No se pudo respaldar el documento anterior. No se modificó.");
             // The class is listened to again: the old transcription (with its repeated stretches) goes.
-            if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); }
+            if (suspicious) project.state.put("transcriptWarning", "La transcripción contiene posibles repeticiones; revísala antes de publicar. Se conserva el audio y el texto original.");
             boolean brief = both || briefShown();
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {
@@ -1217,6 +1217,7 @@ public final class EditorialActivity extends Activity {
             org.json.JSONObject options = new org.json.JSONObject();
             boolean yt = project.state.optBoolean("youtube");
             options.put("kind", "word"); options.put("url", yt ? project.key : ""); options.put("local", yt ? "" : project.key);
+            options.put("editorialFolder", project.folder.getName()); options.put("language", project.language());
             options.put("method", project.state.optString("method", "whisper")); options.put("model", project.state.optString("model", "BASE"));
             options.put("brief", brief); options.put("redact", true);
             if (both) options.put("wantWord", true); options.put("dictionary", project.state.optString("dictionary"));
