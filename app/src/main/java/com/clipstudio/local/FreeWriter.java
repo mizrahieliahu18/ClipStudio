@@ -13,19 +13,76 @@ final class FreeWriter {
     private static final String PREFS = "gemini"; // existing encrypted, excluded-from-backup preferences
     private static final String GROQ = "freeGroq", ROUTER = "freeRouter", CF = "freeCloudflare";
     static final ThreadLocal<FreeWriter> ACTIVE = new ThreadLocal<>();
-    private final String groq, router, cf, account;
+    private final String groq, router, cf, account, selected;
     private final java.util.Set<String> exhausted = new java.util.HashSet<>();
-    private FreeWriter(Context c) {
+    private FreeWriter(Context c, String selected) {
+        this.selected = selected;
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         groq = SecretStore.get(p, GROQ).trim();
         router = SecretStore.get(p, ROUTER).trim();
         cf = SecretStore.get(p, CF).trim();
         account = p.getString("freeCloudflareAccount", "").trim();
     }
-    static FreeWriter load(Context c) { return new FreeWriter(c); }
-    boolean configured() { return !groq.isEmpty() || !router.isEmpty() || (!cf.isEmpty() && account.matches("[a-fA-F0-9]{32}")); }
+    static FreeWriter load(Context c) { return new FreeWriter(c, "free"); }
+    static FreeWriter load(Context c, String selected) { return new FreeWriter(c, selected); }
+    private boolean hasGroq() { return !groq.isEmpty(); }
+    private boolean hasRouter() { return !router.isEmpty(); }
+    private boolean hasCloudflare() { return !cf.isEmpty() && account.matches("[a-fA-F0-9]{32}"); }
+    boolean configured() {
+        switch (selected) {
+            case "groq": return hasGroq();
+            case "router": return hasRouter();
+            case "cloudflare": return hasCloudflare();
+            default: return hasGroq() || hasRouter() || hasCloudflare();
+        }
+    }
+    static boolean cloudMode(String mode) { return "free".equals(mode) || "groq".equals(mode) || "router".equals(mode) || "cloudflare".equals(mode); }
     static boolean ready(Context c) { return load(c).configured(); }
-    static void settings(android.app.Activity c) {
+    static boolean available(Context c, String mode) {
+        if ("phone".equals(mode)) return true;
+        if ("gemini".equals(mode)) return !GeminiWriter.key(c).isEmpty();
+        return cloudMode(mode) && load(c, mode).configured();
+    }
+    static String[] modes(Context c) {
+        java.util.ArrayList<String> modes = new java.util.ArrayList<>();
+        if (ready(c)) modes.add("free");
+        if (available(c, "groq")) modes.add("groq");
+        if (available(c, "gemini")) modes.add("gemini");
+        if (available(c, "router")) modes.add("router");
+        if (available(c, "cloudflare")) modes.add("cloudflare");
+        modes.add("phone");
+        return modes.toArray(new String[0]);
+    }
+    static String label(String mode) {
+        switch (mode) {
+            case "free": return "Automático · IA gratuita";
+            case "groq": return "Groq";
+            case "gemini": return "Gemini";
+            case "router": return "OpenRouter";
+            case "cloudflare": return "Cloudflare";
+            default: return "IA del teléfono";
+        }
+    }
+    static String summary(Context c) {
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        for (String mode : modes(c)) if (!"free".equals(mode) && !"phone".equals(mode)) names.add(label(mode));
+        return names.isEmpty() ? "Agrega tus claves gratuitas" : String.join(" · ", names);
+    }
+    static StudioUi.Picker picker(Context c, String current, java.util.function.Consumer<String> picked) {
+        String[] modes = modes(c);
+        String[] labels = new String[modes.length];
+        for (int i=0;i<modes.length;i++) labels[i]=label(modes[i]);
+        int index=java.util.Arrays.asList(modes).indexOf(current);
+        StudioUi.Picker p=new StudioUi.Picker(c,"Motor de IA",labels);
+        p.setSelection(Math.max(0,index));
+        picked.accept(modes[Math.max(0,index)]);
+        p.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View v,int i,long id) { if(i>=0 && i<modes.length) picked.accept(modes[i]); }
+            public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        return p;
+    }
+    static void settings(android.app.Activity c, Runnable changed) {
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         android.widget.LinearLayout box = new android.widget.LinearLayout(c);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -33,17 +90,20 @@ final class FreeWriter {
         android.widget.TextView info = new android.widget.TextView(c);
         info.setText("Usa exclusivamente cuentas gratuitas sin facturación, créditos ni recargas. Configura uno o varios proveedores. El texto de la clase se envía solo a los proveedores que habilites. Si configuras Groq, también se enviarán fragmentos de audio a Groq para transcribirlos. OpenRouter usa exclusivamente openrouter/free. Las claves se guardan cifradas.");
         box.addView(info);
+        android.widget.EditText gemini = field(c, box, "Gemini · clave API", GeminiWriter.key(c), true);
         android.widget.EditText g = field(c, box, "Groq · clave API", SecretStore.get(p, GROQ), true);
         android.widget.EditText r = field(c, box, "OpenRouter · clave API", SecretStore.get(p, ROUTER), true);
         android.widget.EditText a = field(c, box, "Cloudflare · ID de cuenta", p.getString("freeCloudflareAccount", ""), false);
         android.widget.EditText f = field(c, box, "Cloudflare · token Workers AI", SecretStore.get(p, CF), true);
         android.widget.ScrollView scroll = new android.widget.ScrollView(c); scroll.addView(box);
-        new Sheet(c).setTitle("IA gratuita · configurar proveedores").setView(scroll)
+        new Sheet(c).setTitle("APIs de IA").setView(scroll)
             .setNegativeButton("Cancelar", null).setPositiveButton("Guardar", (d,w) -> {
+                GeminiWriter.setKey(c, gemini.getText().toString().trim());
                 SecretStore.put(p, GROQ, g.getText().toString().trim());
                 SecretStore.put(p, ROUTER, r.getText().toString().trim());
                 SecretStore.put(p, CF, f.getText().toString().trim());
                 p.edit().putString("freeCloudflareAccount", a.getText().toString().trim()).apply();
+                changed.run();
             }).show();
     }
     private static android.widget.EditText field(Context c, android.widget.LinearLayout box, String label, String value, boolean secret) {
@@ -59,6 +119,9 @@ final class FreeWriter {
         // long-context alternatives for long requests; preserve the intact editorial prompt.
         String[] order = prompt.length() > 12000 ? new String[]{"Cloudflare", "OpenRouter", "Groq"}
                 : new String[]{"Groq", "Cloudflare", "OpenRouter"};
+        if ("groq".equals(selected)) order = new String[]{"Groq"};
+        else if ("router".equals(selected)) order = new String[]{"OpenRouter"};
+        else if ("cloudflare".equals(selected)) order = new String[]{"Cloudflare"};
         java.util.ArrayList<String> errors = new java.util.ArrayList<>();
         for (String name : order) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
@@ -66,7 +129,7 @@ final class FreeWriter {
             String key, url, model;
             switch (name) {
                 case "Groq": key = groq; url = "https://api.groq.com/openai/v1/chat/completions"; model = "openai/gpt-oss-120b"; break;
-                case "Cloudflare": key = cf; if (!account.matches("[a-fA-F0-9]{32}")) continue;
+                case "Cloudflare": key = cf; if (!hasCloudflare()) continue;
                     url = "https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/v1/chat/completions"; model = "@cf/openai/gpt-oss-120b"; break;
                 default: key = router; url = "https://openrouter.ai/api/v1/chat/completions"; model = "openrouter/free";
             }
