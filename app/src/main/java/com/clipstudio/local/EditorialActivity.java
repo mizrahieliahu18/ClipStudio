@@ -620,6 +620,7 @@ public final class EditorialActivity extends Activity {
             if(podcast)options.put("podcast",url);
             options.put("method",mode);options.put("model",selected.name());options.put("brief",kind.equals("brief"));
             options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
+            options.put("language",ClassLanguage.current(this));
             getSharedPreferences("writing", MODE_PRIVATE).edit().putString("lastAuthor", speaker.trim()).apply();
             options.put("author",speaker);options.put("date",when);options.put("writer",writerChoice==null?"gemini":writerChoice);
             ProjectFolders.ensure(this,source,heading);
