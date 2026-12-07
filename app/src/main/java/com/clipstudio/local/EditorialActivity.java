@@ -103,13 +103,15 @@ public final class EditorialActivity extends Activity {
                     AdapterView.OnItemSelectedListener l = output.getOnItemSelectedListener(); if (l != null) l.onItemSelected(output, null, i, i);
                 });
         // Who writes it: required before generating.
-        StudioUi.choice(choices, "Quién redacta", "Gemini: como NotebookLM, con internet. IA del teléfono: sin internet, más sencilla.",
-                new String[]{"Gemini", "IA del teléfono"}, -1, i -> {
-                    writerChoice = i == 0 ? "gemini" : "phone";
-                    if (i == 0 && GeminiWriter.key(this).isEmpty()) note("Para usar Gemini, pon tu clave en Ajustes → Redacción con Gemini. Sin clave se usará la IA del teléfono.");
+        StudioUi.choice(choices, "Quién redacta", "IA gratuita: varios proveedores sin saldo. Gemini y el teléfono siguen disponibles.",
+                new String[]{"IA gratuita", "Gemini", "IA del teléfono"}, -1, i -> {
+                    writerChoice = i == 0 ? "free" : i == 1 ? "gemini" : "phone";
+                    if (i == 0 && !FreeWriter.ready(this)) FreeWriter.settings(this);
+                    if (i == 1 && GeminiWriter.key(this).isEmpty()) note("Para usar Gemini, pon tu clave en Ajustes → Redacción con Gemini. Sin clave se usará la IA del teléfono.");
                     paintGenerate();
                 });
         if (choices.getChildCount() > 0 && !(choices.getChildAt(0) instanceof LinearLayout)) choices.getChildAt(0).setVisibility(View.GONE);
+        button("Configurar IA gratuita", () -> FreeWriter.settings(this));
 
         small("Más datos (opcional)");
         author = field("Conferencista", getSharedPreferences("writing", MODE_PRIVATE).getString("lastAuthor", ""), false);
@@ -141,7 +143,8 @@ public final class EditorialActivity extends Activity {
         layout.addView(generate, gp); StudioUi.pressable(generate);
         generate.setOnClickListener(v -> {
             if (working) return;
-            if (writerChoice == null) { note("Elige quién redacta: Gemini o la IA del teléfono."); return; }
+            if (writerChoice == null) { note("Elige quién redacta."); return; }
+            if ("free".equals(writerChoice) && !FreeWriter.ready(this)) { FreeWriter.settings(this); return; }
             process(true);
         });
         paintGenerate();
@@ -1149,7 +1152,7 @@ public final class EditorialActivity extends Activity {
         final int[] pages = {BookletDesign.load(this, designId[0]).maxPages};
         LinearLayout card = StudioUi.section(box, null, null);
         StudioUi.choice(card, "Qué rehacer", null, new String[]{"Folleto", "Word completo", "Ambos"}, target[0].equals("brief") ? 0 : 1, i -> target[0] = i == 0 ? "brief" : i == 1 ? "full" : "both");
-        StudioUi.choice(card, "Quién escribe", null, new String[]{"Gemini", "IA del teléfono"}, writer[0].equals("phone") ? 1 : 0, i -> writer[0] = i == 1 ? "phone" : "gemini");
+        StudioUi.choice(card, "Quién escribe", null, new String[]{"IA gratuita", "Gemini", "IA del teléfono"}, writer[0].equals("free") ? 0 : writer[0].equals("phone") ? 2 : 1, i -> writer[0] = i == 0 ? "free" : i == 1 ? "gemini" : "phone");
         java.util.List<String[]> all = BookletDesign.list(this);
         String[] names = new String[all.size()];
         int chosen = 0;
@@ -1159,6 +1162,7 @@ public final class EditorialActivity extends Activity {
         ScrollView sc = new ScrollView(this); sc.addView(box);
         new Sheet(this).setTitle("Rehacer con otros ajustes").setView(sc).setNegativeButton("Cancelar", null)
                 .setPositiveButton("Rehacer", (d, w) -> {
+                    if ("free".equals(writer[0]) && !FreeWriter.ready(this)) { FreeWriter.settings(this); return; }
                     // The page limit belongs to the design: saved there, so the next folletos use it too.
                     BookletDesign.Design ds = BookletDesign.load(this, designId[0]);
                     if (ds.maxPages != pages[0]) { ds.maxPages = pages[0]; BookletDesign.save(this, ds); }
