@@ -73,6 +73,15 @@ final class AutoClipEngine {
                 for(YouTubeEngine.Suggestion s:timeline.cues)timed.append('[').append(Math.round(s.a*10)/10.0).append("] ").append(s.text).append('\n');
                 org.json.JSONArray picks=GeminiWriter.pickClips(GeminiWriter.key(c),timed.toString(),count,limit,focus,ClipFeedback.hints(c)+wordTopics(c,online?url:String.valueOf(local)));
                 org.json.JSONArray plan=snap(picks,timeline,count,limit);
+                // Gemini gave fewer than asked: the phone's own search completes the count with other moments
+                // (never overlapping one already chosen, so no teaching is repeated).
+                if(plan.length()>0&&plan.length()<count){
+                    try{
+                        status.set("Completando los "+count+" clips pedidos…");
+                        YouTubeEngine.Search more=YouTubeEngine.rank(c,timeline.duration,timeline.cues,semantic,focus,Math.min(24,count*3),limit,status);
+                        topUp(plan,more.suggestions,count);
+                    }catch(java.util.concurrent.CancellationException e){throw e;}catch(Exception|LinkageError ignored){}
+                }
                 if(plan.length()>0){
                     android.util.AtomicFile atomic=new android.util.AtomicFile(planFile);
                     FileOutputStream out=atomic.startWrite();
@@ -170,6 +179,20 @@ final class AutoClipEngine {
     }
 
     static volatile String picker="rapido";
+
+    /** Adds moments to the plan until it has {@code count}, skipping any that overlaps a clip already in it. */
+    static void topUp(org.json.JSONArray plan,List<YouTubeEngine.Suggestion> more,int count)throws Exception{
+        for(YouTubeEngine.Suggestion m:more){
+            if(plan.length()>=count)break;
+            boolean overlap=false;
+            for(int i=0;i<plan.length();i++){org.json.JSONObject p=plan.getJSONObject(i);if(m.a<p.getDouble("b")&&m.b>p.getDouble("a")){overlap=true;break;}}
+            if(overlap)continue;
+            org.json.JSONObject entry=new org.json.JSONObject();
+            entry.put("a",m.a);entry.put("b",m.b);entry.put("title",ClipSelector.title(m.text));
+            entry.put("reason","Elegido en el teléfono para completar lo pedido");
+            plan.put(entry);
+        }
+    }
 
     /** Gemini's times snapped to real phrase boundaries, within the length limit, without overlaps. */
     static org.json.JSONArray snap(org.json.JSONArray picks,EditorialProject.Timeline t,int count,int limit)throws Exception{
