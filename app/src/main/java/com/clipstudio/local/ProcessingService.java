@@ -141,14 +141,35 @@ public final class ProcessingService extends Service {
             eta=text.contains("primera vez")?"":JobProgress.eta(overall.minutesLeft(now),overall.elapsedMinutes(now));
             try{job.data.put("overall",overall.fraction());job.data.put("eta",eta);job.data.put("overallPercent",pct);}catch(Exception ignored){}
         }
-        try{job.update("running",text);}catch(Exception e){throw new IllegalStateException("No se pudo guardar el avance.",e);}
         String stage=stage(text);
+        // How long each part takes (to see where a long job spends its time): seconds per stage, kept with the job.
+        try{String key=stage.replaceAll("\\s*\\d+\\s*/\\s*\\d+","").replaceAll("[…\\.]+$","").trim();
+            if(key.length()>60)key=key.substring(0,60);
+            if(timedStage!=null){org.json.JSONObject t=job.data.optJSONObject("times");if(t==null){t=new org.json.JSONObject();job.data.put("times",t);}
+                t.put(timedStage,t.optLong(timedStage)+(now-timedSince)/1000);}
+            timedStage=key.isEmpty()?null:key;timedSince=now;}catch(Exception ignored){}
+        try{job.update("running",text);}catch(Exception e){throw new IllegalStateException("No se pudo guardar el avance.",e);}
         if(!stage.equals(lastStage)||!eta.equals(lastEta)){lastStage=stage;lastEta=eta;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification(text,true));}
     }
     private volatile Thread workThread;
+    private String timedStage;private long timedSince;
+    /** " · Tardó 39 min (Transcribiendo 20, Redactando 12…)": only for jobs over 5 minutes. */
+    private String times(){
+        try{
+            org.json.JSONObject t=job.data.optJSONObject("times");if(t==null)return "";
+            if(timedStage!=null){t.put(timedStage,t.optLong(timedStage)+(SystemClock.elapsedRealtime()-timedSince)/1000);timedStage=null;job.save();}
+            java.util.List<String> keys=new java.util.ArrayList<>();long total=0;
+            for(java.util.Iterator<String> i=t.keys();i.hasNext();){String k=i.next();keys.add(k);total+=t.optLong(k);}
+            if(total<300)return "";
+            keys.sort((x,y)->Long.compare(t.optLong(y),t.optLong(x)));
+            StringBuilder b=new StringBuilder(" · Tardó "+Math.round(total/60.0)+" min (");
+            for(int i=0;i<Math.min(4,keys.size());i++){if(i>0)b.append(", ");b.append(keys.get(i)).append(' ').append(Math.max(1,Math.round(t.optLong(keys.get(i))/60.0))).append(" min");}
+            return b.append(")").toString();
+        }catch(Exception e){return "";}
+    }
     private void execute(){
         // A pause from the last job may have left the thread flagged; this one starts clean.
-        Thread.interrupted();workThread=Thread.currentThread();
+        Thread.interrupted();workThread=Thread.currentThread();timedStage=null;
         String state="done",message="Procesamiento terminado.";
         try{
             JSONObject d=job.data;
@@ -329,7 +350,7 @@ public final class ProcessingService extends Service {
                 // right away and the screen would only ever see that one).
                 try{
                     if(finalState.equals("done")&&!job.data.optString("kind").equals("redo"))
-                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),result+" · toca para abrir",false,job.data);
+                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),result+times()+" · toca para abrir",false,job.data);
                     else if(finalState.equals("error"))
                         Notices.add(this,"err-"+job.id,JobLabels.label(job.data),"Se detuvo por un error: "+result.replace(" · Puedes reanudar desde Inicio.","")+" · toca para reanudar",true,job.data);
                     else if(finalState.equals("done")&&job.data.optString("kind").equals("redo"))
