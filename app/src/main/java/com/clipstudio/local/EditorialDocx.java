@@ -18,6 +18,11 @@ final class EditorialDocx {
     /** With a design, the folleto gets a cover band, logo, colored headings and a footer with page numbers. */
     static void write(OutputStream output, String title, String author, String date,
                       String body, boolean booklet, Design design) throws IOException {
+        write(output, title, author, date, body, booklet, design, false);
+    }
+
+    static void write(OutputStream output, String title, String author, String date,
+                      String body, boolean booklet, Design design, boolean editorial) throws IOException {
         if (design != null) { designed(output, title, author, date, body, design); return; }
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
             put(zip, "[Content_Types].xml", XML +
@@ -43,15 +48,15 @@ final class EditorialDocx {
                     + "</w:styles>";
             put(zip, "word/styles.xml", styles);
             StringBuilder doc = new StringBuilder(XML).append("<w:document xmlns:w=\"").append(W).append("\"><w:body>");
-            paragraph(doc, "Title", title);
-            if (!author.trim().isEmpty()) paragraph(doc, "Subtitle", author);
-            if (!date.trim().isEmpty()) paragraph(doc, "Subtitle", date);
+            paragraph(doc, "Title", editorial ? "& " + title : title, editorial);
+            if (!author.trim().isEmpty()) paragraph(doc, "Subtitle", author, editorial);
+            if (!date.trim().isEmpty()) paragraph(doc, "Subtitle", date, editorial);
             for (String line : body.split("\\r?\\n")) {
                 String s = line.trim();
                 if (s.isEmpty()) continue;
                 String h = WordText.heading(s);
-                if (h != null) paragraph(doc, "Heading1", h);
-                else paragraph(doc, "Normal", s);
+                if (h != null) paragraph(doc, "Heading1", editorial ? "= " + h : h, editorial);
+                else paragraph(doc, "Normal", s, editorial);
             }
             doc.append("<w:sectPr><w:pgSz w:w=\"").append(booklet ? "8391" : "12240")
                     .append("\" w:h=\"").append(booklet ? "11906" : "15840")
@@ -225,6 +230,10 @@ final class EditorialDocx {
     }
 
     private static void paragraph(StringBuilder out, String style, String text) {
+        paragraph(out, style, text, false);
+    }
+
+    private static void paragraph(StringBuilder out, String style, String text, boolean straightQuotes) {
         // "!! " marks a part that does not fit the page limit: written in red, for the person to decide.
         boolean red = text.startsWith("!! ");
         if (red) text = text.substring(3);
@@ -233,7 +242,7 @@ final class EditorialDocx {
                 .append(rtl ? "<w:bidi/>" : "").append("</w:pPr>");
         // The AI's *cursiva* / **negrita** marks become real formatting, « » become “ ”, Hebrew gets its own piece.
         boolean plainStyle = style.equals("Normal");
-        for (WordText.Piece p : WordText.pieces(plainStyle ? text : WordText.marksOff(text))) {
+        for (WordText.Piece p : WordText.piecesWithQuotes(plainStyle ? text : WordText.marksOff(text), straightQuotes)) {
             String rPr = (p.hebrew || rtl ? "<w:rtl/>" : "") + (p.bold && plainStyle ? "<w:b/>" : "") + (p.italic && plainStyle ? "<w:i/>" : "")
                     + (red ? "<w:color w:val=\"C00000\"/>" : "");
             out.append("<w:r>").append(rPr.isEmpty() ? "" : "<w:rPr>" + rPr + "</w:rPr>")

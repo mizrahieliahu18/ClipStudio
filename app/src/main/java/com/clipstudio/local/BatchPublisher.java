@@ -51,7 +51,7 @@ final class BatchPublisher {
             try(OutputStream out=c.getContentResolver().openOutputStream(uri)){
                 if(out==null)throw new IOException("No se pudo abrir Word.");
                 String title=project.text("title");if(title.trim().isEmpty())title="Conferencia";
-                EditorialDocx.write(out,title,project.text("author"),project.text("date"),text,kind.equals("brief"),kind.equals("brief")?BookletDesign.load(c,project.state.optString("design")):null);
+                EditorialDocx.write(out,title,project.text("author"),project.text("date"),text,kind.equals("brief"),kind.equals("brief")?BookletDesign.load(c,project.state.optString("design")):null,kind.equals("full") && project.state.optInt("editorialProtocol")==1);
             }
             ContentValues ready=new ContentValues();ready.put(MediaStore.MediaColumns.IS_PENDING,0);
             if(c.getContentResolver().update(uri,ready,null,null)<=0)throw new IOException("No se pudo publicar Word.");

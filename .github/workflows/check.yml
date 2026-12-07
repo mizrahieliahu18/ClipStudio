@@ -31,7 +31,7 @@ jobs:
           java -cp /tmp/t com.clipstudio.local.CaptionChecks
           javac -cp /tmp/t -d /tmp/t app/src/main/java/com/clipstudio/local/ClipSelector.java tests/ClipSelectorChecks.java
           java -cp /tmp/t com.clipstudio.local.ClipSelectorChecks
-          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/EditorialDocx.java app/src/main/java/com/clipstudio/local/WordText.java tests/EditorialDocxChecks.java
+          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/EditorialDocx.java app/src/main/java/com/clipstudio/local/WordText.java app/src/main/java/com/clipstudio/local/EditorialProtocol.java tests/EditorialDocxChecks.java
           java -cp /tmp/t com.clipstudio.local.EditorialDocxChecks
       - name: Compile the app (all errors at once)
         run: gradle --no-daemon :app:compileDebugJavaWithJavac -Pandroid.javaCompile.suppressSourceTargetDeprecationWarning=true

@@ -23,6 +23,30 @@ public final class EditorialDocxChecks {
                 "word/document.xml", "word/styles.xml", "word/_rels/document.xml.rels"))) {
             throw new AssertionError("Incomplete DOCX");
         }
-        System.out.println("DOCX package and XML verified.");
+        if (EditorialProtocol.supported("Hay una persona que escucha a su hermano y habla con alegría.", "una hermana habla con su hermano"))
+            throw new AssertionError("Word overlap accepted as evidence");
+        if (!EditorialProtocol.supported("Dijo: la confianza en Hashem es importante.", "la confianza en Hashem es importante"))
+            throw new AssertionError("Literal source rejected");
+        try {
+            EditorialProtocol.checked("Párrafo incompleto", "MAX_TOKENS");
+            throw new AssertionError("Truncated Word accepted");
+        } catch (EditorialProtocol.IncompleteException expected) {}
+        try {
+            EditorialProtocol.checked("Párrafo", null);
+            throw new AssertionError("Missing STOP accepted");
+        } catch (EditorialProtocol.IncompleteException expected) {}
+        if (!EditorialProtocol.mark("Una enseñanza.\n\nLa hermana inventada.", "La hermana inventada.")
+                .endsWith("!! La hermana inventada.")) throw new AssertionError("Invented paragraph not marked");
+        ByteArrayOutputStream editorial = new ByteArrayOutputStream();
+        EditorialDocx.write(editorial, "Clase", "", "", "## Enseñanza\n\"Texto literal\"\n!! Duda", false, null, true);
+        String xml = "";
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(editorial.toByteArray()))) {
+            ZipEntry e;
+            while ((e = zip.getNextEntry()) != null) if ("word/document.xml".equals(e.getName()))
+                xml = new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        if (!xml.contains("&amp; Clase") || !xml.contains("= Enseñanza") || !xml.contains("C00000")
+                || xml.contains("“Texto literal”")) throw new AssertionError("Editorial Word format failed");
+        System.out.println("DOCX package and editorial safeguards verified.");
     }
 }

@@ -69,8 +69,13 @@ final class WordText {
 
     /** The paragraph split into pieces: italic / bold where the marks were, Hebrew apart. */
     static List<Piece> pieces(String text) {
+        return piecesWithQuotes(text, false);
+    }
+
+    static List<Piece> piecesWithQuotes(String text, boolean straight) {
         List<Piece> out = new ArrayList<>();
-        String t = quotes(startsHebrew(text) ? text : tidy(text));
+        String normalized = startsHebrew(text) ? text : tidy(text);
+        String t = straight ? normalized.replace('“', '"').replace('”', '"').replace('«', '"').replace('»', '"') : quotes(normalized);
         boolean italic = false, bold = false;
         StringBuilder run = new StringBuilder();
         for (int i = 0; i < t.length(); i++) {

@@ -79,9 +79,11 @@ final class EditorialProject {
     /** Deletes the Word ("full") or the folleto ("brief") with its edits; the transcription stays for "Rehacer". */
     void clearOutput(String output) throws Exception {
         // The Word or folleto deleted is kept in "Papelera y versiones" first.
-        History.keep(context, context.getFilesDir(), "editorial/" + folder.getName() + "/project.json", "eliminado");
+        if (!History.keep(context, context.getFilesDir(), "editorial/" + folder.getName() + "/project.json", "eliminado"))
+            throw new IOException("No se pudo respaldar el documento. No se modificó.");
         if ("brief".equals(output)) { state.put("brief", ""); state.put("briefs", new JSONArray()); state.remove("briefEdited"); }
-        else { state.put("full", ""); state.put("drafts", new JSONArray()); state.remove("fullEdited"); }
+        else { state.put("full", ""); state.put("drafts", new JSONArray()); state.remove("fullEdited");
+            state.remove("editorialProtocol"); state.remove("reviewWord"); state.remove("cutWord"); }
         save();
     }
     String language() { return state.optString("language", "es"); }
@@ -484,12 +486,16 @@ final class EditorialProject {
                     StringBuilder all = new StringBuilder();
                     JSONArray bl = state.getJSONArray("blocks");
                     for (int i = 0; i < bl.length(); i++) all.append(prose(bl.getJSONObject(i).optString("raw"))).append("\n\n");
-                    final String source = all.toString();
+                    final boolean editorialSpanish = "es".equals(language());
+                    final String source = editorialSpanish ? transcript() : all.toString();
                     full = clean(ticking(status, "Redactando el Word con Gemini", Math.round(source.length() * .8f), () -> GeminiWriter.full(geminiKey, source, glossary(),
                             WritingStyle.get(context) + "\n" + WordFeedback.hints(context), state.optString("title"), language())));
                     // Editorial check before it counts as done: what was taught and left out goes back in.
-                    full = completed(geminiKey, source, full, "Word", status);
-                    state.put("full", full); state.put("writer", "gemini"); save();
+                    full = editorialSpanish ? completedWord(geminiKey, source, EditorialProtocol.typography(full), status)
+                            : completed(geminiKey, source, full, "Word", status);
+                    state.put("full", full); state.put("writer", "gemini");
+                    if (editorialSpanish) state.put("editorialProtocol", 1);
+                    save();
                 }
                 if (!brief) return full;
                 final String written = full;
@@ -501,6 +507,7 @@ final class EditorialProject {
                 return b;
             } catch (java.util.concurrent.CancellationException e) { throw e; }
             catch (Exception e) {
+                if ("es".equals(language()) && e instanceof EditorialProtocol.IncompleteException) throw e;
                 status.set("Gemini no disponible (" + e.getMessage() + "). Se redacta en el teléfono…");
             }
         }
@@ -685,6 +692,100 @@ final class EditorialProject {
             try { state.put("review" + what, new org.json.JSONObject().put("complete", false).put("error", String.valueOf(e.getMessage()))); } catch (Exception ignored) { }
             return doc; }
     }
+    /** Report missing content rather than append paragraphs written by the auditing model. */
+    private String completedWord(String key, String source, String doc, YouTubeEngine.Status status) {
+        WAS_CUT.remove();
+        state.remove("cutWord");
+        JSONArray missing = new JSONArray(), doubts = new JSONArray(), invented = new JSONArray();
+        boolean complete = false;
+        String marked = doc, failure = "";
+        try {
+            String line = "Comprobando la fidelidad editorial del Word…";
+            status.set(line);
+            GeminiWriter.PROGRESS.set(chars -> status.set(line));
+            JSONObject r;
+            try { r = GeminiWriter.reviewWord(key, source, doc); } finally { GeminiWriter.PROGRESS.remove(); }
+            JSONArray m = r.getJSONArray("missing"), inv = r.getJSONArray("invented"), d = r.getJSONArray("doubts");
+            for (int i = 0; i < m.length(); i++) {
+                JSONObject item = m.getJSONObject(i);
+                String quote = item.getString("source");
+                String when = evidenceTime(quote);
+                missing.put(new JSONObject().put("source", quote).put("reason", item.optString("reason"))
+                        .put("time", when.isEmpty() ? "Sin respaldo literal: verificar" : when));
+            }
+            for (int i = 0; i < inv.length(); i++) {
+                String paragraph = inv.getString(i);
+                if (paragraph.trim().isEmpty()) throw new IOException("Hallazgo editorial vacío.");
+                invented.put(paragraph);
+                marked = EditorialProtocol.mark(marked, paragraph);
+            }
+            for (int i = 0; i < d.length(); i++) {
+                JSONObject item = d.getJSONObject(i);
+                String paragraph = item.getString("paragraph");
+                if (paragraph.trim().isEmpty()) throw new IOException("Duda editorial vacía.");
+                String when = evidenceTime(item.optString("source"));
+                doubts.put(new JSONObject().put("paragraph", paragraph).put("reason", item.optString("reason"))
+                        .put("time", when.isEmpty() ? "Minuto por confirmar" : when));
+                marked = EditorialProtocol.mark(marked, paragraph);
+            }
+            complete = true;
+        } catch (java.util.concurrent.CancellationException e) { throw e; }
+        catch (Exception e) { failure = String.valueOf(e.getMessage()); }
+        for (String paragraph : EditorialProtocol.redParagraphs(marked)) {
+            boolean exists = false;
+            for (int i = 0; i < doubts.length(); i++) {
+                JSONObject item = doubts.optJSONObject(i);
+                if (item != null && EditorialProtocol.normalize(item.optString("paragraph").replaceFirst("^!! ", ""))
+                        .equals(EditorialProtocol.normalize(paragraph))) { exists = true; break; }
+            }
+            if (!exists) try {
+                String when = evidenceTime(paragraph);
+                doubts.put(new JSONObject().put("paragraph", paragraph).put("reason", "Revisar fragmento marcado")
+                        .put("time", when.isEmpty() ? "Minuto por confirmar" : when));
+            } catch (JSONException ignored) { }
+        }
+        try {
+            state.put("reviewWord", new JSONObject().put("complete", complete)
+                    .put("verified", complete && missing.length() == 0 && doubts.length() == 0 && invented.length() == 0)
+                    .put("missing", missing).put("doubts", doubts).put("invented", invented)
+                    .put("added", 0).put("error", failure));
+        } catch (JSONException ignored) { }
+        return marked;
+    }
+
+    /** Locate only a real, unique source interval; an AI-supplied time is never used. */
+    private String evidenceTime(String quote) {
+        JSONArray blocks = state.optJSONArray("blocks");
+        if (blocks == null || quote == null || quote.trim().isEmpty()) return "";
+        String found = "";
+        for (int i = 0; i < blocks.length(); i++) {
+            JSONObject block = blocks.optJSONObject(i);
+            if (block == null) continue;
+            String raw = STAMP.matcher(block.optString("raw")).replaceAll("");
+            if (!EditorialProtocol.supported(raw, quote)) continue;
+            String inBlock = "";
+            JSONArray timed = block.optJSONArray("timed");
+            if (timed != null) for (int j = 0; j < timed.length(); j++) {
+                JSONObject cue = timed.optJSONObject(j);
+                if (cue == null || !EditorialProtocol.supported(cue.optString("text"), quote)) continue;
+                double a = cue.optDouble("a", -1), b = cue.optDouble("b", -1);
+                if (!Double.isFinite(a) || !Double.isFinite(b) || a < 0 || b < a) continue;
+                String interval = time(a) + " a " + time(b);
+                if (!inBlock.isEmpty() && !inBlock.equals(interval)) return "";
+                inBlock = interval;
+            }
+            if (inBlock.isEmpty()) {
+                double a = block.optDouble("start", -1), b = block.optDouble("end", -1);
+                if (Double.isFinite(a) && Double.isFinite(b) && a >= 0 && b >= a) inBlock = time(a) + " a " + time(b);
+            }
+            if (!inBlock.isEmpty()) {
+                if (!found.isEmpty() && !found.equals(inBlock)) return "";
+                found = inBlock;
+            }
+        }
+        return found;
+    }
+
     /** Most of the longer words of this paragraph were said in the class (by their first letters, to allow for
      *  endings that change when the text is written up). */
     /** Set by ticking() when Gemini's answer came back cut; read where the document is finished. */

@@ -301,6 +301,7 @@ public final class EditorialActivity extends Activity {
             else body.setText(state.getString("body", ""));
             exportBody = state.getString("exportBody", "");
             exportBooklet = state.getBoolean("exportBooklet");
+            exportEditorial = state.getBoolean("exportEditorial");
             exportTitle = state.getString("exportTitle");
             loading = false;
             if(project!=null&&project.state.optBoolean("transcribed"))showDocument(true);
@@ -350,9 +351,21 @@ public final class EditorialActivity extends Activity {
         int reds = redLines().size();
         if (reds > 0 && !editing) {
             int limit = d != null ? d.maxPages : 0;
+            redCard.getChildAt(1).setVisibility(brief ? View.VISIBLE : View.GONE);
+            if (!brief) {
+                redText.setText("Hay " + reds + (reds == 1 ? " fragmento" : " fragmentos") + " en rojo para revisión editorial. Tócalos o abre Comprobar fidelidad.");
+                redCard.setVisibility(View.VISIBLE);
+                return;
+            }
             redText.setText((reds == 1 ? "Hay 1 parte en rojo" : "Hay " + reds + " partes en rojo") + ": no cupieron en el límite"
                     + (limit > 0 ? " de " + limit + (limit == 1 ? " hoja" : " hojas") : "") + ". Tócalas para dejarlas, quitarlas o acortarlas."
                     + "\nAhora: " + pageCount + (pageCount == 1 ? " hoja" : " hojas") + (limit > 0 ? " · límite: " + limit : ""));
+            redCard.setVisibility(View.VISIBLE);
+        } else if (!brief && project != null && project.state.optJSONObject("reviewWord") != null
+                && project.state.optJSONObject("reviewWord").has("verified")
+                && !project.state.optJSONObject("reviewWord").optBoolean("verified")) {
+            redCard.getChildAt(1).setVisibility(View.GONE);
+            redText.setText("Word pendiente de revisión. Consulta las posibles omisiones en Comprobar fidelidad.");
             redCard.setVisibility(View.VISIBLE);
         } else redCard.setVisibility(View.GONE);
     }
@@ -369,6 +382,12 @@ public final class EditorialActivity extends Activity {
         String[] lines = body.getText().toString().split("\\r?\\n", -1);
         if (line < 0 || line >= lines.length || !lines[line].trim().startsWith("!! ")) { if (oneByOne) reviewReds(); return; }
         String text = lines[line].trim().substring(3);
+        if (!briefShown()) {
+            new Sheet(this).setTitle("Duda editorial").setMessage(text)
+                    .setPositiveButton("Comprobar fidelidad", (d, w) -> reviewSections())
+                    .setNegativeButton("Cerrar", null).show();
+            return;
+        }
         int left = redLines().size();
         new Sheet(this).setTitle(oneByOne && left > 1 ? "Parte en rojo · faltan " + left : "Parte en rojo")
                 .setMessage(text.length() > 400 ? text.substring(0, 400) + "…" : text)
@@ -805,6 +824,25 @@ public final class EditorialActivity extends Activity {
         StringBuilder say = new StringBuilder();
         if (project.state.has("cut" + what())) say.append("⚠ Gemini cortó la redacción antes del final. Conviene rehacer el ").append(what()).append(".\n");
         if (rv != null) {
+            if (rv.has("verified") && !rv.optBoolean("verified"))
+                say.append("Word pendiente de revisión editorial. No se considera comprobado.\n");
+            org.json.JSONArray missing = rv.optJSONArray("missing"), doubts = rv.optJSONArray("doubts");
+            if (missing != null && missing.length() > 0) {
+                say.append("\nPosibles enseñanzas omitidas:\n");
+                for (int k = 0; k < missing.length(); k++) {
+                    org.json.JSONObject item = missing.optJSONObject(k);
+                    if (item != null) say.append(item.optString("time")).append(": ").append(item.optString("reason"))
+                            .append("\n").append(item.optString("source")).append("\n");
+                }
+            }
+            if (doubts != null && doubts.length() > 0) {
+                say.append("\nDudas editoriales:\n");
+                for (int k = 0; k < doubts.length(); k++) {
+                    org.json.JSONObject item = doubts.optJSONObject(k);
+                    if (item != null) say.append(item.optString("time")).append(": ").append(item.optString("reason"))
+                            .append("\n").append(item.optString("paragraph").replaceFirst("^!! ", "")).append("\n");
+                }
+            }
             if (!rv.optBoolean("complete", true)) say.append("⚠ La revisión de enseñanzas no se completó: puede faltar algo.\n");
             int added = rv.optInt("added"), dropped = rv.optInt("dropped");
             if (added > 0) say.append("Se agregaron ").append(added).append(added == 1 ? " parte que faltaba.\n" : " partes que faltaban.\n");
@@ -812,7 +850,7 @@ public final class EditorialActivity extends Activity {
             org.json.JSONArray inv = rv.optJSONArray("invented");
             if (inv != null && inv.length() > 0) {
                 say.append("Frases que la clase no dijo (revísalas):");
-                for (int k = 0; k < Math.min(8, inv.length()); k++) say.append("\n• ").append(inv.optString(k));
+                for (int k = 0; k < inv.length(); k++) say.append("\n• ").append(inv.optString(k));
                 say.append("\n");
             }
         }
@@ -1058,6 +1096,13 @@ public final class EditorialActivity extends Activity {
     private void saveOrOpen() {
         if (body.getText().toString().trim().isEmpty()) { note("No hay documento todavía."); return; }
         int reds = redLines().size();
+        if (!briefShown() && reds > 0) {
+            new Sheet(this).setTitle("Word con dudas editoriales")
+                    .setMessage("Los fragmentos en rojo se conservarán para revisión; no se convertirán automáticamente en texto aprobado.")
+                    .setPositiveButton("Guardar en rojo", (d,w) -> saveOrOpenChoice())
+                    .setNegativeButton("Revisar", (d,w) -> reviewSections()).show();
+            return;
+        }
         if (reds > 0) {
             new Sheet(this).setTitle(reds == 1 ? "Queda 1 parte en rojo" : "Quedan " + reds + " partes en rojo")
                     .setMessage("¿Qué hago con ellas antes de guardar?")
@@ -1148,12 +1193,15 @@ public final class EditorialActivity extends Activity {
         final boolean again = repeats(project.state.optJSONArray("blocks"));
         try {
             saveEdit();
+            if (!History.keep(this, getFilesDir(), "editorial/" + project.folder.getName() + "/project.json", "rehacer"))
+                throw new java.io.IOException("No se pudo respaldar el documento anterior. No se modificó.");
             // The class is listened to again: the old transcription (with its repeated stretches) goes.
             if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); }
             boolean brief = both || briefShown();
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {
                 project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited");
+                project.state.remove("editorialProtocol"); project.state.remove("reviewWord"); project.state.remove("cutWord");
                 // Only "Ambos" redoes the folleto too; redoing the Word alone keeps the folleto you have.
                 if (both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             }
@@ -1221,7 +1269,7 @@ public final class EditorialActivity extends Activity {
         } catch (Exception e) { note(e.getMessage()); }
     }
     private String exportBody = "";
-    private boolean exportBooklet;
+    private boolean exportBooklet, exportEditorial;
     private String exportTitle;
     private void export() {
         if (body.getText().toString().trim().isEmpty()) { note("No hay borrador editorial."); return; }
@@ -1229,6 +1277,7 @@ public final class EditorialActivity extends Activity {
         saveEdit();
         exportBody = body.getText().toString();
         exportBooklet = selectedOutput.equals("brief");
+        exportEditorial = !exportBooklet && project != null && project.state.optInt("editorialProtocol") == 1;
         exportTitle = title.getText().toString();
         createWord();
     }
@@ -1266,7 +1315,7 @@ public final class EditorialActivity extends Activity {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             String t = title.getText().toString().trim().isEmpty() ? "Conferencia" : title.getText().toString().trim();
             EditorialDocx.write(out, t, author.getText().toString(), date.getText().toString(), body.getText().toString(), brief,
-                    brief ? design() : null);
+                    brief ? design() : null, !brief && project != null && project.state.optInt("editorialProtocol") == 1);
             progressPanel.show("Subiendo a Google Docs…");
             GoogleDocs.open(this, t, out.toByteArray(), error -> {
                 if (isDestroyed()) return;
@@ -1280,6 +1329,7 @@ public final class EditorialActivity extends Activity {
         try {
             exportBody = project.transcript();
             exportBooklet = false;
+            exportEditorial = false;
             exportTitle = "Transcripción original · " + title.getText().toString();
             createWord();
         } catch (Exception e) { note(e.getMessage()); }
@@ -1306,7 +1356,7 @@ public final class EditorialActivity extends Activity {
             try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
                 if (out == null) throw new IllegalStateException("No se pudo abrir destino.");
                 EditorialDocx.write(out, exportTitle, author.getText().toString(), date.getText().toString(),
-                        exportBody, exportBooklet, exportBooklet ? design() : null);
+                        exportBody, exportBooklet, exportBooklet ? design() : null, exportEditorial);
                 note("Documento Word guardado.");
                 Intent share = new Intent(Intent.ACTION_SEND);
                 share.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
@@ -1337,6 +1387,7 @@ public final class EditorialActivity extends Activity {
         out.putString("output", selectedOutput);
         out.putString("exportBody", exportBody.length() < 50000 ? exportBody : "");
         out.putBoolean("exportBooklet", exportBooklet);
+        out.putBoolean("exportEditorial", exportEditorial);
         out.putString("exportTitle", exportTitle);
     }
     @Override protected void onPause() { super.onPause(); StudioUi.cancelAutofill(this); }

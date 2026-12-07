@@ -46,6 +46,14 @@ final class GeminiWriter {
     }
 
     static String full(String key, String transcript, String dictionary, String style, String title, String language) throws Exception {
+        if ("es".equals(language)) {
+            String editorial = EditorialProtocol.RULES
+                    + "\nDiccionario de grafía (no fuente de hechos):\n" + (dictionary == null ? "" : dictionary)
+                    + "\nPreferencias de estilo, subordinadas al protocolo: " + (style == null ? "" : style)
+                    + "\nTítulo original: " + (title == null ? "" : title)
+                    + "\n\nTRANSCRIPCIÓN ORIGINAL:\n" + transcript;
+            return EditorialProtocol.checked(generate(key, editorial), FINISH.get());
+        }
         String prompt = "Redacta toda esta clase de Torá sin omitir ningún detalle. Escribe en " + ClassLanguage.word(language) + ", el idioma de la clase. La redacción debe ser como para hacer un libro: "
                 + "clara y ordenada, con cuerpo, estructura y redacción clara, sin redundancias.\n\n"
                 + "Reglas:\n"
@@ -142,6 +150,17 @@ final class GeminiWriter {
         int a = text.indexOf('{'), b = text.lastIndexOf('}');
         if (a < 0 || b <= a) throw new java.io.IOException("Gemini no devolvió la revisión.");
         return new JSONObject(text.substring(a, b + 1));
+    }
+
+    /** The Word audit reports source evidence; it cannot append invented paragraphs. */
+    static JSONObject reviewWord(String key, String transcript, String document) throws Exception {
+        String text = EditorialProtocol.checked(generate(key, EditorialProtocol.AUDIT
+                + "\n\nTRANSCRIPCIÓN ORIGINAL:\n" + transcript + "\n\nDOCUMENTO:\n" + document), FINISH.get()).trim();
+        if (text.startsWith("\u0060\u0060\u0060")) text = text.replaceAll("^\u0060\u0060\u0060[a-zA-Z]*\\s*", "").replaceAll("\u0060\u0060\u0060\\s*$", "").trim();
+        JSONObject result = new JSONObject(text);
+        if (result.optJSONArray("missing") == null || result.optJSONArray("invented") == null
+                || result.optJSONArray("doubts") == null) throw new java.io.IOException("Revisión editorial incompleta.");
+        return result;
     }
 
     /** Turns a few loose notes ("tuteo, párrafos cortos…") into clear style instructions for the writer. */
@@ -335,6 +354,7 @@ final class GeminiWriter {
         for (int attempt = 0; attempt < 4; attempt++) {
             String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, todo este audio. "
                     + "Es un trozo de una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
+                    + "No completes lo que no se oye, ni inventes palabras o historias durante silencios. Si una palabra no se entiende, escribe [inaudible]. "
                     + "Una frase por línea, cada una con su tiempo desde el inicio de ESTE audio, así: [mm:ss] texto. "
                     + "No agregues nada más: ni títulos, ni notas, ni comentarios.";
             JSONObject body = new JSONObject()
@@ -343,7 +363,7 @@ final class GeminiWriter {
                             .put(new JSONObject().put("text", prompt)))))
                     .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
             String text;
-            try { text = generateBody(key, body); }
+            try { text = EditorialProtocol.checked(generateBody(key, body), FINISH.get()); }
             catch (java.io.IOException e) {
                 // The free allowance per minute ran out with three at once: wait a little and ask again.
                 if (String.valueOf(e.getMessage()).contains("uso gratuito") && attempt < 3) { Thread.sleep(20000L * (attempt + 1)); continue; }
@@ -371,6 +391,7 @@ final class GeminiWriter {
         for (int attempt = 0; attempt < 2; attempt++) {
             String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, SOLO la parte del audio desde " + clock(a) + " hasta " + clock(b) + ". "
                     + "Es una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
+                    + "No completes lo que no se oye, ni inventes palabras o historias durante silencios. Si una palabra no se entiende, escribe [inaudible]. "
                     + "Una frase por línea, cada una con su minuto de inicio en el audio completo, así: [mm:ss] texto. "
                     + "No agregues nada más: ni títulos, ni notas, ni comentarios.";
             JSONObject body = new JSONObject()
@@ -378,7 +399,7 @@ final class GeminiWriter {
                             .put(new JSONObject().put("file_data", new JSONObject().put("mime_type", mime).put("file_uri", fileUri)))
                             .put(new JSONObject().put("text", prompt)))))
                     .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
-            String text = generateBody(key, body);
+            String text = EditorialProtocol.checked(generateBody(key, body), FINISH.get());
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
             java.util.List<Line> these = new java.util.ArrayList<>();
             while (m.find()) {
