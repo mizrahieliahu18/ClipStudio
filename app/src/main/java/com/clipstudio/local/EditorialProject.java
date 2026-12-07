@@ -645,8 +645,7 @@ final class EditorialProject {
         });
         try { String r = call.call(); status.set(what + " (100%)");
             // Gemini stopped before the end (too long, blocked, connection cut): kept, but marked so it is said.
-            String doc = what.contains("folleto") ? "folleto" : "Word";
-            try { if (GeminiWriter.cutShort()) state.put("cut" + doc, GeminiWriter.FINISH.get()); else state.remove("cut" + doc); } catch (Exception ignored) { }
+            WAS_CUT.set(GeminiWriter.cutShort() ? GeminiWriter.FINISH.get() : null);
             return r; }
         finally { GeminiWriter.PROGRESS.remove(); }
     }
@@ -657,6 +656,7 @@ final class EditorialProject {
      * A failed check keeps the document as it was (never worse).
      */
     private String completed(String key, String source, String doc, String what, YouTubeEngine.Status status) {
+        try { String cut = WAS_CUT.get(); WAS_CUT.remove(); if (cut != null) state.put("cut" + what, cut); else state.remove("cut" + what); } catch (Exception ignored) { }
         try {
             String line = "Revisando que no falte ninguna enseñanza en el " + what + "…";
             status.set(line);
@@ -687,6 +687,8 @@ final class EditorialProject {
     }
     /** Most of the longer words of this paragraph were said in the class (by their first letters, to allow for
      *  endings that change when the text is written up). */
+    /** Set by ticking() when Gemini's answer came back cut; read where the document is finished. */
+    static final ThreadLocal<String> WAS_CUT = new ThreadLocal<>();
     static boolean said(String text, String source) {
         java.util.Set<String> heard = new java.util.HashSet<>();
         for (String w : source.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) if (w.length() >= 4) heard.add(w.substring(0, Math.min(5, w.length())));
