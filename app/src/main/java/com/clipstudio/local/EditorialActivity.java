@@ -698,9 +698,24 @@ public final class EditorialActivity extends Activity {
             }else{
                 cardButton("Descartar",false,()->new Sheet(this).setTitle("¿Descartar esta tarea?").setMessage("Se detiene por completo. Lo ya transcrito se queda guardado en el proyecto.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Descartar",(d,w)->{try{ProcessingService.cancel(this);}catch(Exception e){note(e.getMessage());}hideCard();progressPanel.clearStopped();}).show());
+                cardButton("Cambiar IA",false,()->changePendingWriter(j.id));
                 cardButton("Reanudar",true,()->{ProcessingService.start(this);cardTitle.setText("Reanudando…");});
             }
         }
+    }
+    private void changePendingWriter(String id) {
+        ProcessingJob current=ProcessingJob.read(this);
+        if(ProcessingService.running || current==null || !current.id.equals(id) || !current.pending()) { note("La tarea ya cambió. Ábrela nuevamente."); return; }
+        String[] modes=FreeWriter.modes(this), labels=new String[modes.length];
+        for(int i=0;i<modes.length;i++)labels[i]=FreeWriter.label(modes[i]);
+        new Sheet(this).setTitle("Cambiar IA sin volver a transcribir").setItems(labels,(d,index)->{
+            try{
+                ProcessingJob latest=ProcessingJob.read(this);
+                if(ProcessingService.running || latest==null || !latest.id.equals(id) || !latest.pending())throw new IllegalStateException("La tarea ya cambió.");
+                latest.data.put("writer",modes[index]);latest.save();
+                note("Motor: "+labels[index]+". Reanuda para continuar con tu transcripción.");
+            }catch(Exception e){note(e.getMessage());}
+        }).show();
     }
     private void hideCard(){
         if(progressCard==null||progressCard.getVisibility()!=View.VISIBLE)return;
@@ -1196,6 +1211,11 @@ public final class EditorialActivity extends Activity {
     }
     private void redo(String writer, String designId, int pages) {
         final boolean both = redoBoth; redoBoth = false;
+        ProcessingJob pending=ProcessingJob.read(this);
+        if(pending!=null && pending.pending() && (project.folder.getName().equals(pending.data.optString("editorialFolder"))
+                || project.key.equals(pending.data.optString("url")) || project.key.equals(pending.data.optString("local")))) {
+            note("Ya hay una tarea de esta clase. Reanúdala o cambia su IA desde la tarea pausada, sin borrar el avance."); return;
+        }
         // A transcription with repeated stretches (Gemini looping) is not reused: the class is listened to again.
         final boolean suspicious = repeats(project.state.optJSONArray("blocks"));
         try {
