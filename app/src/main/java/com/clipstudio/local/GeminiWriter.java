@@ -475,6 +475,10 @@ final class GeminiWriter {
 
     /** Why Gemini stopped writing, for the last answer on this thread ("MAX_TOKENS" = cut off before the end). */
     static final ThreadLocal<String> FINISH = new ThreadLocal<>();
+    /** Requests waiting on Gemini right now: a pause closes them so the job stops at once (a read never notices
+     *  a thread interrupt by itself). */
+    private static final java.util.Set<HttpURLConnection> OPEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    static void cancelAll() { for (HttpURLConnection h : OPEN) try { h.disconnect(); } catch (Exception ignored) { } }
     /** The answer came back cut (too long, or blocked): the text is kept, but whoever uses it is told. */
     static boolean cutShort() { String f = FINISH.get(); return f != null && !f.isEmpty() && !f.equals("STOP"); }
     private static String callBody(String key, String model, JSONObject body) throws Exception {
@@ -489,6 +493,8 @@ final class GeminiWriter {
         h.setReadTimeout(600000);
         h.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
         h.setRequestProperty("x-goog-api-key", key);
+        OPEN.add(h);
+        try {
         try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         int code = h.getResponseCode();
         InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
@@ -515,6 +521,7 @@ final class GeminiWriter {
         }
         if (out.toString().trim().isEmpty()) throw new java.io.IOException("Gemini no devolvió texto.");
         return out.toString().trim();
+        } finally { OPEN.remove(h); }
     }
 
     /** The same request, answered piece by piece (server-sent events), so the length written so far is known. */
@@ -527,6 +534,8 @@ final class GeminiWriter {
         h.setReadTimeout(180000);
         h.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
         h.setRequestProperty("x-goog-api-key", key);
+        OPEN.add(h);
+        try {
         try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         int code = h.getResponseCode();
         if (code >= 400) {
@@ -569,5 +578,6 @@ final class GeminiWriter {
         if (FINISH.get() == null) FINISH.set("CUT");
         if (out.toString().trim().isEmpty()) throw new java.io.IOException("Gemini no devolvió texto.");
         return out.toString().trim();
+        } finally { OPEN.remove(h); }
     }
 }

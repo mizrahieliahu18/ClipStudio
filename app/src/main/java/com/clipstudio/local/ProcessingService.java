@@ -99,6 +99,7 @@ public final class ProcessingService extends Service {
             // Waiting on the network or on the video encoder used to hold the pause for a long while:
             // waking the work thread makes it stop at once (what was saved stays saved).
             Thread t=workThread;if(running&&t!=null)t.interrupt();
+            GeminiWriter.cancelAll();
             return START_NOT_STICKY;
         }
         if(running)return START_STICKY;
