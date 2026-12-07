@@ -268,7 +268,16 @@ public final class ProcessingService extends Service {
                 if(method.equals("auto")||batch)method="whisper";
                 if(method.equals("captions")&&!online)method="whisper";
                 WhisperEngine.Model speech=model;
-                EditorialProject project=new EditorialProject(this,online?url:local,online,method,speech,rules);
+                EditorialProject project;
+                String savedFolder=d.optString("editorialFolder");
+                if(!savedFolder.isEmpty()) {
+                    java.util.List<EditorialProject> found=EditorialProject.byFolder(this,savedFolder);
+                    if(found.isEmpty())throw new IOException("No se encontró el proyecto original; no se iniciará otra transcripción.");
+                    project=found.get(0);
+                }else{
+                    project=new EditorialProject(this,online?url:local,online,method,speech,rules,d.optString("language",ClassLanguage.current(this)));
+                    d.put("editorialFolder",project.folder.getName());job.save();
+                }
                 project.state.put("title",d.optString("title","Conferencia"));
                 project.state.put("author",d.optString("author",""));
                 project.state.put("date",d.optString("date"));project.state.put("writerChoice",d.optString("writer","gemini"));
