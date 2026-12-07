@@ -490,6 +490,7 @@ final class EditorialProject {
         FreeWriter free = FreeWriter.load(context, mode);
         if (!free.configured()) throw new EditorialProtocol.IncompleteException("configura una clave de IA gratuita");
         if (!GeminiWriter.online(context)) throw new EditorialProtocol.IncompleteException("sin conexión; se conserva el avance");
+        free.progress(status);
         FreeWriter.ACTIVE.set(free);
         try { return draftInternal(brief, status); }
         finally { FreeWriter.ACTIVE.remove(); }
@@ -781,6 +782,7 @@ final class EditorialProject {
             JSONObject part=cache.getJSONObject(String.valueOf(i));
             JSONObject map=part.getJSONObject("map");
             String raw=sources.get(i), plan=map.toString();
+            final int iForStatus=i+1;
             JSONArray rows=map.getJSONArray("blocks");
             boolean substance=false;
             for (int j=0;j<rows.length();j++) if (!"circunstancial".equals(rows.getJSONObject(j).getString("kind"))) substance=true;
@@ -798,7 +800,7 @@ final class EditorialProject {
             String marked=part.optString("marked");
             if (review==null || !review.optBoolean("complete")) {
                 status.set("Groq · 3 de 3 · Auditando sección "+(i+1)+" de "+count+" ("+(100*(count+2*i+1)/(3*count))+"%)");
-                marked=completedWord(key,raw,doc,plan,status);
+                marked=completedWord(key,raw,doc,plan,message -> status.set("Groq · auditando sección "+(iForStatus)+": "+message));
                 review=state.optJSONObject("reviewWord");
                 if (review==null || !review.optBoolean("complete")) {
                     save(); throw new EditorialProtocol.IncompleteException("Groq: auditoría de sección "+(i+1)+": "+(review==null?"sin respuesta":review.optString("error")));
