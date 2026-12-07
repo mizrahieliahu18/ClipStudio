@@ -47,6 +47,15 @@ public final class EditorialDocxChecks {
         }
         if (!xml.contains("&amp; Clase") || !xml.contains("= Enseñanza") || !xml.contains("C00000")
                 || xml.contains("“Texto literal”")) throw new AssertionError("Editorial Word format failed");
+        if (!"Uno.\n\nCorregido.".equals(EditorialProtocol.replaceUnique("Uno.\n\nDos.", "Dos.", "Corregido.")))
+            throw new AssertionError("Unique paragraph repair failed");
+        if (EditorialProtocol.replaceUnique("Dos.\n\nDos.", "Dos.", "Otro.") != null)
+            throw new AssertionError("Ambiguous paragraph replaced");
+        if (EditorialProtocol.replaceUnique("Uno.\n\nDos.", "Uno", "Otro.") != null)
+            throw new AssertionError("Partial paragraph replaced");
+        if (!EditorialProtocol.literal("Shabat.", "Shabat.")) throw new AssertionError("Short exact source rejected");
+        if (EditorialProtocol.literal("Una clase sobre Shabat.", "Una clase sobre una hermana."))
+            throw new AssertionError("Invented quote accepted");
         System.out.println("DOCX package and editorial safeguards verified.");
     }
 }

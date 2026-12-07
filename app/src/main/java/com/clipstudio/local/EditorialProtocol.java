@@ -74,6 +74,27 @@ final class EditorialProtocol {
         return out;
     }
 
+    /** Exact, unique paragraph anchors prevent replacement of unrelated or repeated passages. */
+    static String replaceUnique(String doc, String old, String replacement) {
+        if (old == null || old.trim().isEmpty() || old.contains("\n") || old.startsWith("## ") || old.startsWith("!! ")) return null;
+        String[] lines = doc.split("\\r?\\n", -1);
+        int at = -1;
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].equals(old)) {
+                if (at >= 0) return null;
+                at = i;
+            }
+        }
+        if (at < 0) return null;
+        lines[at] = replacement;
+        return String.join("\n", lines);
+    }
+
+    static boolean literal(String source, String quote) {
+        String q = normalize(quote), s = normalize(source);
+        return !q.isEmpty() && (s.equals(q) || supported(source, quote));
+    }
+
     /** Only editorial punctuation, never add/delete facts or remove a meaningful clause. */
     static String typography(String doc) {
         return doc.replace('“', '"').replace('”', '"').replace('«', '"').replace('»', '"')

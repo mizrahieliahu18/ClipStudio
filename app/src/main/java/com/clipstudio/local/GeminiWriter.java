@@ -46,11 +46,16 @@ final class GeminiWriter {
     }
 
     static String full(String key, String transcript, String dictionary, String style, String title, String language) throws Exception {
+        return full(key, transcript, dictionary, style, title, language, "");
+    }
+
+    static String full(String key, String transcript, String dictionary, String style, String title, String language, String plan) throws Exception {
         if ("es".equals(language)) {
             String editorial = EditorialProtocol.RULES
                     + "\nDiccionario de grafía (no fuente de hechos):\n" + (dictionary == null ? "" : dictionary)
                     + "\nPreferencias de estilo, subordinadas al protocolo: " + (style == null ? "" : style)
                     + "\nTítulo original: " + (title == null ? "" : title)
+                    + "\nMapa de contenido verificado (guía de cobertura, no fuente independiente):\n" + plan
                     + "\n\nTRANSCRIPCIÓN ORIGINAL:\n" + transcript;
             return EditorialProtocol.checked(generate(key, editorial), FINISH.get());
         }
@@ -154,13 +159,42 @@ final class GeminiWriter {
 
     /** The Word audit reports source evidence; it cannot append invented paragraphs. */
     static JSONObject reviewWord(String key, String transcript, String document) throws Exception {
+        return reviewWord(key, transcript, document, "");
+    }
+
+    static JSONObject reviewWord(String key, String transcript, String document, String plan) throws Exception {
         String text = EditorialProtocol.checked(generate(key, EditorialProtocol.AUDIT
+                + "\nMapa de cobertura (comprueba también la transcripción, no solo el mapa):\n" + plan
                 + "\n\nTRANSCRIPCIÓN ORIGINAL:\n" + transcript + "\n\nDOCUMENTO:\n" + document), FINISH.get()).trim();
         if (text.startsWith("\u0060\u0060\u0060")) text = text.replaceAll("^\u0060\u0060\u0060[a-zA-Z]*\\s*", "").replaceAll("\u0060\u0060\u0060\\s*$", "").trim();
         JSONObject result = new JSONObject(text);
         if (result.optJSONArray("missing") == null || result.optJSONArray("invented") == null
                 || result.optJSONArray("doubts") == null) throw new java.io.IOException("Revisión editorial incompleta.");
         return result;
+    }
+
+    /** First editorial role: identify every source block and anchor teachings in literal quotations. */
+    static JSONObject analyzeWord(String key, JSONArray source) throws Exception {
+        String instruction = """
+            Eres el analista editorial de una conferencia de Torá. Lee todos los bloques en conjunto y reconoce el hilo conductor.
+            Devuelve un objeto JSON con una entrada por CADA bloque, en su orden, sin saltar ni repetir ids. Para cada entrada identifica las enseñanzas, matices, preguntas, respuestas, argumentos, historias, citas y diálogos que se deben conservar, incluso si continúan en otro bloque. Clasifica cada bloque como contenido, circunstancial (solo avisos, saludos sin enseñanza o silencio) o duda. No inventes ni completes palabras. Incluye citas contiguas literales exactas de ese bloque que respalden cada elemento sustantivo; no uses citas de otros bloques. En caso de duda, indica el problema sin inventar. No redactes todavía el libro.
+            Formato exclusivo: {"blocks":[{"id":1,"kind":"contenido","items":[{"quote":"cita literal del bloque","idea":"enseñanza o función narrativa"}]}]}. Los bloques de contenido deben tener al menos un elemento.
+            """;
+        return editorialJson(key, instruction + "\nBLOQUES ORIGINALES:\n" + source.toString());
+    }
+
+    /** Editor proposes only local replacements; the caller checks anchors and audits again. */
+    static JSONObject repairWord(String key, String source, String document, String plan, JSONObject findings) throws Exception {
+        return editorialJson(key, EditorialProtocol.RULES + """
+            Eres el editor final. No reescribas el capítulo completo. Corrige únicamente las omisiones o afirmaciones sin respaldo señaladas en la auditoría. Una omisión se integra reemplazando un párrafo existente por ese párrafo con la enseñanza faltante en el lugar apropiado. Conserva todo lo demás. Copia en old un párrafo completo EXACTO y único del documento. En replacement escribe el reemplazo completo. En source incluye una cita contigua literal de la transcripción que respalde la modificación. Solo si el párrafo completo es una invención señalada, puedes proponer replacement vacío y source vacío. No adivines dudas ni agregues fuentes externas. Si no puedes corregir con respaldo, devuelve changes vacío. Responde exclusivamente JSON {"changes":[{"old":"párrafo exacto","replacement":"párrafo corregido","source":"cita literal"}]}.
+            """ + "\nMAPA:\n" + plan + "\nTRANSCRIPCIÓN:\n" + source + "\nDOCUMENTO:\n" + document + "\nAUDITORÍA:\n" + findings);
+    }
+
+    private static JSONObject editorialJson(String key, String prompt) throws Exception {
+        String response = EditorialProtocol.checked(generate(key, prompt), FINISH.get()).trim();
+        if (response.startsWith("\u0060\u0060\u0060"))
+            response = response.replaceAll("^\u0060\u0060\u0060[a-zA-Z]*\\s*", "").replaceAll("\u0060\u0060\u0060\\s*$", "").trim();
+        return new JSONObject(response);
     }
 
     /** Turns a few loose notes ("tuteo, párrafos cortos…") into clear style instructions for the writer. */

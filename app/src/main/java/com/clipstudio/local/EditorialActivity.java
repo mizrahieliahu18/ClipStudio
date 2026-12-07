@@ -1201,7 +1201,7 @@ public final class EditorialActivity extends Activity {
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {
                 project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited");
-                project.state.remove("editorialProtocol"); project.state.remove("reviewWord"); project.state.remove("cutWord");
+                project.state.remove("editorialProtocol"); project.state.remove("reviewWord"); project.state.remove("cutWord"); project.state.remove("editorialWork");
                 // Only "Ambos" redoes the folleto too; redoing the Word alone keeps the folleto you have.
                 if (both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             }
