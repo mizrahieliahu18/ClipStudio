@@ -15,8 +15,9 @@ final class FreeWriter {
     static final ThreadLocal<FreeWriter> ACTIVE = new ThreadLocal<>();
     private final String groq, router, cf, account, selected;
     private final java.util.Map<String,String> exhausted = new java.util.HashMap<>();
-    private long groqWindow = 0;
-    private int groqReserved = 0;
+    private static final GroqBudget GROQ_BUDGET = new GroqBudget();
+    private YouTubeEngine.Status status;
+    void progress(YouTubeEngine.Status status) { this.status=status; }
     private FreeWriter(Context c, String selected) {
         this.selected = selected;
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -104,11 +105,11 @@ final class FreeWriter {
         verify.setOnClickListener(v -> {
             final String gm = gemini.getText().toString().trim(), gg = g.getText().toString().trim(),
                     rr = r.getText().toString().trim(), aa = a.getText().toString().trim(), ff = f.getText().toString().trim();
-            verify.setEnabled(false); result.setText("Comprobando acceso, sin generar texto…");
+            verify.setEnabled(false); result.setText("Comprobando acceso y una respuesta breve de Groq…");
             new Thread(() -> {
                 java.util.ArrayList<String> checks = new java.util.ArrayList<>();
                 if (!gm.isEmpty()) { try { GeminiWriter.check(gm); checks.add("Gemini: clave aceptada"); } catch (Exception e) { checks.add("Gemini: acceso no confirmado"); } }
-                if (!gg.isEmpty()) checks.add(checkAccess("Groq", "https://api.groq.com/openai/v1/models", gg));
+                if (!gg.isEmpty()) checks.add(checkGroq(gg));
                 if (!rr.isEmpty()) checks.add(checkAccess("OpenRouter", "https://openrouter.ai/api/v1/key", rr));
                 if (!ff.isEmpty() || !aa.isEmpty()) checks.add(aa.matches("[a-fA-F0-9]{32}") && !ff.isEmpty()
                     ? checkAccess("Cloudflare", "https://api.cloudflare.com/client/v4/user/tokens/verify", ff)
@@ -129,6 +130,13 @@ final class FreeWriter {
                 changed.run();
             }).show();
     }
+    private static String checkGroq(String key) {
+        try {
+            String response=request("Groq","https://api.groq.com/openai/v1/chat/completions",key,"openai/gpt-oss-120b",
+                    "Responde únicamente OK, sin explicaciones.",512,false,null);
+            return "Groq: " + (response.trim().equalsIgnoreCase("OK")?"redacción de prueba correcta":"respondió, pero el formato de prueba no fue exacto");
+        } catch(Exception e) { return "Groq: "+(e instanceof IOException?String.valueOf(e.getMessage()):"no se pudo generar una respuesta"); }
+    }
     private static String checkAccess(String name, String url, String key) {
         HttpURLConnection h = null;
         try {
@@ -148,7 +156,8 @@ final class FreeWriter {
         e.setText(value); box.addView(e); return e;
     }
 
-    String generate(String prompt) throws Exception {
+    String generate(String prompt) throws Exception { return generate(prompt,false); }
+    String generate(String prompt, boolean json) throws Exception {
         // Groq's free per-minute limit is smaller than many complete classes. Prefer the
         // long-context alternatives for long requests; preserve the intact editorial prompt.
         String[] order = prompt.length() > 12000 ? new String[]{"Cloudflare", "OpenRouter", "Groq"}
@@ -169,8 +178,20 @@ final class FreeWriter {
             }
             if (key.isEmpty()) continue;
             try {
-                if ("Groq".equals(name)) reserveGroq(prompt);
-                return request(name, url, key, model, prompt);
+                if ("Groq".equals(name)) {
+                    if (!GroqBudget.fits(prompt)) throw new IOException("La petición supera el presupuesto de Groq gratuito; se necesita dividir más el texto.");
+                    int output=GroqBudget.output(prompt);
+                    for(int attempt=0;;attempt++) {
+                        GroqBudget.Ticket ticket=reserveGroq(GroqBudget.input(prompt)+output);
+                        try {
+                            return request(name,url,key,model,prompt,output,json,used->GROQ_BUDGET.actual(ticket,used));
+                        } catch(HttpError e) {
+                            if(e.code!=429 || attempt!=0 || e.retryAfter<0 || e.retryAfter>65)throw e;
+                            waitGroq((e.retryAfter+1)*1000L);
+                        }
+                    }
+                }
+                return request(name,url,key,model,prompt,32768,false,null);
             }
             catch (InterruptedIOException e) { if (Thread.currentThread().isInterrupted()) throw e; errors.add(name + ": tiempo agotado"); }
             catch (java.util.concurrent.CancellationException e) { throw e; }
@@ -180,30 +201,43 @@ final class FreeWriter {
         throw new IOException("IA gratuita no disponible. " + String.join("; ", errors) + ". Se conserva el avance; no se usarán modelos de pago.");
     }
     private static final class HttpError extends IOException {
-        final int code; HttpError(int code, String detail) { super("HTTP " + code + " · " + detail); this.code = code; }
+        final int code, retryAfter;
+        HttpError(int code, String detail, int retryAfter) { super("HTTP " + code + " · " + detail); this.code=code; this.retryAfter=retryAfter; }
     }
-    private static int groqInput(String prompt) { return (int)Math.ceil(prompt.length()/2.7) + 100; }
-    private static int groqOutput(String prompt) { return Math.min(3200, 7200-groqInput(prompt)); }
-    private void reserveGroq(String prompt) throws Exception {
-        int amount = groqInput(prompt) + groqOutput(prompt);
-        if (groqOutput(prompt) < 900) throw new IOException("La petición supera el presupuesto de Groq gratuito; se necesita dividir más el texto.");
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (now-groqWindow >= 61000 || groqWindow==0) { groqWindow=now; groqReserved=0; }
-        if (groqReserved+amount>7200) {
-            long delay=Math.max(0,61000-(now-groqWindow));
-            Thread.sleep(delay);
-            groqWindow=android.os.SystemClock.elapsedRealtime(); groqReserved=0;
+    private void waitGroq(long millis) throws IOException {
+        long end=android.os.SystemClock.elapsedRealtime()+Math.max(0,millis);
+        try {
+            while (true) {
+                long remain=end-android.os.SystemClock.elapsedRealtime();
+                if(remain<=0)break;
+                if(status!=null)status.set("Groq · límite temporal · próxima petición en "+((remain+999)/1000)+" s. Avance guardado.");
+                Thread.sleep(Math.min(5000,remain));
+            }
+        } catch(InterruptedException e) {
+            Thread.currentThread().interrupt(); throw new InterruptedIOException("Redacción pausada.");
         }
-        groqReserved+=amount;
     }
-    private static String request(String name, String url, String key, String model, String prompt) throws Exception {
+    private GroqBudget.Ticket reserveGroq(int amount) throws IOException {
+        while(true){
+            long delay;
+            synchronized(GROQ_BUDGET){
+                long now=android.os.SystemClock.elapsedRealtime();
+                delay=GROQ_BUDGET.waitMillis(now,amount);
+                if(delay==0)return GROQ_BUDGET.reserve(now,amount);
+            }
+            waitGroq(delay);
+        }
+    }
+    private static String request(String name, String url, String key, String model, String prompt, int output, boolean json,
+                                  java.util.function.IntConsumer measured) throws Exception {
         GeminiWriter.FINISH.remove();
         JSONObject body = new JSONObject().put("model", model).put("stream", false)
             .put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", prompt)));
         if ("Groq".equals(name)) {
-            body.put("max_completion_tokens", groqOutput(prompt));
-            body.put("reasoning_effort", "low");
-        } else body.put("max_tokens", 32768);
+            body.put("max_completion_tokens", output);
+            body.put("reasoning_effort", "low").put("reasoning_format", "hidden");
+            if(json) body.put("response_format",new JSONObject().put("type","json_object"));
+        } else body.put("max_tokens", output);
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setInstanceFollowRedirects(false); h.setRequestMethod("POST"); h.setDoOutput(true);
         h.setConnectTimeout(20000); h.setReadTimeout(180000);
@@ -214,17 +248,17 @@ final class FreeWriter {
             try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
             int code = h.getResponseCode();
             if (code < 200 || code >= 300) {
-                String detail;
+                String detail; int retryAfter=-1;
                 switch (code) {
                     case 400: detail="petición rechazada o modelo no compatible"; break;
                     case 401: detail="clave inválida"; break;
                     case 402: detail="requiere saldo o facturación"; break;
                     case 403: detail="sin permiso para el modelo"; break;
                     case 413: detail="petición demasiado grande"; break;
-                    case 429: detail="límite de uso alcanzado"; String after=h.getHeaderField("Retry-After"); if(after!=null && after.matches("[0-9]{1,8}")) detail+="; reintentar después de "+after+" s"; break;
+                    case 429: detail="límite de uso alcanzado"; String after=h.getHeaderField("Retry-After"); if(after!=null && after.matches("[0-9]{1,8}")) { retryAfter=Integer.parseInt(after); detail+="; reintentar después de "+after+" s"; } break;
                     default: detail="servicio no disponible";
                 }
-                throw new HttpError(code, detail);
+                throw new HttpError(code, detail,retryAfter);
             }
             ByteArrayOutputStream buf = new ByteArrayOutputStream();
             try (InputStream in = h.getInputStream()) {
@@ -236,6 +270,8 @@ final class FreeWriter {
                 }
             }
             JSONObject response = new JSONObject(buf.toString("UTF-8"));
+            JSONObject usage=response.optJSONObject("usage");
+            if(measured!=null && usage!=null)measured.accept(usage.optInt("total_tokens",0));
             if (response.has("error")) throw new IOException("Error del proveedor.");
             JSONObject choice = response.getJSONArray("choices").getJSONObject(0);
             if (!"stop".equals(choice.optString("finish_reason"))) throw new IOException("Respuesta incompleta: " + ("length".equals(choice.optString("finish_reason")) ? "límite de salida" : "final no confirmado"));
