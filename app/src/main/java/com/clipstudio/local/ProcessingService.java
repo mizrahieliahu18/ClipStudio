@@ -340,11 +340,13 @@ public final class ProcessingService extends Service {
             main.post(()->{
                 // An error at night (no internet for a while, Gemini busy...) is retried on its own a few times,
                 // a minute apart, so the job is not left stopped until morning. Everything done so far is kept.
-                if(finalState.equals("error")&&!pause&&!timeout&&retries<3){
+                if(finalState.equals("error")&&!pause&&!timeout&&retries<3
+                        && !result.contains("IA gratuita no disponible") && !result.contains("HTTP 429")
+                        && !result.contains("no terminó el Word")){
                     retries++;
-                    try{job.update("running","Hubo un problema; se vuelve a intentar en un minuto ("+retries+" de 3)…");}catch(Exception ignored){}
+                    try{job.update("running",result+" · Reintento en un minuto ("+retries+" de 3)…");}catch(Exception ignored){}
                     NotificationManager nm=getSystemService(NotificationManager.class);
-                    nm.notify(NOTIFICATION,notification("Hubo un problema; se vuelve a intentar en un minuto…",true));
+                    nm.notify(NOTIFICATION,notification(result+" · Reintento en un minuto…",true));
                     main.postDelayed(()->{
                         if(pause||timeout){running=false;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return;}
                         try{PowerManager pm=getSystemService(PowerManager.class);wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Derashtudio:processing");
