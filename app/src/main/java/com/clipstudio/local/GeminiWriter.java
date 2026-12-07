@@ -507,6 +507,8 @@ final class GeminiWriter {
     }
 
     private static String generate(String key, String prompt) throws Exception {
+        FreeWriter free = FreeWriter.ACTIVE.get();
+        if (free != null) return free.generate(prompt);
         Exception last = null;
         for (String model : MODELS) {
             try { return call(key, model, prompt); }
@@ -532,7 +534,7 @@ final class GeminiWriter {
     static final ThreadLocal<String> FINISH = new ThreadLocal<>();
     /** Requests waiting on Gemini right now: a pause closes them so the job stops at once (a read never notices
      *  a thread interrupt by itself). */
-    private static final java.util.Set<HttpURLConnection> OPEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    static final java.util.Set<HttpURLConnection> OPEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
     static void cancelAll() { for (HttpURLConnection h : OPEN) try { h.disconnect(); } catch (Exception ignored) { } }
     /** The answer came back cut (too long, or blocked): the text is kept, but whoever uses it is told. */
     static boolean cutShort() { String f = FINISH.get(); return f != null && !f.isEmpty() && !f.equals("STOP"); }
