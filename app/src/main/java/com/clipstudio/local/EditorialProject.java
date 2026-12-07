@@ -233,8 +233,9 @@ final class EditorialProject {
         // Gemini listens to the class (much faster, better with Hebrew) when there is a key and internet,
         // unless the user chose the phone. Any failure falls back to Whisper below.
         String geminiKey = GeminiWriter.key(context);
-        boolean freeMode = "free".equals(state.optString("writerChoice"));
-        boolean groqOk = freeMode && GroqSpeech.ready(context);
+        String mode = state.optString("writerChoice");
+        boolean freeMode = FreeWriter.cloudMode(mode);
+        boolean groqOk = ("free".equals(mode) || "groq".equals(mode)) && GroqSpeech.ready(context);
         boolean geminiOk = !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && !freeMode && GeminiWriter.online(context);
         // Gemini hears the class in five-minute parts; each part is saved the moment it is ready, so a pause, a crash
         // or a quota stop never makes it hear the same minutes again. Parts Gemini could not hear are heard by the
@@ -484,8 +485,9 @@ final class EditorialProject {
     }
 
     String draft(boolean brief, YouTubeEngine.Status status) throws Exception {
-        if (!"free".equals(state.optString("writerChoice"))) return draftInternal(brief, status);
-        FreeWriter free = FreeWriter.load(context);
+        String mode = state.optString("writerChoice");
+        if (!FreeWriter.cloudMode(mode)) return draftInternal(brief, status);
+        FreeWriter free = FreeWriter.load(context, mode);
         if (!free.configured()) throw new EditorialProtocol.IncompleteException("configura una clave de IA gratuita");
         if (!GeminiWriter.online(context)) throw new EditorialProtocol.IncompleteException("sin conexión; se conserva el avance");
         FreeWriter.ACTIVE.set(free);
@@ -518,18 +520,18 @@ final class EditorialProject {
                     final String source = editorialSpanish ? transcript() : all.toString();
                     if (editorialSpanish) full = draftSpanishWord(geminiKey, source, status);
                     else {
-                        full = clean(ticking(status, "Redactando el Word con Gemini", Math.round(source.length() * .8f), () -> GeminiWriter.full(geminiKey, source, glossary(),
+                        full = clean(ticking(status, "Redactando el Word con " + FreeWriter.label(state.optString("writerChoice", "gemini")), Math.round(source.length() * .8f), () -> GeminiWriter.full(geminiKey, source, glossary(),
                                 WritingStyle.get(context) + "\n" + WordFeedback.hints(context), state.optString("title"), language())));
                         full = completed(geminiKey, source, full, "Word", status);
                     }
-                    state.put("full", full); state.put("writer", freeMode ? "free" : "gemini");
+                    state.put("full", full); state.put("writer", freeMode ? state.optString("writerChoice") : "gemini");
                     if (editorialSpanish) { state.put("editorialProtocol", 1); state.remove("editorialWork"); }
                     save();
                 }
                 if (!brief) return full;
                 final String written = full;
                 int target = briefWords() > 0 ? briefWords() : Math.max(500, Math.round(written.trim().split("\\s+").length * .45f));
-                String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords())));
+                String b = clean(ticking(status, "Preparando el folleto con " + FreeWriter.label(state.optString("writerChoice", "gemini")), target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords())));
                 // Without a page limit the folleto must keep every teaching too (with a limit, what doesn't fit goes red).
                 if (briefWords() <= 0) b = completed(geminiKey, written, b, "folleto", status);
                 state.put("brief", b); save();
