@@ -993,7 +993,7 @@ public class MainActivity extends Activity {
     LinearLayout styleRow;
     void paintStyleRow(){
         if(styleRow==null)return;LinearLayout t=(LinearLayout)styleRow.getChildAt(0);
-        if(t.getChildCount()>1)((TextView)t.getChildAt(1)).setText(WritingStyle.usesOwn(this)?"Tu propio estilo":"Estilo de la app · toca para usar el tuyo");
+        if(t.getChildCount()>1)((TextView)t.getChildAt(1)).setText(WritingStyle.usesOwn(this)?"Protocolo maestro + tus instrucciones":"Protocolo maestro · ejemplos y preferencias");
     }
 
     /** Two clear boxes (how it is heard / how it is written) and the saved list below. */

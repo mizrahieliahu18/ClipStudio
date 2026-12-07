@@ -93,11 +93,14 @@ final class SettingsSheets {
         LinearLayout card=new LinearLayout(a);card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,18));
         Switch own=new Switch(a);own.setChecked(WritingStyle.usesOwn(a));
-        StudioUi.toggle(card,"Redactar con mi propio estilo","Apagado: se usa el estilo de la app, claro, ordenado y fiel a la clase.",own);
+        StudioUi.toggle(card,"Mis instrucciones adicionales","El protocolo de fidelidad sigue activo aunque desactives estas preferencias.",own);
         if(card.getChildCount()>0&&!(card.getChildAt(0)instanceof LinearLayout))card.getChildAt(0).setVisibility(android.view.View.GONE);
+        StudioUi.item(form,"Protocolo editorial maestro","Siempre activo para el Word en español con Gemini",()->new Sheet(a)
+                .setTitle("Protocolo editorial maestro").setMessage(EditorialProtocol.RULES)
+                .setPositiveButton("Cerrar",null).show());
         form.addView(card,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout mine=new LinearLayout(a);mine.setOrientation(LinearLayout.VERTICAL);
-        TextView l=new TextView(a);l.setText("Mi estilo");l.setTextSize(13);l.setTextColor(StudioUi.MUTED);l.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,18),0,StudioUi.dp(a,8));mine.addView(l);
+        TextView l=new TextView(a);l.setText("Instrucciones adicionales");l.setTextSize(13);l.setTextColor(StudioUi.MUTED);l.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,18),0,StudioUi.dp(a,8));mine.addView(l);
         EditText text=StudioUi.edit(a);text.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         text.setMinLines(6);text.setGravity(Gravity.TOP);text.setText(WritingStyle.own(a));
         text.setHint("Cómo quieres que escriba: tono, si habla de «nosotros» o «yo», cómo citar, largo de los párrafos…");
@@ -124,12 +127,29 @@ final class SettingsSheets {
             mine.setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);};
         own.setOnCheckedChangeListener((b,c)->{paint.run();if(c)text.requestFocus();});
         paint.run();
-        Sheet sheet=new Sheet(a);sheet.setTitle("Estilo de redacción");
+        TextView sampleLabel=new TextView(a);sampleLabel.setText("Ejemplos aprobados de tus libros");sampleLabel.setTextSize(13);
+        sampleLabel.setTextColor(StudioUi.MUTED);sampleLabel.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,18),0,StudioUi.dp(a,8));form.addView(sampleLabel);
+        EditText examples=StudioUi.edit(a);examples.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        examples.setMinLines(5);examples.setGravity(Gravity.TOP);examples.setText(WritingStyle.examples(a));StudioUi.field(examples);
+        examples.setHint("Pega fragmentos que tú hayas aprobado. Solo se usan como ejemplo de estilo.");form.addView(examples);
+        TextView sampleHelp=new TextView(a);sampleHelp.setText("Hasta 8,000 caracteres. Selecciona ejemplos variados, no libros enteros. Se envían a Gemini como referencia de estilo.");
+        sampleHelp.setTextSize(13);sampleHelp.setTextColor(StudioUi.MUTED);form.addView(sampleHelp);
+        Switch learn=new Switch(a);learn.setChecked(WritingStyle.learns(a));
+        LinearLayout learnCard=new LinearLayout(a);learnCard.setOrientation(LinearLayout.VERTICAL);
+        StudioUi.toggle(learnCard,"Aprender de mis correcciones","Usa las notas que decides guardar al valorar un Word. No entrena un modelo nuevo.",learn);
+        form.addView(learnCard);
+        StudioUi.item(form,"Ver correcciones guardadas","Consulta lo que se enviará como preferencia de redacción",()->{
+            String notes=WordFeedback.hints(a);
+            new Sheet(a).setTitle("Correcciones guardadas").setMessage(notes.isEmpty()?"Aún no hay notas.":notes).setPositiveButton("Cerrar",null).show();
+        });
+        Sheet sheet=new Sheet(a);sheet.setTitle("Estilo editorial");
         sheet.setView(form).setNegativeButton("Cancelar",null).setPositiveManual("Guardar",()->{
             String t=text.getText().toString().trim();
             if(own.isChecked()&&t.isEmpty()){help.setTextColor(Sheet.DANGER);help.setText("Escribe tu estilo o apaga el switch para usar el de la app.");return;}
-            WritingStyle.setOwn(a,own.isChecked(),t);sheet.dismiss();
-            saved.accept(own.isChecked()?"Tu estilo quedó guardado.":"Se usará el estilo de la app.");
+            String samples=examples.getText().toString().trim();
+            if(samples.length()>WritingStyle.EXAMPLE_LIMIT){examples.setError("Reduce los ejemplos a 8,000 caracteres.");return;}
+            WritingStyle.setOwn(a,own.isChecked(),t);WritingStyle.setEditorial(a,samples,learn.isChecked());sheet.dismiss();
+            saved.accept("Tu estilo editorial quedó guardado.");
         });
         sheet.show();
     }

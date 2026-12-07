@@ -280,7 +280,7 @@ final class MainLayout {
             new String[]{"Automática","Gemma 4","Ligera"},GemmaWriter.choice(act),i->GemmaWriter.setChoice(act,i));
         StudioUi.item(word,"Redacción con Gemini","…",act::editGemini);
         act.geminiRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);act.paintGemini();
-        StudioUi.item(word,"Estilo de redacción","…",act::editWritingStyle);
+        StudioUi.item(word,"Estilo editorial","…",act::editWritingStyle);
         act.styleRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);act.paintStyleRow();
         StudioUi.item(word,"Diseño del folleto","Logo, fondo, márgenes, hoja y letra.",()->BookletEditor.open(act));
 
