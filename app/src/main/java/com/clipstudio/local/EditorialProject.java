@@ -233,19 +233,31 @@ final class EditorialProject {
         // Gemini listens to the class (much faster, better with Hebrew) when there is a key and internet,
         // unless the user chose the phone. Any failure falls back to Whisper below.
         String geminiKey = GeminiWriter.key(context);
-        boolean geminiOk = !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && !"free".equals(state.optString("writerChoice")) && GeminiWriter.online(context);
+        boolean freeMode = "free".equals(state.optString("writerChoice"));
+        boolean groqOk = freeMode && GroqSpeech.ready(context);
+        boolean geminiOk = !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && !freeMode && GeminiWriter.online(context);
         // Gemini hears the class in five-minute parts; each part is saved the moment it is ready, so a pause, a crash
         // or a quota stop never makes it hear the same minutes again. Parts Gemini could not hear are heard by the
         // phone (Whisper), only those.
         org.json.JSONObject saved = state.optJSONObject("parts");
-        if (blocks.length() == 0 && (geminiOk || saved != null)) {
+        if (blocks.length() == 0 && (groqOk || geminiOk || saved != null)) {
             if (saved == null) { saved = new org.json.JSONObject(); state.put("parts", saved); }
             final org.json.JSONObject parts = saved;
             java.util.Set<Integer> have = new java.util.HashSet<>();
             for (java.util.Iterator<String> it = parts.keys(); it.hasNext(); ) { String k = it.next(); if (k.matches("\\d+")) have.add(Integer.parseInt(k)); }
             java.util.Set<Integer> missing = null;
             boolean cuttable = !have.isEmpty();
-            if (geminiOk) {
+            if (groqOk) {
+                try {
+                    missing = GroqSpeech.listenParts(context, uri, duration, language(), status, have, (p, lines) -> {
+                        org.json.JSONArray arr = new org.json.JSONArray();
+                        for (GeminiWriter.Line l : lines) arr.put(new org.json.JSONArray().put(l.start).put(l.text));
+                        synchronized (EditorialProject.this) { parts.put(String.valueOf(p), arr); parts.put("by" + p, "groq"); save(); }
+                    });
+                    cuttable = true;
+                } catch (java.io.InterruptedIOException | java.util.concurrent.CancellationException e) { throw e;
+                } catch (Exception e) { state.put("geminiFailed", "Groq: " + String.valueOf(e.getMessage())); }
+            } else if (geminiOk) {
                 try {
                     missing = GeminiWriter.listenParts(context, geminiKey, uri, duration, glossary(), language(), status, have, (p, lines) -> {
                         org.json.JSONArray arr = new org.json.JSONArray();
@@ -269,7 +281,7 @@ final class EditorialProject {
                 for (int p : missing) {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
                     double a = GeminiWriter.partStart(p), b = GeminiWriter.partEnd(p, duration);
-                    final String prefix = "Escuchando en el teléfono la parte " + (++n) + " de " + missing.size() + " que Gemini no pudo"
+                    final String prefix = "Escuchando en el teléfono la parte " + (++n) + " de " + missing.size() + " pendientes del motor en línea"
                             + (state.optString("geminiFailed").isEmpty() ? "" : " (" + state.optString("geminiFailed") + ")") + " ";
                     status.set(prefix + "(0%)");
                     String raw = WhisperEngine.transcribe(context, uri, a, b, model, language(), x -> {
@@ -303,7 +315,9 @@ final class EditorialProject {
                 }
                 if (text.length() > 0) appendBlock(blocks, a0, last, text.toString(), timed);
                 if (blocks.length() > 0) {
-                    state.put("transcriber", missing.isEmpty() ? "gemini" : "gemini+whisper");
+                    java.util.Set<String> engines = new java.util.LinkedHashSet<>();
+                    for (int p = 0; p < count; p++) { String engine = parts.optString("by" + p); if (!engine.isEmpty()) engines.add(engine); }
+                    state.put("transcriber", engines.isEmpty() ? "whisper" : String.join("+", engines));
                     state.put("transcribed", true);
                     save();
                     return;
