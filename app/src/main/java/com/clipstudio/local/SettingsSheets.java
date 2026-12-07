@@ -115,7 +115,7 @@ final class SettingsSheets {
             String notes=text.getText().toString().trim();
             if(notes.length()<5){help.setTextColor(Sheet.DANGER);help.setText("Escribe primero algunas ideas de cómo quieres que escriba.");return;}
             String key=GeminiWriter.key(a);
-            if(key.isEmpty()){help.setTextColor(Sheet.DANGER);help.setText("Para esto necesitas tu clave de Gemini (Ajustes → Redacción con Gemini).");return;}
+            if(key.isEmpty()){help.setTextColor(Sheet.DANGER);help.setText("Para esto necesitas tu clave de Gemini (Ajustes → APIs de IA).");return;}
             help.setTextColor(StudioUi.MUTED);help.setText("Mejorando con Gemini…");improve.setEnabled(false);
             new Thread(()->{String out=null,err=null;try{out=GeminiWriter.improveStyle(key,notes);}catch(Exception e){err=e.getMessage();}
                 final String o=out,er=err;a.runOnUiThread(()->{improve.setEnabled(true);
