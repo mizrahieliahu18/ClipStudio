@@ -207,6 +207,7 @@ public class MainActivity extends Activity {
         LinearLayout[] order={homePage,createPage,foldersPage,folderPage,resultsPage,editPage,settingsPage};
         int from=Arrays.asList(order).indexOf(activePage),to=Arrays.asList(order).indexOf(target);
         boolean changed=activePage!=target;
+        if(changed&&activePage==createPage)StudioUi.cancelAutofill(this);
         activePage=target;
         for(LinearLayout p:order)
             if(p!=null)p.setVisibility(p==target?android.view.View.VISIBLE:android.view.View.GONE);
@@ -575,9 +576,12 @@ public class MainActivity extends Activity {
         });
     }
 
-    boolean begin() {
+    boolean begin() { return begin(false); }
+    /** alongside: bringing a clip down or saving its MP4 is fine while a class is being processed in the background
+     *  (only Whisper and the like need the phone to themselves). */
+    boolean begin(boolean alongside) {
         if (working || isDestroyed()) return false;
-        if(ProcessingService.running){note("Hay una conferencia procesándose. Pausa o espera a que termine.");return false;}
+        if(ProcessingService.running&&!alongside){note("Hay una conferencia procesándose. Pausa o espera a que termine.");return false;}
         working = true;
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         progressPanel.busy(true);

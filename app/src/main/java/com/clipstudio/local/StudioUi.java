@@ -196,8 +196,14 @@ final class StudioUi {
     }
     /** Text box that never takes part in autofill ("save as profile / password"). */
     static EditText edit(Context c) {
-        EditText e = new EditText(c);
+        // Samsung Pass still offered passwords here: the box now says it holds nothing to autofill at all.
+        EditText e = new EditText(c) {
+            @Override public int getAutofillType() { return View.AUTOFILL_TYPE_NONE; }
+            @Override public void onProvideAutofillStructure(android.view.ViewStructure s, int flags) { }
+            @Override public void autofill(android.view.autofill.AutofillValue v) { }
+        };
         e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        e.setImeOptions(e.getImeOptions() | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         return e;
     }
     /** Drops any pending autofill session so no "save?" prompt appears when leaving a screen. */
@@ -367,6 +373,18 @@ final class StudioUi {
             icon.setImageTintList(ColorStateList.valueOf(alerting ? ALERT : ACCENT));
             action.setImageResource(alerting ? R.drawable.ic_play : R.drawable.ic_pause);
             action.setContentDescription(alerting ? "Reanudar" : "Pausar");
+            spin();
+        }
+        /** The arrows turn while work goes on (they stood still before), and stop when it is paused or failed. */
+        private android.animation.ObjectAnimator spinner;
+        private void spin() {
+            boolean on = busy && !alerting && motion();
+            if (on && spinner == null) {
+                spinner = android.animation.ObjectAnimator.ofFloat(icon, View.ROTATION, 0f, 360f);
+                spinner.setDuration(1100); spinner.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                spinner.setInterpolator(new android.view.animation.LinearInterpolator());
+                spinner.start();
+            } else if (!on && spinner != null) { spinner.cancel(); spinner = null; icon.setRotation(0); }
         }
         /** Nothing left to show (the job was discarded or finished): the red stopped card goes away. */
         void clearStopped() { if (alerting) { alert(false); cancelVisible(false); if (!busy) setVisibility(GONE); } }
@@ -416,10 +434,12 @@ final class StudioUi {
             bar.setVisibility(GONE);
             setVisibility(GONE); // only shows when there is something to say
         }
-        private final Runnable hide = () -> { if (!busy) setVisibility(GONE); };
+        // A job still running in the background keeps the bar (it went away while a clip was being redone).
+        private final Runnable hide = () -> { if (!busy && !com.clipstudio.local.ProcessingService.running) setVisibility(GONE); };
         void busy(boolean active) {
             if(busy==active)return;
             busy = active;
+            spin();
             removeCallbacks(hide);
             if (active) setVisibility(VISIBLE); else postDelayed(hide, 4000);
             bar.setVisibility(active ? VISIBLE : GONE);
@@ -438,6 +458,7 @@ final class StudioUi {
         /** Paused job: stays on screen, grey bar frozen at its percent, until resumed or discarded. */
         void paused(String text, int percent) {
             busy = false;
+            spin();
             removeCallbacks(hide);
             setVisibility(VISIBLE);
             message.setText(text);
