@@ -16,7 +16,28 @@ final class TrashSheet {
         LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
         final Sheet[] sheet=new Sheet[1];
         java.text.DateFormat when=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT);
+        // A deleted project is one row: one tap brings back the project with everything that was inside.
+        java.util.Set<String> grouped=new java.util.HashSet<>();
+        for(org.json.JSONObject g:History.groups(a)){
+            org.json.JSONArray files=g.optJSONArray("files");int n=0;
+            for(int i=0;i<files.length();i++){String f=files.optString(i);grouped.add(f);if(!f.endsWith(History.code("folders.json")))n++;}
+            org.json.JSONObject folder=g.optJSONObject("folder");
+            String title="Proyecto "+(folder==null?"":"«"+folder.optString("name")+"»");
+            LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(StudioUi.dp(a,14),StudioUi.dp(a,12),StudioUi.dp(a,14),StudioUi.dp(a,12));
+            TextView t=new TextView(a);t.setText(title);t.setTextColor(StudioUi.TEXT);t.setTextSize(15);t.setTypeface(StudioUi.display(a));row.addView(t);
+            TextView d=new TextView(a);d.setText("Borrado con "+n+(n==1?" cosa adentro · ":" cosas adentro · ")+when.format(new java.util.Date(g.optLong("when"))));
+            d.setTextColor(StudioUi.MUTED);d.setTextSize(13);row.addView(d);
+            row.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,12));
+            row.setOnClickListener(v->new Sheet(a).setTitle("¿Recuperar el proyecto?").setMessage(title+"\n\nVuelve con sus clips, Word y folleto.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Recuperar",(x,y)->{
+                    try{ProjectFolders.bringBack(a,folder);History.restoreGroup(a,g);if(sheet[0]!=null)sheet[0].dismiss();Snack.show(a,"Proyecto recuperado.",null,null);restored.run();}
+                    catch(Exception ex){Snack.show(a,"No se pudo recuperar: "+ex.getMessage(),null,null);}}).show());
+            StudioUi.pressable(row);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(a,8);box.addView(row,rp);
+        }
         for(History.Entry e:all){
+            if(grouped.contains(e.file.getName()))continue;
             String why=e.why.equals("eliminado")?"Borrado":e.why.equals("conflicto")?"Versión del otro aparato":"Versión anterior";
             // Cover on the left (when the clip had one), so it is easy to tell which clip it is.
             LinearLayout line=new LinearLayout(a);line.setGravity(android.view.Gravity.CENTER_VERTICAL);

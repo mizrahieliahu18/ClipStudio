@@ -296,6 +296,19 @@ final class ProjectFolders {
 
     /** Deletes the folder with its clips, Word, folleto, transcripts and thumbnails. Gallery MP4s stay. */
     static synchronized void delete(Context c, DraftStore drafts, Folder f) throws Exception {
+        History.startGroup();
+        try { deleteAll(c, drafts, f); }
+        finally { try { History.endGroup(c, new JSONObject().put("id", f.id).put("name", f.name).put("source", f.source).put("created", f.created)); } catch (Exception ignored) { History.endGroup(c, null); } }
+    }
+    /** Puts a deleted project's folder back in the list (its clips and documents come back from the trash). */
+    static synchronized void bringBack(Context c, JSONObject o) throws Exception {
+        if (o == null) return;
+        List<Folder> list = read(c);
+        for (Folder x : list) if (x.id.equals(o.getString("id"))) return;
+        Folder x = new Folder(); x.id = o.getString("id"); x.name = o.getString("name"); x.source = o.getString("source"); x.created = o.optLong("created");
+        list.add(x); write(c, list);
+    }
+    private static void deleteAll(Context c, DraftStore drafts, Folder f) throws Exception {
         for (String name : clips(drafts, f)) {
             drafts.delete(name);
             thumbFile(c, "clip-" + name).delete();

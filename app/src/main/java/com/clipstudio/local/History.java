@@ -17,7 +17,7 @@ final class History {
     static final class Entry { File file; String path, why, name; long when; }
 
     private static File dir(Context c) { File d = new File(c.getFilesDir(), "history"); d.mkdirs(); return d; }
-    private static String code(String path) { return path.replace('/', '~'); }
+    static String code(String path) { return path.replace('/', '~'); }
 
     /** Copies the file at {@code root/path} into the history, if it exists. */
     /** True when the copy is safely made (or there was nothing to copy); false means: don't overwrite or delete. */
@@ -27,6 +27,7 @@ final class History {
     }
     static boolean keepFile(Context c, String path, File f, String why) {
         File to = new File(dir(c), System.currentTimeMillis() + "_" + why + "_" + code(path));
+        java.util.List<String> g = GROUP.get(); if (g != null) g.add(to.getName());
         try {
             Files.copy(f.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
             if (to.length() != f.length()) { to.delete(); return false; }
@@ -39,6 +40,41 @@ final class History {
         long old = System.currentTimeMillis() - 60L * 24 * 3600 * 1000;
         for (Entry e : all(c)) { if (e.when < old) e.file.delete(); else if (e.path.equals(path)) mine.add(e); }
         for (int i = 8; i < mine.size(); i++) mine.get(i).file.delete();
+    }
+
+    /** While a whole project is being deleted, its copies are listed together so it comes back with one tap. */
+    private static final ThreadLocal<java.util.List<String>> GROUP = new ThreadLocal<>();
+    static void startGroup() { GROUP.set(new ArrayList<>()); }
+    static void endGroup(Context c, org.json.JSONObject folder) {
+        java.util.List<String> g = GROUP.get(); GROUP.remove();
+        if (g == null) return;
+        try {
+            File d = new File(dir(c), "groups"); d.mkdirs();
+            org.json.JSONObject o = new org.json.JSONObject().put("folder", folder).put("files", new org.json.JSONArray(g)).put("when", System.currentTimeMillis());
+            Files.write(new File(d, System.currentTimeMillis() + ".json").toPath(), o.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) { }
+    }
+    /** Deleted projects: each with its folder data and the copies that belong to it (still present). */
+    static java.util.List<org.json.JSONObject> groups(Context c) {
+        java.util.List<org.json.JSONObject> out = new ArrayList<>();
+        File[] fs = new File(dir(c), "groups").listFiles(); if (fs == null) return out;
+        for (File f : fs) try {
+            org.json.JSONObject o = new org.json.JSONObject(new String(Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+            org.json.JSONArray keep = new org.json.JSONArray(), files = o.optJSONArray("files");
+            if (files != null) for (int i = 0; i < files.length(); i++) if (new File(dir(c), files.getString(i)).isFile()) keep.put(files.getString(i));
+            if (keep.length() == 0) { f.delete(); continue; }
+            out.add(o.put("files", keep).put("file", f.getPath()));
+        } catch (Exception ignored) { }
+        out.sort((x, y) -> Long.compare(y.optLong("when"), x.optLong("when")));
+        return out;
+    }
+    /** Brings back every copy of a deleted project. */
+    static void restoreGroup(Context c, org.json.JSONObject g) throws Exception {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        org.json.JSONArray files = g.getJSONArray("files");
+        for (int i = 0; i < files.length(); i++) names.add(files.getString(i));
+        for (Entry e : all(c)) if (names.contains(e.file.getName()) && !e.path.equals("folders.json")) restore(c, e);
+        new File(g.getString("file")).delete();
     }
 
     /** The clip's cover, kept beside its copy so the list can show which clip it is. */
