@@ -31,6 +31,7 @@ final class SecretStore {
     }
 
     static void put(SharedPreferences p, String name, String value) {
+        MEMORY.remove(name);
         if (value == null || value.isEmpty()) { p.edit().remove(name).remove(name + "Enc").apply(); return; }
         try {
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
@@ -41,12 +42,17 @@ final class SecretStore {
             System.arraycopy(ct, 0, all, iv.length, ct.length);
             p.edit().putString(name + "Enc", Base64.encodeToString(all, Base64.NO_WRAP)).remove(name).apply();
         } catch (Exception e) {
-            // A phone whose Keystore fails keeps it as before (private app storage), so the key still works.
-            p.edit().putString(name, value).remove(name + "Enc").apply();
+            // Keystore not working: never written in plain text. It works while the app is open; after closing it
+            // the key has to be pasted again.
+            MEMORY.put(name, value);
+            p.edit().remove(name).remove(name + "Enc").apply();
         }
     }
 
+    private static final java.util.Map<String, String> MEMORY = new java.util.concurrent.ConcurrentHashMap<>();
     static String get(SharedPreferences p, String name) {
+        String held = MEMORY.get(name);
+        if (held != null) return held;
         String enc = p.getString(name + "Enc", null);
         if (enc != null) {
             try {
