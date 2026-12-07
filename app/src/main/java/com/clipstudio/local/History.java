@@ -38,12 +38,20 @@ final class History {
         for (int i = 8; i < mine.size(); i++) mine.get(i).file.delete();
     }
 
+    /** The clip's cover, kept beside its copy so the list can show which clip it is. */
+    private static File thumb(Context c, String path) { File d = new File(dir(c), "covers"); d.mkdirs(); return new File(d, code(path) + ".jpg"); }
+    static void keepCover(Context c, String path, File cover) {
+        try { if (cover.isFile()) Files.copy(cover.toPath(), thumb(c, path).toPath(), StandardCopyOption.REPLACE_EXISTING); } catch (Exception ignored) { }
+    }
+    static File cover(Context c, Entry e) { File f = thumb(c, e.path); return f.isFile() ? f : null; }
+
     /** Newest first. */
     static List<Entry> all(Context c) {
         List<Entry> out = new ArrayList<>();
         File[] files = dir(c).listFiles();
         if (files == null) return out;
         for (File f : files) {
+            if (!f.isFile()) continue;
             String[] p = f.getName().split("_", 3);
             if (p.length < 3) continue;
             Entry e = new Entry();
@@ -75,5 +83,12 @@ final class History {
         target.getParentFile().mkdirs();
         Files.copy(e.file.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
         target.setLastModified(System.currentTimeMillis());
+        // It is back, so it leaves the list (it used to stay, and looked like a second copy).
+        e.file.delete();
+        if (e.path.startsWith("projects/") && e.path.endsWith(".json")) {
+            String name = e.path.substring(9, e.path.length() - 5);
+            File cover = cover(c, e), to = ProjectFolders.thumbFile(c, "clip-" + name);
+            if (cover != null && !to.isFile()) try { Files.copy(cover.toPath(), to.toPath()); } catch (Exception ignored) { }
+        }
     }
 }

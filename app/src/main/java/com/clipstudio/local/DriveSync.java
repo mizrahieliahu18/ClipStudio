@@ -261,7 +261,7 @@ final class DriveSync {
         writeState(state);
         importPrefs();
         if (conflicts > 0) Notices.add(c, "conflict-" + System.currentTimeMillis(), "Sincronización",
-                conflicts + (conflicts == 1 ? " cambio hecho" : " cambios hechos") + " en los dos aparatos a la vez. Se guardó la otra versión en Ajustes · Papelera y versiones.", false, null);
+                conflicts + (conflicts == 1 ? " cambio hecho" : " cambios hechos") + " en los dos aparatos a la vez. Se guardó la otra versión en Ajustes · Papelera.", false, null);
         return changed;
     }
 

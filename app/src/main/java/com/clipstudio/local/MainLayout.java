@@ -301,8 +301,8 @@ final class MainLayout {
         act.paintSync(null);
         StudioUi.item(sync,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",act::backupMenu);
         // Nothing is lost for good: what sync replaced or deleted, and what you deleted, can be brought back.
-        LinearLayout trash=StudioUi.section(act.settingsPage,"Papelera y versiones","Clips, Word, folletos y proyectos borrados o reemplazados por la sincronización (60 días).");
-        StudioUi.item(trash,"Ver y recuperar","Toca uno para volverlo a poner",act::showHistory);
+        LinearLayout trash=StudioUi.section(act.settingsPage,"Papelera","Lo que borras se guarda aquí 60 días.");
+        StudioUi.item(trash,"Abrir la papelera","Recupera un clip, Word o folleto borrado",act::showHistory);
         LinearLayout about=StudioUi.section(act.settingsPage,"Versión","Derashtudio se actualiza solo.");
         StudioUi.item(about,"Buscar actualización","Tienes la versión "+Updater.installedName(act)+".",()->Updater.check(act,true));
 
@@ -323,7 +323,14 @@ final class MainLayout {
         LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(previewHeight*9/16,previewHeight);previewParams.gravity=Gravity.CENTER_HORIZONTAL;
         layout.addView(frame,previewParams);act.previewFrame=frame;
         frame.setBackground(StudioUi.shape(act,Color.BLACK,0,14));frame.setClipToOutline(true);
-        layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int width=Math.min(r-l,previewHeight*9/16);if(width>0&&frame.getLayoutParams().width!=width){frame.getLayoutParams().width=width;frame.getLayoutParams().height=width*16/9;frame.requestLayout();}});
+        // The video takes its share of the space really left (the progress bar or keyboard take some), so the
+        // controls under it stay in sight instead of being pushed off the screen.
+        final int[] tall={previewHeight};final LinearLayout stageCol=layout;
+        Runnable fit=()->{int room=act.scroll.getHeight();int h=room>0?Math.max(act.dp(240),Math.min(previewHeight,(int)(room*(stageCol.getParent() instanceof LinearLayout&&((LinearLayout)stageCol.getParent()).getOrientation()==LinearLayout.HORIZONTAL?.9f:.58f)))):previewHeight;
+            int width=Math.min(stageCol.getWidth()>0?stageCol.getWidth():Integer.MAX_VALUE,h*9/16);tall[0]=h;
+            if(width>0&&width<Integer.MAX_VALUE&&frame.getLayoutParams().width!=width){frame.getLayoutParams().width=width;frame.getLayoutParams().height=width*16/9;frame.requestLayout();}};
+        layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fit.run());
+        act.scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b-t!=ob-ot)v.post(fit);});
         act.player = new VerticalPreview(act);
         frame.addView(act.player, new FrameLayout.LayoutParams(-1, -1));
         act.overlay = new TextView(act);
@@ -402,6 +409,13 @@ final class MainLayout {
         FrameLayout.LayoutParams scp0=new FrameLayout.LayoutParams(-2,act.dp(34),Gravity.TOP|Gravity.END);scp0.topMargin=act.dp(10);scp0.rightMargin=act.dp(10);
         frame.addView(act.speedChip,scp0);
         act.speedChip.setOnClickListener(v->{if(act.working)return;act.toggleSpeedGlass(frame);StudioUi.haptic(v,false);});
+        // When the video gets small (progress bar on screen, keyboard open) the title sat under the speed button:
+        // then the button steps aside and comes back when there is room again.
+        frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            boolean title=act.hookField!=null&&act.hookField.getText().toString().trim().length()>0;
+            boolean small=(b-t)<act.dp(330);
+            int want=title&&small?android.view.View.GONE:android.view.View.VISIBLE;
+            if(act.speedChip.getVisibility()!=want)act.speedChip.post(()->act.speedChip.setVisibility(want));});
         TextView hint=new TextView(act);hint.setText("Toca el video para reproducir o pausar · arrastra los extremos de la onda para recortar");
         hint.setTextSize(12);hint.setTextColor(StudioUi.MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,act.dp(6),0,act.dp(18));
         hint.setVisibility(android.view.View.GONE);layout.addView(hint,new LinearLayout.LayoutParams(-1,-2));

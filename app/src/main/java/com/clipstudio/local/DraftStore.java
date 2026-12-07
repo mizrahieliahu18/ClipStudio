@@ -130,6 +130,7 @@ final class DraftStore {
     void delete(String name) {
         // Kept in "Papelera y versiones" first: a deleted clip can be brought back.
         History.keep(context, context.getFilesDir(), "projects/" + name + ".json", "eliminado");
+        History.keepCover(context, "projects/" + name + ".json", ProjectFolders.thumbFile(context, "clip-" + name));
         new android.util.AtomicFile(new File(folder, name + ".json")).delete();
     }
 }

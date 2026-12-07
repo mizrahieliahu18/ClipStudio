@@ -26,5 +26,6 @@ public class HistoryChecks {
         assertEquals("Clip · El rencor", e.name);
         History.restore(c, e);
         assertTrue(new String(Files.readAllBytes(clip.toPath()), StandardCharsets.UTF_8).contains("El rencor"));
+        assertTrue("restored copy leaves the list", History.all(c).isEmpty());
     }
 }
