@@ -49,7 +49,7 @@ final class ClassLanguage {
                     + "Shabbat, Beit Hamikdash, Yaakov, Esav, Edom, Ovadiah, Avraham, Yitzchak, Moshe, Yerushalayim, Bavel, Nevuchadnetzar.";
             case "he": return "שיעור תורה. השם, תורה, פרשה, הפטרה, חז\"ל, רש\"י, רמב\"ם, מדרש, גמרא, משנה, נביאים, תהלים, מצוה, תפילה, "
                     + "תשובה, אמונה, משיח, צדיק, שבת, בית המקדש, יעקב, עשו, אדום, עובדיה, אברהם, יצחק, משה, ירושלים.";
-            default: return "Shiur de Torá en español. Hashem, Torá, Pasuk, Perashá, Jajamim, Rabí, Midrash, Guemará, Mishná, "
+            default: return "Clase de Torá en español, con términos y citas en hebreo. Hashem, Moray Verabotay, Minián, Berajá, Kavaná, Amidá, Guemará, Babá Kamá, Berajot, Torá, Pasuk, Perashá, Jajamim, Rabí, Midrash, Mishná, "
                     + "Tehilim, Mitzvá, Mitzvot, Tefilá, Berajá, Teshubá, Tzedaká, Emuná, Mashíaj, Tzadik, Tzadikim, Shabat, Pésaj, "
                     + "Bet Hamikdash, Bet Hakenéset, Yeshibá, Abrej, Gan Eden, Lashón Hará, Yetzer Hará, Rashi, Rambam, Zóhar, Bereshit, "
                     + "Abraham, Sará, Itzjak, Ribká, Yaakob, Esav, Rajel, Leá, Labán, Yosef, Moshé, Aharón, Kóraj, Nóaj, Eliahu, "
