@@ -35,6 +35,30 @@ class AdapterChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 a.decode(response({**OUTPUT, **patch}))
 
+    def test_reject_duplicate_json_fields(self):
+        r = response()
+        r["choices"][0]["message"]["content"] = '{"text":"a","text":"b","evidence":[],"clips":[]}'
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
+            a.decode(r)
+
+    def test_evidence_against_source(self):
+        for evidence in ([{"segment_id": "missing", "quote": REQUEST["segments"][0]["text"]}],
+                         [{"segment_id": "s1", "quote": "Invented fact."}],
+                         [{"segment_id": "s1", "quote": "fecha"}]):
+            with self.assertRaisesRegex(ValueError, "Unanchored quotation"):
+                a.validate_against_source({**OUTPUT, "evidence": evidence}, REQUEST)
+
+    def test_clip_proposals_against_source(self):
+        req = {**REQUEST, "task": "clips"}
+        valid = {"start_ms": 0, "end_ms": 1000}
+        a.validate_against_source({**OUTPUT, "clips": [valid]}, req)
+        for clips in ([], [valid, valid], [{"start_ms": 1, "end_ms": 1000}],
+                      [{"start_ms": 0, "end_ms": 1001}]):
+            with self.assertRaises(ValueError):
+                a.validate_against_source({**OUTPUT, "clips": clips}, req)
+        with self.assertRaisesRegex(ValueError, "Unexpected clip proposals"):
+            a.validate_against_source({**OUTPUT, "clips": [valid]}, REQUEST)
+
     def test_digest(self):
         with tempfile.TemporaryDirectory() as d:
             p = pathlib.Path(d) / "fake.gguf"
