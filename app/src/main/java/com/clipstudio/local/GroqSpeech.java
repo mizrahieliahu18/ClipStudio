@@ -78,7 +78,10 @@ final class GroqSpeech {
                 field(out, boundary, "temperature", "0");
                 if (language.matches("es|en|he")) field(out, boundary, "language", language);
                 String prompt = ClassLanguage.whisperPrompt(c, language);
-                if (prompt.length() > 550) prompt = prompt.substring(0, 550);
+                if (prompt.length() > 550) {
+                    int cut=prompt.lastIndexOf(", ",550);
+                    prompt=prompt.substring(0,cut>0?cut:550).trim();
+                }
                 field(out, boundary, "prompt", prompt);
                 String ext = mime.equals("audio/webm") ? "webm" : "m4a";
                 write(out, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"part." + ext + "\"\r\nContent-Type: " + mime + "\r\n\r\n");
