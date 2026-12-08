@@ -51,6 +51,8 @@ jobs:
           mkdir -p /tmp/clipstudio-tests
           javac -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/EditorialDocx.java app/src/main/java/com/clipstudio/local/WordText.java app/src/main/java/com/clipstudio/local/EditorialProtocol.java tests/EditorialDocxChecks.java
           java -cp /tmp/clipstudio-tests com.clipstudio.local.EditorialDocxChecks
+          javac -cp /tmp/clipstudio-tests -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/EditorialQuality.java tests/EditorialQualityChecks.java
+          java -cp /tmp/clipstudio-tests com.clipstudio.local.EditorialQualityChecks
           javac -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/JobTiming.java tests/JobTimingChecks.java
           java -cp /tmp/clipstudio-tests com.clipstudio.local.JobTimingChecks
           javac -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/SubjectLock.java tests/SubjectLockChecks.java
