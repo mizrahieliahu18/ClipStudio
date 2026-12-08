@@ -1,0 +1,27 @@
+{
+  "experiment": "synthetic source fact retrieval, NOT general language intelligence",
+  "initialization": "random, no pretrained weights",
+  "seed": 42,
+  "parameters": 70464,
+  "steps": 1200,
+  "train_examples": 10000,
+  "test_disjoint_fact_sets": 1000,
+  "validation_before": {
+    "exact": 0,
+    "total": 1000,
+    "loss": 52.44067
+  },
+  "validation_after": {
+    "exact": 332,
+    "total": 1000,
+    "loss": 1.20289
+  },
+  "held_out_after": {
+    "exact": 310,
+    "total": 1000,
+    "loss": 1.22144
+  },
+  "seconds": 10.494,
+  "torch": "2.10.0+cpu",
+  "device": "CPU"
+}
