@@ -199,7 +199,7 @@ final class MainLayout {
         StudioUi.choice(clipsCard,"Quién elige los momentos","Gemini: el mejor, con internet. IA del teléfono: sin internet, más lenta. Rápido: por pausas y temas, al instante.",
                 act.PICKER_LABELS,Math.max(0,java.util.Arrays.asList(act.PICKER_KEYS).indexOf(savedPicker)),
                 i->{act.pickerChoice=act.PICKER_KEYS[i];act.getSharedPreferences("wizard",act.MODE_PRIVATE).edit().putString("picker",act.pickerChoice).apply();
-                    if(i==0&&GeminiWriter.key(act).isEmpty()){act.note("Para usar Gemini, pon tu clave en Ajustes → Redacción con Gemini.");act.editGemini();}});
+                    if(i==0&&GeminiWriter.key(act).isEmpty()){act.note("Para usar Gemini, pon tu clave en Ajustes → APIs de IA.");}});
         // Optional extras, in one card like the rest of the screen.
         LinearLayout moreWrap=act.page(act.createPage);
         LinearLayout more=StudioUi.section(moreWrap,"Opcional",null);
@@ -278,7 +278,7 @@ final class MainLayout {
         LinearLayout word=StudioUi.section(act.settingsPage,"Word y folleto","Cómo se escribe la clase.");
         StudioUi.choice(word,"IA del teléfono","Gemma 4 si tu teléfono lo aguanta.",
             new String[]{"Automática","Gemma 4","Ligera"},GemmaWriter.choice(act),i->GemmaWriter.setChoice(act,i));
-        StudioUi.item(word,"Redacción con Gemini","…",act::editGemini);
+        StudioUi.item(word,"APIs de IA","…",act::editGemini);
         act.geminiRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);act.paintGemini();
         StudioUi.item(word,"Estilo editorial","…",act::editWritingStyle);
         act.styleRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);act.paintStyleRow();

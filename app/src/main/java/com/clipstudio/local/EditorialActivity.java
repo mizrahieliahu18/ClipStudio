@@ -92,23 +92,27 @@ public final class EditorialActivity extends Activity {
         LinearLayout choices = new LinearLayout(this); choices.setOrientation(LinearLayout.VERTICAL);
         choices.setBackground(StudioUi.shape(this, StudioUi.SURFACE, 0, 18)); choices.setClipToOutline(true);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.topMargin = StudioUi.dp(this, 22); layout.addView(choices, cp);
-        output = new StudioUi.Picker(this, null, new String[]{"Documento completo", "Folleto semanal"}); layout.addView(output); controls.add(output);
+        output = new StudioUi.Picker(this, null, EditorialOutput.labels()); layout.addView(output); controls.add(output);
         if ("brief".equals(getIntent().getStringExtra("output"))) output.setSelection(1);
+        else if ("both".equals(getIntent().getStringExtra("output"))) output.setSelection(2);
         // Opened to create a Word or folleto (not to watch a job): the form shows even while another job runs; what you
         // start then waits in line. It used to show the other job's loading screen instead.
         if (getIntent().hasExtra("output") && getIntent().getStringExtra("completedFolder") == null) newWhileBusy = true;
-        java.util.function.IntConsumer outputPills = StudioUi.choice(choices, "Qué quieres", "El documento completo de la clase, o el folleto corto.",
-                new String[]{"Documento completo", "Folleto"}, output.getSelectedItemPosition(), i -> {
+        java.util.function.IntConsumer outputPills = StudioUi.choice(choices, "Qué quieres", "Elige uno o genera ambos en la misma tarea.",
+                EditorialOutput.labels(), output.getSelectedItemPosition(), i -> {
                     output.setSelection(i);
                     AdapterView.OnItemSelectedListener l = output.getOnItemSelectedListener(); if (l != null) l.onItemSelected(output, null, i, i);
                 });
-        // Who writes it: required before generating.
-        StudioUi.choice(choices, "Quién redacta", "Gemini: como NotebookLM, con internet. IA del teléfono: sin internet, más sencilla.",
-                new String[]{"Gemini", "IA del teléfono"}, -1, i -> {
-                    writerChoice = i == 0 ? "gemini" : "phone";
-                    if (i == 0 && GeminiWriter.key(this).isEmpty()) note("Para usar Gemini, pon tu clave en Ajustes → Redacción con Gemini. Sin clave se usará la IA del teléfono.");
-                    paintGenerate();
-                });
+        // Provider keys are managed only in the main Settings page.
+        StudioUi.divider(choices);
+        LinearLayout motor = new LinearLayout(this);
+        motor.setOrientation(LinearLayout.VERTICAL);
+        motor.setPadding(StudioUi.dp(this,16),StudioUi.dp(this,12),StudioUi.dp(this,16),StudioUi.dp(this,14));
+        TextView motorLabel = new TextView(this); motorLabel.setText("IA"); motorLabel.setTextColor(StudioUi.TEXT);
+        motor.addView(motorLabel);
+        StudioUi.Picker ai = FreeWriter.picker(this, writerChoice, mode -> { writerChoice = mode; paintGenerate(); });
+        motor.addView(ai.selector); motor.addView(ai); controls.add(ai);
+        choices.addView(motor);
         if (choices.getChildCount() > 0 && !(choices.getChildAt(0) instanceof LinearLayout)) choices.getChildAt(0).setVisibility(View.GONE);
 
         small("Más datos (opcional)");
@@ -141,7 +145,8 @@ public final class EditorialActivity extends Activity {
         layout.addView(generate, gp); StudioUi.pressable(generate);
         generate.setOnClickListener(v -> {
             if (working) return;
-            if (writerChoice == null) { note("Elige quién redacta: Gemini o la IA del teléfono."); return; }
+            if (writerChoice == null) { note("Elige quién redacta."); return; }
+            if (!FreeWriter.available(this, writerChoice)) { note("Configura la clave en Ajustes → APIs de IA."); return; }
             process(true);
         });
         paintGenerate();
@@ -296,7 +301,8 @@ public final class EditorialActivity extends Activity {
             model.setSelection(state.getInt("model", 1));
             method.setSelection(state.getInt("method", 2));
             selectedOutput = state.getString("output", "full");
-            output.setSelection(selectedOutput.equals("brief") ? 1 : 0);
+            output.setSelection(state.getInt("outputChoice", selectedOutput.equals("brief") ? 1 : 0));
+            outputPills.accept(output.getSelectedItemPosition());
             if (project != null) body.setText(editedText(project, selectedOutput));
             else body.setText(state.getString("body", ""));
             exportBody = state.getString("exportBody", "");
@@ -606,7 +612,8 @@ public final class EditorialActivity extends Activity {
         final String mode = podcast ? "whisper" : chosenMethod == 1 ? "captions" : chosenMethod==2&&youtube?"auto":"whisper";
         if (!youtube && mode.equals("captions")) { note("Para archivo local utiliza Whisper."); return; }
         final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
-        final String kind = output.getSelectedItemPosition() == 1 ? "brief" : "full";
+        final int outputChoice = output.getSelectedItemPosition();
+        final EditorialOutput requested = EditorialOutput.at(outputChoice);
         if (title.getText().toString().trim().isEmpty()) { note("Escribe el nombre del proyecto."); title.requestFocus(); return; }
         final String heading = title.getText().toString().trim(), speaker = author.getText().toString(), when = date.getText().toString();
         try{
@@ -614,8 +621,10 @@ public final class EditorialActivity extends Activity {
             org.json.JSONObject options=new org.json.JSONObject();
             options.put("kind","word");options.put("url",youtube?source:"");options.put("local",youtube?"":source);
             if(podcast)options.put("podcast",url);
-            options.put("method",mode);options.put("model",selected.name());options.put("brief",kind.equals("brief"));
+            options.put("method",mode);options.put("model",selected.name());options.put("brief",requested.brief);
+            options.put("wantWord",requested.word);
             options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
+            options.put("language",ClassLanguage.current(this));
             getSharedPreferences("writing", MODE_PRIVATE).edit().putString("lastAuthor", speaker.trim()).apply();
             options.put("author",speaker);options.put("date",when);options.put("writer",writerChoice==null?"gemini":writerChoice);
             ProjectFolders.ensure(this,source,heading);
@@ -671,12 +680,12 @@ public final class EditorialActivity extends Activity {
         progressPanel.setVisibility(View.GONE);
         String msg=j.data.optString("message"),low=msg.toLowerCase(java.util.Locale.ROOT);
         int pct=j.data.optInt("overallPercent",-1);
-        String title=!running?"En pausa":low.contains("bajando")?"Bajando la IA · solo la primera vez":low.contains("abriendo la ia")?"Abriendo la IA del teléfono":low.contains("folleto")?"Preparando el folleto":low.contains("redact")?"Redactando el Word"
+        String title=!running?("error".equals(j.data.optString("state"))?"Se detuvo por un error":"En pausa"):low.contains("bajando")?"Bajando la IA · solo la primera vez":low.contains("abriendo la ia")?"Abriendo la IA del teléfono":low.contains("folleto")?"Preparando el folleto":low.contains("analizando sección")?"Analizando la clase":low.contains("auditando sección")?"Auditando el Word":low.contains("redact")?"Redactando el Word"
             :low.contains("escuchando")||low.contains("transcrib")?"Escuchando la clase":low.contains("descarg")?"Descargando el audio":"Preparando…";
         // You opened the folleto while both are being made: the Word comes first, the folleto is made from it.
         if(running&&j.data.optBoolean("brief")&&!low.contains("folleto")&&briefShown())title="Primero el Word, luego el folleto";
         cardTitle.setText(title);
-        cardStage.setText(running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():"Lo avanzado está guardado. Reanuda cuando quieras.");
+        cardStage.setText(!running && "error".equals(j.data.optString("state")) ? msg : running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():"Lo avanzado está guardado. Reanuda cuando quieras.");
         cardPercent.setText(pct>=0?pct+"%":"…");
         cardEta.setText(running?j.data.optString("eta",""):"");
         cardBar.setIndeterminate(pct<0&&running);
@@ -693,9 +702,24 @@ public final class EditorialActivity extends Activity {
             }else{
                 cardButton("Descartar",false,()->new Sheet(this).setTitle("¿Descartar esta tarea?").setMessage("Se detiene por completo. Lo ya transcrito se queda guardado en el proyecto.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Descartar",(d,w)->{try{ProcessingService.cancel(this);}catch(Exception e){note(e.getMessage());}hideCard();progressPanel.clearStopped();}).show());
+                cardButton("Cambiar IA",false,()->changePendingWriter(j.id));
                 cardButton("Reanudar",true,()->{ProcessingService.start(this);cardTitle.setText("Reanudando…");});
             }
         }
+    }
+    private void changePendingWriter(String id) {
+        ProcessingJob current=ProcessingJob.read(this);
+        if(ProcessingService.running || current==null || !current.id.equals(id) || !current.pending()) { note("La tarea ya cambió. Ábrela nuevamente."); return; }
+        String[] modes=FreeWriter.modes(this), labels=new String[modes.length];
+        for(int i=0;i<modes.length;i++)labels[i]=FreeWriter.label(modes[i]);
+        new Sheet(this).setTitle("Cambiar IA sin volver a transcribir").setItems(labels,(d,index)->{
+            try{
+                ProcessingJob latest=ProcessingJob.read(this);
+                if(ProcessingService.running || latest==null || !latest.id.equals(id) || !latest.pending())throw new IllegalStateException("La tarea ya cambió.");
+                latest.data.put("writer",modes[index]);latest.save();
+                note("Motor: "+labels[index]+". Reanuda para continuar con tu transcripción.");
+            }catch(Exception e){note(e.getMessage());}
+        }).show();
     }
     private void hideCard(){
         if(progressCard==null||progressCard.getVisibility()!=View.VISIBLE)return;
@@ -756,12 +780,13 @@ public final class EditorialActivity extends Activity {
             observedJob="";
             String folder=j.data.optString("editorialFolder");
             if(!folder.isEmpty())for(EditorialProject p:EditorialProject.byFolder(this,folder)){
-                project=p;currentKey=p.key;selectedOutput=j.data.optBoolean("brief")?"brief":"full";
+                project=p;currentKey=p.key;selectedOutput=j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",false)?"brief":"full";
                 body.setText(editedText(p,selectedOutput));showDocument(true);break;
             }
             // Finished: the document opens and a card in the middle says so (the form never stays on screen).
-            boolean brief=j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",true);
-            Popup.show(this,true,brief?"Tu folleto está listo":"Tu Word está listo",null,"Ver",null,"Ir al inicio",this::finish);
+            boolean brief=j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",false);
+            boolean both=j.data.optBoolean("brief")&&j.data.optBoolean("wantWord",false);
+            Popup.show(this,true,both?"Tu Word y folleto están listos":brief?"Tu folleto está listo":"Tu Word está listo",null,"Ver",null,"Ir al inicio",this::finish);
         }
     }
     private String editedText(EditorialProject p, String kind) {
@@ -826,6 +851,17 @@ public final class EditorialActivity extends Activity {
         if (rv != null) {
             if (rv.has("verified") && !rv.optBoolean("verified"))
                 say.append("Word pendiente de revisión editorial. No se considera comprobado.\n");
+            org.json.JSONArray pendingMap=rv.optJSONArray("mapUnresolved");
+            if(pendingMap!=null && pendingMap.length()>0){
+                say.append("\nBloques cuyo análisis no obtuvo citas literales válidas. La fuente se conservó íntegra; requieren revisión:\n");
+                for(int k=0;k<pendingMap.length();k++){
+                    int id=pendingMap.optInt(k,-1);
+                    org.json.JSONObject sourceBlock=id>0?blocks.optJSONObject(id-1):null;
+                    say.append("Bloque ").append(id);
+                    if(sourceBlock!=null)say.append(" · ").append(clock(sourceBlock.optDouble("start",0))).append(" a ").append(clock(sourceBlock.optDouble("end",0)));
+                    say.append("\n");
+                }
+            }
             org.json.JSONArray missing = rv.optJSONArray("missing"), doubts = rv.optJSONArray("doubts");
             if (missing != null && missing.length() > 0) {
                 say.append("\nPosibles enseñanzas omitidas:\n");
@@ -1132,10 +1168,10 @@ public final class EditorialActivity extends Activity {
                 .setMessage("Se vuelve a escribir a partir de la misma clase; no se transcribe otra vez.")
                 .setItems(new CharSequence[]{"Con los mismos ajustes", "Con otros ajustes"}, (d, w) -> {
                     if (w == 1) { redoSettings(); return; }
-                    // What to redo, asked in the middle of the screen.
-                    String one = briefShown() ? "Solo el folleto" : "Solo el Word";
-                    Popup.show(this, true, "¿Qué rehago?", "El folleto se escribe a partir del Word.",
-                            "Word y folleto", () -> { redoBoth = true; redo(null, null, -1); }, one, () -> redo(null, null, -1));
+                    new Sheet(this).setTitle("¿Qué rehago?")
+                            .setMessage("El folleto se escribe a partir del Word.")
+                            .setItems(EditorialOutput.labels(), (dialog, index) ->
+                                    redo(null, null, -1, EditorialOutput.at(index).code)).show();
                 }).show();
     }
 
@@ -1148,8 +1184,9 @@ public final class EditorialActivity extends Activity {
         final String[] designId = {design().id};
         final int[] pages = {BookletDesign.load(this, designId[0]).maxPages};
         LinearLayout card = StudioUi.section(box, null, null);
-        StudioUi.choice(card, "Qué rehacer", null, new String[]{"Folleto", "Word completo", "Ambos"}, target[0].equals("brief") ? 0 : 1, i -> target[0] = i == 0 ? "brief" : i == 1 ? "full" : "both");
-        StudioUi.choice(card, "Quién escribe", null, new String[]{"Gemini", "IA del teléfono"}, writer[0].equals("phone") ? 1 : 0, i -> writer[0] = i == 1 ? "phone" : "gemini");
+        StudioUi.choice(card, "Qué rehacer", null, EditorialOutput.labels(), target[0].equals("brief") ? 1 : 0, i -> target[0] = EditorialOutput.at(i).code);
+        StudioUi.Picker ai = FreeWriter.picker(this, writer[0], mode -> writer[0] = mode);
+        StudioUi.add(card, ai.selector); card.addView(ai);
         java.util.List<String[]> all = BookletDesign.list(this);
         String[] names = new String[all.size()];
         int chosen = 0;
@@ -1159,17 +1196,16 @@ public final class EditorialActivity extends Activity {
         ScrollView sc = new ScrollView(this); sc.addView(box);
         new Sheet(this).setTitle("Rehacer con otros ajustes").setView(sc).setNegativeButton("Cancelar", null)
                 .setPositiveButton("Rehacer", (d, w) -> {
+                    if (!FreeWriter.available(this, writer[0])) { note("Configura la clave en Ajustes → APIs de IA."); return; }
                     // The page limit belongs to the design: saved there, so the next folletos use it too.
                     BookletDesign.Design ds = BookletDesign.load(this, designId[0]);
                     if (ds.maxPages != pages[0]) { ds.maxPages = pages[0]; BookletDesign.save(this, ds); }
-                    if (target[0].equals("both")) redoBoth = true; else selectedOutput = target[0];
-                    redo(writer[0], designId[0], pages[0]);
+                    redo(writer[0], designId[0], pages[0], target[0]);
                 }).show();
     }
 
     /** Clears the chosen text (and its edits) and writes it again from the saved transcription. */
     /** "Ambos": the Word and the folleto are written again together. */
-    private boolean redoBoth;
     /** The transcription repeats itself: the same sentences in several parts (a loop, not the class). */
     private static boolean repeats(org.json.JSONArray blocks) {
         if (blocks == null || blocks.length() < 4) return false;
@@ -1187,17 +1223,23 @@ public final class EditorialActivity extends Activity {
         }
         return lines > 0 && dup > Math.max(3, lines / 12);
     }
-    private void redo(String writer, String designId, int pages) {
-        final boolean both = redoBoth; redoBoth = false;
+    private void redo(String writer, String designId, int pages, String target) {
+        final EditorialOutput requested = EditorialOutput.fromCode(target);
+        final boolean both = requested == EditorialOutput.BOTH;
+        ProcessingJob pending=ProcessingJob.read(this);
+        if(pending!=null && pending.pending() && (project.folder.getName().equals(pending.data.optString("editorialFolder"))
+                || project.key.equals(pending.data.optString("url")) || project.key.equals(pending.data.optString("local")))) {
+            note("Ya hay una tarea de esta clase. Reanúdala o cambia su IA desde la tarea pausada, sin borrar el avance."); return;
+        }
         // A transcription with repeated stretches (Gemini looping) is not reused: the class is listened to again.
-        final boolean again = repeats(project.state.optJSONArray("blocks"));
+        final boolean suspicious = repeats(project.state.optJSONArray("blocks"));
         try {
             saveEdit();
             if (!History.keep(this, getFilesDir(), "editorial/" + project.folder.getName() + "/project.json", "rehacer"))
                 throw new java.io.IOException("No se pudo respaldar el documento anterior. No se modificó.");
             // The class is listened to again: the old transcription (with its repeated stretches) goes.
-            if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); }
-            boolean brief = both || briefShown();
+            if (suspicious) project.state.put("transcriptWarning", "La transcripción contiene posibles repeticiones; revísala antes de publicar. Se conserva el audio y el texto original.");
+            boolean brief = requested.brief;
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {
                 project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited");
@@ -1211,9 +1253,10 @@ public final class EditorialActivity extends Activity {
             org.json.JSONObject options = new org.json.JSONObject();
             boolean yt = project.state.optBoolean("youtube");
             options.put("kind", "word"); options.put("url", yt ? project.key : ""); options.put("local", yt ? "" : project.key);
+            options.put("editorialFolder", project.folder.getName()); options.put("language", project.language());
             options.put("method", project.state.optString("method", "whisper")); options.put("model", project.state.optString("model", "BASE"));
             options.put("brief", brief); options.put("redact", true);
-            if (both) options.put("wantWord", true); options.put("dictionary", project.state.optString("dictionary"));
+            options.put("wantWord", requested.word); options.put("dictionary", project.state.optString("dictionary"));
             options.put("title", title.getText().toString().trim().isEmpty() ? "Conferencia" : title.getText().toString().trim());
             options.put("author", author.getText().toString()); options.put("date", date.getText().toString());
             options.put("writer", project.state.optString("writerChoice", "gemini"));
@@ -1385,6 +1428,7 @@ public final class EditorialActivity extends Activity {
         out.putInt("model", model.getSelectedItemPosition());
         out.putInt("method", method.getSelectedItemPosition());
         out.putString("output", selectedOutput);
+        out.putInt("outputChoice",output.getSelectedItemPosition());
         out.putString("exportBody", exportBody.length() < 50000 ? exportBody : "");
         out.putBoolean("exportBooklet", exportBooklet);
         out.putBoolean("exportEditorial", exportEditorial);

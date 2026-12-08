@@ -53,7 +53,7 @@ final class JobProgress {
         String t = text.toLowerCase(Locale.ROOT);
         if (t.startsWith("exportando") || t.startsWith("guardando")) return "export";
         if (t.contains("folleto")) return "brief";
-        if (t.contains("redactando") || t.contains("revisando fidelidad")) return "write";
+        if (t.contains("redactando") || t.contains("analizando sección") || t.contains("auditando sección") || t.contains("revisando fidelidad") || t.contains("comprobando la fidelidad")) return "write";
         if (t.startsWith("clip ") || t.startsWith("preparados")) return "clips";
         if (t.contains("buscando enseñanzas") || t.contains("clasificando")) return "find";
         if (t.contains("escuchando") || t.contains("transcrib") || t.contains("transcripción guardada")) return "listen";
@@ -77,6 +77,7 @@ final class JobProgress {
         // "Redactando el Word · sección 3 de 8": the sections count even before their own percent arrives
         // (without it the number stood still for minutes and the time left never came).
         if (phase.equals("write")) {
+            if (text.startsWith("Groq ·") && percent >= 0) return percent / 100.0;
             Matcher sec = OF.matcher(text);
             if (sec.find()) {
                 int i = Integer.parseInt(sec.group(1)), n = Math.max(1, Integer.parseInt(sec.group(2)));

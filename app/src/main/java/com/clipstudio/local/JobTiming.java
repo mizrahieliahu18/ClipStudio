@@ -30,8 +30,8 @@ final class JobTiming {
         if (t.contains("modelo") && (t.contains("bajando") || t.contains("descargando") || t.contains("verificando") || t.contains("primera vez")))
             return "Preparación de modelos";
         if (t.contains("folleto")) return "Folleto";
-        if (t.contains("analizando todas las enseñanzas")) return "Análisis editorial";
-        if (t.contains("comprobando la fidelidad") || t.contains("revisando que no falte") || t.contains("corrigiendo únicamente") || t.contains("revisando fidelidad"))
+        if ((t.contains("analizando todas las enseñanzas") || t.contains("analizando sección"))) return "Análisis editorial";
+        if (t.contains("auditando sección") || t.contains("comprobando la fidelidad") || t.contains("revisando que no falte") || t.contains("corrigiendo únicamente") || t.contains("revisando fidelidad"))
             return "Revisión editorial";
         if (t.contains("redactando") || t.contains("redacta en el teléfono")) return "Redacción";
         if (t.contains("eligiendo los mejores momentos") || t.contains("completando los") || t.contains("buscando enseñanzas") || t.contains("clasificando"))

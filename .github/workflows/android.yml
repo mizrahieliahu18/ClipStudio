@@ -1,10 +1,10 @@
-name: ClipStudio Android
+name: ClipStudio Android experimental
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [experimental/ia-gratuita]
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     # Builds only to publish ([firmar] in the commit) or by hand; quick checks go through "Revisión rápida".
@@ -51,10 +51,16 @@ jobs:
           mkdir -p /tmp/clipstudio-tests
           javac -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/EditorialDocx.java app/src/main/java/com/clipstudio/local/WordText.java app/src/main/java/com/clipstudio/local/EditorialProtocol.java tests/EditorialDocxChecks.java
           java -cp /tmp/clipstudio-tests com.clipstudio.local.EditorialDocxChecks
+          javac -cp /tmp/clipstudio-tests -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/EditorialQuality.java tests/EditorialQualityChecks.java
+          java -cp /tmp/clipstudio-tests com.clipstudio.local.EditorialQualityChecks
           javac -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/JobTiming.java tests/JobTimingChecks.java
           java -cp /tmp/clipstudio-tests com.clipstudio.local.JobTimingChecks
           javac -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/SubjectLock.java tests/SubjectLockChecks.java
           java -cp /tmp/clipstudio-tests com.clipstudio.local.SubjectLockChecks
+      - name: Verify Groq budget and editorial progress
+        run: |
+          javac -d /tmp/clipstudio-tests -encoding UTF-8 app/src/main/java/com/clipstudio/local/GroqBudget.java app/src/main/java/com/clipstudio/local/JobProgress.java app/src/main/java/com/clipstudio/local/JobTiming.java tests/GroqBudgetChecks.java
+          java -cp /tmp/clipstudio-tests com.clipstudio.local.GroqBudgetChecks
       - name: Android layout and persistence tests
         run: gradle --no-daemon testDebugUnitTest
       - run: gradle --no-daemon assembleDebug
@@ -67,7 +73,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: ClipStudio-Android
+          name: ClipStudio-Android-experimental
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Build signed release when signing secrets are configured
@@ -93,27 +99,9 @@ jobs:
           python3 scripts/check_apk.py "$APK"
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
-        continue-on-error: true
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[firmar]')
         with:
-          name: ClipStudio-Release
+          name: ClipStudio-Release-experimental
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
-      - name: Publish signed APK as a GitHub Release
-        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[firmar]')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Build 177 is version 1.7.7. The tag keeps "build177" so copies that look for it still find updates.
-          # From build 190 on: 1.9.N, the last number grows (build 211 is 1.9.21).
-          N=${{ github.run_number }}
-          if [ "$N" -ge 190 ]; then VERSION="1.9.$((N-190))"; else VERSION=$(echo "$N" | sed 's/./&./g; s/\.$//'); fi
-          if [ -n "$VERSION_NAME" ]; then VERSION="$VERSION_NAME"; fi
-          TAG="v${VERSION}-build${{ github.run_number }}"
-          cp app/build/outputs/apk/release/app-release.apk "Derashtudio-${VERSION}.apk"
-          git log -1 --pretty=%B > notes.txt
-          gh release create "$TAG" "Derashtudio-${VERSION}.apk" \
-            --title "Derashtudio ${VERSION}" \
-            --notes-file notes.txt --target "${{ github.sha }}" --latest
