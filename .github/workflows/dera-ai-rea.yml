@@ -1,0 +1,46 @@
+name: Dera AI REA isolated research
+on:
+  push:
+    branches: [research/dera-ai]
+    paths: ['.github/workflows/dera-ai-rea.yml']
+permissions: {}
+jobs:
+  rea:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Install pinned REA into temporary directory
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rea-tool" --no-audit --no-fund --ignore-scripts --save-exact rea-agents@7.0.0
+          echo "$RUNNER_TEMP/rea-tool/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Create synthetic research target only
+        run: |
+          mkdir -p "$RUNNER_TEMP/dera-demo" "$RUNNER_TEMP/rea-report"
+          cd "$RUNNER_TEMP/dera-demo"
+          printf '%s\n' '{"name":"dera-fixture","version":"1.0.0","type":"module","main":"index.js"}' > package.json
+          printf '%s\n' 'export function ready(providers, now) { return providers.find(p => p.enabled && p.cooldown <= now); }' > routing.js
+          printf '%s\n' 'import { ready } from "./routing.js";' 'export function next(providers, now) { return ready(providers, now) || null; }' 'throw new Error("Static fixture: must not execute.");' > index.js
+      - name: Analyze controlled fixture, retain evidence
+        shell: bash
+        run: |
+          set +e
+          rea analyze-javascript-application "$RUNNER_TEMP/dera-demo" --json --full-output --detail complete > "$RUNNER_TEMP/rea-report/analysis.json" 2> "$RUNNER_TEMP/rea-report/analysis.stderr"
+          status=$?
+          set -e
+          printf '%s\n' "$status" > "$RUNNER_TEMP/rea-report/exit-code.txt"
+          exit "$status"
+      - name: Check evidence is valid JSON
+        run: |
+          python3 -m json.tool "$RUNNER_TEMP/rea-report/analysis.json" >/dev/null
+      - name: Retain analysis report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dera-rea-report
+          path: ${{ runner.temp }}/rea-report
+          if-no-files-found: warn
+          retention-days: 7
