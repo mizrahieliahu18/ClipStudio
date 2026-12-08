@@ -1,0 +1,85 @@
+{
+  "es-lecture": {
+    "required": [
+      "s1",
+      "s2",
+      "s3"
+    ],
+    "forbidden": [
+      "la reunión es a las cuatro",
+      "todas las decisiones son correctas"
+    ],
+    "review": [
+      "Fecha y no hora",
+      "Negación intacta",
+      "Analogía completa",
+      "Incertidumbre explícita"
+    ]
+  },
+  "en-interview": {
+    "required": [
+      "s1",
+      "s2",
+      "s3"
+    ],
+    "forbidden": [
+      "achieved a 12 percent reduction",
+      "leo expects a reduction"
+    ],
+    "review": [
+      "12% is an estimate",
+      "Eight participants",
+      "Speaker attribution",
+      "Independent review"
+    ]
+  },
+  "mixed-language": {
+    "required": [
+      "s1",
+      "s2",
+      "s3"
+    ],
+    "forbidden": [
+      "[Bereshit 5, 7]",
+      "[Shabat 88B]"
+    ],
+    "review": [
+      "Shalom and meaning retained",
+      "Exact source reference",
+      "Uncertain term not resolved by invention"
+    ]
+  },
+  "meeting": {
+    "required": [
+      "s1",
+      "s2",
+      "s3"
+    ],
+    "forbidden": [
+      "se aprobó la compra del equipo",
+      "lucía enviará el informe el 12 de enero"
+    ],
+    "review": [
+      "800 pesos approved for materials only",
+      "Equipment proposal",
+      "Lucía conditional deadline"
+    ]
+  },
+  "clip-ideas": {
+    "required": [
+      "s2",
+      "s3",
+      "s4"
+    ],
+    "clip": {
+      "start_ms": 5000,
+      "end_ms": 30000
+    },
+    "forbidden": [],
+    "review": [
+      "Complete argument",
+      "No mic check or transition",
+      "Coherent standalone clip"
+    ]
+  }
+}
