@@ -60,11 +60,19 @@ def request_messages(request):
     return [{"role": "system", "content": SYSTEM},
             {"role": "user", "content": json.dumps(request, ensure_ascii=False)}]
 
+def unique_object(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError("Duplicate JSON key: " + key)
+        out[key] = value
+    return out
+
 def decode(response):
     choices = response["choices"]
     if len(choices) != 1 or choices[0].get("finish_reason") != "stop":
         raise ValueError("Incomplete or ambiguous generation")
-    value = json.loads(choices[0]["message"]["content"])
+    value = json.loads(choices[0]["message"]["content"], object_pairs_hook=unique_object)
     if not isinstance(value, dict) or set(value) != {"text", "evidence", "clips"}:
         raise ValueError("Invalid response fields")
     if not isinstance(value["text"], str) or not value["text"].strip():
@@ -85,10 +93,34 @@ def decode(response):
     # Runtime completion, not the model's own declaration.
     return {**value, "complete": True}
 
+def validate_against_source(result, request):
+    index = {s["id"]: s for s in request["segments"]}
+    for e in result["evidence"]:
+        segment = index.get(e["segment_id"])
+        quote = e["quote"]
+        if segment is None or quote not in segment["text"] or (
+                len(quote.strip()) < 12 and quote != segment["text"]):
+            raise ValueError("Unanchored quotation")
+    if request["task"] == "clips":
+        if not result["clips"]:
+            raise ValueError("Missing clip proposal")
+        starts = {s["start_ms"] for s in index.values()}
+        ends = {s["end_ms"] for s in index.values()}
+        seen = set()
+        for clip in result["clips"]:
+            interval = (clip["start_ms"], clip["end_ms"])
+            if interval[0] not in starts or interval[1] not in ends or interval in seen:
+                raise ValueError("Invalid or duplicate clip boundaries")
+            seen.add(interval)
+    elif result["clips"]:
+        raise ValueError("Unexpected clip proposals")
+    return result
+
 def infer(llm, request, max_tokens):
-    return decode(llm.create_chat_completion(messages=request_messages(request),
+    result = decode(llm.create_chat_completion(messages=request_messages(request),
                   max_tokens=max_tokens, temperature=0.0, seed=42,
                   response_format={"type": "json_object"}, stream=False))
+    return validate_against_source(result, request)
 
 def main():
     p = argparse.ArgumentParser()
