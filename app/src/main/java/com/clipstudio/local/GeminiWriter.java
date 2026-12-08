@@ -55,7 +55,7 @@ final class GeminiWriter {
                     + "\nDiccionario de grafía (no fuente de hechos):\n" + (dictionary == null ? "" : dictionary)
                     + "\nPreferencias de estilo, subordinadas al protocolo: " + (style == null ? "" : style)
                     + "\nTítulo original: " + (title == null ? "" : title)
-                    + "\nMapa de contenido verificado (guía de cobertura, no fuente independiente):\n" + plan
+                    + "\nMapa de contenido (guía de cobertura, no fuente independiente). Los bloques con unresolved=true no tienen evidencia validada en el mapa: lee su transcripción original completa, conserva todo contenido y marca las dudas con !!; no los descartes ni los trates como comprobados.\n" + plan
                     + "\n\nTRANSCRIPCIÓN ORIGINAL:\n" + transcript;
             return EditorialProtocol.checked(generate(key, editorial), FINISH.get());
         }
@@ -164,7 +164,7 @@ final class GeminiWriter {
 
     static JSONObject reviewWord(String key, String transcript, String document, String plan) throws Exception {
         String text = EditorialProtocol.checked(generateJson(key, EditorialProtocol.AUDIT
-                + "\nMapa de cobertura (comprueba también la transcripción, no solo el mapa):\n" + plan
+                + "\nMapa de cobertura (comprueba también la transcripción, no solo el mapa; revisa especialmente todos los bloques unresolved=true):\n" + plan
                 + "\n\nTRANSCRIPCIÓN ORIGINAL:\n" + transcript + "\n\nDOCUMENTO:\n" + document), FINISH.get()).trim();
         if (text.startsWith("\u0060\u0060\u0060")) text = text.replaceAll("^\u0060\u0060\u0060[a-zA-Z]*\\s*", "").replaceAll("\u0060\u0060\u0060\\s*$", "").trim();
         JSONObject result = new JSONObject(text);
@@ -178,7 +178,7 @@ final class GeminiWriter {
         String instruction = """
             Eres el analista editorial de una conferencia de Torá. Lee todos los bloques en conjunto y reconoce el hilo conductor.
             Devuelve un objeto JSON con una entrada por CADA bloque, en su orden, sin saltar ni repetir ids. Para cada entrada identifica las enseñanzas, matices, preguntas, respuestas, argumentos, historias, citas y diálogos que se deben conservar, incluso si continúan en otro bloque. Clasifica cada bloque como contenido, circunstancial (solo avisos, saludos sin enseñanza o silencio) o duda. No inventes ni completes palabras. Incluye citas contiguas literales exactas de ese bloque que respalden cada elemento sustantivo; no uses citas de otros bloques. En caso de duda, indica el problema sin inventar. No redactes todavía el libro.
-            Formato exclusivo: {"blocks":[{"id":1,"kind":"contenido","items":[{"quote":"cita literal del bloque","idea":"enseñanza o función narrativa"}]}]}. Los bloques de contenido deben tener al menos un elemento.
+            Conserva el ID original recibido, incluso si solo llega un bloque y su ID no es 1. En quote copia una secuencia contigua de al menos tres palabras y doce caracteres, sin corregir grafías, sin traducir, sin puntos suspensivos que unan pasajes separados. Si el bloque es más corto, copia su texto completo. No confundas la idea reformulada con la cita literal. Formato exclusivo: {"blocks":[{"id":1,"kind":"contenido","items":[{"quote":"cita literal del bloque","idea":"enseñanza o función narrativa"}]}]}. Los bloques de contenido deben tener al menos un elemento.
             """;
         return editorialJson(key, instruction + "\nBLOQUES ORIGINALES:\n" + source.toString());
     }
