@@ -26,6 +26,13 @@ public final class Engine {
             return new Tick(before,health,null);
         if(before.status()==Job.Status.WAITING&&before.wakeAtMs()>nowMs)return new Tick(before,health,null);
         Job.State active=before.status()==Job.Status.WAITING?before.transition(Job.Status.RUNNING,0,""):before;
+        // Finalization is deterministic: no provider may rewrite the reviewed candidate.
+        if(active.next()==Job.Stage.FINALIZE){
+            Job.Artifact candidate=active.artifacts().getOrDefault(Job.Stage.REPAIR,active.artifacts().get(Job.Stage.DRAFT));
+            if(candidate==null||!gate.accept(active,active.artifacts().get(Job.Stage.VERIFY),source,profile))
+                return new Tick(active.transition(Job.Status.NEEDS_REVIEW,0,"Final gate rejected reviewed candidate"),health,null);
+            return new Tick(active.commit(Job.Artifact.of(Job.Stage.FINALIZE,candidate.payload()),true),health,null);
+        }
         // The requested context size must be conservative; adapter may choose a smaller evidence window.
         long chars=source.segments().stream().mapToLong(s->s.text().length()).sum();
         chars+=active.artifacts().values().stream().mapToLong(a->a.payload().length()).sum();
@@ -40,8 +47,7 @@ public final class Engine {
         Map<String,Routing.Health> nextHealth=new HashMap<>(health);
         try{
             Job.Artifact output=adapter.execute(active.next(),active,source,profile);
-            boolean verified=active.next()==Job.Stage.VERIFY?gate.accept(active,output,source,profile)
-                :active.next()==Job.Stage.FINALIZE&&gate.accept(active,active.artifacts().get(Job.Stage.VERIFY),source,profile);
+            boolean verified=active.next()==Job.Stage.VERIFY&&gate.accept(active,output,source,profile);
             Job.State after=active.commit(output,verified);
             nextHealth.put(pick.provider(),Routing.Health.healthy());
             return new Tick(after,nextHealth,pick.provider());
