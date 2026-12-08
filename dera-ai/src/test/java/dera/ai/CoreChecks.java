@@ -64,6 +64,27 @@ public final class CoreChecks {
             .commit(Job.Artifact.of(Job.Stage.REPAIR,"repair"),false);
         check(repair.next()==Job.Stage.VERIFY&&!repair.artifacts().containsKey(Job.Stage.VERIFY),"repair invalidates verification");
         check(repair.commit(Job.Artifact.of(Job.Stage.VERIFY,"still bad"),false).status()==Job.Status.NEEDS_REVIEW,"bounded repair");
+        check(current.artifacts().get(Job.Stage.FINALIZE).payload().equals(current.artifacts().get(Job.Stage.DRAFT).payload()),"final output identical to reviewed draft");
+        Job.State reviewed=start.commit(Job.Artifact.of(Job.Stage.PLAN,"plan"),false)
+            .commit(Job.Artifact.of(Job.Stage.DRAFT,"draft"),false).commit(Job.Artifact.of(Job.Stage.VERIFY,"review"),true);
+        rejects(()->reviewed.commit(Job.Artifact.of(Job.Stage.FINALIZE,"changed"),true));
+        java.nio.file.Path root=java.nio.file.Files.createTempDirectory("dera-check");
+        try{
+            DiskStore store=new DiskStore(root);
+            check(store.load(key).isEmpty(),"empty checkpoint");
+            check(store.save(start,-1),"create checkpoint");
+            check(!store.save(paused,-1),"reject stale writer");
+            check(store.save(paused,start.revision()),"save checkpoint");
+            check(new DiskStore(root).load(key).orElseThrow().equals(paused),"recover after process restart");
+            check(store.save(current,paused.revision()),"persist final result");
+            check(new DiskStore(root).load(key).orElseThrow().equals(current),"recover all artifacts");
+            java.nio.file.Files.write(root.resolve(key.fingerprint()+".checkpoint"),new byte[]{1,2,3});
+            boolean corrupt=false;try{store.load(key);}catch(java.io.IOException e){corrupt=true;}
+            check(corrupt,"reject corrupt checkpoint");
+        }finally{
+            try(var paths=java.nio.file.Files.list(root)){for(var pth:paths.toList())java.nio.file.Files.deleteIfExists(pth);}
+            java.nio.file.Files.deleteIfExists(root);
+        }
         System.out.println("CoreChecks: "+count+" assertions passed");
     }
 }
