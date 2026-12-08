@@ -728,7 +728,7 @@ final class EditorialProject {
      * sections first, and persist each analysis, draft and local audit. No global audit is claimed. */
     private String draftSpanishGroq(String key, String source, YouTubeEngine.Status status) throws Exception {
         String style = WritingStyle.editorialHints(context), title = state.optString("title"), dictionary = glossary();
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(("groq-sections-v1\n" + source + "\n" + style + "\n" + title + "\n" + dictionary).getBytes(StandardCharsets.UTF_8));
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(("groq-sections-v2\n" + source + "\n" + style + "\n" + title + "\n" + dictionary).getBytes(StandardCharsets.UTF_8));
         StringBuilder fingerprint = new StringBuilder();
         for (byte b : digest) fingerprint.append(String.format(Locale.ROOT, "%02x", b & 255));
         JSONObject work = state.optJSONObject("editorialWork");
@@ -779,7 +779,6 @@ final class EditorialProject {
         if (overview.length()>1600) overview=overview.substring(0,1600);
         StringBuilder combined = new StringBuilder();
         JSONArray missing=new JSONArray(), invented=new JSONArray(), doubts=new JSONArray(), mapUnresolved=new JSONArray();
-        String previous="";
         for (int i=0;i<count;i++) {
             JSONObject part=cache.getJSONObject(String.valueOf(i));
             JSONObject map=part.getJSONObject("map");
@@ -794,7 +793,7 @@ final class EditorialProject {
             if (!part.has("draft")) {
                 status.set("Groq · 2 de 3 · Redactando sección " + (i+1) + " de " + count + " (" + (100*(count+2*i)/(3*count)) + "%)");
                 if (substance) {
-                    String contextStyle=style+"\nEs la sección "+(i+1)+" de "+count+" de un mismo capítulo. Conserva el hilo narrativo y todas las enseñanzas de ESTA fuente. No introduzcas ni concluyas artificialmente cada sección. No repitas el título. El mapa general y el final anterior sirven únicamente de orientación, no son fuente de hechos y no deben repetirse.\nMapa general orientativo:\n"+overview+"\nFinal anterior:\n"+previous;
+                    String contextStyle=style+"\nEs la sección "+(i+1)+" de "+count+" de un mismo capítulo. Conserva el hilo narrativo y todas las enseñanzas de ESTA fuente. No introduzcas ni concluyas artificialmente cada sección. No repitas el título. El mapa general es solo orientación. No copies sus frases, fuentes o hechos de otras secciones. Continúa el argumento de este fragmento sin recapitulaciones.\nMapa general orientativo (no copiar):\n"+overview;
                     doc=EditorialProtocol.typography(clean(GeminiWriter.full(key,raw,dictionary,contextStyle,title,"es",plan)));
                     if (doc.trim().isEmpty()) throw new IOException("Groq devolvió una sección vacía.");
                 }
@@ -804,7 +803,7 @@ final class EditorialProject {
             String marked=part.optString("marked");
             if (review==null || !review.optBoolean("complete")) {
                 status.set("Groq · 3 de 3 · Auditando sección "+(i+1)+" de "+count+" ("+(100*(count+2*i+1)/(3*count))+"%)");
-                marked=completedWord(key,raw,doc,plan,message -> status.set("Groq · auditando sección "+(iForStatus)+": "+message));
+                marked=auditAndRepair(key,raw,doc,plan,message -> status.set("Groq · auditando sección "+(iForStatus)+": "+message));
                 review=state.optJSONObject("reviewWord");
                 if (review==null || !review.optBoolean("complete")) {
                     save(); throw new EditorialProtocol.IncompleteException("Groq: auditoría de sección "+(i+1)+": "+(review==null?"sin respuesta":review.optString("error")));
@@ -817,7 +816,7 @@ final class EditorialProject {
             }
             if (!marked.trim().isEmpty()) {
                 combined.append(marked.trim()).append("\n\n");
-                previous=marked.substring(Math.max(0,marked.length()-450));
+
             }
         }
         if (combined.toString().trim().isEmpty()) throw new IOException("No se obtuvo contenido editorial.");
@@ -833,7 +832,7 @@ final class EditorialProject {
     private String draftSpanishWord(String key, String source, YouTubeEngine.Status status) throws Exception {
         try {
             String style = WritingStyle.editorialHints(context), title = state.optString("title"), dictionary = glossary();
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(("editorial-v2\n" + source + "\n" + style + "\n" + title + "\n" + dictionary).getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(("editorial-v3\n" + source + "\n" + style + "\n" + title + "\n" + dictionary).getBytes(StandardCharsets.UTF_8));
             StringBuilder fingerprint = new StringBuilder();
             for (byte b : digest) fingerprint.append(String.format(Locale.ROOT, "%02x", b & 255));
             JSONObject work = state.optJSONObject("editorialWork");
@@ -866,37 +865,10 @@ final class EditorialProject {
                 work.put("draft", doc); save();
             }
             status.set("3 de 3 · Comprobando la fidelidad editorial…");
-            String marked = completedWord(key, source, doc, plan, status);
+            String marked = auditAndRepair(key, source, doc, plan, status);
             JSONObject review = state.optJSONObject("reviewWord");
             if (review == null || !review.optBoolean("complete")) {
-                save(); throw new EditorialProtocol.IncompleteException("la auditoría no terminó");
-            }
-            // One conditional correction round, never regenerate the whole chapter.
-            // Keep the first audited version if any edit or its re-audit is uncertain.
-            if (EditorialMapRecovery.unresolved(map).length()==0 && !review.optBoolean("verified") && review.optJSONArray("doubts") != null
-                    && review.getJSONArray("doubts").length() == 0
-                    && (review.getJSONArray("missing").length() > 0 || review.getJSONArray("invented").length() > 0)) {
-                JSONObject previous = new JSONObject(review.toString());
-                try {
-                    String step = "Corrigiendo únicamente los fragmentos señalados…";
-                    status.set(step);
-                    JSONObject edits;
-                    GeminiWriter.PROGRESS.set(chars -> status.set(step));
-                    try { edits = GeminiWriter.repairWord(key, source, doc, plan, previous); } finally { GeminiWriter.PROGRESS.remove(); }
-                    String candidate = applyEditorialEdits(doc, source, previous, edits.getJSONArray("changes"));
-                    if (candidate != null && !candidate.equals(doc)) {
-                        String fixed = completedWord(key, source, candidate, plan, status);
-                        JSONObject checked = state.optJSONObject("reviewWord");
-                        if (checked != null && checked.optBoolean("verified") && EditorialProtocol.redParagraphs(fixed).isEmpty()) {
-                            checked.put("corrected", true); return fixed;
-                        }
-                    }
-                } catch (java.util.concurrent.CancellationException ex) { throw ex; }
-                catch (InterruptedIOException ex) { throw ex; }
-                catch (Exception ex) {
-                    if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
-                }
-                state.put("reviewWord", previous);
+                save(); throw new EditorialProtocol.IncompleteException("la auditoría no terminó: "+(review==null?"sin respuesta":review.optString("error")));
             }
             return marked;
         } catch (java.util.concurrent.CancellationException ex) { throw ex; }
@@ -963,11 +935,44 @@ final class EditorialProject {
                 boolean flagged = false;
                 for (int j = 0; j < inventions.length(); j++) if (old.equals(inventions.getString(j))) flagged = true;
                 if (!flagged) return null;
-            } else if (evidenceTime(quote).isEmpty()) return null;
+            } else if (!EditorialProtocol.literal(EditorialQuality.sourceText(source),quote) || evidenceTime(quote).isEmpty()) return null;
             candidate = EditorialProtocol.replaceUnique(candidate, old, EditorialProtocol.typography(replacement));
             if (candidate == null) return null;
         }
         return candidate.trim().isEmpty() ? null : clean(candidate);
+    }
+
+    /** Same bounded correction loop for every cloud provider. Never trust an unaudited replacement. */
+    private String auditAndRepair(String key,String source,String doc,String plan,YouTubeEngine.Status status)throws Exception{
+        String marked=completedWord(key,source,doc,plan,status);
+        JSONObject first=state.optJSONObject("reviewWord");
+        if(first==null||!first.optBoolean("complete"))return marked;
+        int before=editorialIssues(first);
+        if(before==0)return marked;
+        try{
+            status.set("Corrigiendo fragmentos señalados; se conserva el borrador anterior…");
+            JSONObject edits=GeminiWriter.repairWord(key,source,doc,plan,first);
+            String candidate=applyEditorialEdits(doc,source,first,edits.getJSONArray("changes"));
+            if(candidate!=null&&!candidate.equals(doc)){
+                String revised=completedWord(key,source,candidate,plan,status);
+                JSONObject check=state.optJSONObject("reviewWord");
+                if(check!=null&&check.optBoolean("complete")&&editorialIssues(check)<before
+                        && check.getJSONArray("invented").length()<=first.getJSONArray("invented").length()
+                        && check.getJSONArray("missing").length()<=first.getJSONArray("missing").length()
+                        && check.getJSONArray("doubts").length()<=first.getJSONArray("doubts").length()){
+                    check.put("corrected",true);save();return revised;
+                }
+            }
+        }catch(java.util.concurrent.CancellationException e){throw e;}
+        catch(InterruptedIOException e){throw e;}
+        catch(Exception e){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Redacción pausada.");
+            first.put("correctionError",e.getClass().getSimpleName());
+        }
+        state.put("reviewWord",first);save();return marked;
+    }
+    private static int editorialIssues(JSONObject review)throws JSONException{
+        return review.getJSONArray("missing").length()+review.getJSONArray("invented").length()+review.getJSONArray("doubts").length();
     }
 
     /** Report missing content rather than append paragraphs written by the auditing model. */
@@ -976,13 +981,14 @@ final class EditorialProject {
         state.remove("cutWord");
         JSONArray missing = new JSONArray(), doubts = new JSONArray(), invented = new JSONArray();
         boolean complete = false;
-        String marked = doc, failure = "";
+        EditorialQuality.Result quality=EditorialQuality.inspect(source,doc);
+        String marked = quality.text, failure = "";
         try {
             String line = "Comprobando la fidelidad editorial del Word…";
             status.set(line);
             GeminiWriter.PROGRESS.set(chars -> status.set(line));
             JSONObject r;
-            try { r = GeminiWriter.reviewWord(key, source, doc, plan); } finally { GeminiWriter.PROGRESS.remove(); }
+            try { r = GeminiWriter.reviewWord(key, source, quality.text, plan); } finally { GeminiWriter.PROGRESS.remove(); }
             JSONArray m = r.getJSONArray("missing"), inv = r.getJSONArray("invented"), d = r.getJSONArray("doubts");
             for (int i = 0; i < m.length(); i++) {
                 JSONObject item = m.getJSONObject(i);
@@ -1009,6 +1015,9 @@ final class EditorialProject {
             complete = true;
         } catch (java.util.concurrent.CancellationException e) { throw e; }
         catch (Exception e) { failure = String.valueOf(e.getMessage()); }
+        for(EditorialQuality.Finding finding:quality.findings)try{
+            doubts.put(new JSONObject().put("paragraph",finding.paragraph).put("reason",finding.reason).put("time","Cotejar con la fuente"));
+        }catch(JSONException ignored){}
         for (String paragraph : EditorialProtocol.redParagraphs(marked)) {
             boolean exists = false;
             for (int i = 0; i < doubts.length(); i++) {
