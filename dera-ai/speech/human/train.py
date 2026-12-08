@@ -110,7 +110,7 @@ def measure(model,rows,train_words):
     return out
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--epochs",type=int,default=6);p.add_argument("--train",type=int,default=400);p.add_argument("--eval",type=int,default=60);p.add_argument("--out",type=pathlib.Path,required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--epochs",type=int,default=6);p.add_argument("--train",type=int,default=400);p.add_argument("--eval",type=int,default=60);p.add_argument("--out",type=pathlib.Path,required=True);p.add_argument("--resume",type=pathlib.Path);a=p.parse_args()
     if min(a.epochs,a.train,a.eval)<1: p.error("positive limits required")
     a.out.mkdir(parents=True,exist_ok=True);torch.manual_seed(42);torch.set_num_threads(4)
     start=time.monotonic();splits={s:[] for s in ("train","validation","test")};metadata=[]
@@ -119,8 +119,16 @@ def main():
             rows,meta=read_split(lang,split,a.train if split=="train" else a.eval);splits[split]+=rows;metadata.append(meta)
     train=splits["train"];words={l:{w for _,_,t,k in train if k==l for w in t.split()} for l in LANGS}
     m=Acoustic();opt=torch.optim.AdamW(m.parameters(),lr=.001);lossfn=nn.CTCLoss(blank=0);rng=random.Random(42);history=[]
+    first=0
     before=measure(m,splits["validation"],words)
-    for epoch in range(a.epochs):
+    if a.resume:
+        state=torch.load(a.resume,map_location="cpu",weights_only=True)
+        if state["alphabet"]!=ALPHABET or state["revision"]!=REV or state["metadata"]!=metadata:
+            raise ValueError("Checkpoint corpus or alphabet mismatch")
+        m.load_state_dict(state["weights"]);opt.load_state_dict(state["optimizer"])
+        torch.set_rng_state(state["torch_rng"]);rng.setstate(state["python_rng"])
+        first=state["epoch"];history=state["history"]
+    for epoch in range(first,first+a.epochs):
         m.train();total=0;count=0;order=list(range(len(train)));rng.shuffle(order);groups=[]
         for j in range(0,len(order),64):
             pool=sorted(order[j:j+64],key=lambda k:len(train[k][0]));groups.extend(pool[i:i+8] for i in range(0,len(pool),8))
