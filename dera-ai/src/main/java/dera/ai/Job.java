@@ -36,7 +36,11 @@ public final class Job {
             if(status!=Status.RUNNING||artifact.stage()!=next)throw new IllegalStateException("Unexpected stage");
             Map<Stage,Artifact> out=new EnumMap<>(Stage.class);out.putAll(artifacts);out.put(next,artifact);
             Stage after=switch(next){case PLAN->Stage.DRAFT;case DRAFT->Stage.VERIFY;case VERIFY->verified?Stage.FINALIZE:Stage.REPAIR;case REPAIR->Stage.VERIFY;case FINALIZE->Stage.FINALIZE;};
-            if(next==Stage.FINALIZE&&(!verified||!artifacts.containsKey(Stage.VERIFY)))throw new IllegalStateException("Unverified final output");
+            if(next==Stage.FINALIZE){
+                Artifact candidate=artifacts.getOrDefault(Stage.REPAIR,artifacts.get(Stage.DRAFT));
+                if(!verified||!artifacts.containsKey(Stage.VERIFY)||candidate==null||!candidate.payload().equals(artifact.payload()))
+                    throw new IllegalStateException("Final output differs from reviewed candidate");
+            }
             if(next==Stage.REPAIR)out.remove(Stage.VERIFY);
             Status target=next==Stage.FINALIZE?Status.COMPLETE:Status.RUNNING;
             if(next==Stage.VERIFY&&!verified&&artifacts.containsKey(Stage.REPAIR))target=Status.NEEDS_REVIEW;
