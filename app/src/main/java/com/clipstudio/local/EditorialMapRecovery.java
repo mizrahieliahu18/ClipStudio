@@ -51,7 +51,9 @@ final class EditorialMapRecovery {
             JSONObject repaired=null;
             for(int attempt=0;attempt<2;attempt++){
                 // A connection/quota error propagates. A structurally invalid reply can be corrected locally.
-                JSONObject answer=analyze.run(new JSONArray().put(original));
+                JSONObject answer;
+                try { answer=analyze.run(new JSONArray().put(original)); }
+                catch(JSONException malformed) { continue; }
                 JSONArray returned=answer==null?null:answer.optJSONArray("blocks");
                 JSONObject row=find(returned,original.getInt("id"));
                 if(returned!=null&&returned.length()==1&&valid(original,row)&&!row.optBoolean("unresolved")){
