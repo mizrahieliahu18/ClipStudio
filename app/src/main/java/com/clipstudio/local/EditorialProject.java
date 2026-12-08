@@ -914,7 +914,8 @@ final class EditorialProject {
         if(rows==null){rows=new JSONObject();checkpoint.put("mapRows",rows);}
         JSONObject candidate=checkpoint.optJSONObject("map");
         if(candidate==null && !checkpoint.optBoolean("mapInitialFetched")){
-            candidate=GeminiWriter.analyzeWord(key,input);
+            try { candidate=GeminiWriter.analyzeWord(key,input); }
+            catch(JSONException malformed) { candidate=new JSONObject().put("blocks",new JSONArray()); }
             checkpoint.put("mapCandidate",candidate).put("mapInitialFetched",true);save();
         }else if(candidate==null)candidate=checkpoint.optJSONObject("mapCandidate");
         JSONObject map=EditorialMapRecovery.recover(input,candidate,rows,one->{
