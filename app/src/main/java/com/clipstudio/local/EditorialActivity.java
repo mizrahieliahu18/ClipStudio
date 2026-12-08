@@ -851,6 +851,17 @@ public final class EditorialActivity extends Activity {
         if (rv != null) {
             if (rv.has("verified") && !rv.optBoolean("verified"))
                 say.append("Word pendiente de revisión editorial. No se considera comprobado.\n");
+            org.json.JSONArray pendingMap=rv.optJSONArray("mapUnresolved");
+            if(pendingMap!=null && pendingMap.length()>0){
+                say.append("\nBloques cuyo análisis no obtuvo citas literales válidas. La fuente se conservó íntegra; requieren revisión:\n");
+                for(int k=0;k<pendingMap.length();k++){
+                    int id=pendingMap.optInt(k,-1);
+                    org.json.JSONObject sourceBlock=id>0?blocks.optJSONObject(id-1):null;
+                    say.append("Bloque ").append(id);
+                    if(sourceBlock!=null)say.append(" · ").append(clock(sourceBlock.optDouble("start",0))).append(" a ").append(clock(sourceBlock.optDouble("end",0)));
+                    say.append("\n");
+                }
+            }
             org.json.JSONArray missing = rv.optJSONArray("missing"), doubts = rv.optJSONArray("doubts");
             if (missing != null && missing.length() > 0) {
                 say.append("\nPosibles enseñanzas omitidas:\n");
