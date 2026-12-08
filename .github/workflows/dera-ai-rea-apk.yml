@@ -1,0 +1,58 @@
+name: Dera AI REA authorized APK
+on:
+  push:
+    branches: [research/dera-ai]
+    paths: ['.github/workflows/dera-ai-rea-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Prepare isolated report directory
+        run: mkdir -p "$RUNNER_TEMP/dera-rea-reports"
+      - name: Download authorized Derashtudio 1.9.22 artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47964362204
+          name: ClipStudio-Release-experimental
+          path: ${{ runner.temp }}/dera-target
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          package-manager-cache: false
+          node-version: "24.22.1"
+      - name: Install pinned REA CLI without lifecycle scripts
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dera-rea-tool" --no-audit --no-fund --ignore-scripts --save-exact rea-agents@7.0.0
+          echo "$RUNNER_TEMP/dera-rea-tool/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Inspect our APK statically, never execute the target
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/dera-rea-reports"
+          mapfile -d '' apks < <(find "$RUNNER_TEMP/dera-target" -type f -name '*.apk' -print0)
+          if [[ "${#apks[@]}" -ne 1 ]]; then
+            echo "Expected exactly one signed APK from the specified artifact" >&2
+            exit 1
+          fi
+          apk="${apks[0]}"
+          sha256sum "$apk" > "$report/target-sha256.txt"
+          rea --version > "$report/rea-version.txt"
+          set +e
+          rea inspect-artifact "$apk" --json --full-output > "$report/analysis.json" 2> "$report/analysis.stderr"
+          status=$?
+          set -e
+          printf '%s\n' "$status" > "$report/exit-code.txt"
+          exit "$status"
+      - name: Retain evidence and diagnostics even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dera-rea-authorized-apk
+          path: ${{ runner.temp }}/dera-rea-reports
+          if-no-files-found: warn
+          retention-days: 7
