@@ -1,0 +1,108 @@
+{
+  "scope": "validation only; separate monolingual human read speech; no retraining or test tuning",
+  "dataset_revision": "10b20dadef85684efea8561331323382da703432",
+  "metadata": [
+    {
+      "language": "es_419",
+      "split": "train",
+      "count": 400,
+      "skipped_before_limit": 24,
+      "sha256": "de352be9ba57edabec6178ba6f837de872a99f9734fec95df73bb684025299e8",
+      "hours": 1.2093
+    },
+    {
+      "language": "es_419",
+      "split": "validation",
+      "count": 60,
+      "skipped_before_limit": 2,
+      "sha256": "4318ab0fdf28bc413a209b77afc19b1d0b466e9166e5852b217de5fe94225f1c",
+      "hours": 0.1923
+    },
+    {
+      "language": "he_il",
+      "split": "train",
+      "count": 400,
+      "skipped_before_limit": 28,
+      "sha256": "a5f2ab52e27dac458cc1acd184ce3f3d915259bb0f7bce100866f509c427feb6",
+      "hours": 1.1269
+    },
+    {
+      "language": "he_il",
+      "split": "validation",
+      "count": 60,
+      "skipped_before_limit": 6,
+      "sha256": "fe75c1db78e12fb9a56ce015fed6099247cf10b359ca13232492f5a43a19c37b",
+      "hours": 0.1438
+    }
+  ],
+  "checkpoints": [
+    {
+      "epoch": 6,
+      "checkpoint_sha256": "3b0bc1bb41253a5d56100dd2b283b471449091c3bee9fd203d536cc5c677a16f",
+      "metrics": {
+        "es_419": {
+          "utterances": 60,
+          "reference_words": 1365,
+          "empty_hypotheses": 13,
+          "exact_utterances": 0,
+          "correct": 11,
+          "substitution": 211,
+          "deletion": 1143,
+          "insertion": 0,
+          "unseen": 396,
+          "unseen_correct": 0,
+          "wer": 0.991941391941392,
+          "unseen_recall": 0
+        },
+        "he_il": {
+          "utterances": 60,
+          "reference_words": 972,
+          "empty_hypotheses": 2,
+          "exact_utterances": 0,
+          "correct": 0,
+          "substitution": 229,
+          "deletion": 743,
+          "insertion": 0,
+          "unseen": 490,
+          "unseen_correct": 0,
+          "wer": 1,
+          "unseen_recall": 0
+        }
+      }
+    },
+    {
+      "epoch": 30,
+      "checkpoint_sha256": "b6451d407bba04ad6207216f168ef04c0a257163feda7e9d3b7ffa2e2a86ea83",
+      "metrics": {
+        "es_419": {
+          "utterances": 60,
+          "reference_words": 1365,
+          "empty_hypotheses": 0,
+          "exact_utterances": 0,
+          "correct": 45,
+          "substitution": 1191,
+          "deletion": 129,
+          "insertion": 101,
+          "unseen": 396,
+          "unseen_correct": 0,
+          "wer": 1.041025641025641,
+          "unseen_recall": 0
+        },
+        "he_il": {
+          "utterances": 60,
+          "reference_words": 972,
+          "empty_hypotheses": 0,
+          "exact_utterances": 0,
+          "correct": 0,
+          "substitution": 789,
+          "deletion": 183,
+          "insertion": 39,
+          "unseen": 490,
+          "unseen_correct": 0,
+          "wer": 1.0401234567901234,
+          "unseen_recall": 0
+        }
+      }
+    }
+  ]
+}
