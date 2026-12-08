@@ -501,8 +501,10 @@ final class EditorialProject {
         if (!state.optBoolean("transcribed")) throw new IllegalStateException("Primero termina la transcripción.");
         String cached = text(brief ? "brief" : "full");
         if (STAMP.matcher(cached).find()) { // an older draft copied the transcript with times: write it again
-            state.put("drafts", new JSONArray()); state.put("briefs", new JSONArray());
-            state.put("full", ""); state.put("brief", ""); save(); cached = "";
+            // Rebuild only the requested output; never erase the other document as a side effect.
+            if(brief){state.put("briefs",new JSONArray());state.put("brief","");state.remove("bookletWork");}
+            else{state.put("drafts",new JSONArray());state.put("full","");state.remove("editorialWork");}
+            save(); cached = "";
         }
         if (!cached.trim().isEmpty()) return cached;
         if ("es".equals(language()) && state.has("editorialWork") && !"phone".equals(state.optString("writerChoice"))
@@ -540,7 +542,7 @@ final class EditorialProject {
                 return b;
             } catch (java.util.concurrent.CancellationException e) { throw e; }
             catch (Exception e) {
-                if (freeMode || ("es".equals(language()) && e instanceof EditorialProtocol.IncompleteException)) throw e;
+                if (freeMode || "es".equals(language())) throw e;
                 status.set("Gemini no disponible (" + e.getMessage() + "). Se redacta en el teléfono…");
             }
         }
@@ -821,12 +823,14 @@ final class EditorialProject {
             }
         }
         if (combined.toString().trim().isEmpty()) throw new IOException("No se obtuvo contenido editorial.");
+        EditorialQuality.Result globalQuality=EditorialQuality.inspect(source,combined.toString());
+        for(EditorialQuality.Finding finding:globalQuality.findings)doubts.put(new JSONObject().put("paragraph",finding.paragraph).put("reason",finding.reason).put("time","Cotejar con la fuente"));
         state.put("reviewWord",new JSONObject().put("complete",true)
                 .put("verified",false).put("scope","sections").put("sections",count).put("mapUnresolved",mapUnresolved)
                 .put("missing",missing).put("invented",invented).put("doubts",doubts).put("added",0)
                 .put("error","Auditoría por secciones; falta comprobación global del capítulo."));
         save();
-        return combined.toString().trim();
+        return globalQuality.text;
     }
 
     /** Three durable roles: map the original, write with the original and map, audit against both. */
@@ -955,7 +959,8 @@ final class EditorialProject {
             state.put("bookletWork",work);save();
         }
         JSONObject parts=work.getJSONObject("parts");
-        List<String> sections=bounded?EditorialQuality.sections(written,2200):Collections.singletonList(written);
+        boolean segmented=bounded||!EditorialProtocol.redParagraphs(written).isEmpty();
+        List<String> sections=segmented?EditorialQuality.sections(written,2200):Collections.singletonList(written);
         int totalWords=Math.max(1,written.trim().split("\\s+").length);
         StringBuilder result=new StringBuilder();
         JSONArray missing=new JSONArray(),invented=new JSONArray(),doubts=new JSONArray();
@@ -967,7 +972,7 @@ final class EditorialProject {
             JSONObject review=part.optJSONObject("review");
             if(review==null||!review.optBoolean("complete")){
                 status.set("Preparando el folleto · sección "+(i+1)+" de "+sections.size()+" ("+(100*i/sections.size())+"%)");
-                if(source.startsWith("!! ")&&bounded){
+                if(source.startsWith("!! ")&&segmented){
                     // Do not turn unresolved text into apparently certain content.
                     finalText=source;
                     review=new JSONObject().put("complete",true).put("verified",false).put("missing",new JSONArray()).put("invented",new JSONArray())
