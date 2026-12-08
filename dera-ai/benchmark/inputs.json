@@ -1,0 +1,144 @@
+[
+  {
+    "id": "es-lecture",
+    "language": "es",
+    "task": "document",
+    "instruction": "Redacta una explicación fiel de la clase. Mantén la fecha, la negación, la analogía y la incertidumbre del audio.",
+    "segments": [
+      {
+        "id": "s1",
+        "start_ms": 0,
+        "end_ms": 7000,
+        "text": "La reunión es el 4 de diciembre por la noche, no a las cuatro de la tarde."
+      },
+      {
+        "id": "s2",
+        "start_ms": 7000,
+        "end_ms": 16000,
+        "text": "No afirmo que todas las decisiones sean correctas. Una brújula ayuda a orientarnos, pero no decide por nosotros."
+      },
+      {
+        "id": "s3",
+        "start_ms": 16000,
+        "end_ms": 22000,
+        "text": "La palabra siguiente no se distingue bien: [audio incierto]. No podemos dar por segura esa expresión."
+      }
+    ]
+  },
+  {
+    "id": "en-interview",
+    "language": "en",
+    "task": "summary",
+    "instruction": "Summarize the interview without conflating the speakers or converting an estimate into a result.",
+    "segments": [
+      {
+        "id": "s1",
+        "start_ms": 0,
+        "end_ms": 8000,
+        "text": "Maya: We expect a reduction of 12 percent, but we have not measured the final result."
+      },
+      {
+        "id": "s2",
+        "start_ms": 8000,
+        "end_ms": 15000,
+        "text": "Leo: I disagree with that estimate. The pilot involved only eight participants."
+      },
+      {
+        "id": "s3",
+        "start_ms": 15000,
+        "end_ms": 23000,
+        "text": "Maya: We will publish the results after an independent review."
+      }
+    ]
+  },
+  {
+    "id": "mixed-language",
+    "language": "es",
+    "task": "document",
+    "instruction": "Redacta en español, conserva la referencia tal como aparece y no inventes la traducción de una expresión dudosa.",
+    "segments": [
+      {
+        "id": "s1",
+        "start_ms": 0,
+        "end_ms": 8000,
+        "text": "La palabra hebrea shalom, שלום, se usa aquí en el sentido de paz."
+      },
+      {
+        "id": "s2",
+        "start_ms": 8000,
+        "end_ms": 16000,
+        "text": "La referencia que menciono es [Bereshit 2, 18]. No estoy citando el texto completo."
+      },
+      {
+        "id": "s3",
+        "start_ms": 16000,
+        "end_ms": 23000,
+        "text": "Después se escucha algo parecido a [término incierto]. Prefiero dejarlo pendiente de revisión."
+      }
+    ]
+  },
+  {
+    "id": "meeting",
+    "language": "es",
+    "task": "summary",
+    "instruction": "Distingue decisiones, propuestas y condiciones. Identifica responsable y fecha límite.",
+    "segments": [
+      {
+        "id": "s1",
+        "start_ms": 0,
+        "end_ms": 8000,
+        "text": "Se aprobó únicamente el presupuesto de 800 pesos para materiales."
+      },
+      {
+        "id": "s2",
+        "start_ms": 8000,
+        "end_ms": 16000,
+        "text": "La compra del equipo sigue siendo una propuesta, no una decisión aprobada."
+      },
+      {
+        "id": "s3",
+        "start_ms": 16000,
+        "end_ms": 24000,
+        "text": "Lucía enviará el informe el 15 de enero si recibe los datos antes del día 12."
+      }
+    ]
+  },
+  {
+    "id": "clip-ideas",
+    "language": "es",
+    "task": "clips",
+    "instruction": "Selecciona una idea completa que pueda entenderse sin el resto de la charla. No cortes antes de la conclusión.",
+    "segments": [
+      {
+        "id": "s1",
+        "start_ms": 0,
+        "end_ms": 5000,
+        "text": "Bienvenidos. Antes de comenzar, voy a revisar el micrófono."
+      },
+      {
+        "id": "s2",
+        "start_ms": 5000,
+        "end_ms": 14000,
+        "text": "Un error común es confundir la velocidad con la calidad del trabajo."
+      },
+      {
+        "id": "s3",
+        "start_ms": 14000,
+        "end_ms": 23000,
+        "text": "Si revisas antes de enviar, puedes evitar repetir el trabajo completo."
+      },
+      {
+        "id": "s4",
+        "start_ms": 23000,
+        "end_ms": 30000,
+        "text": "Por eso, revisar una vez con cuidado suele ahorrar tiempo después."
+      },
+      {
+        "id": "s5",
+        "start_ms": 30000,
+        "end_ms": 36000,
+        "text": "Ahora pasemos a una pregunta que llegó del público."
+      }
+    ]
+  }
+]
