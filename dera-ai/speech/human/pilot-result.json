@@ -1,0 +1,279 @@
+{
+  "scope": "human read speech pilot, separate languages; NOT code-switch or long-form proof",
+  "pretrained_weights": false,
+  "seed": 42,
+  "parameters": 270232,
+  "dataset": "google/fleurs",
+  "license": "CC-BY-4.0",
+  "revision": "10b20dadef85684efea8561331323382da703432",
+  "metadata": [
+    {
+      "language": "es_419",
+      "split": "train",
+      "count": 400,
+      "skipped_before_limit": 24,
+      "sha256": "de352be9ba57edabec6178ba6f837de872a99f9734fec95df73bb684025299e8",
+      "hours": 1.2093
+    },
+    {
+      "language": "es_419",
+      "split": "validation",
+      "count": 60,
+      "skipped_before_limit": 2,
+      "sha256": "4318ab0fdf28bc413a209b77afc19b1d0b466e9166e5852b217de5fe94225f1c",
+      "hours": 0.1923
+    },
+    {
+      "language": "es_419",
+      "split": "test",
+      "count": 60,
+      "skipped_before_limit": 4,
+      "sha256": "f1e8b7f6eecb91d16b79d91bc1838d8b0e5ebc0b37b317e2b58eb8694c64d3c0",
+      "hours": 0.187
+    },
+    {
+      "language": "he_il",
+      "split": "train",
+      "count": 400,
+      "skipped_before_limit": 28,
+      "sha256": "a5f2ab52e27dac458cc1acd184ce3f3d915259bb0f7bce100866f509c427feb6",
+      "hours": 1.1269
+    },
+    {
+      "language": "he_il",
+      "split": "validation",
+      "count": 60,
+      "skipped_before_limit": 6,
+      "sha256": "fe75c1db78e12fb9a56ce015fed6099247cf10b359ca13232492f5a43a19c37b",
+      "hours": 0.1438
+    },
+    {
+      "language": "he_il",
+      "split": "test",
+      "count": 60,
+      "skipped_before_limit": 4,
+      "sha256": "a02a744c016aa48289cfc50368e88ed3762df12ccfb330a3b53668db718fdace",
+      "hours": 0.138
+    }
+  ],
+  "validation_before": {
+    "es_419": {
+      "utterances": 60,
+      "exact": 0,
+      "characters": 8136,
+      "char_errors": 11947,
+      "words": 1365,
+      "word_errors": 1365,
+      "unseen_reference_words": 396,
+      "cer": 1.4684119960668633,
+      "wer": 1
+    },
+    "he_il": {
+      "utterances": 60,
+      "exact": 0,
+      "characters": 5515,
+      "char_errors": 9153,
+      "words": 972,
+      "word_errors": 972,
+      "unseen_reference_words": 490,
+      "cer": 1.6596554850407979,
+      "wer": 1
+    }
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 4.232875068187713,
+      "validation": {
+        "es_419": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 8136,
+          "char_errors": 7960,
+          "words": 1365,
+          "word_errors": 1351,
+          "unseen_reference_words": 396,
+          "cer": 0.9783677482792527,
+          "wer": 0.9897435897435898
+        },
+        "he_il": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 5515,
+          "char_errors": 5470,
+          "words": 972,
+          "word_errors": 972,
+          "unseen_reference_words": 490,
+          "cer": 0.9918404351767905,
+          "wer": 1
+        }
+      }
+    },
+    {
+      "epoch": 2,
+      "loss": 3.26704115152359,
+      "validation": {
+        "es_419": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 8136,
+          "char_errors": 8130,
+          "words": 1365,
+          "word_errors": 1363,
+          "unseen_reference_words": 396,
+          "cer": 0.9992625368731564,
+          "wer": 0.9985347985347985
+        },
+        "he_il": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 5515,
+          "char_errors": 5454,
+          "words": 972,
+          "word_errors": 972,
+          "unseen_reference_words": 490,
+          "cer": 0.9889392565729828,
+          "wer": 1
+        }
+      }
+    },
+    {
+      "epoch": 3,
+      "loss": 3.1196824407577513,
+      "validation": {
+        "es_419": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 8136,
+          "char_errors": 8079,
+          "words": 1365,
+          "word_errors": 1363,
+          "unseen_reference_words": 396,
+          "cer": 0.9929941002949852,
+          "wer": 0.9985347985347985
+        },
+        "he_il": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 5515,
+          "char_errors": 5458,
+          "words": 972,
+          "word_errors": 971,
+          "unseen_reference_words": 490,
+          "cer": 0.9896645512239347,
+          "wer": 0.9989711934156379
+        }
+      }
+    },
+    {
+      "epoch": 4,
+      "loss": 3.0063968801498415,
+      "validation": {
+        "es_419": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 8136,
+          "char_errors": 8124,
+          "words": 1365,
+          "word_errors": 1365,
+          "unseen_reference_words": 396,
+          "cer": 0.9985250737463127,
+          "wer": 1
+        },
+        "he_il": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 5515,
+          "char_errors": 5342,
+          "words": 972,
+          "word_errors": 971,
+          "unseen_reference_words": 490,
+          "cer": 0.9686310063463281,
+          "wer": 0.9989711934156379
+        }
+      }
+    },
+    {
+      "epoch": 5,
+      "loss": 2.8972776246070864,
+      "validation": {
+        "es_419": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 8136,
+          "char_errors": 7726,
+          "words": 1365,
+          "word_errors": 1352,
+          "unseen_reference_words": 396,
+          "cer": 0.94960668633235,
+          "wer": 0.9904761904761905
+        },
+        "he_il": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 5515,
+          "char_errors": 5219,
+          "words": 972,
+          "word_errors": 972,
+          "unseen_reference_words": 490,
+          "cer": 0.9463281958295557,
+          "wer": 1
+        }
+      }
+    },
+    {
+      "epoch": 6,
+      "loss": 2.74097309589386,
+      "validation": {
+        "es_419": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 8136,
+          "char_errors": 7357,
+          "words": 1365,
+          "word_errors": 1354,
+          "unseen_reference_words": 396,
+          "cer": 0.9042527040314651,
+          "wer": 0.991941391941392
+        },
+        "he_il": {
+          "utterances": 60,
+          "exact": 0,
+          "characters": 5515,
+          "char_errors": 5199,
+          "words": 972,
+          "word_errors": 972,
+          "unseen_reference_words": 490,
+          "cer": 0.942701722574796,
+          "wer": 1
+        }
+      }
+    }
+  ],
+  "test": {
+    "es_419": {
+      "utterances": 60,
+      "exact": 0,
+      "characters": 8288,
+      "char_errors": 7509,
+      "words": 1432,
+      "word_errors": 1425,
+      "unseen_reference_words": 376,
+      "cer": 0.9060086872586872,
+      "wer": 0.9951117318435754
+    },
+    "he_il": {
+      "utterances": 60,
+      "exact": 0,
+      "characters": 5437,
+      "char_errors": 5119,
+      "words": 970,
+      "word_errors": 970,
+      "unseen_reference_words": 514,
+      "cer": 0.9415118631598308,
+      "wer": 1
+    }
+  },
+  "seconds": 222.37,
+  "torch": "2.8.0+cpu"
+}
