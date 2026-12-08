@@ -1,0 +1,76 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "weights_sha256": "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe",
+  "license": "Apache-2.0",
+  "torch": "2.8.0+cpu",
+  "transformers": "4.56.2",
+  "device": "CPU float32",
+  "max_new_tokens": 512,
+  "semantic_quality_verified": false,
+  "cases": [
+    {
+      "id": "es-lecture",
+      "seconds": 23.389,
+      "raw": "{\n  \"text\": \"La reunión es el 4 de diciembre por la noche, no a las cuatro de la tarde.\",\n  \"evidence\": [\n    {\n      \"segment_id\": \"s1\",\n      \"exact_quote\": \"La reunión es el 4 de diciembre por la noche, no a las cuatro de la tarde.\"\n    },\n    {\n      \"segment_id\": \"s2\",\n      \"exact_quote\": \"No afirmo que todas las decisiones sean correctas. Una brújula ayuda a orientarnos, pero no decide por nosotros.\"\n    },\n    {\n      \"segment_id\": \"s3\",\n      \"exact_quote\": \"[audio incierto]. No podemos dar por segura esa expresión.\"\n    }\n  ],\n  \"clips\": []\n}",
+      "output": null,
+      "structural_pass": false,
+      "issues": [
+        "output must be an object",
+        "ValueError: Invalid evidence item"
+      ],
+      "semantic_review": "pending"
+    },
+    {
+      "id": "en-interview",
+      "seconds": 20.933,
+      "raw": "{\n  \"text\": \"The team expects a 12% reduction in the pilot's outcomes, but they haven't yet measured the final result.\",\n  \"evidence\": [\n    {\n      \"segment_id\": \"s1\",\n      \"exact_quote_from_source\": \"We expect a reduction of 12 percent, but we have not measured the final result.\"\n    },\n    {\n      \"segment_id\": \"s2\",\n      \"exact_quote_from_source\": \"I disagree with that estimate. The pilot involved only eight participants.\"\n    },\n    {\n      \"segment_id\": \"s3\",\n      \"exact_quote_from_source\": \"We will publish the results after an independent review.\"\n    }\n  ],\n  \"clips\": []\n}",
+      "output": null,
+      "structural_pass": false,
+      "issues": [
+        "output must be an object",
+        "ValueError: Invalid evidence item"
+      ],
+      "semantic_review": "pending"
+    },
+    {
+      "id": "mixed-language",
+      "seconds": 14.465,
+      "raw": "{\n  \"text\": \"La palabra hebrea shalom, שלום, se usa aquí en el sentido de paz.\",\n  \"evidence\": [\n    {\n      \"segment_id\": \"s1\",\n      \"exact_quote_from_source\": \"[Bereshit 2, 18]\"\n    },\n    {\n      \"segment_id\": \"s2\",\n      \"explanation\": \"No estoy citando el texto completo.\"\n    }\n  ],\n  \"clips\": []\n}",
+      "output": null,
+      "structural_pass": false,
+      "issues": [
+        "output must be an object",
+        "ValueError: Invalid evidence item"
+      ],
+      "semantic_review": "pending"
+    },
+    {
+      "id": "meeting",
+      "seconds": 12.369,
+      "raw": "{\n  \"text\": \"Se aprobó únicamente el presupuesto de 800 pesos para materiales.\",\n  \"evidence\": [\n    {\n      \"segment_id\": \"s1\",\n      \"exact_quote_from_source\": \"Se aprobó únicamente el presupuesto de 800 pesos para materiales.\"\n    }\n  ],\n  \"clips\": []\n}",
+      "output": null,
+      "structural_pass": false,
+      "issues": [
+        "output must be an object",
+        "ValueError: Invalid evidence item"
+      ],
+      "semantic_review": "pending"
+    },
+    {
+      "id": "clip-ideas",
+      "seconds": 28.227,
+      "raw": "{\n  \"evidence\": [\n    {\n      \"segment_id\": \"s1\",\n      \"exact_quote_from_source\": \"Bienvenidos. Antes de comenzar, voy a revisar el micrófono.\"\n    },\n    {\n      \"segment_id\": \"s2\",\n      \"exact_quote_from_source\": \"Un error común es confundir la velocidad con la calidad del trabajo.\"\n    },\n    {\n      \"segment_id\": \"s3\",\n      \"exact_quote_from_source\": \"Si revisas antes de enviar, puedes evitar repetir el trabajo completo.\"\n    },\n    {\n      \"segment_id\": \"s4\",\n      \"exact_quote_from_source\": \"Por eso, revisar una vez con cuidado suele ahorrar tiempo después.\"\n    },\n    {\n      \"segment_id\": \"s5\",\n      \"exact_quote_from_source\": \"Ahora pasemos a una pregunta que llegó del público.\"\n    }\n  ],\n  \"clips\": []\n}",
+      "output": null,
+      "structural_pass": false,
+      "issues": [
+        "output must be an object",
+        "ValueError: Invalid response fields"
+      ],
+      "semantic_review": "pending"
+    }
+  ],
+  "structural_passes": 0,
+  "total": 5,
+  "peak_rss_kib": 3384680
+}
