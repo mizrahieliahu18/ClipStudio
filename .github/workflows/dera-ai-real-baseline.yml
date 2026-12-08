@@ -1,4 +1,4 @@
-name: Dera AI real model baseline
+name: Dera AI real model comparison 1.5B
 on:
   push:
     branches: [research/dera-ai]
@@ -40,9 +40,9 @@ jobs:
           import torch, transformers
           from transformers import AutoTokenizer, AutoModelForCausalLM
           import evaluate, local_adapter
-          repo = "Qwen/Qwen2.5-0.5B-Instruct"
-          rev = "7ae557604adf67be50417f59c2c2f167def9a775"
-          expected = "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe"
+          repo = "Qwen/Qwen2.5-1.5B-Instruct"
+          rev = "fb163acb387a011a0cd205b259aa1b253299a05d"
+          expected = "dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee"
           root = Path(snapshot_download(repo_id=repo,revision=rev,token=False,
                     allow_patterns=["*.json","*.txt","model.safetensors","LICENSE"]))
           with (root/"model.safetensors").open("rb") as f:
