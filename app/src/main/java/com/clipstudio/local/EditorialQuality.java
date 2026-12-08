@@ -53,6 +53,33 @@ final class EditorialQuality {
         }
         return s.contains(" "+book+" "+first+" ")||s.contains(" "+book+" hoja "+first+" ");
     }
+    /** Never truncate a long document: group at line boundaries, split only oversized lines at whitespace. */
+    static List<String> sections(String text,int maxChars){
+        if(maxChars<100)throw new IllegalArgumentException("Sección demasiado corta");
+        List<String> out=new ArrayList<>();
+        StringBuilder group=new StringBuilder();
+        for(String line:text.split("\\r?\\n",-1)){
+            String remaining=line.trim();
+            if(remaining.isEmpty())continue;
+            if(remaining.startsWith("!! ")){
+                if(group.length()>0){out.add(group.toString());group.setLength(0);}
+                // Preserve already-marked source paragraphs verbatim.
+                out.add(remaining);continue;
+            }
+            while(remaining.length()>maxChars){
+                if(group.length()>0){out.add(group.toString());group.setLength(0);}
+                int split=remaining.lastIndexOf(' ',maxChars);
+                if(split<=0)split=maxChars;
+                out.add(remaining.substring(0,split).trim());remaining=remaining.substring(split).trim();
+            }
+            if(remaining.isEmpty())continue;
+            if(group.length()>0&&group.length()+remaining.length()+2>maxChars){out.add(group.toString());group.setLength(0);}
+            if(group.length()>0)group.append("\n\n");
+            group.append(remaining);
+        }
+        if(group.length()>0)out.add(group.toString());
+        return out;
+    }
     static Result inspect(String source,String draft){
         List<Finding> findings=new ArrayList<>(); List<String> lines=new ArrayList<>();
         String original=sourceText(source);
