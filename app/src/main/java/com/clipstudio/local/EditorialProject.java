@@ -762,9 +762,11 @@ final class EditorialProject {
             JSONObject map = part.optJSONObject("map");
             if (map == null) {
                 status.set("Groq · 1 de 3 · Analizando sección " + (i+1) + " de " + count + " (" + (100*i/(3*count)) + "%)");
-                map = GeminiWriter.analyzeWord(key, inputs.get(i)); validateMap(inputs.get(i), map);
-                part.put("map", map); save();
-            } else validateMap(inputs.get(i), map);
+                map = recoverEditorialMap(key, inputs.get(i), part, status);
+            } else {
+                try { validateMap(inputs.get(i), map); }
+                catch(Exception invalid) { map = recoverEditorialMap(key, inputs.get(i), part, status); }
+            }
             JSONArray rows = map.getJSONArray("blocks");
             String hint = "";
             for (int j=0;j<rows.length() && hint.isEmpty();j++) {
@@ -776,11 +778,13 @@ final class EditorialProject {
         String overview=outline.toString();
         if (overview.length()>1600) overview=overview.substring(0,1600);
         StringBuilder combined = new StringBuilder();
-        JSONArray missing=new JSONArray(), invented=new JSONArray(), doubts=new JSONArray();
+        JSONArray missing=new JSONArray(), invented=new JSONArray(), doubts=new JSONArray(), mapUnresolved=new JSONArray();
         String previous="";
         for (int i=0;i<count;i++) {
             JSONObject part=cache.getJSONObject(String.valueOf(i));
             JSONObject map=part.getJSONObject("map");
+            JSONArray unresolved=EditorialMapRecovery.unresolved(map);
+            for(int u=0;u<unresolved.length();u++)mapUnresolved.put(unresolved.getInt(u));
             String raw=sources.get(i), plan=map.toString();
             final int iForStatus=i+1;
             JSONArray rows=map.getJSONArray("blocks");
@@ -818,7 +822,7 @@ final class EditorialProject {
         }
         if (combined.toString().trim().isEmpty()) throw new IOException("No se obtuvo contenido editorial.");
         state.put("reviewWord",new JSONObject().put("complete",true)
-                .put("verified",false).put("scope","sections").put("sections",count)
+                .put("verified",false).put("scope","sections").put("sections",count).put("mapUnresolved",mapUnresolved)
                 .put("missing",missing).put("invented",invented).put("doubts",doubts).put("added",0)
                 .put("error","Auditoría por secciones; falta comprobación global del capítulo."));
         save();
@@ -848,10 +852,11 @@ final class EditorialProject {
                 String step = "1 de 3 · Analizando todas las enseñanzas…";
                 status.set(step);
                 GeminiWriter.PROGRESS.set(chars -> status.set(step));
-                try { map = GeminiWriter.analyzeWord(key, input); } finally { GeminiWriter.PROGRESS.remove(); }
-                validateMap(input, map);
-                work.put("map", map); save();
-            } else validateMap(input, map);
+                try { map = recoverEditorialMap(key, input, work, status); } finally { GeminiWriter.PROGRESS.remove(); }
+            } else {
+                try { validateMap(input, map); }
+                catch(Exception invalid) { map = recoverEditorialMap(key,input,work,status); }
+            }
             final String plan = map.toString();
             String doc = work.optString("draft");
             if (doc.trim().isEmpty()) {
@@ -868,7 +873,7 @@ final class EditorialProject {
             }
             // One conditional correction round, never regenerate the whole chapter.
             // Keep the first audited version if any edit or its re-audit is uncertain.
-            if (!review.optBoolean("verified") && review.optJSONArray("doubts") != null
+            if (EditorialMapRecovery.unresolved(map).length()==0 && !review.optBoolean("verified") && review.optJSONArray("doubts") != null
                     && review.getJSONArray("doubts").length() == 0
                     && (review.getJSONArray("missing").length() > 0 || review.getJSONArray("invented").length() > 0)) {
                 JSONObject previous = new JSONObject(review.toString());
@@ -903,6 +908,24 @@ final class EditorialProject {
         }
     }
 
+    /** Reuse valid rows and ask only for missing/invalid source blocks. */
+    private JSONObject recoverEditorialMap(String key, JSONArray input, JSONObject checkpoint, YouTubeEngine.Status status) throws Exception {
+        JSONObject rows=checkpoint.optJSONObject("mapRows");
+        if(rows==null){rows=new JSONObject();checkpoint.put("mapRows",rows);}
+        JSONObject candidate=checkpoint.optJSONObject("map");
+        if(candidate==null && !checkpoint.optBoolean("mapInitialFetched")){
+            candidate=GeminiWriter.analyzeWord(key,input);
+            checkpoint.put("mapCandidate",candidate).put("mapInitialFetched",true);save();
+        }else if(candidate==null)candidate=checkpoint.optJSONObject("mapCandidate");
+        JSONObject map=EditorialMapRecovery.recover(input,candidate,rows,one->{
+            status.set("Analizando sección · corrigiendo cita del bloque "+one.getJSONObject(0).getInt("id")+"; avance guardado.");
+            return GeminiWriter.analyzeWord(key,one);
+        },this::save);
+        validateMap(input,map);
+        checkpoint.put("map",map);checkpoint.remove("mapCandidate");checkpoint.remove("mapRows");checkpoint.remove("mapInitialFetched");save();
+        return map;
+    }
+
     /** Every original block must be represented; evidence must belong to that same block. */
     static void validateMap(JSONArray input, JSONObject map) throws Exception {
         JSONArray rows = map.getJSONArray("blocks");
@@ -914,6 +937,8 @@ final class EditorialProject {
             if (!kind.equals("contenido") && !kind.equals("circunstancial") && !kind.equals("duda"))
                 throw new IOException("Clasificación editorial desconocida.");
             JSONArray items = row.getJSONArray("items");
+            if (row.optBoolean("unresolved") && (!"duda".equals(kind) || items.length()!=0))
+                throw new IOException("Bloque pendiente mal identificado.");
             if (kind.equals("contenido") && items.length() == 0) throw new IOException("Faltan enseñanzas en el mapa.");
             for (int j = 0; j < items.length(); j++) {
                 JSONObject item = items.getJSONObject(j);
@@ -997,8 +1022,10 @@ final class EditorialProject {
             } catch (JSONException ignored) { }
         }
         try {
+            JSONArray mapUnresolved=plan.trim().isEmpty()?new JSONArray():EditorialMapRecovery.unresolved(new JSONObject(plan));
             state.put("reviewWord", new JSONObject().put("complete", complete)
-                    .put("verified", complete && missing.length() == 0 && doubts.length() == 0 && invented.length() == 0)
+                    .put("mapUnresolved",mapUnresolved)
+                    .put("verified", complete && mapUnresolved.length()==0 && missing.length() == 0 && doubts.length() == 0 && invented.length() == 0)
                     .put("missing", missing).put("doubts", doubts).put("invented", invented)
                     .put("added", 0).put("error", failure));
         } catch (JSONException ignored) { }
