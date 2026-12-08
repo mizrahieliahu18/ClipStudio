@@ -105,6 +105,13 @@ final class GeminiWriter {
                 + "- No agregues nada que no esté en el texto. Responde solo con el folleto.\n\nCLASE:\n" + full);
     }
 
+    /** One bounded part of a booklet; do not repeat the introduction in each request. */
+    static String briefSection(String key,String source,int words,int index,int count)throws Exception{
+        String length=words>0?"Objetivo de extensión para esta sección: "+words+" palabras. Si no caben todas las enseñanzas, conserva el excedente marcado con !! al inicio de cada párrafo.":"Sin límite: conserva todas las enseñanzas y sus explicaciones sin resumir en una lista.";
+        return EditorialProtocol.checked(generate(key,EditorialProtocol.RULES+"\nRedacta la sección "+index+" de "+count+" del folleto semanal a partir del Word. "+length
+                +" No repitas el título ni inventes epígrafes. No elimines ni ocultes las dudas de la fuente.\nFUENTE DE ESTA SECCIÓN:\n"+source),FINISH.get());
+    }
+
     /** Tests the key with a tiny request. */
     /**
      * Picks the best Shorts moments from a timed transcript. Returns [{start,end,title,reason}] in seconds.
