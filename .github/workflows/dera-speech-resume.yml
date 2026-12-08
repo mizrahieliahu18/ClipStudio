@@ -1,0 +1,45 @@
+name: DERA Speech resume pilot
+on:
+  push:
+    branches: [research/dera-ai]
+    paths: ['.github/workflows/dera-speech-resume.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  resume:
+    if: github.repository_visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      OMP_NUM_THREADS: '4'
+      OPENBLAS_NUM_THREADS: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dera-speech-human-pilot
+          run-id: 48130819050
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/previous
+      - name: Install CPU training tools
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install numpy==2.2.6 scipy==1.15.3 soundfile==0.13.1 pyarrow==20.0.0 huggingface_hub==0.34.4
+      - name: Continue same weights for 24 additional epochs
+        run: python dera-ai/speech/human/train.py --epochs 24 --train 400 --eval 60 --resume "$RUNNER_TEMP/previous/checkpoint.pt" --out "$RUNNER_TEMP/dera-resume"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dera-speech-human-resume
+          path: ${{ runner.temp }}/dera-resume/
+          retention-days: 30
+          if-no-files-found: warn
