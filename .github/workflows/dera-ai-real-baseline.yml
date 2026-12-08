@@ -1,0 +1,99 @@
+name: Dera AI real model baseline
+on:
+  push:
+    branches: [research/dera-ai]
+    paths: ['.github/workflows/dera-ai-real-baseline.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    if: github.repository_visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify existing benchmark and adapter tests
+        working-directory: dera-ai/benchmark
+        run: python -m unittest -v test_evaluate test_local_adapter
+      - name: Install CPU-only inference runtime
+        run: |
+          python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install --disable-pip-version-check transformers==4.56.2
+      - name: Download pinned public open weights and evaluate real inference
+        working-directory: dera-ai/benchmark
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, time, resource
+          from pathlib import Path
+          from huggingface_hub import snapshot_download
+          import torch, transformers
+          from transformers import AutoTokenizer, AutoModelForCausalLM
+          import evaluate, local_adapter
+          repo = "Qwen/Qwen2.5-0.5B-Instruct"
+          rev = "7ae557604adf67be50417f59c2c2f167def9a775"
+          expected = "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe"
+          root = Path(snapshot_download(repo_id=repo,revision=rev,token=False,
+                    allow_patterns=["*.json","*.txt","model.safetensors","LICENSE"]))
+          with (root/"model.safetensors").open("rb") as f:
+              actual = hashlib.file_digest(f,"sha256").hexdigest()
+          if actual != expected:
+              raise RuntimeError("Model hash mismatch")
+          os.environ["HF_HUB_OFFLINE"] = "1"
+          torch.set_num_threads(4)
+          tokenizer = AutoTokenizer.from_pretrained(root,local_files_only=True,trust_remote_code=False)
+          model = AutoModelForCausalLM.from_pretrained(root,local_files_only=True,
+                    trust_remote_code=False,use_safetensors=True,torch_dtype=torch.float32).eval()
+          eos = model.generation_config.eos_token_id
+          eos = set(eos if isinstance(eos,list) else [eos])
+          fixtures, gold = evaluate.read_data()
+          report = {"model":repo,"revision":rev,"weights_sha256":actual,
+                    "license":"Apache-2.0","torch":torch.__version__,"transformers":transformers.__version__,
+                    "device":"CPU float32","max_new_tokens":512,"semantic_quality_verified":False,"cases":[]}
+          for f in fixtures:
+              start = time.monotonic()
+              raw = ""
+              result = None
+              error = None
+              try:
+                  req = evaluate.request_for(f)
+                  messages = local_adapter.request_messages(req)
+                  prompt = tokenizer.apply_chat_template(messages,tokenize=False,add_generation_prompt=True)
+                  inputs = tokenizer(prompt,return_tensors="pt",add_special_tokens=False)
+                  with torch.inference_mode():
+                      out = model.generate(**inputs,max_new_tokens=512,do_sample=False,
+                                  pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id)
+                  generated = out[0,inputs["input_ids"].shape[-1]:].tolist()
+                  raw = tokenizer.decode(generated,skip_special_tokens=True)
+                  if not generated or generated[-1] not in eos:
+                      raise ValueError("Generation did not reach EOS")
+                  result = local_adapter.decode({"choices":[{"finish_reason":"stop","message":{"content":raw}}]})
+                  result = local_adapter.validate_against_source(result,req)
+              except Exception as exc:
+                  error = type(exc).__name__+": "+str(exc)[:300]
+              score = evaluate.evaluate(f,gold[f["id"]],result if error is None else None)
+              if error:
+                  score["issues"].append(error)
+                  score["structural_pass"] = False
+              case = {"id":f["id"],"seconds":round(time.monotonic()-start,3),"raw":raw,
+                      "output":result if error is None else None,**score}
+              report["cases"].append(case)
+              print(json.dumps(case,ensure_ascii=False),flush=True)
+          report["structural_passes"] = sum(c["structural_pass"] for c in report["cases"])
+          report["total"] = len(fixtures)
+          report["peak_rss_kib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+          print("DERA_REAL_BENCHMARK_REPORT "+json.dumps(report,ensure_ascii=False),flush=True)
+          # Weak-model failures are measurement results, not a successful release gate.
+          if not report["structural_passes"]:
+              raise SystemExit(2)
+          PY
