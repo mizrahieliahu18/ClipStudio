@@ -269,6 +269,7 @@ public final class EditorialActivity extends Activity {
         StudioUi.item(tools, "Revisar dudas", "Solo los momentos donde los dos oídos escucharon distinto: los oyes y los corriges con un toque.", () -> { if (!working) ReviewSheet.show(this, project, () ->
                 Popup.show(this, true, "¿Rehago el " + what() + "?", "Con tus correcciones ya puestas en la transcripción.", "Rehacer", () -> redo(null, null, -1), "Después", () -> { })); });
         StudioUi.item(tools, "Comprobar fidelidad", "Cada parte de la clase: si quedó en el documento y cómo se redactó frente a lo que se dijo.", () -> { if (!working) reviewSections(); });
+        StudioUi.item(tools, "Probar el oído de Google", "Prueba: el reconocedor de voz de Android escucha 5 minutos y lo ves junto a Whisper.", () -> { if (!working && project != null) GoogleEar.test(this, project); });
         StudioUi.item(tools, "Versiones anteriores", "Lo que había antes de cada Rehacer (las últimas cinco): léelas y vuelve a una con un toque.", () -> { if (!working) showVersions(); });
         StudioUi.item(tools, "Guardar la transcripción en Word", "Lo que se dijo, sin redactar, en un archivo .docx.", () -> { if (!working) exportSource(); });
         StudioUi.item(tools, "Hacer clips de esta clase", "Busca los mejores momentos para Shorts y Reels.", () -> { if (!working) sendToClips(); });
