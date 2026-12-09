@@ -72,6 +72,8 @@ final class ReviewSheet {
                             if (said.isEmpty()) return;
                             if (settle(project, d, said)) edited[0] = true;
                             learn(a, project, d.optString("ours"), said);
+                            int more = everywhere(project, d.optString("ours"), said);
+                            if (more > 0) { edited[0] = true; Snack.show(a, "Corregido también en " + more + (more == 1 ? " lugar más." : " lugares más."), null, null); }
                             gone.run();
                         }).show();
             });
@@ -119,6 +121,42 @@ final class ReviewSheet {
             p.save();
         } catch (Exception ignored) { }
         return changed;
+    }
+
+    /**
+     * The same misheard word, put right everywhere else in this class too (and its other doubts settled). Only for
+     * words that are not ordinary Spanish: correcting one "todo" must never change every "todo" of the class.
+     */
+    private static int everywhere(EditorialProject p, String heard, String said) {
+        if (heard.isEmpty() || said.isEmpty() || heard.equals(said) || heard.split("\\s+").length > 3) return 0;
+        boolean foreign = false;
+        for (String w : heard.split("\\s+")) if (w.length() >= 4 && !SoundAlike.isSpanish(w)) foreign = true;
+        if (!foreign) return 0;
+        java.util.regex.Pattern word = java.util.regex.Pattern.compile("(?<![\\p{L}\\p{M}])" + java.util.regex.Pattern.quote(heard) + "(?![\\p{L}\\p{M}])",
+                java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+        int count = 0;
+        try {
+            JSONArray blocks = p.state.getJSONArray("blocks");
+            for (int i = 0; i < blocks.length(); i++) {
+                JSONObject block = blocks.getJSONObject(i);
+                JSONArray timed = block.optJSONArray("timed");
+                if (timed != null) for (int k = 0; k < timed.length(); k++) {
+                    JSONObject cue = timed.getJSONObject(k);
+                    java.util.regex.Matcher m = word.matcher(cue.optString("text"));
+                    int n = 0; while (m.find()) n++;
+                    if (n > 0) { cue.put("text", word.matcher(cue.optString("text")).replaceAll(java.util.regex.Matcher.quoteReplacement(said))); count += n; }
+                }
+                block.put("raw", word.matcher(block.optString("raw")).replaceAll(java.util.regex.Matcher.quoteReplacement(said)));
+            }
+            JSONArray doubts = p.state.optJSONArray("doubts");
+            if (doubts != null) for (int i = 0; i < doubts.length(); i++) {
+                JSONObject d = doubts.getJSONObject(i);
+                if (!d.optBoolean("done") && d.optString("ours").equalsIgnoreCase(heard)) d.put("done", true);
+            }
+            p.save();
+        } catch (Exception ignored) { }
+        // The spot just corrected was already counted by settle().
+        return Math.max(0, count);
     }
 
     /** The correction goes into the dictionary (the class's and the app's), so it comes out right next time. */
