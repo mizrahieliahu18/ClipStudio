@@ -18,7 +18,7 @@ final class JobProgress {
     private final List<String> phases = new ArrayList<>();
     private final List<Double> weights = new ArrayList<>();
     private double best;
-    private long startedAt = -1;
+    private long startedAt = -1, lastAt;
     private double startedFrom;
 
     private String part = "c.";
@@ -100,8 +100,12 @@ final class JobProgress {
             for (int i = 0; i < index; i++) before += weights.get(i);
             double l = local(phase, text);
             double value = before + weights.get(index) * Math.max(0, l);
+            // A whole stage skipped at once (the class was already transcribed, so it starts at 51%): that jump is not
+            // speed, so the time left is measured from here. Counting it made "faltan 2 min" grow to 6.
+            if (value - best > .1 && startedAt >= 0 && nowMs - lastAt < 20_000) { startedAt = nowMs; startedFrom = Math.min(0.99, value); }
             if (value > best) best = Math.min(0.99, value);
         }
+        lastAt = nowMs;
         if (startedAt < 0) { startedAt = nowMs; startedFrom = best; }
         return (int) Math.floor(best * 100);
     }
