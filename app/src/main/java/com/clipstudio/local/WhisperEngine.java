@@ -38,7 +38,8 @@ final class WhisperEngine {
             this.sha256 = sha256;
         }
         /** Hebrew classes always use the Hebrew model. */
-        Model forLanguage(String language) { return "he".equals(language) ? HEBREW : this == HEBREW ? SMALL : this; }
+        /** Only one Whisper: the large one (turbo), or its Hebrew version for Hebrew classes. */
+        Model forLanguage(String language) { return "he".equals(language) ? HEBREW : TURBO; }
     }
 
     /**

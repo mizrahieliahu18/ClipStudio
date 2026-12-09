@@ -277,7 +277,9 @@ final class EditorialProject {
         // Gemini listens to the class (much faster, better with Hebrew) when there is a key and internet,
         // unless the user chose the phone. Any failure falls back to Whisper below.
         String geminiKey = GeminiWriter.key(context);
-        boolean geminiOk = !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context);
+        // The class is heard by Whisper (large) on the phone: always the same result for the same class and never
+        // out of free use. Gemini is kept for writing. (Parts Gemini already heard in a class started before stay.)
+        boolean geminiOk = false;
         // Gemini hears the class in five-minute parts; each part is saved the moment it is ready, so a pause, a crash
         // or a quota stop never makes it hear the same minutes again. Parts Gemini could not hear are heard by the
         // phone (Whisper), only those.
@@ -318,12 +320,17 @@ final class EditorialProject {
                     final String prefix = "Escuchando en el teléfono la parte " + (++n) + " de " + missing.size() + " que Gemini no pudo"
                             + (state.optString("geminiFailed").isEmpty() ? "" : " (" + state.optString("geminiFailed") + ")") + " ";
                     status.set(prefix + "(0%)");
-                    String raw = WhisperEngine.transcribe(context, uri, a, b, model, language(), x -> {
-                        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\((\\d+)%\\)").matcher(x);
-                        if (m.find()) status.set(prefix + "(" + m.group(1) + "%)");
-                    });
+                    // Whisper takes at most three minutes at a time: the five-minute part is heard in 90-second pieces
+                    // (asking for the whole part used to fail, so these parts were never heard).
                     org.json.JSONArray arr = new org.json.JSONArray();
-                    for (Captions.Cue cue : Captions.parse(raw, b - a)) arr.put(new org.json.JSONArray().put(a + cue.start).put(cue.text));
+                    for (double x0 = a; x0 + .02 < b; x0 += 90) {
+                        double x1 = Math.min(b, x0 + 90);
+                        String raw = WhisperEngine.transcribe(context, uri, x0, x1, model, language(), x -> {
+                            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\((\\d+)%\\)").matcher(x);
+                            if (m.find()) status.set(prefix + "(" + m.group(1) + "%)");
+                        });
+                        for (Captions.Cue cue : Captions.parse(raw, x1 - x0)) arr.put(new org.json.JSONArray().put(x0 + cue.start).put(cue.text));
+                    }
                     parts.put(String.valueOf(p), arr); parts.put("by" + p, "whisper"); save();
                 }
                 // Everything heard: the parts become the class's blocks (the parts stay as the original copy).

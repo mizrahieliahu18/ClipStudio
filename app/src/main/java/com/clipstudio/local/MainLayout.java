@@ -251,7 +251,7 @@ final class MainLayout {
             if(mem.totalMem>=7_500_000_000L&&act.getPreferences(act.MODE_PRIVATE).getInt("model",2)==2)e.putInt("model",3);
             e.apply();
         }
-        act.model.setSelection(act.getPreferences(act.MODE_PRIVATE).getInt("model",2));
+        act.model.setSelection(3); // a single Whisper: the large one
 
         // Order: what people change most first, related things together.
         LinearLayout lookCard=StudioUi.section(act.settingsPage,"Apariencia",null);
@@ -264,8 +264,6 @@ final class MainLayout {
         StudioUi.toggle(lookCard,"Vibración al tocar",null,haptics);
 
         LinearLayout subs=StudioUi.section(act.settingsPage,"Subtítulos","Cómo se escucha la clase.");
-        StudioUi.choice(subs,"Calidad de la transcripción","Máxima: mejor, pero más lenta.",
-            new String[]{"Rápida","Normal","Precisa","Máxima"},act.model.getSelectedItemPosition(),i->{act.model.setSelection(i);act.getPreferences(act.MODE_PRIVATE).edit().putInt("model",i).apply();});
         StudioUi.item(subs,"Diccionario de palabras","Enséñale cómo se escriben tus palabras.",act::editDictionary);
 
         LinearLayout clipsGroup=StudioUi.section(act.settingsPage,"Clips","Cómo se eligen los momentos.");
