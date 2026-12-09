@@ -386,6 +386,8 @@ final class FuzzyTerms {
     static { for (int i = 0; i < DATA.length; i += 2) MAP.put(DATA[i], DATA[i + 1]); }
     private static final Pattern WORD = Pattern.compile("\\p{L}+");
 
+    static java.util.Collection<String> canonicals() { return MAP.values(); }
+
     static String strip(String w) {
         return Normalizer.normalize(w, Normalizer.Form.NFD).replaceAll("\\p{Mn}+", "");
     }

@@ -1,0 +1,23 @@
+package com.clipstudio.local;
+
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+/** Lines from a real class: misheard terms are put right, Spanish words are left alone. */
+public class SoundAlikeChecks {
+    static { try { SoundAlike.load(new java.io.FileInputStream("src/main/assets/es_words.txt")); } catch (Exception e) { throw new RuntimeException(e); } }
+
+    @Test public void misheardTermsComeBack() {
+        assertEquals("En Jutz Laaretz éramos comunidad.", SoundAlike.apply("En Jutslares éramos comunidad.", ""));
+        assertEquals("Su idea de Teodoro Herzl, de darle un Estado", SoundAlike.apply("Su idea de Teodoro Ersel, de darle un Estado", ""));
+        assertEquals("David Hamelej dijo", SoundAlike.apply("David Amélez dijo", ""));
+        assertEquals("el Rab Obadiá Yosef", SoundAlike.apply("el Rab Ovadia Yosef", "Ovadia=Obadiá"));
+    }
+
+    @Test public void spanishStaysAsItIs() {
+        for (String s : new String[]{"toda la Torá dice que el sábado descansamos", "se quedó sin minián y fue a la cabaña",
+                "Vuelven a surgir messías falsos", "Asesinos, ladrones, delincuentes, drogaditos, todo", "En la Guemara de Berajot"})
+            assertEquals(s, SoundAlike.apply(s, ""));
+    }
+}

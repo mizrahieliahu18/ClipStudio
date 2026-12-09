@@ -350,6 +350,7 @@ final class CaptionDictionary {
         return language.equals("he") ? out : capitalizeTerms(out, rules);
     }
 
+    static java.util.List<String> extraTerms() { return java.util.Arrays.asList(EXTRA_TERMS); }
     /** Hebrew words written in Latin letters that are not in the rules above but still go capitalized. */
     private static final String[] EXTRA_TERMS = {"Jésed", "Bitajón", "Gueulá", "Galut", "Kidush", "Havdalá", "Sucá", "Janucá", "Purim",
             "Neshamá", "Olam Hazé", "Olam Habá", "Halajá", "Kedushá", "Tikún", "Hakadosh Baruj Hu", "Baruj Hashem", "Tzaar", "Shavuot",
@@ -423,6 +424,8 @@ final class CaptionDictionary {
         String all = DEFAULT_RULES + "\n" + (rules == null ? "" : rules);
         // The user's own corrections go first too, so a phonetic guess never hides them.
         String out = FuzzyTerms.apply(rules == null || rules.trim().isEmpty() ? text : applyText2(text, rules));
+        // Misheard terms that are not Spanish at all ("Jutslares", "Teodoro Ersel") go back to the term they sound like.
+        out = SoundAlike.apply(out, rules);
         for (String line : all.split("\\r?\\n")) {
             int index = line.indexOf("=");
             if (index < 1) continue;
