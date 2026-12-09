@@ -104,6 +104,8 @@ public final class ProcessingService extends Service {
             // waking the work thread makes it stop at once (what was saved stays saved).
             Thread t=workThread;if(running&&t!=null)t.interrupt();
             GeminiWriter.cancelAll();
+            // The notification says it at once: tapping Pausar used to look like nothing happened until the work stopped.
+            if(running)try{getSystemService(NotificationManager.class).notify(NOTIFICATION,notification("En pausa · lo avanzado queda guardado",false));}catch(Exception ignored){}
             return START_NOT_STICKY;
         }
         if(running)return START_STICKY;
