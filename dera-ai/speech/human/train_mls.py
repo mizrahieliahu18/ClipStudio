@@ -9,10 +9,11 @@ from diagnostics import summarize
 from spanish_decode import CharLM, beam
 from expand_train import inspect
 
-def mls(limit):
+def mls(limit, shard=0):
     repo="facebook/multilingual_librispeech"
     rev=HfApi().dataset_info(repo,revision="2e83e61",token=False).sha
-    file="spanish/train-00000-of-00030.parquet"
+    if not 0<=shard<30: raise ValueError("Invalid MLS training shard")
+    file=f"spanish/train-{shard:05d}-of-00030.parquet"
     path=pathlib.Path(hf_hub_download(repo,file,revision=rev,repo_type="dataset",token=False))
     with path.open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
     table=pq.ParquetFile(path);rows=[];texts=[];skipped=0
@@ -60,7 +61,8 @@ def compare(model,valid,words,lm):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--initial",type=pathlib.Path,required=True)
     p.add_argument("--out",type=pathlib.Path,required=True);p.add_argument("--mls",type=int,default=2400)
-    p.add_argument("--epochs",type=int,default=3);a=p.parse_args()
+    p.add_argument("--epochs",type=int,default=3);p.add_argument("--shards",type=int,nargs="+",default=[0]);a=p.parse_args()
+    if len(set(a.shards))!=len(a.shards):p.error("Duplicate shards")
     a.out.mkdir(parents=True,exist_ok=True);torch.set_num_threads(4);torch.manual_seed(42);rng=random.Random(42)
     state=torch.load(a.initial,map_location="cpu",weights_only=True)
     tr.ALPHABET=state["alphabet"];tr.IDS={c:i+1 for i,c in enumerate(tr.ALPHABET)};tr.LANGS=("es_419",)
@@ -70,7 +72,10 @@ def main():
     train,mt=tr.read_split("es_419","train",1600)
     valid,mv=tr.read_split("es_419","validation",60)
     assert state["metadata"]==[mt,mv],"FLEURS corpus mismatch"
-    extra,texts,mm=mls(a.mls)
+    extra=[];texts=[];shard_meta=[]
+    for shard in a.shards:
+        rows,ts,sm=mls(a.mls,shard);extra+=rows;texts+=ts;shard_meta.append(sm)
+    mm=dict(shards=shard_meta,count=len(extra),hours=sum(m['hours'] for m in shard_meta),text_rows=len(texts))
     # Validation text is never used to fit the language model.
     train+=extra;texts += [r[2] for r in train[:1600]]
     words={w for r in train for w in r[2].split()};lm=CharLM(texts,tr.ALPHABET)
@@ -84,7 +89,7 @@ def main():
                         alphabet=tr.ALPHABET,revision=tr.REV,metadata=[mt,mv],mls_metadata=mm,
                         epoch=epoch,torch_rng=torch.get_rng_state(),python_rng=rng.getstate()),tmp);tmp.replace(target)
     def report():
-        d=dict(scope="Spanish fixed validation only; MLS first-shard subset, not speaker-balanced",
+        d=dict(scope="Spanish fixed validation only; MLS selected-shard subset, not speaker-balanced",
                dataset_attribution="Google FLEURS; Pratap et al. Multilingual LibriSpeech, CC BY 4.0",
                mls=mm,fleurs=[mt,mv],train_hours=mt["hours"]+mm["hours"],initial=initial,
                best_epoch=best_epoch,best_validation=best_metrics,history=history,alpha=.25,beam_width=8)
