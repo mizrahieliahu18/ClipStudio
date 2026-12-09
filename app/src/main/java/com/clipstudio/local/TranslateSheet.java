@@ -45,20 +45,81 @@ final class TranslateSheet {
         }
         ScrollView scroll = new ScrollView(a); scroll.addView(box);
         sheet[0] = new Sheet(a).setTitle("Traducir un libro (hebreo → español)").setView(scroll)
-                .setPositiveButton("Subir un Word", (d, w) -> pick(a)).setNeutralButton("Mis instrucciones", (d, w) -> instructions(a)).setNegativeButton("Cerrar", null);
+                .setPositiveButton("Subir un Word", (d, w) -> pick(a)).setNeutralButton("Mis prompts", (d, w) -> instructions(a)).setNegativeButton("Cerrar", null);
         sheet[0].show();
     }
 
-    /** "Mis instrucciones": his own way of translating, written once; every page follows it first. */
+    /** "Mis prompts": named instructions for translating; one is in use. Each can be renamed, edited or deleted. */
     static void instructions(MainActivity a) {
+        LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
+        TextView help = new TextView(a);
+        help.setText("El prompt en uso se envía primero con cada página y tiene prioridad. Toca uno para usarlo, editarlo, cambiarle el nombre o borrarlo.");
+        help.setTextColor(StudioUi.MUTED); help.setTextSize(13); help.setPadding(0, 0, 0, StudioUi.dp(a, 10));
+        box.addView(help);
+        final Sheet[] sheet = new Sheet[1];
+        String active = Prompts.activeId(a);
+        java.util.List<Prompts.Prompt> all = Prompts.all(a);
+        if (all.isEmpty()) { TextView none = new TextView(a); none.setText("Todavía no tienes prompts."); none.setTextColor(StudioUi.MUTED); box.addView(none); }
+        for (Prompts.Prompt p : all) {
+            TextView row = new TextView(a);
+            String first = p.text.trim().replace('\n', ' ');
+            row.setText((p.id.equals(active) ? "✓ " : "") + p.name + "\n" + (first.length() > 80 ? first.substring(0, 80) + "…" : first));
+            row.setTextColor(StudioUi.TEXT); row.setTextSize(15);
+            row.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 10), StudioUi.dp(a, 12), StudioUi.dp(a, 10));
+            row.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 12));
+            row.setOnClickListener(v -> new Sheet(a).setTitle(p.name).setItems(new CharSequence[]{
+                    p.id.equals(active) ? "Dejar de usarlo" : "Usar este", "Editar", "Cambiar nombre", "Borrar"}, (d, w) -> {
+                if (sheet[0] != null) sheet[0].dismiss();
+                try {
+                    if (w == 0) { Prompts.setActive(a, p.id.equals(active) ? null : p.id); instructions(a); }
+                    else if (w == 1) edit(a, p);
+                    else if (w == 2) name(a, p);
+                    else new Sheet(a).setTitle("¿Borrar «" + p.name + "»?").setMessage("Se va a la papelera; de ahí lo puedes recuperar.")
+                            .setNegativeButton("Cancelar", null).setPositiveButton("Borrar", (x, y) -> {
+                                try { Prompts.delete(a, p); a.note("Prompt en la papelera."); } catch (Exception e) { a.note(e.getMessage()); }
+                                instructions(a); }).show();
+                } catch (Exception e) { a.note(e.getMessage()); }
+            }).show());
+            StudioUi.pressable(row);
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.bottomMargin = StudioUi.dp(a, 8);
+            box.addView(row, rp);
+        }
+        ScrollView scroll = new ScrollView(a); scroll.addView(box);
+        sheet[0] = new Sheet(a).setTitle("Mis prompts para traducir").setView(scroll)
+                .setPositiveButton("Nuevo prompt", (d, w) -> { Prompts.Prompt p = new Prompts.Prompt(); p.name = ""; p.text = ""; name(a, p); })
+                .setNegativeButton("Cerrar", null);
+        sheet[0].show();
+    }
+
+    /** Name first (a new prompt then goes on to its text). */
+    private static void name(MainActivity a, Prompts.Prompt p) {
         android.widget.EditText field = StudioUi.edit(a);
-        field.setText(BookTranslation.instructions(a));
-        field.setHint("Ejemplo: traduce \"Hakadosh Baruj Hu\" como Hashem; usa tú y no usted; no traduzcas los títulos de los capítulos…");
+        field.setText(p.name); field.setHint("Por ejemplo: Libros de Musar"); field.setSingleLine(true);
+        new Sheet(a).setTitle(p.id == null ? "Nombre del prompt" : "Cambiar nombre").setView(field).setNegativeButton("Cancelar", null)
+                .setPositiveButton(p.id == null ? "Siguiente" : "Guardar", (d, w) -> {
+                    String n = field.getText().toString().trim();
+                    if (n.isEmpty()) { a.note("Ponle un nombre."); return; }
+                    p.name = n;
+                    if (p.id == null) { edit(a, p); return; }
+                    try { Prompts.save(a, p); } catch (Exception e) { a.note(e.getMessage()); }
+                    instructions(a);
+                }).show();
+    }
+
+    private static void edit(MainActivity a, Prompts.Prompt p) {
+        android.widget.EditText field = StudioUi.edit(a);
+        field.setText(p.text);
+        field.setHint("Pega tu prompt o escribe cómo traduces.");
         field.setMinLines(8); field.setGravity(android.view.Gravity.TOP);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        new Sheet(a).setTitle("Mis instrucciones para traducir").setMessage("Pega aquí tu prompt o escribe cómo traduces. Se envía primero con cada página y tiene prioridad.")
-                .setView(field).setNegativeButton("Cancelar", null)
-                .setPositiveButton("Guardar", (d, w) -> { BookTranslation.setInstructions(a, field.getText().toString()); a.note("Instrucciones guardadas."); }).show();
+        new Sheet(a).setTitle(p.name).setView(field).setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", (d, w) -> {
+                    boolean fresh = p.id == null;
+                    p.text = field.getText().toString();
+                    try { Prompts.save(a, p); if (fresh) Prompts.setActive(a, p.id); a.note(fresh ? "Prompt guardado y en uso." : "Prompt guardado."); }
+                    catch (Exception e) { a.note(e.getMessage()); }
+                    instructions(a);
+                }).show();
     }
 
     static void pick(MainActivity a) {

@@ -32,7 +32,7 @@ final class BookTranslation {
     }
 
     /** His own instructions for translating (Traducir › Instrucciones), sent first with every page. */
-    static String instructions(Context c) { return c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("instructions", ""); }
+    static String instructions(Context c) { return Prompts.activeText(c); }
     static void setInstructions(Context c, String text) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("instructions", text).apply(); }
 
     static File root(Context c) { File r = new File(c.getFilesDir(), "translations"); r.mkdirs(); return r; }

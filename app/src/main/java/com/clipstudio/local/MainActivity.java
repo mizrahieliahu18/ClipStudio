@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
     boolean advanced;
     boolean boundedPlayback;
     Switch faceTracking;
-    LinearLayout homePage, createPage, resultsPage, editPage, settingsPage, foldersPage, folderPage;
+    LinearLayout homePage, createPage, resultsPage, editPage, settingsPage, foldersPage, folderPage, trashPage;
     ProjectFolders.Folder currentFolder;
     EditText projectName;
     LinearLayout resultCards;
@@ -205,7 +205,7 @@ public class MainActivity extends Activity {
     void showPage(LinearLayout target) {
         if(activePage==createPage&&target!=createPage&&!skipDraftAsk&&!working&&createDirty()){
             askDraft(()->{skipDraftAsk=true;showPage(target);skipDraftAsk=false;});return;}
-        LinearLayout[] order={homePage,createPage,foldersPage,folderPage,resultsPage,editPage,settingsPage};
+        LinearLayout[] order={homePage,createPage,foldersPage,folderPage,resultsPage,editPage,settingsPage,trashPage};
         int from=Arrays.asList(order).indexOf(activePage),to=Arrays.asList(order).indexOf(target);
         boolean changed=activePage!=target;
         if(changed&&activePage==createPage)StudioUi.cancelAutofill(this);
@@ -1184,6 +1184,7 @@ public class MainActivity extends Activity {
         if(activePage==editPage&&(libraryKind!=null||currentFolder!=null)){backFromClip();return;}
         if(activePage==folderPage&&libraryKind!=null){libraryKind=null;showPage(homePage);return;}
         if(activePage==editPage||activePage==folderPage){showFolders();return;}
+        if(activePage==trashPage){showPage(settingsPage);return;}
         if(activePage!=homePage){showPage(homePage);return;}super.onBackPressed();
     }
 

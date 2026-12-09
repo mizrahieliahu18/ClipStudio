@@ -69,7 +69,7 @@ final class MainLayout {
             android.view.View tab=act.tabBar.addTab(item,icons[n],()->{if(act.working)return;act.autosave();if(item.equals("Inicio"))act.showPage(act.homePage);else if(item.equals("Proyectos"))act.showLibrary();else act.showPage(act.settingsPage);});
             act.controls.add(tab);
         }
-        act.homePage=act.page(layout);act.createPage=act.page(layout);act.resultsPage=act.page(layout);act.editPage=act.page(layout);act.settingsPage=act.page(layout);act.foldersPage=act.page(layout);act.folderPage=act.page(layout);
+        act.homePage=act.page(layout);act.createPage=act.page(layout);act.resultsPage=act.page(layout);act.editPage=act.page(layout);act.settingsPage=act.page(layout);act.foldersPage=act.page(layout);act.folderPage=act.page(layout);act.trashPage=act.page(layout);
         int hour=java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
         TextView greet=new TextView(act);greet.setText(hour<12?"Buenos días":hour<19?"Buenas tardes":"Buenas noches");
         greet.setTextSize(15);greet.setTextColor(StudioUi.MUTED);greet.setPadding(act.dp(2),act.dp(8),0,0);act.homePage.addView(greet);

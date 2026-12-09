@@ -79,7 +79,7 @@ final class EditorialProject {
     /** Deletes the Word ("full") or the folleto ("brief") with its edits; the transcription stays for "Rehacer". */
     void clearOutput(String output) throws Exception {
         // The Word or folleto deleted is kept in "Papelera y versiones" first.
-        if (!History.keep(context, context.getFilesDir(), "editorial/" + folder.getName() + "/project.json", "eliminado"))
+        if (!History.keep(context, context.getFilesDir(), "editorial/" + folder.getName() + "/project.json", "brief".equals(output) ? "eliminado-folleto" : "eliminado-word"))
             throw new IOException("No se pudo respaldar el documento. No se modificó.");
         // The text being replaced stays among this class's versions (the last five), to go back to it from the screen.
         String kind = "brief".equals(output) ? "brief" : "full";
