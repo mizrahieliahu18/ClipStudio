@@ -81,9 +81,10 @@ final class MainLayout {
         act.homePage.addView(heroCard(),new LinearLayout.LayoutParams(-1,-2));
         // Quick actions: small, equal, quiet.
         LinearLayout quick=new LinearLayout(act);quick.setPadding(0,act.dp(12),0,0);quick.setBaselineAligned(false);
-        quick.addView(quickAction(R.drawable.ic_clip,"Solo clips",()->{act.setPlan(true,false,false,false);act.showPage(act.createPage);}),quickParams(0));
-        quick.addView(quickAction(R.drawable.ic_doc,"Solo Word",act::openEditorial),quickParams(1));
-        quick.addView(quickAction(R.drawable.ic_tab_projects,"Proyectos",act::showFolders),quickParams(2));
+        quick.addView(quickAction(R.drawable.ic_clip,"Clips",()->{act.setPlan(true,false,false,false);act.showPage(act.createPage);}),quickParams(0));
+        quick.addView(quickAction(R.drawable.ic_doc,"Word y folleto",act::openEditorial),quickParams(1));
+        quick.addView(quickAction(R.drawable.ic_translate,"Traducir",()->{if(!act.working)TranslateSheet.show(act);}),quickParams(2));
+        quick.addView(quickAction(R.drawable.ic_tab_projects,"Proyectos",act::showFolders),quickParams(3));
         act.homePage.addView(quick,new LinearLayout.LayoutParams(-1,-2));
         // "Pendiente": one quiet group that only appears when something waits for you.
         act.pendingLabel=act.homeLabel("Pendiente");act.homePage.addView(act.pendingLabel);
@@ -170,8 +171,29 @@ final class MainLayout {
         act.wantClips=new CheckBox(act);act.wantMp4=new CheckBox(act);act.wantWord=new CheckBox(act);act.wantBrief=new CheckBox(act);
         StudioUi.check(plan,"Clips","Los mejores momentos, en vertical y con subtítulos.",act.wantClips,false);
         StudioUi.check(plan,"Guardar los clips en MP4","Listos en tu Galería para compartir.",act.wantMp4,true);
-        StudioUi.check(plan,"Word de la clase","La clase completa, escrita y ordenada.",act.wantWord,false);
-        StudioUi.check(plan,"Folleto semanal","Versión para imprimir, con tu diseño.",act.wantBrief,false);
+        // Word and folleto are one choice: tick it, then pick Word, Folleto or Ambos. (wantWord and wantBrief stay as
+        // the two switches the rest of the app reads; they are just not shown on their own.)
+        CheckBox written=new CheckBox(act);
+        StudioUi.check(plan,"Word y folleto","La clase escrita: el Word completo, el folleto para imprimir, o ambos.",written,false);
+        final String[] kinds={"Word","Folleto","Ambos"};
+        StudioUi.item(plan,"Qué escribir","",()->{
+            int now=act.wantWord.isChecked()&&act.wantBrief.isChecked()?2:act.wantBrief.isChecked()?1:0;
+            new Sheet(act).setTitle("Qué escribir").setChoices(3,now).setItems(kinds,(d,w)->{
+                act.getSharedPreferences("wizard",act.MODE_PRIVATE).edit().putInt("writtenKind",w).apply();
+                act.wantWord.setChecked(w!=1);act.wantBrief.setChecked(w!=0);}).show();});
+        final LinearLayout writtenRow=(LinearLayout)plan.getChildAt(plan.getChildCount()-1);
+        final boolean[] syncing={false};
+        Runnable paintWritten=()->{
+            boolean any=act.wantWord.isChecked()||act.wantBrief.isChecked();
+            syncing[0]=true;written.setChecked(any);syncing[0]=false;
+            writtenRow.setVisibility(any?android.view.View.VISIBLE:android.view.View.GONE);
+            StudioUi.rowDetailIn(writtenRow,act.wantWord.isChecked()&&act.wantBrief.isChecked()?"Ambos":act.wantBrief.isChecked()?"Folleto":"Word");};
+        written.setOnCheckedChangeListener((v,on)->{
+            if(syncing[0])return;
+            if(!on){act.wantWord.setChecked(false);act.wantBrief.setChecked(false);return;}
+            int w=act.getSharedPreferences("wizard",act.MODE_PRIVATE).getInt("writtenKind",2);
+            act.wantWord.setChecked(w!=1);act.wantBrief.setChecked(w!=0);});
+        act.paintWritten=paintWritten;
         // Which saved folleto design this class uses.
         StudioUi.item(plan,"Diseño del folleto","",()->{
             java.util.List<String[]> designs=BookletDesign.list(act);CharSequence[] items=new CharSequence[designs.size()+1];
@@ -220,8 +242,10 @@ final class MainLayout {
             act.planAll.setText(every?"Desmarcar todo":"Marcar todo");
             if(act.createButton!=null)act.createButton.setText(act.planLabel());
             act.paintPlanDesign();
+            if(act.paintWritten!=null)act.paintWritten.run();
             if(act.planBuilt)act.saveWizard();};
         for(CheckBox b:new CheckBox[]{act.wantClips,act.wantMp4,act.wantWord,act.wantBrief})b.setOnCheckedChangeListener(planChanged);
+        act.paintWritten.run();
         Button go=new Button(act);go.setText("Empezar");StudioUi.button(go,true);go.setOnClickListener(v->{if(!act.working)act.generateAutomatic();});
         LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,act.dp(56));gp.topMargin=act.dp(20);act.createPage.addView(go,gp);act.controls.add(go);act.createButton=go;
         act.planFromBits(act.getSharedPreferences("wizard",act.MODE_PRIVATE).getInt("plan",15));
@@ -282,7 +306,6 @@ final class MainLayout {
         StudioUi.item(word,"Estilo editorial","…",act::editWritingStyle);
         act.styleRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);act.paintStyleRow();
         StudioUi.item(word,"Diseño del folleto","Logo, fondo, márgenes, hoja y letra.",()->BookletEditor.open(act));
-        StudioUi.item(word,"Traducir un libro","Un Word en hebreo, traducido al español página por página con tu estilo y tu diccionario.",()->TranslateSheet.show(act));
 
         LinearLayout downloads=StudioUi.section(act.settingsPage,"Descargas",null);
         Switch mobile=new Switch(act);mobile.setChecked(NetworkGate.mobileAllowed(act));

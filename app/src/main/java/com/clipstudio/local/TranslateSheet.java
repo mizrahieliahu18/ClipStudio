@@ -45,8 +45,20 @@ final class TranslateSheet {
         }
         ScrollView scroll = new ScrollView(a); scroll.addView(box);
         sheet[0] = new Sheet(a).setTitle("Traducir un libro (hebreo → español)").setView(scroll)
-                .setPositiveButton("Subir un Word", (d, w) -> pick(a)).setNegativeButton("Cerrar", null);
+                .setPositiveButton("Subir un Word", (d, w) -> pick(a)).setNeutralButton("Mis instrucciones", (d, w) -> instructions(a)).setNegativeButton("Cerrar", null);
         sheet[0].show();
+    }
+
+    /** "Mis instrucciones": his own way of translating, written once; every page follows it first. */
+    static void instructions(MainActivity a) {
+        android.widget.EditText field = StudioUi.edit(a);
+        field.setText(BookTranslation.instructions(a));
+        field.setHint("Ejemplo: traduce \"Hakadosh Baruj Hu\" como Hashem; usa tú y no usted; no traduzcas los títulos de los capítulos…");
+        field.setMinLines(8); field.setGravity(android.view.Gravity.TOP);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        new Sheet(a).setTitle("Mis instrucciones para traducir").setMessage("Pega aquí tu prompt o escribe cómo traduces. Se envía primero con cada página y tiene prioridad.")
+                .setView(field).setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", (d, w) -> { BookTranslation.setInstructions(a, field.getText().toString()); a.note("Instrucciones guardadas."); }).show();
     }
 
     static void pick(MainActivity a) {

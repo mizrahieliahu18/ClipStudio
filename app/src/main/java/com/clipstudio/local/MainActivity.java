@@ -261,6 +261,8 @@ public class MainActivity extends Activity {
     LinearLayout planDesignRow;
     String chosenDesign(){return home.chosenDesign();}
     void paintPlanDesign(){home.paintPlanDesign();}
+    /** Shows the single "Word y folleto" choice from the two switches behind it. */
+    Runnable paintWritten;
     int planBits(){return home.planBits();}
     void planFromBits(int b){home.planFromBits(b);}
     void setPlan(boolean clips,boolean mp4,boolean word,boolean brief){home.setPlan(clips,mp4,word,brief);}

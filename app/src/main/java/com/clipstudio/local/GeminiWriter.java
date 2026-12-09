@@ -76,9 +76,29 @@ final class GeminiWriter {
         return generate(key, prompt);
     }
 
+    /**
+     * A second reader for a translated page: Gemma (same key, its own free allowance, so Gemini's is not spent)
+     * compares the Hebrew with the Spanish and lists only what is missing, added or changed in meaning.
+     * Returns null when the page is faithful, or the problems in a few words.
+     */
+    static String reviewTranslation(String key, String hebrew, String spanish) {
+        try {
+            String prompt = "Compara esta página en hebreo con su traducción al español. No corrijas el estilo. Responde SOLO \"OK\" si la traducción "
+                    + "contiene todas las ideas, nombres, fuentes y números del original sin agregar nada. Si no, responde en una o dos líneas qué falta, "
+                    + "qué se agregó o qué cambió de sentido.\n\nHEBREO:\n" + hebrew + "\n\nESPAÑOL:\n" + spanish;
+            if (prompt.length() > GEMMA_MAX_CHARS) return null;
+            String r = call(key, GEMMA, prompt, 400).trim();
+            return r.isEmpty() || r.toUpperCase(java.util.Locale.ROOT).startsWith("OK") ? null : r;
+        } catch (Exception e) { return null; }
+    }
+
     /** One page of a Hebrew book, translated into Spanish in his editorial voice, then the terms it used. */
     static String translatePage(String key, String hebrew, String glossary, String dictionary, String style, String before) throws Exception {
-        String prompt = "Eres traductor editorial profesional de libros de Torá del hebreo al español. Traduce COMPLETA esta página: "
+        return translatePage(key, hebrew, glossary, dictionary, style, before, "");
+    }
+    static String translatePage(String key, String hebrew, String glossary, String dictionary, String style, String before, String mine) throws Exception {
+        String prompt = (mine == null || mine.trim().isEmpty() ? "" : "INSTRUCCIONES DEL TRADUCTOR (tienen prioridad sobre las siguientes):\n" + mine.trim() + "\n\n")
+                + "Eres traductor editorial profesional de libros de Torá del hebreo al español. Traduce COMPLETA esta página: "
                 + "cada oración, en su orden, sin resumir, sin omitir y sin agregar nada (ni explicaciones, ni notas, ni títulos que no estén). "
                 + "Español natural, cálido y profesional, mexicano o latinoamericano; no literal, pero fiel al sentido exacto. "
                 + "Términos hebreos en la fonética del lector (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá...), en *cursiva* cuando son palabras hebreas transliteradas. "

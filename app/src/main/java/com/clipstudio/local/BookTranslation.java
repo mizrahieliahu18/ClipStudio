@@ -31,6 +31,10 @@ final class BookTranslation {
         this.folder = folder; this.state = state; this.file = new AtomicFile(new File(folder, "book.json"));
     }
 
+    /** His own instructions for translating (Traducir › Instrucciones), sent first with every page. */
+    static String instructions(Context c) { return c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("instructions", ""); }
+    static void setInstructions(Context c, String text) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("instructions", text).apply(); }
+
     static File root(Context c) { File r = new File(c.getFilesDir(), "translations"); r.mkdirs(); return r; }
 
     /** A new book from the text of a Word: split into pages of about 2,500 letters at paragraph ends. */
@@ -91,12 +95,14 @@ final class BookTranslation {
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
             status.set("Traduciendo página " + (i + 1) + " de " + pages.length() + " (" + (100 * i / pages.length()) + "%)");
             String before = i == 0 ? "" : last(done.getString(i - 1));
-            String answer = GeminiWriter.translatePage(key, pages.getString(i), glossaryText(glossary), rules, style, before);
+            String answer = GeminiWriter.translatePage(key, pages.getString(i), glossaryText(glossary), rules, style, before, instructions(c));
             String[] split = splitGlossary(answer);
             String page = EditorialProtocol.typography(split[0].trim());
             if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
             mergeGlossary(glossary, split[1]);
             String problem = check(pages.getString(i), page);
+            // Second reader (Gemma, its own free allowance): meaning lost or added, which a count cannot see.
+            if (problem == null) { status.set("Revisando la página " + (i + 1) + " contra el hebreo…"); problem = GeminiWriter.reviewTranslation(key, pages.getString(i), page); }
             if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
             done.put(page);
             save();
