@@ -264,6 +264,8 @@ public final class EditorialActivity extends Activity {
         // Other tools, each with a line that says what it does.
         LinearLayout tools = StudioUi.section(layout, "Más herramientas", null);
         StudioUi.item(tools, "Ver lo que se dijo", "La transcripción tal cual, sin redactar.", () -> { if (!working) showTranscript(); });
+        StudioUi.item(tools, "Revisar dudas", "Solo los momentos donde los dos oídos escucharon distinto: los oyes y los corriges con un toque.", () -> { if (!working) ReviewSheet.show(this, project, () ->
+                Popup.show(this, true, "¿Rehago el " + what() + "?", "Con tus correcciones ya puestas en la transcripción.", "Rehacer", () -> redo(null, null, -1), "Después", () -> { }))); });
         StudioUi.item(tools, "Comprobar fidelidad", "Cada parte de la clase: si quedó en el documento y cómo se redactó frente a lo que se dijo.", () -> { if (!working) reviewSections(); });
         StudioUi.item(tools, "Guardar la transcripción en Word", "Lo que se dijo, sin redactar, en un archivo .docx.", () -> { if (!working) exportSource(); });
         StudioUi.item(tools, "Hacer clips de esta clase", "Busca los mejores momentos para Shorts y Reels.", () -> { if (!working) sendToClips(); });
