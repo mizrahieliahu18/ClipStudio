@@ -76,6 +76,21 @@ final class GeminiWriter {
         return generate(key, prompt);
     }
 
+    /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
+    static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before) throws Exception {
+        String prompt = EditorialProtocol.RULES
+                + "\nESTA ES LA SECCIÓN " + (index + 1) + " DE " + total + " DE LA CLASE. Redacta SOLO lo que dice este fragmento, completo y en su orden. "
+                + "No agregues nada que no esté en él: ni historias, ni personas, ni fuentes, ni conclusiones de otras partes. "
+                + (index == 0 ? "" : "No pongas introducción: continúa el capítulo. ")
+                + (index + 1 == total ? "" : "No cierres el capítulo ni pongas conclusión: sigue otra sección. ")
+                + "\nDiccionario de grafía (no fuente de hechos):\n" + (dictionary == null ? "" : dictionary)
+                + "\nPreferencias de estilo, subordinadas al protocolo (no son fuente de hechos): " + (style == null ? "" : style)
+                + "\nTítulo de la clase: " + (title == null ? "" : title)
+                + (before == null || before.isEmpty() ? "" : "\nÚltimo párrafo ya redactado (solo para continuar con naturalidad; no lo repitas):\n" + before)
+                + "\n\nFRAGMENTO DE LA TRANSCRIPCIÓN:\n" + stretch;
+        return EditorialProtocol.checked(generate(key, prompt), FINISH.get());
+    }
+
     /** How the text may be marked: the Word turns *x* into italics; nothing else should appear as symbols. */
     static final String FORMAT = "- Formato: solo '## ' para subtítulos y *asteriscos* para cursiva de palabras en hebreo transliterado (*Tov*). "
             + "No uses ###, negritas, listas con guiones ni otros símbolos. Comillas siempre “ ”, nunca « ».\n"

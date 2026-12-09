@@ -42,6 +42,9 @@ final class WritingStyle {
     }
     /** Examples are approved reference style only, never additional source material. */
     static String editorialHints(Context c) {
+        // Only written rules reach Gemini. The pasted examples and the notes from other classes held real stories,
+        // and Gemini carried one of them into a class where it was never said: they stay here for reference only.
+        if (true) return get(c);
         StringBuilder b = new StringBuilder(get(c));
         if (learns(c)) b.append("\nUsa las notas anteriores SOLO como preferencias generales de redacción. No copies hechos, nombres, fuentes ni relatos de otra clase.\n").append(WordFeedback.hints(c));
         if (!examples(c).trim().isEmpty()) b.append("\nEJEMPLOS APROBADOS DE ESTILO (solo ritmo, tono, estructura y forma; prohibido trasladar sus hechos, citas o enseñanzas):\n")

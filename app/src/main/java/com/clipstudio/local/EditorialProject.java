@@ -687,7 +687,8 @@ final class EditorialProject {
             state.put("review" + what, new org.json.JSONObject().put("added", missing.length()).put("dropped", dropped)
                     .put("complete", !GeminiWriter.cutShort())
                     .put("invented", invented == null ? new JSONArray() : invented));
-            if (missing.length() == 0) return doc;
+            // What may be missing is only reported (Comprobar fidelidad); it is never written into the document by itself.
+            if (true) return doc;
             status.set("Agregando " + missing.length() + (missing.length() == 1 ? " parte que faltaba" : " partes que faltaban") + " al " + what + "…");
             return clean(insertMissing(doc, missing));
         } catch (java.util.concurrent.CancellationException e) { throw e;
@@ -697,74 +698,66 @@ final class EditorialProject {
             return doc; }
     }
     /** Three durable roles: map the original, write with the original and map, audit against both. */
+    /**
+     * The Word, section by section. Gemini only ever sees one stretch of the class (about ten minutes) and writes that
+     * stretch: with nothing else in front of it, it has nowhere to take a story from that wasn't said. Each finished
+     * section is kept, so a pause or an error resumes at the next one. Then every paragraph is checked against its own
+     * stretch: one whose words were not said there is marked red (!!) for the user to look at; nothing is added or
+     * removed by itself.
+     */
     private String draftSpanishWord(String key, String source, YouTubeEngine.Status status) throws Exception {
         try {
             String style = WritingStyle.editorialHints(context), title = state.optString("title"), dictionary = glossary();
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(("editorial-v2\n" + source + "\n" + style + "\n" + title + "\n" + dictionary).getBytes(StandardCharsets.UTF_8));
+            JSONArray blocks = state.getJSONArray("blocks");
+            java.util.List<String> parts = new java.util.ArrayList<>();
+            StringBuilder cur = new StringBuilder();
+            for (int i = 0; i < blocks.length(); i++) {
+                String t = STAMP.matcher(blocks.getJSONObject(i).optString("raw")).replaceAll("").trim();
+                if (t.isEmpty()) continue;
+                if (cur.length() > 0 && cur.length() + t.length() > SECTION_CHARS) { parts.add(cur.toString()); cur.setLength(0); }
+                cur.append(t).append("\n\n");
+            }
+            if (cur.length() > 0) parts.add(cur.toString());
+            if (parts.isEmpty()) throw new IOException("La transcripción está vacía.");
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(("sections-v1\n" + source + "\n" + style + "\n" + title + "\n" + dictionary).getBytes(StandardCharsets.UTF_8));
             StringBuilder fingerprint = new StringBuilder();
             for (byte b : digest) fingerprint.append(String.format(Locale.ROOT, "%02x", b & 255));
             JSONObject work = state.optJSONObject("editorialWork");
             if (work == null || !fingerprint.toString().equals(work.optString("fingerprint"))) {
-                work = new JSONObject().put("fingerprint", fingerprint.toString());
-                state.put("editorialWork", work);
-                save();
+                work = new JSONObject().put("fingerprint", fingerprint.toString()).put("sections", new JSONArray());
+                state.put("editorialWork", work); save();
             }
-            JSONArray input = new JSONArray(), blocks = state.getJSONArray("blocks");
-            for (int i = 0; i < blocks.length(); i++) {
-                JSONObject b = blocks.getJSONObject(i);
-                input.put(new JSONObject().put("id", i + 1).put("text", STAMP.matcher(b.optString("raw")).replaceAll("").trim()));
+            JSONArray done = work.optJSONArray("sections");
+            if (done == null) { done = new JSONArray(); work.put("sections", done); }
+            for (int i = done.length(); i < parts.size(); i++) {
+                final int n = i;
+                final String before = i == 0 ? "" : lastParagraph(done.getString(i - 1));
+                String piece = EditorialProtocol.typography(clean(ticking(status, "Redactando sección " + (i + 1) + " de " + parts.size(),
+                        Math.round(parts.get(i).length() * .8f),
+                        () -> GeminiWriter.section(key, parts.get(n), dictionary, style, title, n, parts.size(), before))));
+                if (piece.trim().isEmpty()) throw new IOException("La sección " + (i + 1) + " quedó vacía.");
+                done.put(piece); save();
             }
-            JSONObject map = work.optJSONObject("map");
-            if (map == null) {
-                String step = "1 de 3 · Analizando todas las enseñanzas…";
-                status.set(step);
-                GeminiWriter.PROGRESS.set(chars -> status.set(step));
-                try { map = GeminiWriter.analyzeWord(key, input); } finally { GeminiWriter.PROGRESS.remove(); }
-                validateMap(input, map);
-                work.put("map", map); save();
-            } else validateMap(input, map);
-            final String plan = map.toString();
-            String doc = work.optString("draft");
-            if (doc.trim().isEmpty()) {
-                doc = EditorialProtocol.typography(clean(ticking(status, "2 de 3 · Redactando el capítulo", Math.round(source.length() * .8f),
-                        () -> GeminiWriter.full(key, source, dictionary, style, title, language(), plan))));
-                if (doc.trim().isEmpty()) throw new IOException("La redacción quedó vacía.");
-                work.put("draft", doc); save();
-            }
-            status.set("3 de 3 · Comprobando la fidelidad editorial…");
-            String marked = completedWord(key, source, doc, plan, status);
-            JSONObject review = state.optJSONObject("reviewWord");
-            if (review == null || !review.optBoolean("complete")) {
-                save(); throw new EditorialProtocol.IncompleteException("la auditoría no terminó");
-            }
-            // One conditional correction round, never regenerate the whole chapter.
-            // Keep the first audited version if any edit or its re-audit is uncertain.
-            if (!review.optBoolean("verified") && review.optJSONArray("doubts") != null
-                    && review.getJSONArray("doubts").length() == 0
-                    && (review.getJSONArray("missing").length() > 0 || review.getJSONArray("invented").length() > 0)) {
-                JSONObject previous = new JSONObject(review.toString());
-                try {
-                    String step = "Corrigiendo únicamente los fragmentos señalados…";
-                    status.set(step);
-                    JSONObject edits;
-                    GeminiWriter.PROGRESS.set(chars -> status.set(step));
-                    try { edits = GeminiWriter.repairWord(key, source, doc, plan, previous); } finally { GeminiWriter.PROGRESS.remove(); }
-                    String candidate = applyEditorialEdits(doc, source, previous, edits.getJSONArray("changes"));
-                    if (candidate != null && !candidate.equals(doc)) {
-                        String fixed = completedWord(key, source, candidate, plan, status);
-                        JSONObject checked = state.optJSONObject("reviewWord");
-                        if (checked != null && checked.optBoolean("verified") && EditorialProtocol.redParagraphs(fixed).isEmpty()) {
-                            checked.put("corrected", true); return fixed;
-                        }
-                    }
-                } catch (java.util.concurrent.CancellationException ex) { throw ex; }
-                catch (InterruptedIOException ex) { throw ex; }
-                catch (Exception ex) {
-                    if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+            status.set("Comprobando cada párrafo con la clase…");
+            StringBuilder doc = new StringBuilder();
+            int flagged = 0, paragraphs = 0;
+            for (int i = 0; i < parts.size(); i++) {
+                for (String para : done.getString(i).split("\\n")) {
+                    String s = para.trim();
+                    if (s.isEmpty()) { doc.append("\n"); continue; }
+                    if (s.startsWith("## ") || s.startsWith("!! ") || s.startsWith("+") || s.split("\\s+").length < 12) { doc.append(s).append("\n"); continue; }
+                    paragraphs++;
+                    // Checked against its own stretch and the ones beside it (a sentence can close the last thought).
+                    String near = (i > 0 ? parts.get(i - 1) : "") + parts.get(i) + (i + 1 < parts.size() ? parts.get(i + 1) : "");
+                    if (said(s, near, .45)) doc.append(s).append("\n");
+                    else { doc.append("!! ").append(s).append("\n"); flagged++; }
                 }
-                state.put("reviewWord", previous);
+                doc.append("\n");
             }
-            return marked;
+            state.put("reviewWord", new JSONObject().put("complete", true).put("verified", flagged == 0)
+                    .put("sections", parts.size()).put("paragraphs", paragraphs).put("flagged", flagged)
+                    .put("missing", new JSONArray()).put("invented", new JSONArray()));
+            return doc.toString().replaceAll("\n{3,}", "\n\n").trim();
         } catch (java.util.concurrent.CancellationException ex) { throw ex; }
         catch (InterruptedIOException ex) { throw ex; }
         catch (EditorialProtocol.IncompleteException ex) { throw ex; }
@@ -772,6 +765,13 @@ final class EditorialProject {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
             throw new EditorialProtocol.IncompleteException(String.valueOf(ex.getMessage()));
         }
+    }
+    /** About ten minutes of speech: short enough that Gemini keeps to it, long enough to keep a story whole. */
+    static final int SECTION_CHARS = 9000;
+    private static String lastParagraph(String text) {
+        String[] p = text.trim().split("\\n+");
+        for (int i = p.length - 1; i >= 0; i--) { String s = p[i].trim(); if (!s.isEmpty() && !s.startsWith("## ")) return s.replaceFirst("^!! ", ""); }
+        return "";
     }
 
     /** Every original block must be represented; evidence must belong to that same block. */
@@ -913,7 +913,9 @@ final class EditorialProject {
      *  endings that change when the text is written up). */
     /** Set by ticking() when Gemini's answer came back cut; read where the document is finished. */
     static final ThreadLocal<String> WAS_CUT = new ThreadLocal<>();
-    static boolean said(String text, String source) {
+    static boolean said(String text, String source) { return said(text, source, .6); }
+    /** A rewritten paragraph keeps fewer of the spoken words (synonyms, connectors), so its bar is lower. */
+    static boolean said(String text, String source, double share) {
         java.util.Set<String> heard = new java.util.HashSet<>();
         for (String w : source.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) if (w.length() >= 4) heard.add(w.substring(0, Math.min(5, w.length())));
         int words = 0, found = 0;
@@ -921,7 +923,7 @@ final class EditorialProject {
             if (w.length() < 4) continue;
             words++; if (heard.contains(w.substring(0, Math.min(5, w.length())))) found++;
         }
-        return words > 0 && found >= Math.ceil(words * .6);
+        return words > 0 && found >= Math.ceil(words * share);
     }
     /** Each missing paragraph after the one whose first words Gemini named; unmatched ones at the end of the text. */
     static String insertMissing(String doc, JSONArray missing) {

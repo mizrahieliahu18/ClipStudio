@@ -127,7 +127,7 @@ final class SettingsSheets {
             mine.setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);};
         own.setOnCheckedChangeListener((b,c)->{paint.run();if(c)text.requestFocus();});
         paint.run();
-        TextView sampleLabel=new TextView(a);sampleLabel.setText("Ejemplos aprobados de tus libros");sampleLabel.setTextSize(13);
+        TextView sampleLabel=new TextView(a);sampleLabel.setText("Ejemplos de tus libros (solo de referencia: Gemini no los recibe, porque copiaba sus historias)");sampleLabel.setTextSize(13);
         sampleLabel.setTextColor(StudioUi.MUTED);sampleLabel.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,18),0,StudioUi.dp(a,8));form.addView(sampleLabel);
         EditText examples=StudioUi.edit(a);examples.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         examples.setMinLines(5);examples.setGravity(Gravity.TOP);examples.setText(WritingStyle.examples(a));StudioUi.field(examples);
