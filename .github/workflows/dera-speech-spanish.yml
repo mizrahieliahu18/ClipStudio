@@ -1,0 +1,56 @@
+name: DERA Speech Spanish only
+on:
+  push:
+    branches: [research/dera-ai]
+    paths: ['.github/workflows/dera-speech-spanish.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  spanish:
+    if: github.repository_visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      OMP_NUM_THREADS: '4'
+      OPENBLAS_NUM_THREADS: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install numpy==2.2.6 scipy==1.15.3 soundfile==0.13.1 pyarrow==20.0.0 huggingface_hub==0.34.4
+      - name: Spanish-only random-init training
+        run: |
+          python dera-ai/speech/human/acoustic_v2.py
+          python dera-ai/speech/human/train_v2.py --spanish-only --train 1600 --epochs 12 --out "$RUNNER_TEMP/dera-es"
+      - name: Verify report and checkpoints contain no Hebrew alphabet or corpus
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, torch
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"dera-es"
+          report=json.loads((root/"report.json").read_text())
+          assert report["languages"]==["es_419"]
+          assert all(m["language"]=="es_419" for m in report["metadata"])
+          assert not any(0x0590<=ord(c)<=0x05ff for c in report["alphabet"])
+          for filename in ("best.pt","last.pt"):
+              state=torch.load(root/filename,map_location="cpu",weights_only=True)
+              assert state["alphabet"]==report["alphabet"]
+              assert state["weights"]["head.weight"].shape[0]==len(state["alphabet"])+1
+              assert all(m["language"]=="es_419" for m in state["metadata"])
+          print("Spanish-only corpus and output checks passed")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dera-speech-spanish
+          path: ${{ runner.temp }}/dera-es/
+          retention-days: 30
+          if-no-files-found: warn
