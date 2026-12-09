@@ -36,7 +36,7 @@ final class SoundAlike {
 
     /** Known terms that are commonly misheard, beyond the built-in and dictionary ones. */
     private static final String[] EXTRA = {"Jutz Laaretz", "Herzl", "Eretz Israel", "Moray Verabotay", "Bet Hamidrash", "Kal Vajomer",
-            "Gzerá Shavá", "Sheker", "Naví Sheker", "Yimaj Shemó", "Shemó", "Moshé Rabenu", "Mitzvot", "Mitzvá", "Tzadik", "Tzadikim", "Rashá", "Reshaim", "Am Israel", "Klal Israel", "Yeshivot", "Yeshivá"};
+            "Gzerá Shavá", "Sheker", "Naví Sheker", "Yimaj Shemó", "Shemó", "Moshé Rabenu", "Goyim", "Jajamim", "Yeshu", "Mitzvot", "Mitzvá", "Tzadik", "Tzadikim", "Rashá", "Reshaim", "Am Israel", "Klal Israel", "Yeshivot", "Yeshivá"};
 
     private static final class Term { final String text, key; final int words; Term(String t, String k, int w) { text = t; key = k; words = w; } }
 
@@ -134,7 +134,9 @@ final class SoundAlike {
                     String w = text.substring(spans.get(k)[0], spans.get(k)[1]);
                     window.append(w).append(' ');
                     if (w.length() >= 4 && !isSpanish(w)) foreign = true;
-                    if (w.length() < 4) allLong = false;
+                    // A short word inside the window is fine ("Mosher a Venus" → "Moshé Rabenu"); at its ends it is
+                    // a neighbour being swallowed ("minián y").
+                    if (w.length() < 4 && (k == i || k == i + n - 1)) allLong = false;
                 }
                 // At least one word has to be non-Spanish: real Spanish phrases are never "corrected".
                 if (!foreign) continue;
@@ -142,7 +144,7 @@ final class SoundAlike {
                 if (wk.length() < 5) continue;
                 List<Term> pool = terms.get(wk.charAt(0));
                 if (pool == null) continue;
-                int allowed = wk.length() >= 9 ? 2 : 1, best = allowed + 1;
+                int allowed = wk.length() >= 9 ? 2 : 1, best = allowed + 1, hitLen = 0;
                 for (Term t : pool) {
                     // One word heard as two ("Jutz Laaretz" → "Jutslares") is fine; swallowing a short word next to the
                     // term ("minián y", "Guemara de") is not.
@@ -152,7 +154,11 @@ final class SoundAlike {
                     String tk = t.key.startsWith("j") && !wk.startsWith("j") ? t.key.substring(1) : t.key;
                     if (tk.isEmpty() || tk.charAt(0) != wk.charAt(0)) continue;
                     int d = distance(wk, tk, allowed);
-                    if (d < best) { best = d; hit = t; }
+                    // Ties go to the term of the same length, then alphabetically: the same text always gives the
+                    // same result, whatever order the terms were loaded in.
+                    if (d < best || d == best && hit != null && (Math.abs(tk.length() - wk.length()) < Math.abs(hitLen - wk.length())
+                            || Math.abs(tk.length() - wk.length()) == Math.abs(hitLen - wk.length()) && t.text.compareTo(hit.text) < 0)) {
+                        best = d; hit = t; hitLen = tk.length(); }
                 }
                 if (hit != null) {
                     String original = window.toString().trim();

@@ -12,6 +12,8 @@ public class SoundAlikeChecks {
         assertEquals("En Jutz Laaretz éramos comunidad.", SoundAlike.apply("En Jutslares éramos comunidad.", ""));
         assertEquals("Su idea de Teodoro Herzl, de darle un Estado", SoundAlike.apply("Su idea de Teodoro Ersel, de darle un Estado", ""));
         assertEquals("David Hamelej dijo", SoundAlike.apply("David Amélez dijo", ""));
+        assertEquals("porque Moshé Rabenu sabía", SoundAlike.apply("porque Mosher a Venus sabía", ""));
+        assertEquals("nosotros los Yehudim", SoundAlike.apply("nosotros los Yehudín", ""));
         assertEquals("el Rab Obadiá Yosef", SoundAlike.apply("el Rab Ovadia Yosef", "Ovadia=Obadiá"));
     }
 
