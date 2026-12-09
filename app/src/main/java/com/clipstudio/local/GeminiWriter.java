@@ -582,7 +582,9 @@ final class GeminiWriter {
                         .put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))))
                 // Low temperature and a fixed seed: the same class comes out (nearly) the same each time, and
                 // there is little room for "creative" additions.
-                .put("generationConfig", new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.3).put("seed", 7));
+                .put("generationConfig", model.startsWith("gemini")
+                        ? new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.3).put("seed", 7)
+                        : new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.3));
         return callBody(key, model, body);
     }
 
