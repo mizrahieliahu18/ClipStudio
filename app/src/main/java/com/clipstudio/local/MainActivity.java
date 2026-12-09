@@ -804,6 +804,8 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==TranslateSheet.PICK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)TranslateSheet.picked(this,data.getData());return;}
+        if(request==TranslateSheet.SAVE){if(result==RESULT_OK&&data!=null&&data.getData()!=null)TranslateSheet.saveTo(this,data.getData());else TranslateSheet.pendingSave=null;return;}
         if(request==PICK_WORD_TO_LEARN){if(result==RESULT_OK&&data!=null&&data.getData()!=null)learnFrom(data.getData());return;}
         if(request==92){if(result==RESULT_OK&&data!=null)setCover(data.getData());return;}
         if(request==PICK_RECOVER){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&pendingRecover!=null){

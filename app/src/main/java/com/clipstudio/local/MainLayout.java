@@ -282,6 +282,7 @@ final class MainLayout {
         StudioUi.item(word,"Estilo editorial","…",act::editWritingStyle);
         act.styleRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);act.paintStyleRow();
         StudioUi.item(word,"Diseño del folleto","Logo, fondo, márgenes, hoja y letra.",()->BookletEditor.open(act));
+        StudioUi.item(word,"Traducir un libro","Un Word en hebreo, traducido al español página por página con tu estilo y tu diccionario.",()->TranslateSheet.show(act));
 
         LinearLayout downloads=StudioUi.section(act.settingsPage,"Descargas",null);
         Switch mobile=new Switch(act);mobile.setChecked(NetworkGate.mobileAllowed(act));

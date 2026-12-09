@@ -11,6 +11,7 @@ final class JobLabels {
             case "redo":return "Rehacer clip";
             case "export":return "Exportar clips";
             case "batch":return "Proyecto nuevo";
+            case "translate":return "Traducción";
             default:return "Clips";
         }
     }

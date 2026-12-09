@@ -76,6 +76,24 @@ final class GeminiWriter {
         return generate(key, prompt);
     }
 
+    /** One page of a Hebrew book, translated into Spanish in his editorial voice, then the terms it used. */
+    static String translatePage(String key, String hebrew, String glossary, String dictionary, String style, String before) throws Exception {
+        String prompt = "Eres traductor editorial profesional de libros de Torá del hebreo al español. Traduce COMPLETA esta página: "
+                + "cada oración, en su orden, sin resumir, sin omitir y sin agregar nada (ni explicaciones, ni notas, ni títulos que no estén). "
+                + "Español natural, cálido y profesional, mexicano o latinoamericano; no literal, pero fiel al sentido exacto. "
+                + "Términos hebreos en la fonética del lector (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá...), en *cursiva* cuando son palabras hebreas transliteradas. "
+                + "Fuentes entre corchetes en fonética y en español, por ejemplo [Shabat 88B] o [Bereshit 5, 7]. Conserva todos los números. "
+                + "Comillas dobles rectas para citas. No uses punto y coma, guiones ni rayas. Respeta los párrafos del original. "
+                + "\nGlosario del libro (usa EXACTAMENTE estas traducciones cuando aparezcan estos términos):\n" + (glossary == null ? "" : glossary)
+                + "\nDiccionario del lector (grafías):\n" + (dictionary == null ? "" : dictionary)
+                + "\nPreferencias de estilo: " + (style == null ? "" : style)
+                + (before == null || before.isEmpty() ? "" : "\nÚltimo párrafo ya traducido (solo para continuar con naturalidad; no lo repitas):\n" + before)
+                + "\n\nResponde con la traducción y, al final, una línea que empiece con GLOSARIO: con los términos hebreos importantes de esta página "
+                + "y cómo los tradujiste, así: término hebreo = traducción; término hebreo = traducción"
+                + "\n\nPÁGINA EN HEBREO:\n" + hebrew;
+        return EditorialProtocol.checked(generate(key, prompt), FINISH.get());
+    }
+
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
     static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before) throws Exception {
         String prompt = EditorialProtocol.RULES

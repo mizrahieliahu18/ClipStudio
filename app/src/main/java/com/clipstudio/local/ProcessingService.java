@@ -224,6 +224,14 @@ public final class ProcessingService extends Service {
                 message=n==1?"Clip rehecho: subtítulos nuevos y a tiempo.":n+" clips rehechos.";
                 kind="__done";
             }
+            // A Hebrew book translated page by page (Traducir un libro); each page is saved as soon as it is ready.
+            if(kind.equals("translate")){
+                BookTranslation book=BookTranslation.open(new java.io.File(d.getString("book")));
+                String dictionary=getSharedPreferences("MainActivity",MODE_PRIVATE).getString("dictionary","");
+                book.run(this,dictionary,this::status);
+                message="Traducción lista: "+book.title()+" ("+book.pages()+" páginas)";
+                kind="__done";
+            }
             // Spotify / Apple Podcasts: find the episode's original audio and keep it as a local file.
             String podcast=d.optString("podcast");
             if(!podcast.isEmpty()&&!new java.io.File(PodcastSource.folderFor(this,podcast),"episode.audio").isFile()){
