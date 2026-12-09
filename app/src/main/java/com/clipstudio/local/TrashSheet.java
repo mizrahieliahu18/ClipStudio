@@ -11,6 +11,29 @@ final class TrashSheet {
     private TrashSheet() { }
     static final String[] FILTERS={"Todo","Proyectos","Clips","Words","Folletos","Prompts"};
     private static String filter="Todo";
+    /** Choosing rows to delete for good: what is chosen ("g:" a project, "e:" one copy) and every row on screen. */
+    private static boolean selecting;
+    private static final java.util.Set<String> chosen=new java.util.HashSet<>();
+    private static void selectable(Activity a,android.view.View row,String key,java.util.List<String> keys){
+        keys.add(key);
+        if(!selecting)return;
+        Runnable paint=()->row.setForeground(chosen.contains(key)?StudioUi.shape(a,0x00000000,StudioUi.ACCENT,12):null);
+        paint.run();
+        row.setOnClickListener(v->{if(!chosen.remove(key))chosen.add(key);paint.run();});
+    }
+    /** Deletes for good: the copy (or every copy of a project, with its picture). */
+    private static void erase(Activity a,String key){
+        try{
+            if(key.startsWith("e:")){new java.io.File(key.substring(2)).delete();return;}
+            java.io.File g=new java.io.File(key.substring(2));
+            org.json.JSONObject o=new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(g.toPath()),java.nio.charset.StandardCharsets.UTF_8));
+            org.json.JSONArray files=o.optJSONArray("files");
+            java.io.File dir=g.getParentFile().getParentFile();
+            if(files!=null)for(int i=0;i<files.length();i++)new java.io.File(dir,files.optString(i)).delete();
+            if(o.has("cover"))new java.io.File(o.optString("cover")).delete();
+            g.delete();
+        }catch(Exception ignored){}
+    }
 
     /** What kind of thing a saved copy is, for the filter. */
     static String kindOf(History.Entry e){
@@ -25,7 +48,7 @@ final class TrashSheet {
         if(!(a instanceof MainActivity)){Snack.show(a,"Abre la papelera desde Ajustes.",null,null);return;}
         MainActivity act=(MainActivity)a;
         LinearLayout page=act.trashPage;page.removeAllViews();
-        page.addView(StudioUi.back(act,"Ajustes",()->act.showPage(act.settingsPage)));
+        page.addView(StudioUi.back(act,"Ajustes",()->{selecting=false;chosen.clear();act.showPage(act.settingsPage);}));
         TextView head=new TextView(act);head.setText("Papelera");head.setTextSize(24);head.setTextColor(StudioUi.TEXT);head.setTypeface(StudioUi.display(act));
         head.setPadding(act.dp(4),act.dp(6),0,act.dp(4));page.addView(head);
         TextView sub=new TextView(act);sub.setText("Lo que borras se guarda aquí 60 días. Toca uno para recuperarlo.");sub.setTextColor(StudioUi.MUTED);sub.setTextSize(13);
@@ -42,6 +65,23 @@ final class TrashSheet {
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.rightMargin=act.dp(8);chips.addView(c,cp);
         }
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.bottomMargin=act.dp(14);page.addView(hs,hp);
+        // Select (one, several or all) and delete for good.
+        final java.util.List<String> keys=new java.util.ArrayList<>();
+        LinearLayout tools=new LinearLayout(act);
+        java.util.function.BiFunction<String,Runnable,TextView> pill=(label,run)->{TextView t=new TextView(act);t.setText(label);t.setTextSize(14);t.setTextColor(StudioUi.TEXT);
+            t.setBackground(StudioUi.shape(act,StudioUi.SURFACE_HI,0,18));t.setPadding(act.dp(14),act.dp(8),act.dp(14),act.dp(8));t.setOnClickListener(v->run.run());StudioUi.pressable(t);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.rightMargin=act.dp(8);tools.addView(t,lp);return t;};
+        if(!selecting)pill.apply("Seleccionar",()->{selecting=true;chosen.clear();show(a,restored);});
+        else{
+            pill.apply("Todos",()->{if(chosen.containsAll(keys))chosen.clear();else chosen.addAll(keys);show(a,restored);});
+            TextView del=pill.apply("Eliminar",()->{
+                if(chosen.isEmpty()){Snack.show(a,"Toca lo que quieres eliminar.",null,null);return;}
+                new Sheet(a).setTitle("¿Eliminar definitivamente?").setMessage(chosen.size()+(chosen.size()==1?" elemento se borra":" elementos se borran")+" para siempre. No se puede deshacer.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(x,y)->{for(String k:chosen)erase(a,k);chosen.clear();selecting=false;Snack.show(a,"Eliminado.",null,null);show(a,restored);}).show();});
+            del.setTextColor(StudioUi.ALERT);
+            pill.apply("Cancelar",()->{selecting=false;chosen.clear();show(a,restored);});
+        }
+        LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.bottomMargin=act.dp(12);page.addView(tools,tp);
         LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);page.addView(box);
         java.util.List<History.Entry> all=History.all(a);
         final Sheet[] sheet=new Sheet[1];
@@ -72,6 +112,7 @@ final class TrashSheet {
                     try{ProjectFolders.bringBack(a,folder);History.restoreGroup(a,g);Snack.show(a,"Proyecto recuperado.",null,null);restored.run();again.run();}
                     catch(Exception ex){Snack.show(a,"No se pudo recuperar: "+ex.getMessage(),null,null);}}).show());
             StudioUi.pressable(pl);
+            selectable(a,pl,"g:"+g.optString("file"),keys);
             LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(a,8);box.addView(pl,rp);
         }
         for(History.Entry e:all){
@@ -102,6 +143,7 @@ final class TrashSheet {
                     catch(Exception ex){Snack.show(a,"No se pudo recuperar: "+ex.getMessage(),null,null);}}).show());
             line.addView(row,new LinearLayout.LayoutParams(0,-2,1));
             StudioUi.pressable(line);
+            selectable(a,line,"e:"+e.file.getPath(),keys);
             LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=StudioUi.dp(a,8);box.addView(line,rp);
         }
         if(box.getChildCount()==0){TextView none=new TextView(act);none.setText(filter.equals("Todo")?"La papelera está vacía.":"No hay "+filter.toLowerCase(java.util.Locale.ROOT)+" en la papelera.");
