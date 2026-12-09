@@ -75,7 +75,9 @@ final class CrossCheck {
                     out.add(keepPunct(ours, matchCase(stripPunct(ours), stripPunct(other)))); fixed++;
                     i = i2; j = j2; continue;
                 }
-                if ((oursForeign || otherForeign) && !stripPunct(ours).isEmpty()) doubts.add(new Doubt(start, stripPunct(ours), stripPunct(other)));
+                // Numbers are where engines slip most ("57" / "47", years, amounts): any disagreement on one is a doubt.
+                boolean numbers = ours.matches(".*\\d.*") || other.matches(".*\\d.*");
+                if ((oursForeign || otherForeign || numbers) && !stripPunct(ours).isEmpty()) doubts.add(new Doubt(start, stripPunct(ours), stripPunct(other)));
             }
             out.addAll(a.subList(i, i2));
             i = i2; j = j2;

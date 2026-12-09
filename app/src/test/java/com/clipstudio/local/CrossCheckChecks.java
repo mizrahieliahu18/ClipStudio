@@ -35,4 +35,9 @@ public class CrossCheckChecks {
         CrossCheck.Result r = CrossCheck.line("La Guemará dice que cuarenta días anunciaron", 10, 14, words(11, "La Guemará dice que cuarenta días anunciaron"), "");
         assertEquals(0, r.fixed); assertTrue(r.doubts.isEmpty());
     }
+    @Test public void numbersThatDisagreeAreDoubts() {
+        CrossCheck.Result r = CrossCheck.line("cada 57 horas un judío mata a otro", 10, 14, words(11, "cada 47 horas un judío mata a otro"), "");
+        assertEquals(1, r.doubts.size());
+        assertEquals("57", r.doubts.get(0).ours);
+    }
 }

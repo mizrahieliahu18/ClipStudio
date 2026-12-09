@@ -265,6 +265,7 @@ final class MainLayout {
 
         LinearLayout subs=StudioUi.section(act.settingsPage,"Subtítulos","Cómo se escucha la clase.");
         StudioUi.item(subs,"Diccionario de palabras","Enséñale cómo se escriben tus palabras.",act::editDictionary);
+        StudioUi.item(subs,"Aprender de un Word tuyo","Elige un Word que ya corregiste: la app toma de ahí cómo escribes tus términos.",act::learnFromWord);
 
         LinearLayout clipsGroup=StudioUi.section(act.settingsPage,"Clips","Cómo se eligen los momentos.");
         act.semanticSearch=new Switch(act);act.semanticSearch.setChecked(act.getPreferences(act.MODE_PRIVATE).getBoolean("semantic",true));

@@ -771,8 +771,40 @@ public class MainActivity extends Activity {
         try{if(captionStudio!=null)captionStudio.stop();}catch(Exception ignored){}
     }
 
+    static final int PICK_WORD_TO_LEARN=95;
+    /** Ajustes · "Aprender de un Word tuyo": picks a .docx he polished. */
+    void learnFromWord(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        try{startActivityForResult(i,PICK_WORD_TO_LEARN);}catch(Exception e){note("No se pudo abrir el selector de archivos.");}
+    }
+    private void learnFrom(Uri uri){
+        new Thread(()->{
+            try{
+                SoundAlike.load(getAssets().open("es_words.txt"));
+                LearnFromWord.loadCommon(getAssets().open("es_common.txt"));
+                String text;try(java.io.InputStream in=getContentResolver().openInputStream(uri)){text=LearnFromWord.text(in);}
+                java.util.List<String> terms=LearnFromWord.terms(text);
+                runOnUiThread(()->{
+                    if(terms.isEmpty()){note("No encontré términos nuevos en ese Word.");return;}
+                    StringBuilder list=new StringBuilder();
+                    for(int k=0;k<Math.min(40,terms.size());k++)list.append(k==0?"":", ").append(terms.get(k));
+                    if(terms.size()>40)list.append("…");
+                    new Sheet(this).setTitle("Aprendí "+terms.size()+(terms.size()==1?" término":" términos"))
+                        .setMessage(list+"\n\nSe guardan en tu diccionario: cuando se oigan mal, se escribirán así.")
+                        .setNegativeButton("Cancelar",null)
+                        .setPositiveButton("Guardar",(d,w)->{
+                            android.content.SharedPreferences p=getPreferences(MODE_PRIVATE);
+                            p.edit().putString("dictionary",LearnFromWord.merge(p.getString("dictionary",""),terms)).apply();
+                            note("Diccionario actualizado.");
+                        }).show();
+                });
+            }catch(Exception e){runOnUiThread(()->note("No se pudo leer el Word: "+e.getMessage()));}
+        }).start();
+    }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==PICK_WORD_TO_LEARN){if(result==RESULT_OK&&data!=null&&data.getData()!=null)learnFrom(data.getData());return;}
         if(request==92){if(result==RESULT_OK&&data!=null)setCover(data.getData());return;}
         if(request==PICK_RECOVER){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&pendingRecover!=null){
             try{getContentResolver().takePersistableUriPermission(data.getData(),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
