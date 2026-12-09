@@ -256,13 +256,21 @@ final class StudioUi {
             android.graphics.drawable.Drawable outer = c.getDrawable(R.drawable.wordmark_d_outer).mutate(), inner = c.getDrawable(R.drawable.wordmark_d_inner).mutate();
             outer.setTint(BRAND_LIGHT); inner.setTint(BRAND_MINT);
             android.graphics.drawable.LayerDrawable d = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{outer, inner});
-            float px = size * c.getResources().getDisplayMetrics().scaledDensity;
-            int h = Math.round(px * .74f), w = Math.round(h * 44f / 50f);
-            // It sat lower than the other letters: an empty strip under it lifts it onto the line.
-            int lift = Math.round(h * .12f);
-            android.graphics.drawable.InsetDrawable raised = new android.graphics.drawable.InsetDrawable(d, 0, 0, 0, lift);
-            raised.setBounds(0, 0, w, h + lift);
-            name.setSpan(new android.text.style.ImageSpan(raised, android.text.style.DynamicDrawableSpan.ALIGN_BASELINE), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            // Drawn exactly as tall as a capital letter of the font, standing on the line, with a small gap after it
+            // (it sat low and pressed against the "e").
+            name.setSpan(new android.text.style.ReplacementSpan() {
+                private final android.graphics.Rect cap = new android.graphics.Rect();
+                private int capHeight(android.graphics.Paint p) { p.getTextBounds("D", 0, 1, cap); return Math.max(1, cap.height()); }
+                @Override public int getSize(android.graphics.Paint p, CharSequence t, int start, int end, android.graphics.Paint.FontMetricsInt fm) {
+                    if (fm != null) p.getFontMetricsInt(fm);
+                    int h = capHeight(p); return Math.round(h * 44f / 50f + h * .14f);
+                }
+                @Override public void draw(android.graphics.Canvas cv, CharSequence t, int start, int end, float x, int top, int y, int bottom, android.graphics.Paint p) {
+                    int h = capHeight(p), w = Math.round(h * 44f / 50f);
+                    d.setBounds(Math.round(x), y - h, Math.round(x) + w, y);
+                    d.draw(cv);
+                }
+            }, 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         } catch (Exception ignored) { }
         view.setText(name);
         view.setTextSize(size);
