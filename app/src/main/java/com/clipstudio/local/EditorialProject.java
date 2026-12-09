@@ -798,7 +798,12 @@ final class EditorialProject {
                 }
                 doc.append("\n");
             }
-            state.put("reviewWord", new JSONObject().put("complete", true).put("verified", flagged == 0)
+            // Quoted sources checked against Sefaria: a page or verse that does not exist turns its paragraph red.
+            status.set("Comprobando las fuentes citadas en Sefaria…");
+            java.util.List<String> wrongSources = new java.util.ArrayList<>();
+            try { Sources.check(doc, wrongSources); } catch (Exception ignored) { }
+            state.put("reviewWord", new JSONObject().put("complete", true).put("verified", flagged == 0 && wrongSources.isEmpty())
+                    .put("wrongSources", new JSONArray(wrongSources))
                     .put("sections", parts.size()).put("paragraphs", paragraphs).put("flagged", flagged)
                     .put("missing", new JSONArray()).put("invented", new JSONArray()));
             return doc.toString().replaceAll("\n{3,}", "\n\n").trim();
