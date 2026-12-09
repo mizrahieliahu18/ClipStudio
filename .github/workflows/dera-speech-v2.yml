@@ -1,0 +1,40 @@
+name: DERA Speech contextual v2
+on:
+  push:
+    branches: [research/dera-ai]
+    paths: ['.github/workflows/dera-speech-v2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    if: github.repository_visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      OMP_NUM_THREADS: '4'
+      OPENBLAS_NUM_THREADS: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install numpy==2.2.6 scipy==1.15.3 soundfile==0.13.1 pyarrow==20.0.0 huggingface_hub==0.34.4
+      - name: Smoke test and human speech pilot
+        run: |
+          python dera-ai/speech/human/acoustic_v2.py
+          python dera-ai/speech/human/train_v2.py --train 800 --epochs 8 --out "$RUNNER_TEMP/dera-v2"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dera-speech-v2
+          path: ${{ runner.temp }}/dera-v2/
+          retention-days: 30
+          if-no-files-found: warn
