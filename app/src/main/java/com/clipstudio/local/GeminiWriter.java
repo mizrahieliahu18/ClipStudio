@@ -522,24 +522,35 @@ final class GeminiWriter {
     }
 
     private static String generate(String key, String prompt) throws Exception {
+        LAST_MODEL.remove();
         Exception last = null;
         for (String model : MODELS) {
             try { return call(key, model, prompt); }
             catch (Retry e) { if (last == null || !last.getMessage().startsWith("Límite de solicitudes")) last = e; }
         }
+        // Text work only (never listening): when every Gemini model is out of free use, Gemma, on the same key and
+        // with a much larger free allowance per day, writes it, so the job keeps going instead of waiting.
+        if (prompt.length() < GEMMA_MAX_CHARS) try { String r = call(key, GEMMA, prompt, 8192); LAST_MODEL.set(GEMMA); return r; }
+        catch (Exception e) { if (e instanceof java.io.InterruptedIOException) throw e; }
         throw last == null ? new java.io.IOException("Gemini no respondió") : last;
     }
+    static final String GEMMA = "gemma-3-27b-it";
+    /** Gemma's free use counts 15,000 tokens a minute: a prompt has to fit well inside that. */
+    static final int GEMMA_MAX_CHARS = 36000;
+    /** Which model wrote the last answer on this thread, when it was not Gemini. */
+    static final ThreadLocal<String> LAST_MODEL = new ThreadLocal<>();
 
     private static final class Retry extends java.io.IOException { Retry(String m) { super(m); } }
 
     /** Set by the caller on its own thread: gets how many characters Gemini has written so far (streamed answer). */
     static final ThreadLocal<java.util.function.IntConsumer> PROGRESS = new ThreadLocal<>();
 
-    private static String call(String key, String model, String prompt) throws Exception {
+    private static String call(String key, String model, String prompt) throws Exception { return call(key, model, prompt, 32768); }
+    private static String call(String key, String model, String prompt, int maxTokens) throws Exception {
         JSONObject body = new JSONObject()
                 .put("contents", new JSONArray().put(new JSONObject().put("role", "user")
                         .put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))))
-                .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
+                .put("generationConfig", new JSONObject().put("maxOutputTokens", maxTokens));
         return callBody(key, model, body);
     }
 
