@@ -29,7 +29,8 @@ public class LanguageChecks {
     @Test public void hebrewAlwaysUsesTheHebrewModel() {
         assertEquals(WhisperEngine.Model.HEBREW, WhisperEngine.Model.SMALL.forLanguage("he"));
         assertEquals(WhisperEngine.Model.TURBO, WhisperEngine.Model.TURBO.forLanguage("es"));
-        assertEquals(WhisperEngine.Model.SMALL, WhisperEngine.Model.HEBREW.forLanguage("en"));
+        assertEquals(WhisperEngine.Model.TURBO, WhisperEngine.Model.HEBREW.forLanguage("en"));
+        assertEquals(WhisperEngine.Model.TURBO, WhisperEngine.Model.SMALL.forLanguage("es"));
     }
 
     @Test public void languageNamesForPrompts() {
