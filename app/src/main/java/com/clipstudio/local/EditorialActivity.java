@@ -269,6 +269,7 @@ public final class EditorialActivity extends Activity {
         StudioUi.item(tools, "Revisar dudas", "Solo los momentos donde los dos oídos escucharon distinto: los oyes y los corriges con un toque.", () -> { if (!working) ReviewSheet.show(this, project, () ->
                 Popup.show(this, true, "¿Rehago el " + what() + "?", "Con tus correcciones ya puestas en la transcripción.", "Rehacer", () -> redo(null, null, -1), "Después", () -> { })); });
         StudioUi.item(tools, "Comprobar fidelidad", "Cada parte de la clase: si quedó en el documento y cómo se redactó frente a lo que se dijo.", () -> { if (!working) reviewSections(); });
+        StudioUi.item(tools, "Versiones anteriores", "Lo que había antes de cada Rehacer (las últimas cinco): léelas y vuelve a una con un toque.", () -> { if (!working) showVersions(); });
         StudioUi.item(tools, "Guardar la transcripción en Word", "Lo que se dijo, sin redactar, en un archivo .docx.", () -> { if (!working) exportSource(); });
         StudioUi.item(tools, "Hacer clips de esta clase", "Busca los mejores momentos para Shorts y Reels.", () -> { if (!working) sendToClips(); });
         setEditing(false);
@@ -768,6 +769,36 @@ public final class EditorialActivity extends Activity {
             Popup.show(this,true,brief?"Tu folleto está listo":"Tu Word está listo",null,"Ver",null,"Ir al inicio",this::finish);
         }
     }
+    /** The Word (or folleto) as it was before each redo; one can be put back. */
+    private void showVersions() {
+        if (project == null) return;
+        String kind = "brief".equals(selectedOutput) ? "brief" : "full";
+        org.json.JSONArray versions = project.state.optJSONArray("versions_" + kind);
+        if (versions == null || versions.length() == 0) { note("Todavía no hay versiones anteriores: se guardan cada vez que rehaces el " + what() + "."); return; }
+        CharSequence[] names = new CharSequence[versions.length()];
+        java.text.DateFormat when = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
+        for (int i = 0; i < versions.length(); i++) {
+            org.json.JSONObject v = versions.optJSONObject(versions.length() - 1 - i);
+            String text = v.optString("text").trim();
+            names[i] = when.format(new java.util.Date(v.optLong("when"))) + "\n" + (text.length() > 90 ? text.substring(0, 90) + "…" : text);
+        }
+        new Sheet(this).setTitle("Versiones anteriores del " + what()).setItems(names, (d, w) -> {
+            org.json.JSONObject v = versions.optJSONObject(versions.length() - 1 - w);
+            new Sheet(this).setTitle("¿Volver a esta versión?").setMessage("La de ahora también se guarda aquí, por si quieres regresar.")
+                    .setNegativeButton("Cancelar", null).setPositiveButton("Volver", (x, y) -> {
+                        try {
+                            String now = editedText(project, kind);
+                            if (!now.trim().isEmpty()) versions.put(new org.json.JSONObject().put("when", System.currentTimeMillis()).put("text", now));
+                            while (versions.length() > 6) versions.remove(0);
+                            project.state.put(kind + "Edited", v.optString("text"));
+                            project.save();
+                            body.setText(v.optString("text"));
+                            note("Listo: volviste a esa versión.");
+                        } catch (Exception e) { note("No se pudo: " + e.getMessage()); }
+                    }).show();
+        }).show();
+    }
+
     private String editedText(EditorialProject p, String kind) {
         String key = kind + "Edited";
         return p.state.has(key) ? p.text(key) : p.text(kind);

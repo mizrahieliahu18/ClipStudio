@@ -81,6 +81,16 @@ final class EditorialProject {
         // The Word or folleto deleted is kept in "Papelera y versiones" first.
         if (!History.keep(context, context.getFilesDir(), "editorial/" + folder.getName() + "/project.json", "eliminado"))
             throw new IOException("No se pudo respaldar el documento. No se modificó.");
+        // The text being replaced stays among this class's versions (the last five), to go back to it from the screen.
+        String kind = "brief".equals(output) ? "brief" : "full";
+        String was = state.has(kind + "Edited") ? state.optString(kind + "Edited") : state.optString(kind);
+        if (!was.trim().isEmpty()) {
+            JSONArray versions = state.optJSONArray("versions_" + kind);
+            if (versions == null) versions = new JSONArray();
+            versions.put(new JSONObject().put("when", System.currentTimeMillis()).put("text", was));
+            while (versions.length() > 5) versions.remove(0);
+            state.put("versions_" + kind, versions);
+        }
         if ("brief".equals(output)) { state.put("brief", ""); state.put("briefs", new JSONArray()); state.remove("briefEdited"); }
         else { state.put("full", ""); state.put("drafts", new JSONArray()); state.remove("fullEdited");
             state.remove("editorialProtocol"); state.remove("reviewWord"); state.remove("cutWord"); state.remove("editorialWork"); }
