@@ -197,7 +197,7 @@ final class EditorialProject {
 
     /** Compares the transcript with YouTube's subtitles: sure fixes go in, the rest are kept as doubts to review. */
     private void crossCheck(YouTubeEngine.Status status) throws Exception {
-        SoundAlike.load(context);
+        try { SoundAlike.load(context.getAssets().open("es_words.txt")); } catch (Exception ignored) { }
         List<YouTubeEngine.Suggestion> cues = YouTubeEngine.editorialCaptions(context, key, status);
         if (cues.isEmpty()) { state.put("crossChecked", "sin subtítulos"); save(); return; }
         status.set("Comparando con los subtítulos de YouTube…");

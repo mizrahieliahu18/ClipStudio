@@ -33,10 +33,6 @@ final class SoundAlike {
         } catch (Exception ignored) { }
         spanish = words;
     }
-    static void load(android.content.Context c) {
-        if (spanish != null) return;
-        try { load(c.getAssets().open("es_words.txt")); } catch (Exception ignored) { }
-    }
 
     /** Known terms that are commonly misheard, beyond the built-in and dictionary ones. */
     private static final String[] EXTRA = {"Jutz Laaretz", "Herzl", "Eretz Israel", "Moray Verabotay", "Bet Hamidrash", "Kal Vajomer",

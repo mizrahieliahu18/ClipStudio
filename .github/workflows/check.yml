@@ -27,7 +27,7 @@ jobs:
       - name: Plain-Java tests (subtitles, clip choice, Word)
         run: |
           mkdir -p /tmp/t
-          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/{Captions,CaptionDictionary,FuzzyTerms,FoneticTerms,FaithfulWriter}.java tests/CaptionChecks.java
+          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/{Captions,CaptionDictionary,FuzzyTerms,FoneticTerms,FaithfulWriter,SoundAlike}.java tests/CaptionChecks.java
           java -cp /tmp/t com.clipstudio.local.CaptionChecks
           javac -cp /tmp/t -d /tmp/t app/src/main/java/com/clipstudio/local/ClipSelector.java tests/ClipSelectorChecks.java
           java -cp /tmp/t com.clipstudio.local.ClipSelectorChecks

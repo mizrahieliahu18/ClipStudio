@@ -52,7 +52,7 @@ public final class ProcessingService extends Service {
     }
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
-        SoundAlike.load(getApplicationContext());
+        try { SoundAlike.load(getAssets().open("es_words.txt")); } catch (Exception ignored) { }
         super.onCreate();
         NotificationManager manager=getSystemService(NotificationManager.class);
         manager.deleteNotificationChannel("derashtudio_processing");
