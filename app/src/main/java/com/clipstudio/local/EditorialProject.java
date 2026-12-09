@@ -308,7 +308,9 @@ final class EditorialProject {
             {
                 // The phone hears only what is still missing.
                 if (!missing.isEmpty() && !GeminiWriter.LAST_PART_ERROR.isEmpty()) state.put("geminiFailed", GeminiWriter.LAST_PART_ERROR);
-                WhisperEngine.Model model = WhisperEngine.Model.valueOf(state.getString("model"));
+                // The phone's ear for what Gemini could not hear is the big Whisper (large-v3 turbo): in a test on an
+                // old class it wrote "pogroms, minián, Yeshivot, Sanhedrín" where the small one wrote nonsense.
+                WhisperEngine.Model model = WhisperEngine.Model.TURBO;
                 int n = 0;
                 for (int p : missing) {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
