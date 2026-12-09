@@ -84,6 +84,14 @@ final class TrashSheet {
             if(cover!=null){android.widget.ImageView img=new android.widget.ImageView(a);img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 img.setImageBitmap(android.graphics.BitmapFactory.decodeFile(cover.getPath()));img.setClipToOutline(true);img.setBackground(StudioUi.shape(a,StudioUi.SURFACE,0,10));
                 LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(StudioUi.dp(a,48),StudioUi.dp(a,64));ip.rightMargin=StudioUi.dp(a,12);line.addView(img,ip);}
+            else{
+                // No picture kept (deleted before covers were saved, or a Word): an icon of what it is instead.
+                String k=kindOf(e);
+                android.widget.ImageView ic=new android.widget.ImageView(a);
+                ic.setImageResource(k.equals("Clips")?R.drawable.ic_clip:k.equals("Prompts")?R.drawable.ic_translate:k.equals("Proyectos")?R.drawable.ic_tab_projects:R.drawable.ic_doc);
+                ic.setColorFilter(StudioUi.ACCENT);ic.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+                ic.setBackground(StudioUi.shape(a,StudioUi.SURFACE,0,10));
+                LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(StudioUi.dp(a,48),StudioUi.dp(a,64));ip.rightMargin=StudioUi.dp(a,12);line.addView(ic,ip);}
             LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(StudioUi.dp(a,14),StudioUi.dp(a,12),StudioUi.dp(a,14),StudioUi.dp(a,12));
             line.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,12));line.setPadding(StudioUi.dp(a,10),0,0,0);
             TextView t=new TextView(a);t.setText(e.path.startsWith("prompts/")?"Prompt «"+Prompts.nameOf(e.file)+"»":e.name);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));row.addView(t);

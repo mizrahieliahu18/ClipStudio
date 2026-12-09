@@ -118,9 +118,14 @@ final class History {
                 return "Clip · " + (t.isEmpty() ? "sin título" : t);
             }
             if (path.startsWith("editorial/")) return "Word / folleto · " + o.optString("title", "clase");
-            if (path.equals("folders.json")) return "Lista de proyectos";
         } catch (Exception ignored) { }
-        return path;
+        // Never a file name with ".json": a plain name for what it is.
+        if (path.equals("folders.json")) return "Lista de proyectos";
+        if (path.startsWith("prompts/")) return "Prompt";
+        String base = path.substring(path.lastIndexOf('/') + 1).replaceFirst("\\.json$", "");
+        if (path.startsWith("projects/")) return "Clip · " + base.replace('_', ' ');
+        if (path.startsWith("editorial/")) return "Word / folleto";
+        return base;
     }
     /** Puts the copy back as the current file (the current one is kept in the history first). */
     static void restore(Context c, Entry e) throws Exception {

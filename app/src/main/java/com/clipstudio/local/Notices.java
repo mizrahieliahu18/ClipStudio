@@ -15,7 +15,14 @@ final class Notices {
     static synchronized JSONArray all(Context c) {
         try { return new JSONArray(prefs(c).getString("list", "[]")); } catch (Exception e) { return new JSONArray(); }
     }
-    static int count(Context c) { return all(c).length(); }
+    /** Notices that arrived since the bell was last opened (the badge); opening it marks them all seen. */
+    static int count(Context c) {
+        long read = prefs(c).getLong("readAt", 0);
+        JSONArray list = all(c); int n = 0;
+        for (int i = 0; i < list.length(); i++) if (list.optJSONObject(i) != null && list.optJSONObject(i).optLong("time") > read) n++;
+        return n;
+    }
+    static void markRead(Context c) { prefs(c).edit().putLong("readAt", System.currentTimeMillis()).apply(); }
 
     /** Independent of the dismissible bell notices; the last measured run remains consultable. */
     static synchronized void rememberTiming(Context c,String id,String title,String elapsed){

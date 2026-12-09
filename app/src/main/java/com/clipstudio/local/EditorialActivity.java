@@ -92,13 +92,13 @@ public final class EditorialActivity extends Activity {
         LinearLayout choices = new LinearLayout(this); choices.setOrientation(LinearLayout.VERTICAL);
         choices.setBackground(StudioUi.shape(this, StudioUi.SURFACE, 0, 18)); choices.setClipToOutline(true);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.topMargin = StudioUi.dp(this, 22); layout.addView(choices, cp);
-        output = new StudioUi.Picker(this, null, new String[]{"Documento completo", "Folleto semanal"}); layout.addView(output); controls.add(output);
+        output = new StudioUi.Picker(this, null, new String[]{"Documento completo", "Folleto semanal", "Ambos"}); layout.addView(output); controls.add(output);
         if ("brief".equals(getIntent().getStringExtra("output"))) output.setSelection(1);
         // Opened to create a Word or folleto (not to watch a job): the form shows even while another job runs; what you
         // start then waits in line. It used to show the other job's loading screen instead.
         if (getIntent().hasExtra("output") && getIntent().getStringExtra("completedFolder") == null) newWhileBusy = true;
-        java.util.function.IntConsumer outputPills = StudioUi.choice(choices, "Qué quieres", "El documento completo de la clase, o el folleto corto.",
-                new String[]{"Documento completo", "Folleto"}, output.getSelectedItemPosition(), i -> {
+        java.util.function.IntConsumer outputPills = StudioUi.choice(choices, "Qué quieres", "El Word completo de la clase, el folleto corto, o ambos.",
+                new String[]{"Word", "Folleto", "Ambos"}, output.getSelectedItemPosition(), i -> {
                     output.setSelection(i);
                     AdapterView.OnItemSelectedListener l = output.getOnItemSelectedListener(); if (l != null) l.onItemSelected(output, null, i, i);
                 });
@@ -612,7 +612,7 @@ public final class EditorialActivity extends Activity {
         final String mode = podcast ? "whisper" : chosenMethod == 1 ? "captions" : chosenMethod==2&&youtube?"auto":"whisper";
         if (!youtube && mode.equals("captions")) { note("Para archivo local utiliza Whisper."); return; }
         final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
-        final String kind = output.getSelectedItemPosition() == 1 ? "brief" : "full";
+        final String kind = output.getSelectedItemPosition() == 1 ? "brief" : output.getSelectedItemPosition() == 2 ? "both" : "full";
         if (title.getText().toString().trim().isEmpty()) { note("Escribe el nombre del proyecto."); title.requestFocus(); return; }
         final String heading = title.getText().toString().trim(), speaker = author.getText().toString(), when = date.getText().toString();
         try{
@@ -620,7 +620,7 @@ public final class EditorialActivity extends Activity {
             org.json.JSONObject options=new org.json.JSONObject();
             options.put("kind","word");options.put("url",youtube?source:"");options.put("local",youtube?"":source);
             if(podcast)options.put("podcast",url);
-            options.put("method",mode);options.put("model",selected.name());options.put("brief",kind.equals("brief"));
+            options.put("method",mode);options.put("model",selected.name());options.put("brief",!kind.equals("full"));if(kind.equals("both"))options.put("wantWord",true);
             options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
             getSharedPreferences("writing", MODE_PRIVATE).edit().putString("lastAuthor", speaker.trim()).apply();
             options.put("author",speaker);options.put("date",when);options.put("writer",writerChoice==null?"gemini":writerChoice);

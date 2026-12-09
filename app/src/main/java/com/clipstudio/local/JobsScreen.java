@@ -194,6 +194,7 @@ final class JobsScreen {
         act.bellBadge.setVisibility(n>0?android.view.View.VISIBLE:android.view.View.GONE);act.bellBadge.setText(n>9?"9+":String.valueOf(n));
     }
     void showNotices(){
+        Notices.markRead(act);paintBell();
         NoticeSheet.show(act,act::paintBell,act::openJob,()->{ProcessingJob pj=ProcessingJob.read(act);if(pj!=null&&pj.pending())jobMenu();});
     }
     /** Where a finished job's notice leads: its Word or folleto, or its project. */

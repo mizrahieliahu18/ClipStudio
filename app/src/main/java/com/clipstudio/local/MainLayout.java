@@ -84,7 +84,6 @@ final class MainLayout {
         quick.addView(quickAction(R.drawable.ic_clip,"Clips",()->{act.setPlan(true,false,false,false);act.showPage(act.createPage);}),quickParams(0));
         quick.addView(quickAction(R.drawable.ic_doc,"Word y folleto",act::openEditorial),quickParams(1));
         quick.addView(quickAction(R.drawable.ic_translate,"Traducir",()->{if(!act.working)TranslateSheet.show(act);}),quickParams(2));
-        quick.addView(quickAction(R.drawable.ic_tab_projects,"Proyectos",act::showFolders),quickParams(3));
         act.homePage.addView(quick,new LinearLayout.LayoutParams(-1,-2));
         // "Pendiente": one quiet group that only appears when something waits for you.
         act.pendingLabel=act.homeLabel("Pendiente");act.homePage.addView(act.pendingLabel);
