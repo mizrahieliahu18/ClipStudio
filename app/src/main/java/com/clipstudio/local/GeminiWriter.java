@@ -345,12 +345,16 @@ final class GeminiWriter {
                 final int p = p0;
                 done.submit(() -> {
                     double a = p * PART, b = Math.min(duration, a + PART);
+                    // Each part is heard with a few seconds of the parts beside it, so a sentence cut by the border is
+                    // heard whole; then only the lines that start inside the part itself are kept (no repeats).
+                    double ca = Math.max(0, a - OVERLAP), cb = Math.min(duration, b + OVERLAP);
                     File f = new File(dir, "part" + p);
                     try {
-                        String t = AudioCut.cut(c, audio, a, b, f);
+                        String t = AudioCut.cut(c, audio, ca, cb, f);
                         if (t == null) throw new java.io.IOException("No se pudo cortar el audio.");
                         byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
-                        java.util.List<Line> got = listenInline(key, t, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), a, b, terms, language);
+                        java.util.List<Line> heard = listenInline(key, t, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), ca, cb, terms, language);
+                        java.util.List<Line> got = heard == null ? null : inside(heard, a, b, b >= duration);
                         if (got == null || got.isEmpty()) { missing.add(p); lastError[0] = "se repitió"; }
                         else sink.done(p, got);
                     } catch (java.io.InterruptedIOException e) { throw e;
@@ -392,10 +396,28 @@ final class GeminiWriter {
             if (!out.isEmpty()) {
                 Line prev = out.get(out.size() - 1);
                 if (norm(prev.text).equals(norm(l.text)) && Math.abs(prev.start - l.start) < 1.5) continue;
+                // At a border between parts both neighbours may have heard the same sentence (the parts overlap):
+                // the second copy goes. Only there, so a phrase the Rab really repeats elsewhere stays.
+                for (int k = out.size() - 1; k >= 0 && k >= out.size() - 3; k--) {
+                    Line o = out.get(k);
+                    if (l.start - o.start > 12) break;
+                    if (nearBorder(l.start) && nearBorder(o.start) && same(o.text, l.text)) { l = null; break; }
+                }
+                if (l == null) continue;
             }
             out.add(l);
         }
         return out;
+    }
+    private static boolean nearBorder(double t) { double r = t % PART; return r < OVERLAP + 3 || r > PART - OVERLAP - 3; }
+    /** Mostly the same words (the two parts may write a word differently). */
+    static boolean same(String x, String y) {
+        java.util.Set<String> a = new java.util.HashSet<>(), b = new java.util.HashSet<>();
+        for (String w : norm(x).split("\\s+")) if (w.length() > 2) a.add(w);
+        for (String w : norm(y).split("\\s+")) if (w.length() > 2) b.add(w);
+        if (a.size() < 3 || b.size() < 3) return norm(x).equals(norm(y));
+        java.util.Set<String> both = new java.util.HashSet<>(a); both.retainAll(b);
+        return both.size() >= .7 * Math.min(a.size(), b.size());
     }
 
     /** One stretch sent as its own audio; times come back from its start and are moved to the class's clock. */
@@ -465,6 +487,14 @@ final class GeminiWriter {
 
     /** Five minutes of audio per request. */
     private static final double PART = 300.0;
+    /** Seconds of the neighbouring parts heard with each part. */
+    static final double OVERLAP = 10.0;
+    /** The lines that start inside [a, b) (the last part keeps its end too). */
+    static java.util.List<Line> inside(java.util.List<Line> lines, double a, double b, boolean last) {
+        java.util.List<Line> out = new java.util.ArrayList<>();
+        for (Line l : lines) if (l.start >= a - .5 && (l.start < b || last)) out.add(l);
+        return out;
+    }
     private static String norm(String t) { return t.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim(); }
     /** A part that repeats its own lines, or stops long before its end, came back in a loop. */
     private static boolean looping(java.util.List<Line> got, double a, double b) {

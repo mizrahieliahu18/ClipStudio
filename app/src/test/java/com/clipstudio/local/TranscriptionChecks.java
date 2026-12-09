@@ -56,4 +56,17 @@ public class TranscriptionChecks {
         assertTrue(EditorialProject.said("La historia del veneno enseña que el rencor envenena al que lo guarda.", source));
         org.junit.Assert.assertFalse(EditorialProject.said("Maimónides escribió sobre la caridad anónima en Egipto.", source));
     }
+    @Test public void sentenceHeardByBothPartsAtTheBorderIsKeptOnce() {
+        java.util.List<GeminiWriter.Line> in = new java.util.ArrayList<>();
+        in.add(new GeminiWriter.Line(296, "Desde el primer día lo hubieran dicho que no."));
+        in.add(new GeminiWriter.Line(299, "No voy a aceptar que me hagas cambios en la Torá."));
+        in.add(new GeminiWriter.Line(300, "No voy a aceptar que me hagas cambio en la Torá."));
+        in.add(new GeminiWriter.Line(305, "Si desde el primer día lo hubieran puesto el tache."));
+        assertEquals(3, GeminiWriter.join(in).size());
+        // In the middle of a part, a phrase said twice stays twice.
+        java.util.List<GeminiWriter.Line> mid = new java.util.ArrayList<>();
+        mid.add(new GeminiWriter.Line(150, "Tenemos que saber una cosa importante hoy."));
+        mid.add(new GeminiWriter.Line(153, "Tenemos que saber una cosa importante hoy."));
+        assertEquals(2, GeminiWriter.join(mid).size());
+    }
 }
