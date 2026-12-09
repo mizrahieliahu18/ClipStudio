@@ -16,9 +16,17 @@ def mls(limit):
     path=pathlib.Path(hf_hub_download(repo,file,revision=rev,repo_type="dataset",token=False))
     with path.open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
     table=pq.ParquetFile(path);rows=[];texts=[];skipped=0
-    for batch in table.iter_batches(batch_size=32,columns=["audio","text"]):
+    columns=set(table.schema_arrow.names)
+    text_col=next((name for name in ("transcript","transcription","text","sentence") if name in columns),None)
+    print("MLS_SCHEMA "+json.dumps(sorted(columns)),flush=True)
+    if "audio" not in columns or text_col is None:
+        raise ValueError("Unsupported MLS schema: "+str(sorted(columns)))
+    if not pq.ParquetFile(path).schema_arrow.field(text_col).type.equals(__import__("pyarrow").string()) and not __import__("pyarrow").types.is_large_string(table.schema_arrow.field(text_col).type):
+        raise ValueError("MLS transcript field must be text")
+    for batch in table.iter_batches(batch_size=32,columns=["audio",text_col]):
         for row in batch.to_pylist():
-            t=tr.normalize(row["text"])
+            if not isinstance(row[text_col],str):skipped+=1;continue
+            t=tr.normalize(row[text_col])
             if not t or any(c not in tr.IDS for c in t):continue
             texts.append(t)
             if len(rows)>=limit:continue
@@ -30,7 +38,7 @@ def mls(limit):
             rows.append((x,torch.tensor(ids),t,"es_419"))
     if len(rows)<100:raise RuntimeError("Insufficient eligible MLS recordings")
     meta=dict(dataset=repo,license="CC-BY-4.0",revision=rev,filename=file,sha256=digest,
-              count=len(rows),hours=sum(len(r[0])*.01 for r in rows)/3600,text_rows=len(texts),skipped=skipped)
+              text_column=text_col,count=len(rows),hours=sum(len(r[0])*.01 for r in rows)/3600,text_rows=len(texts),skipped=skipped)
     print("MLS_DATA "+json.dumps(meta),flush=True)
     return rows,texts,meta
 
