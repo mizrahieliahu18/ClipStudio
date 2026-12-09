@@ -25,6 +25,11 @@ final class ProjectsScreen {
         TextView plus=new TextView(act);plus.setText("+");plus.setTextSize(24);plus.setGravity(Gravity.CENTER);plus.setTextColor(StudioUi.ON_ACCENT);
         plus.setBackground(StudioUi.shape(act,StudioUi.ACCENT,0,22));plus.setContentDescription("Nuevo proyecto");plus.setIncludeFontPadding(false);
         plus.setOnClickListener(v->{if(!act.working)act.showPage(act.createPage);});StudioUi.pressable(plus);
+        // Search inside everything said in every class.
+        TextView find=new TextView(act);find.setText("🔍");find.setTextSize(20);find.setGravity(Gravity.CENTER);
+        find.setBackground(StudioUi.shape(act,StudioUi.SURFACE_HI,0,22));find.setContentDescription("Buscar en mis clases");
+        find.setOnClickListener(v->{if(!act.working)ClassSearch.show(act);});StudioUi.pressable(find);
+        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(act.dp(48),act.dp(48));fp.rightMargin=act.dp(10);head.addView(find,fp);
         head.addView(plus,new LinearLayout.LayoutParams(act.dp(48),act.dp(48)));
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=act.dp(8);hp.bottomMargin=act.dp(14);act.foldersPage.addView(head,hp);
         List<org.json.JSONObject> drafts2=CreateDrafts.all(act);
