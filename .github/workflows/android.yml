@@ -38,7 +38,7 @@ jobs:
       - name: Test caption parsing and timing
         run: |
           mkdir -p /tmp/clipstudio-tests
-          javac -d /tmp/clipstudio-tests app/src/main/java/com/clipstudio/local/Captions.java app/src/main/java/com/clipstudio/local/CaptionDictionary.java app/src/main/java/com/clipstudio/local/FuzzyTerms.java app/src/main/java/com/clipstudio/local/FoneticTerms.java app/src/main/java/com/clipstudio/local/FaithfulWriter.java -encoding UTF-8 tests/CaptionChecks.java
+          javac -d /tmp/clipstudio-tests app/src/main/java/com/clipstudio/local/Captions.java app/src/main/java/com/clipstudio/local/CaptionDictionary.java app/src/main/java/com/clipstudio/local/FuzzyTerms.java app/src/main/java/com/clipstudio/local/SoundAlike.java app/src/main/java/com/clipstudio/local/FoneticTerms.java app/src/main/java/com/clipstudio/local/FaithfulWriter.java -encoding UTF-8 tests/CaptionChecks.java
           java -cp /tmp/clipstudio-tests com.clipstudio.local.CaptionChecks
           javac -cp /tmp/clipstudio-tests -d /tmp/clipstudio-tests app/src/main/java/com/clipstudio/local/ClipSelector.java tests/ClipSelectorChecks.java
           java -cp /tmp/clipstudio-tests com.clipstudio.local.ClipSelectorChecks
