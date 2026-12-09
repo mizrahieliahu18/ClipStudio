@@ -19,7 +19,7 @@ public final class ProcessingService extends Service {
     // Working: silent, minimized, no status-bar icon (Android requires it while we work in the background).
     private static final String CHANNEL="derashtudio_working";
     // Done: one normal notification when the result is ready.
-    private static final String DONE_CHANNEL="derashtudio_done";
+    private static final String DONE_CHANNEL="derashtudio_done_v2";
     static final int DONE_NOTIFICATION=2;
     private String lastStage="";
     private JobProgress overall;
@@ -60,8 +60,11 @@ public final class ProcessingService extends Service {
         working.setDescription("Aviso discreto mientras Derashtudio procesa. Puedes ocultarlo.");
         working.setShowBadge(false);
         manager.createNotificationChannel(working);
-        NotificationChannel done=new NotificationChannel(DONE_CHANNEL,"Listo",NotificationManager.IMPORTANCE_DEFAULT);
+        // "Listo" now shows on top of the screen with its own vibration (long, short, long): known without looking.
+        manager.deleteNotificationChannel("derashtudio_done");
+        NotificationChannel done=new NotificationChannel(DONE_CHANNEL,"Listo",NotificationManager.IMPORTANCE_HIGH);
         done.setDescription("Te avisa cuando tus clips o tu Word están listos.");
+        done.enableVibration(true);done.setVibrationPattern(new long[]{0,420,160,120,160,420});
         manager.createNotificationChannel(done);
     }
     private Notification notification(String message,boolean active){
