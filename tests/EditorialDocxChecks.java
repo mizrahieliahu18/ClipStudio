@@ -45,7 +45,7 @@ public final class EditorialDocxChecks {
             while ((e = zip.getNextEntry()) != null) if ("word/document.xml".equals(e.getName()))
                 xml = new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         }
-        if (!xml.contains("&amp; Clase") || !xml.contains("= Enseñanza") || !xml.contains("C00000")
+        if (xml.contains("&amp; Clase") || xml.contains("= Enseñanza") || !xml.contains("Clase") || !xml.contains("Enseñanza") || !xml.contains("C00000")
                 || xml.contains("“Texto literal”")) throw new AssertionError("Editorial Word format failed");
         if (!"Uno.\n\nCorregido.".equals(EditorialProtocol.replaceUnique("Uno.\n\nDos.", "Dos.", "Corregido.")))
             throw new AssertionError("Unique paragraph repair failed");

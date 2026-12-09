@@ -798,6 +798,9 @@ final class EditorialProject {
                 String piece = EditorialProtocol.typography(clean(ticking(status, "Redactando sección " + (i + 1) + " de " + parts.size(),
                         Math.round(parts.get(i).length() * .8f),
                         () -> GeminiWriter.section(key, parts.get(n), dictionary, style, title, n, parts.size(), before))));
+                // Old habit of the model: & + = in front of titles, subtitles and pesukim. A subtitle stays a subtitle
+                // (##), and the signs go.
+                piece = piece.replaceAll("(?m)^[&=]\\s*", "## ").replaceAll("(?m)^\\+\\s*", "").replaceAll("(?m)^## ## ", "## ");
                 if (piece.trim().isEmpty()) throw new IOException("La sección " + (i + 1) + " quedó vacía.");
                 done.put(piece); save();
             }
