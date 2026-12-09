@@ -34,7 +34,7 @@ jobs:
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
           python -m pip install numpy==2.2.6 scipy==1.15.3 soundfile==0.13.1 pyarrow==20.0.0 huggingface_hub==0.34.4
-      - name: Verify decoder and expand Spanish corpus
+      - name: Verify decoder and expand Spanish corpus (schema fix)
         run: |
           python dera-ai/speech/human/spanish_decode.py
           python dera-ai/speech/human/train_mls.py --initial "$RUNNER_TEMP/previous/best.pt" --mls 2400 --epochs 3 --out "$RUNNER_TEMP/dera-mls"
