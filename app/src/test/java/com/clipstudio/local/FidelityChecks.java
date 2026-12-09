@@ -32,4 +32,11 @@ public class FidelityChecks {
                 + "cómo había conocido a su esposo durante un viaje por las montañas.";
         assertFalse(EditorialProject.said(para, CLASS, .45));
     }
+    @Test public void inventedSentenceHiddenInAFaithfulParagraphIsFound() {
+        String para = "El Rab explica que quien guarda rencor es como quien toma veneno y espera que el otro muera. "
+                + "Su hermana le escribió una carta muy larga desde Jerusalén contándole cómo había conocido a su esposo. "
+                + "La Guemará en Masejet Yomá enseña que Hashem perdona a quien perdona a los demás.";
+        assertFalse(EditorialProject.everySentenceSaid(para, CLASS));
+        assertTrue(EditorialProject.everySentenceSaid("El Rab explica que quien guarda rencor es como quien toma veneno y espera que el otro muera.", CLASS));
+    }
 }

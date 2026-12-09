@@ -812,7 +812,7 @@ final class EditorialProject {
                     paragraphs++;
                     // Checked against its own stretch and the ones beside it (a sentence can close the last thought).
                     String near = (i > 0 ? parts.get(i - 1) : "") + parts.get(i) + (i + 1 < parts.size() ? parts.get(i + 1) : "");
-                    if (said(s, near, .45)) doc.append(s).append("\n");
+                    if (said(s, near, .45) && everySentenceSaid(s, near)) doc.append(s).append("\n");
                     else { doc.append("!! ").append(s).append("\n"); flagged++; }
                 }
                 doc.append("\n");
@@ -982,6 +982,19 @@ final class EditorialProject {
     /** Set by ticking() when Gemini's answer came back cut; read where the document is finished. */
     static final ThreadLocal<String> WAS_CUT = new ThreadLocal<>();
     static boolean said(String text, String source) { return said(text, source, .6); }
+    /**
+     * A sentence slipped into a faithful paragraph (a story of someone else, a source never quoted) hides in the
+     * paragraph's average: each sentence of seven or more words is checked on its own too. In a test on a real
+     * class, faithful sentences matched 70% or more and hidden invented ones 18-36%.
+     */
+    static boolean everySentenceSaid(String paragraph, String source) {
+        for (String sentence : paragraph.split("(?<=[.!?…])\\s+")) {
+            int words = 0;
+            for (String w : sentence.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) if (w.length() >= 4) words++;
+            if (words >= 7 && !said(sentence, source, .45)) return false;
+        }
+        return true;
+    }
     /** A rewritten paragraph keeps fewer of the spoken words (synonyms, connectors), so its bar is lower. */
     static boolean said(String text, String source, double share) {
         java.util.Set<String> heard = new java.util.HashSet<>();
