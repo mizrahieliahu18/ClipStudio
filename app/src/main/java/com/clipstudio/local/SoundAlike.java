@@ -44,8 +44,25 @@ final class SoundAlike {
 
     private static final class Term { final String text, key; final int words; Term(String t, String k, int w) { text = t; key = k; words = w; } }
 
-    /** Terms by the first letter of their sound key, so each window is compared only with a few of them. */
+    private static volatile String indexedFor;
+    private static volatile Map<Character, List<Term>> indexed;
+    /** Terms by the first letter of their sound key (built once per dictionary). */
     private static Map<Character, List<Term>> index(String rules) {
+        String r = rules == null ? "" : rules;
+        Map<Character, List<Term>> m = indexed;
+        if (m != null && r.equals(indexedFor)) return m;
+        m = build(r); indexed = m; indexedFor = r; return m;
+    }
+    /** The known term these words are (same sound), or null. */
+    static String known(String words, String rules) {
+        if (words == null || words.trim().isEmpty()) return null;
+        String k = key(words);
+        if (k.length() < 4) return null;
+        List<Term> pool = index(rules).get(k.charAt(0));
+        if (pool != null) for (Term t : pool) if (t.key.equals(k)) return t.text;
+        return null;
+    }
+    private static Map<Character, List<Term>> build(String rules) {
         Set<String> all = new HashSet<>();
         for (String t : EXTRA) all.add(t);
         all.addAll(FuzzyTerms.canonicals());
@@ -73,7 +90,7 @@ final class SoundAlike {
         return b.toString();
     }
 
-    private static boolean isSpanish(String word) {
+    static boolean isSpanish(String word) {
         Set<String> s = spanish;
         if (s == null) return false;
         String w = FuzzyTerms.strip(word.toLowerCase(java.util.Locale.ROOT));

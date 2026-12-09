@@ -185,7 +185,51 @@ final class EditorialProject {
     }
 
     void transcribe(YouTubeEngine.Status status) throws Exception {
-        if (state.optBoolean("transcribed")) return;
+        if (!state.optBoolean("transcribed")) listen(status);
+        // A class from YouTube gets a second ear (also classes heard before this existed, on their next redo): YouTube's own subtitles, compared line by line.
+        if (state.optBoolean("transcribed") && state.optBoolean("youtube") && !state.optString("method").equals("captions")
+                && language().equals("es") && !state.has("crossChecked")) {
+            try { crossCheck(status); }
+            catch (java.util.concurrent.CancellationException | InterruptedIOException e) { throw e; }
+            catch (Exception e) { state.put("crossChecked", "sin subtítulos: " + e.getMessage()); save(); }
+        }
+    }
+
+    /** Compares the transcript with YouTube's subtitles: sure fixes go in, the rest are kept as doubts to review. */
+    private void crossCheck(YouTubeEngine.Status status) throws Exception {
+        SoundAlike.load(context);
+        List<YouTubeEngine.Suggestion> cues = YouTubeEngine.editorialCaptions(context, key, status);
+        if (cues.isEmpty()) { state.put("crossChecked", "sin subtítulos"); save(); return; }
+        status.set("Comparando con los subtítulos de YouTube…");
+        List<CrossCheck.Word> words = new java.util.ArrayList<>();
+        for (YouTubeEngine.Suggestion c : cues) {
+            String[] w = c.text.trim().split("\\s+");
+            for (int i = 0; i < w.length; i++) words.add(new CrossCheck.Word(c.a + (c.b - c.a) * i / Math.max(1, w.length), w[i]));
+        }
+        String rules = state.optString("dictionary");
+        JSONArray blocks = state.getJSONArray("blocks"), doubts = new JSONArray();
+        int fixed = 0;
+        for (int i = 0; i < blocks.length(); i++) {
+            JSONObject block = blocks.getJSONObject(i);
+            JSONArray timed = block.optJSONArray("timed");
+            if (timed == null) continue;
+            StringBuilder raw = new StringBuilder();
+            for (int k = 0; k < timed.length(); k++) {
+                JSONObject cue = timed.getJSONObject(k);
+                CrossCheck.Result r = CrossCheck.line(cue.optString("text"), cue.optDouble("a"), cue.optDouble("b"), words, rules);
+                if (r.fixed > 0) { cue.put("text", r.line); fixed += r.fixed; }
+                for (CrossCheck.Doubt d : r.doubts) doubts.put(new JSONObject().put("t", d.t).put("ours", d.ours).put("theirs", d.theirs).put("block", i));
+                raw.append("[").append(time(cue.optDouble("a"))).append("] ").append(cue.optString("text")).append('\n');
+            }
+            block.put("raw", raw.toString().trim());
+        }
+        state.put("doubts", doubts);
+        state.put("crossChecked", "ok");
+        state.put("crossFixed", fixed);
+        save();
+    }
+
+    private void listen(YouTubeEngine.Status status) throws Exception {
         if (state.optString("method").equals("captions")) {
             List<YouTubeEngine.Suggestion> cues = YouTubeEngine.editorialCaptions(context, key, status);
             if (cues.isEmpty()) throw new IOException("No se encontraron subtítulos en español. Elige Whisper.");
