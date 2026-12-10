@@ -178,6 +178,7 @@ public final class ProcessingService extends Service {
         return summary;
     }
     private void execute(){
+        runStartedAt=System.currentTimeMillis();
         // A pause from the last job may have left the thread flagged; this one starts clean.
         Thread.interrupted();workThread=Thread.currentThread();beginTiming();
         String state="done",message="Procesamiento terminado.";
@@ -354,6 +355,8 @@ public final class ProcessingService extends Service {
             main.post(()->{
                 // An error at night (no internet for a while, Gemini busy...) is retried on its own a few times,
                 // a minute apart, so the job is not left stopped until morning. Everything done so far is kept.
+                // Only failures in a row count: if this try ran over 5 minutes (it was advancing), the count starts again.
+                if(finalState.equals("error")&&System.currentTimeMillis()-runStartedAt>5*60_000L)retries=0;
                 if(finalState.equals("error")&&!pause&&!timeout&&retries<3){
                     retries++;
                     try{job.update("running","Hubo un problema; se vuelve a intentar en un minuto ("+retries+" de 3)…");}catch(Exception ignored){}
@@ -411,6 +414,8 @@ public final class ProcessingService extends Service {
         }
     }
     private int retries;
+    /** When the current try began: a try that worked for a while before failing does not use up the 3 retries. */
+    private volatile long runStartedAt;
     private synchronized void releaseWake(){if(wake!=null&&wake.isHeld())wake.release();wake=null;}
     @Override public void onTimeout(int startId,int fgsType){
         timeout=true;pause=true;
