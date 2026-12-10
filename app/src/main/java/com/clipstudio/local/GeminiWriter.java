@@ -123,13 +123,17 @@ final class GeminiWriter {
     }
     static String translatePage(String key, String hebrew, String glossary, String dictionary, String style, String before, String mine) throws Exception {
         boolean own = mine != null && !mine.trim().isEmpty();
-        String prompt = (own ? "Además de tus instrucciones de sistema (que mandan sobre todo lo demás):\n" : "") + "Eres traductor editorial profesional de libros de Torá del hebreo al español. Traduce COMPLETA esta página: "
-                + "cada oración, en su orden, sin resumir, sin omitir y sin agregar nada (ni explicaciones, ni notas, ni títulos que no estén). "
-                + "Español natural, cálido y profesional, mexicano o latinoamericano; no literal, pero fiel al sentido exacto. "
-                + "Términos hebreos en la fonética del lector (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá...), en *cursiva* cuando son palabras hebreas transliteradas. "
-                + "Fuentes entre corchetes en fonética y en español, por ejemplo [Shabat 88B] o [Bereshit 5, 7]. Conserva todos los números. "
-                + "Comillas dobles rectas para citas. No uses punto y coma, guiones ni rayas. Respeta los párrafos del original. "
-                + "\nGlosario del libro (usa EXACTAMENTE estas traducciones cuando aparezcan estos términos):\n" + (glossary == null ? "" : glossary)
+        // A writer, not a word-for-word translator (the first pages came out stiff and half in Hebrew).
+        String prompt = (own ? "Sigue tus instrucciones de sistema: mandan sobre todo lo de abajo.\n" : "")
+                + "Escribe en español esta página de un libro de Torá en hebreo, como un autor que escribe directamente en español para lectores de México y Latinoamérica: "
+                + "entiende cada idea y redáctala con frases naturales, conectores y ritmo, nunca palabra por palabra ni con el orden del hebreo. "
+                + "Completa y en su orden: cada idea de la página, sin omitir ni inventar nada. "
+                + "Los Pesukim, Midrashim y frases del Talmud citados en hebreo o arameo se TRADUCEN al español entre comillas (nunca transliterados), con su fuente entre corchetes en fonética, por ejemplo [Bamidbar 1, 1] o [Shabat 88B]. "
+                + "Palabras hebreas comunes van en español: adam = la persona o el hombre, ger tzedek = converso, kohen gadol = Kohen Gadol, Kedushá = santidad, etc. "
+                + "Solo quedan en hebreo los términos que el lector usa así (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá, Mitzvot, Tzadik), en *cursiva* si son transliteración, y sin agregarles \"bendito sea Él\". "
+                + "Los subtítulos del original van solos en su línea con ## delante. Conserva los números y los párrafos del original. "
+                + "Comillas dobles rectas. Sin punto y coma, guiones ni rayas. "
+                + "\nGlosario del libro (para que un término se traduzca igual en todo el libro; si una entrada es una transliteración literal, tradúcela mejor):\n" + (glossary == null ? "" : glossary)
                 + "\nDiccionario del lector (grafías):\n" + (dictionary == null ? "" : dictionary)
                 + "\nPreferencias de estilo: " + (style == null ? "" : style)
                 + (before == null || before.isEmpty() ? "" : "\nÚltimo párrafo ya traducido (solo para continuar con naturalidad; no lo repitas):\n" + before)

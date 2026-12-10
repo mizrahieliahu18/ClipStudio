@@ -121,7 +121,7 @@ final class BookTranslation {
             {"\\bAllí\\b", "Ahí"}, {"\\ballí\\b", "ahí"}, {"\\bRav\\b", "Rab"}, {"\\b([Ee]n|[Dd]e|[Pp]ara|[Pp]or) el Shabat\\b", "$1 Shabat"}, {"\\b[Ee]l Shabat\\b", "Shabat"},
             {"\\b([Ee]l|[Uu]n) (coche|auto)\\b", "$1 carro"}, {"\\b(coches|autos)\\b", "carros"}, {"\\bcoche\\b", "carro"},
             {"\\bversículos\\b", "Pesukim"}, {"\\bversículo\\b", "Pasuk"}, {"\\bD-os\\b", "Hashem"},
-            {",?\\s*de bendita memoria,?", ""}, {"\\s*;\\s*", ", "}, {"\\s*[—–]\\s*", ", "}, {"[“”«»]", "\""}, {"[‘’]", "'"},
+            {",?\\s*de bendita memoria,?", ""}, {",\\s*bendito sea( Él)?\\b,?", ""}, {"\\s*;\\s*", ", "}, {"\\s*[—–]\\s*", ", "}, {"[“”«»]", "\""}, {"[‘’]", "'"},
         };
         for (String[] x : r) t = t.replaceAll(edges(x[0]), x[1]);
         t = t.replaceAll("(?m)^(Ahora bien|Ahora),\\s*(\\p{L})", "$2");
@@ -131,9 +131,10 @@ final class BookTranslation {
 
     /** Android's regex has no Unicode \\b (nor (?U)): each \\b becomes "no letter before" or "no letter after". */
     static String edges(String re) {
-        StringBuilder o = new StringBuilder(); int i, from = 0; boolean open = true;
+        StringBuilder o = new StringBuilder(); int i, from = 0;
         while ((i = re.indexOf("\\b", from)) >= 0) {
-            o.append(re, from, i).append(open ? "(?<![\\p{L}\\p{N}_])" : "(?![\\p{L}\\p{N}_])"); open = !open; from = i + 2;
+            boolean after = i > 0 && (Character.isLetterOrDigit(re.charAt(i - 1)) || re.charAt(i - 1) == ')');
+            o.append(re, from, i).append(after ? "(?![\\p{L}\\p{N}_])" : "(?<![\\p{L}\\p{N}_])"); from = i + 2;
         }
         return o.append(re.substring(from)).toString();
     }
@@ -143,6 +144,8 @@ final class BookTranslation {
         JSONArray done = state.getJSONArray("done"), keep = new JSONArray(), flags = state.getJSONArray("flags"), keepFlags = new JSONArray();
         for (int i = 0; i < Math.min(page - 1, done.length()); i++) keep.put(done.get(i));
         for (int i = 0; i < flags.length(); i++) if (flags.optJSONObject(i).optInt("page") < page) keepFlags.put(flags.get(i));
+        // Retranslating from the start: the old glossary (built from the stiff pages) would pull it back to them.
+        if (page <= 1 && state.has("glossary")) state.put("glossary", state.get("glossary") instanceof JSONArray ? new JSONArray() : new org.json.JSONObject());
         state.put("done", keep); state.put("flags", keepFlags); save();
     }
 
