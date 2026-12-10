@@ -158,7 +158,9 @@ final class BookTranslation {
         String[][] r = {
             {"\\bAllí\\b", "Ahí"}, {"\\ballí\\b", "ahí"}, {"\\bRav\\b", "Rab"}, {"\\b([Ee]n|[Dd]e|[Pp]ara|[Pp]or) el Shabat\\b", "$1 Shabat"}, {"\\b[Ee]l Shabat\\b", "Shabat"},
             {"\\b([Ee]l|[Uu]n) (coche|auto)\\b", "$1 carro"}, {"\\b(coches|autos)\\b", "carros"}, {"\\bcoche\\b", "carro"},
-            {"\\bMoisés\\b", "Moshé"}, {"\\bhijos de adam\\b", "seres humanos"}, {"\\bversículos\\b", "Pesukim"}, {"\\bversículo\\b", "Pasuk"}, {"\\bD-os\\b", "Hashem"},
+            {"\\bMoisés\\b", "Moshé"}, {"\\b[Ee]l Santo,? [Bb]endito [Ss]ea\\b", "Hashem"}, {"\\bal Santo,? [Bb]endito [Ss]ea\\b", "a Hashem"}, {"\\bdel Santo,? [Bb]endito [Ss]ea\\b", "de Hashem"},
+            {"\\bse merita\\b", "se merece"}, {"\\bmeritar\\b", "merecer"}, {"\\bCerta vez\\b", "Cierta vez"}, {"\\bun adam\\b", "una persona"}, {"\\bel adam\\b", "la persona"},
+            {"\\bHaz[oó]n Ish\\b", "Jazón Ish"}, {"\\bhijos de adam\\b", "seres humanos"}, {"\\bversículos\\b", "Pesukim"}, {"\\bversículo\\b", "Pasuk"}, {"\\bD-os\\b", "Hashem"},
             {",?\\s*de bendita memoria,?", ""}, {",\\s*bendito sea( Él)?\\b,?", ""}, {"\\s*;\\s*", ", "}, {"\\s*[—–]\\s*", ", "}, {"[“”«»]", "\""}, {"[‘’]", "'"},
         };
         for (String[] x : r) t = t.replaceAll(edges(x[0]), x[1]);
