@@ -348,14 +348,8 @@ final class MainLayout {
         LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(previewHeight*9/16,previewHeight);previewParams.gravity=Gravity.CENTER_HORIZONTAL;
         layout.addView(frame,previewParams);act.previewFrame=frame;
         frame.setBackground(StudioUi.shape(act,Color.BLACK,0,14));frame.setClipToOutline(true);
-        // The video takes its share of the space really left (the progress bar or keyboard take some), so the
-        // controls under it stay in sight instead of being pushed off the screen.
-        final int[] tall={previewHeight};final LinearLayout stageCol=layout;
-        Runnable fit=()->{int room=act.scroll.getHeight();int h=room>0?Math.max(act.dp(240),Math.min(previewHeight,(int)(room*(stageCol.getParent() instanceof LinearLayout&&((LinearLayout)stageCol.getParent()).getOrientation()==LinearLayout.HORIZONTAL?.9f:.58f)))):previewHeight;
-            int width=Math.min(stageCol.getWidth()>0?stageCol.getWidth():Integer.MAX_VALUE,h*9/16);tall[0]=h;
-            if(width>0&&width<Integer.MAX_VALUE&&frame.getLayoutParams().width!=width){frame.getLayoutParams().width=width;frame.getLayoutParams().height=width*16/9;frame.requestLayout();}};
-        layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fit.run());
-        act.scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b-t!=ob-ot)v.post(fit);});
+        // Back to the sizing that worked: my refit on every layout fought the shrink-on-scroll and the video jumped.
+        layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int width=Math.min(r-l,previewHeight*9/16);if(width>0&&frame.getLayoutParams().width!=width&&act.editStage==null){frame.getLayoutParams().width=width;frame.getLayoutParams().height=width*16/9;frame.requestLayout();}});
         act.player = new VerticalPreview(act);
         frame.addView(act.player, new FrameLayout.LayoutParams(-1, -1));
         act.overlay = new TextView(act);

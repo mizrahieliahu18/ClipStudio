@@ -1171,7 +1171,21 @@ public final class EditorialActivity extends Activity {
                     // What to redo, asked in the middle of the screen.
                     String one = briefShown() ? "Solo el folleto" : "Solo el Word";
                     Popup.show(this, true, "¿Qué rehago?", "El folleto se escribe a partir del Word.",
-                            "Word y folleto", () -> { redoBoth = true; redo(null, null, -1); }, one, () -> redo(null, null, -1));
+                            "Word y folleto", this::askPagesThenBoth, one, () -> redo(null, null, -1));
+                }).show();
+    }
+
+    /** "Word y folleto": the folleto's page limit is asked first (it was missing on this path). */
+    private void askPagesThenBoth() {
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+        final String designId = design().id;
+        final int[] pages = {BookletDesign.load(this, designId).maxPages};
+        StudioUi.pages(box, "Hojas del folleto", pages[0], v -> pages[0] = v);
+        new Sheet(this).setTitle("Word y folleto").setView(box).setNegativeButton("Cancelar", null)
+                .setPositiveButton("Rehacer", (d, w) -> {
+                    BookletDesign.Design ds = BookletDesign.load(this, designId);
+                    if (ds.maxPages != pages[0]) { ds.maxPages = pages[0]; BookletDesign.save(this, ds); }
+                    redoBoth = true; redo(null, designId, pages[0]);
                 }).show();
     }
 

@@ -163,6 +163,13 @@ final class GeminiWriter {
     static String brief(String key, String full) throws Exception { return brief(key, full, "es", 0); }
     static String brief(String key, String full, String language) throws Exception { return brief(key, full, language, 0); }
 
+    /** A folleto over its page limit, brought down to at most {@code words} words (the essential teachings stay). */
+    static String shorten(String key, String text, int words, String language) throws Exception {
+        return generate(key, "Escribe en " + ClassLanguage.word(language) + ". Este folleto es demasiado largo. Reescríbelo con un MÁXIMO ESTRICTO de " + words
+                + " palabras (cuenta las palabras: no pases de " + words + "). Quita repeticiones y detalles secundarios; deja las enseñanzas principales con su explicación. "
+                + "No agregues nada que no esté en el texto. Conserva los títulos con ## y el mismo estilo.\n\nFOLLETO:\n" + text);
+    }
+
     /** @param words most words the folleto may have (0 = as long as it needs). */
     static String brief(String key, String full, String language, int words) throws Exception {
         // "Sin límite" used to come back as three short points: without a number Gemini keeps a folleto tiny. Now it

@@ -568,6 +568,12 @@ final class EditorialProject {
                 final String written = full;
                 int target = briefWords() > 0 ? briefWords() : Math.max(500, Math.round(written.trim().split("\\s+").length * .45f));
                 String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords())));
+                // The page limit is a limit: Gemini took "about N words" as a suggestion (7 pages for 3). Over by more
+                // than 10%, it is asked to bring it down to the number, keeping the most important teachings.
+                for (int tries = 0; briefWords() > 0 && tries < 2 && b.trim().split("\\s+").length > briefWords() * 1.1; tries++) {
+                    final String longer = b; final int max = briefWords();
+                    b = clean(ticking(status, "Ajustando el folleto a las hojas elegidas", max * 6, () -> GeminiWriter.shorten(geminiKey, longer, max, language())));
+                }
                 // Without a page limit the folleto must keep every teaching too (with a limit, what doesn't fit goes red).
                 if (briefWords() <= 0) b = completed(geminiKey, written, b, "folleto", status);
                 state.put("brief", b); save();
