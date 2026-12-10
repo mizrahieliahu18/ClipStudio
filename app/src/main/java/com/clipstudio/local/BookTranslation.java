@@ -97,7 +97,7 @@ final class BookTranslation {
             String before = i == 0 ? "" : last(done.getString(i - 1));
             String answer = GeminiWriter.translatePage(key, pages.getString(i), glossaryText(glossary), rules, style, before, instructions(c));
             String[] split = splitGlossary(answer);
-            String page = EditorialProtocol.typography(split[0].trim());
+            String page = polish(EditorialProtocol.typography(split[0].trim()));
             if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
             mergeGlossary(glossary, split[1]);
             String problem = check(pages.getString(i), page);
@@ -113,6 +113,20 @@ final class BookTranslation {
             save();
         }
         status.set("Traducción terminada (100%)");
+    }
+
+    /** The word rules that are certain, applied after Gemini (it sometimes slips): his prompt's obligatory terms. */
+    static String polish(String t) {
+        String[][] r = {
+            {"\\bAllí\\b", "Ahí"}, {"\\ballí\\b", "ahí"}, {"\\bRav\\b", "Rab"}, {"\\b([Ee]n|[Dd]e|[Pp]ara|[Pp]or) el Shabat\\b", "$1 Shabat"}, {"\\b[Ee]l Shabat\\b", "Shabat"},
+            {"\\b([Ee]l|[Uu]n) (coche|auto)\\b", "$1 carro"}, {"\\b(coches|autos)\\b", "carros"}, {"\\bcoche\\b", "carro"},
+            {"\\bversículos\\b", "Pesukim"}, {"\\bversículo\\b", "Pasuk"}, {"\\bD-os\\b", "Hashem"},
+            {",?\\s*de bendita memoria,?", ""}, {"\\s*;\\s*", ", "}, {"\\s*[—–]\\s*", ", "}, {"[“”«»]", "\""}, {"[‘’]", "'"},
+        };
+        for (String[] x : r) t = t.replaceAll("(?U)" + x[0], x[1]);
+        t = t.replaceAll("(?m)^(Ahora bien|Ahora),\\s*(\\p{L})", "$2");
+        t = java.util.regex.Pattern.compile("(?m)^(\\p{Ll})").matcher(t).replaceAll(m -> m.group(1).toUpperCase());
+        return t.replaceAll(" ,", ",").replaceAll(",\\s*,", ",");
     }
 
     /** Pages from {@code page} (1-based) on are translated again (their glossary entries stay). */

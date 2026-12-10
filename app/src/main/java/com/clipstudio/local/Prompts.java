@@ -51,9 +51,23 @@ final class Prompts {
 
     /** The text of the prompt in use (or the single old instructions box, if he had written there before). */
     static String activeText(Context c) {
+        seed(c);
         String id = activeId(c);
         for (Prompt p : all(c)) if (p.id.equals(id)) return p.text;
         return c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("instructions", "");
+    }
+
+    /** His own prompt "Escritor editorial de Torá" comes with the app once, and is the one in use if none was chosen. */
+    static void seed(Context c) {
+        android.content.SharedPreferences sp = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
+        if (sp.getBoolean("seededEscritor", false)) return;
+        try (java.io.InputStream in = c.getAssets().open("prompt_escritor.txt")) {
+            Prompt p = new Prompt(); p.id = "0escritor"; p.name = "Escritor editorial de Torá";
+            p.text = new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
+            save(c, p);
+            if (activeId(c).isEmpty()) setActive(c, p.id);
+            sp.edit().putBoolean("seededEscritor", true).apply();
+        } catch (Exception ignored) { }
     }
 
     /** The title shown in the Papelera for a prompt's copy. */

@@ -122,8 +122,8 @@ final class GeminiWriter {
         return translatePage(key, hebrew, glossary, dictionary, style, before, "");
     }
     static String translatePage(String key, String hebrew, String glossary, String dictionary, String style, String before, String mine) throws Exception {
-        String prompt = (mine == null || mine.trim().isEmpty() ? "" : "INSTRUCCIONES DEL TRADUCTOR (tienen prioridad sobre las siguientes):\n" + mine.trim() + "\n\n")
-                + "Eres traductor editorial profesional de libros de Torá del hebreo al español. Traduce COMPLETA esta página: "
+        boolean own = mine != null && !mine.trim().isEmpty();
+        String prompt = (own ? "Además de tus instrucciones de sistema (que mandan sobre todo lo demás):\n" : "") + "Eres traductor editorial profesional de libros de Torá del hebreo al español. Traduce COMPLETA esta página: "
                 + "cada oración, en su orden, sin resumir, sin omitir y sin agregar nada (ni explicaciones, ni notas, ni títulos que no estén). "
                 + "Español natural, cálido y profesional, mexicano o latinoamericano; no literal, pero fiel al sentido exacto. "
                 + "Términos hebreos en la fonética del lector (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá...), en *cursiva* cuando son palabras hebreas transliteradas. "
@@ -135,9 +135,15 @@ final class GeminiWriter {
                 + (before == null || before.isEmpty() ? "" : "\nÚltimo párrafo ya traducido (solo para continuar con naturalidad; no lo repitas):\n" + before)
                 + "\n\nResponde con la traducción y, al final, una línea que empiece con GLOSARIO: con los términos hebreos importantes de esta página "
                 + "y cómo los tradujiste, así: término hebreo = traducción; término hebreo = traducción"
+                + (own ? "\n\nRECUERDA: sigue al pie de la letra tus instrucciones de sistema (escritor, no traductor literal; terminología y puntuación obligatorias). "
+                        + "La única excepción a \"solo el texto final\" es la línea GLOSARIO: al final." : "")
                 + "\n\nPÁGINA EN HEBREO:\n" + hebrew;
-        // Only Gemini translates: Gemma's Spanish from Hebrew came out choppy. Out of Gemini, the book waits.
-        return EditorialProtocol.checked(generate(key, prompt, false), FINISH.get());
+        // His prompt goes as the system instruction (Gemini follows it more than text inside the message).
+        if (own) SYSTEM.set(mine.trim());
+        try {
+            // Only Gemini translates: Gemma's Spanish from Hebrew came out choppy. Out of Gemini, the book waits.
+            return EditorialProtocol.checked(generate(key, prompt, false), FINISH.get());
+        } finally { SYSTEM.remove(); }
     }
 
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
@@ -642,6 +648,9 @@ final class GeminiWriter {
     /** Which model wrote the last answer on this thread, when it was not Gemini. */
     static final ThreadLocal<String> LAST_MODEL = new ThreadLocal<>();
 
+    /** A system instruction for the next calls on this thread (his translation prompt). */
+    static final ThreadLocal<String> SYSTEM = new ThreadLocal<>();
+
     private static final class Retry extends java.io.IOException { Retry(String m) { super(m); } }
 
     /** Set by the caller on its own thread: gets how many characters Gemini has written so far (streamed answer). */
@@ -657,6 +666,8 @@ final class GeminiWriter {
                 .put("generationConfig", model.startsWith("gemini")
                         ? new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.3).put("seed", 7)
                         : new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.3));
+        if (SYSTEM.get() != null && model.startsWith("gemini"))
+            body.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", SYSTEM.get()))));
         return callBody(key, model, body);
     }
 
