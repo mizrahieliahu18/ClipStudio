@@ -123,10 +123,19 @@ final class BookTranslation {
             {"\\bversículos\\b", "Pesukim"}, {"\\bversículo\\b", "Pasuk"}, {"\\bD-os\\b", "Hashem"},
             {",?\\s*de bendita memoria,?", ""}, {"\\s*;\\s*", ", "}, {"\\s*[—–]\\s*", ", "}, {"[“”«»]", "\""}, {"[‘’]", "'"},
         };
-        for (String[] x : r) t = t.replaceAll("(?U)" + x[0], x[1]);
+        for (String[] x : r) t = t.replaceAll(edges(x[0]), x[1]);
         t = t.replaceAll("(?m)^(Ahora bien|Ahora),\\s*(\\p{L})", "$2");
         t = java.util.regex.Pattern.compile("(?m)^(\\p{Ll})").matcher(t).replaceAll(m -> m.group(1).toUpperCase());
         return t.replaceAll(" ,", ",").replaceAll(",\\s*,", ",");
+    }
+
+    /** Android's regex has no Unicode \\b (nor (?U)): each \\b becomes "no letter before" or "no letter after". */
+    static String edges(String re) {
+        StringBuilder o = new StringBuilder(); int i, from = 0; boolean open = true;
+        while ((i = re.indexOf("\\b", from)) >= 0) {
+            o.append(re, from, i).append(open ? "(?<![\\p{L}\\p{N}_])" : "(?![\\p{L}\\p{N}_])"); open = !open; from = i + 2;
+        }
+        return o.append(re.substring(from)).toString();
     }
 
     /** Pages from {@code page} (1-based) on are translated again (their glossary entries stay). */

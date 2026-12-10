@@ -52,12 +52,12 @@ final class ProjectsScreen {
                 bg.setCornerRadius(act.dp(8));cover.setBackground(bg);cover.setClipToOutline(true);cover.setElevation(act.dp(3));
                 android.view.View frame=new android.view.View(act);frame.setBackground(StudioUi.shape(act,0,0x40FFFFFF,4));
                 FrameLayout.LayoutParams frp=new FrameLayout.LayoutParams(-1,-1);frp.setMargins(act.dp(7),act.dp(7),act.dp(7),act.dp(7));cover.addView(frame,frp);
-                TextView title=new TextView(act);title.setText(b.title());title.setTextColor(0xFFEDEDED);title.setTextSize(13);title.setTypeface(StudioUi.display(act));
+                TextView title=new TextView(act);title.setText(b.title().replaceAll("[\\s\\u200e\\u200f\\u202a-\\u202e]+"," ").trim());title.setTextColor(0xFFEDEDED);title.setTextSize(14);title.setTypeface(Typeface.create("serif",Typeface.BOLD));
                 title.setGravity(Gravity.CENTER);title.setMaxLines(5);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setLineSpacing(0,1.1f);
                 title.setPadding(act.dp(14),act.dp(14),act.dp(14),act.dp(14));
                 cover.addView(title,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
                 card.addView(cover,new LinearLayout.LayoutParams(-1,-2));
-                TextView name=new TextView(act);name.setText(b.title());name.setTextSize(13);name.setTextColor(StudioUi.TEXT);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                TextView name=new TextView(act);name.setText(b.title().replaceAll("[\\s\\u200e\\u200f\\u202a-\\u202e]+"," ").trim());name.setTextSize(13);name.setTextColor(StudioUi.TEXT);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,act.dp(6),0,0);card.addView(name);
                 TextView meta=new TextView(act);meta.setText(b.finished()?"Lista":(100*b.done()/Math.max(1,b.pages()))+"% traducido");meta.setTextSize(11);meta.setTextColor(StudioUi.MUTED);card.addView(meta);
                 card.setOnClickListener(v->{if(!act.working)TranslateSheet.options(act,b,null);});StudioUi.pressable(card);
