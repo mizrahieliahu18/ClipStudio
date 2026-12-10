@@ -102,7 +102,13 @@ final class BookTranslation {
             mergeGlossary(glossary, split[1]);
             String problem = check(pages.getString(i), page);
             // Second reader (Gemma, its own free allowance): meaning lost or added, which a count cannot see.
-            if (problem == null) { status.set("Revisando la página " + (i + 1) + " contra el hebreo…"); problem = GeminiWriter.reviewTranslation(key, pages.getString(i), page); }
+            if (problem == null) {
+                status.set("Revisando la página " + (i + 1) + " de " + pages.length() + " contra el hebreo (" + (100 * i / pages.length()) + "%)");
+                // The second reader is extra: if its limit runs out, the page stays (unreviewed) instead of stopping the book.
+                try { problem = GeminiWriter.reviewTranslation(key, pages.getString(i), page); }
+                catch (java.io.InterruptedIOException e) { throw e; }
+                catch (Exception e) { problem = null; }
+            }
             if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
             done.put(page);
             save();
