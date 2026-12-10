@@ -72,7 +72,10 @@ final class TranslateSheet {
         go.addView(of, new LinearLayout.LayoutParams(0, -2, 1));
         TextView redo = new TextView(a); redo.setText("Retraducir"); redo.setTextColor(StudioUi.ACCENT); redo.setTextSize(14);
         redo.setPadding(StudioUi.dp(a, 10), StudioUi.dp(a, 8), 0, StudioUi.dp(a, 8)); go.addView(redo);
-        bar.addView(go); root.addView(bar);
+        // Its own row, well below the back arrow, with a finger-sized box.
+        box.setMinHeight(StudioUi.dp(a, 48)); box.setMinWidth(StudioUi.dp(a, 64));
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 56)); gp.topMargin = StudioUi.dp(a, 14);
+        bar.addView(go, gp); root.addView(bar);
         LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 24));
         java.util.Map<Integer, String> why = new java.util.HashMap<>();
