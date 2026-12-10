@@ -1,0 +1,11 @@
+name: prueba-gemma
+on: { push: { branches: [prueba-gemma] } }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash prueba/run.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: es, path: prueba/es.txt }
