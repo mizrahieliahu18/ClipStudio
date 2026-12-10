@@ -92,7 +92,7 @@ final class TranslateSheet {
             LinearLayout pg = new LinearLayout(a); pg.setOrientation(LinearLayout.VERTICAL); pg.setBackgroundColor(0xFFFFFFFF);
             pg.setMinimumHeight((int) (inch * 11)); pg.setPadding((int) inch, (int) inch, (int) inch, (int) (inch * 0.6f)); pg.setElevation(StudioUi.dp(a, 2));
             if (why.containsKey(i + 1)) { TextView w = new TextView(a); w.setText("Revisar: " + why.get(i + 1)); w.setTextColor(0xFFC62828); w.setTextSize(12); w.setPadding(0, 0, 0, StudioUi.dp(a, 10)); pg.addView(w); }
-            for (String para : done.optString(i).split("\\n\\s*\\n")) {
+            for (String para : BookTranslation.polish(done.optString(i)).split("\\n\\s*\\n")) {
                 String p = para.trim(); if (p.isEmpty()) continue;
                 boolean head = p.startsWith("#");
                 TextView t = new TextView(a); t.setText(p.replaceAll("^#+\\s*", "").replace("*", ""));
@@ -259,7 +259,8 @@ final class TranslateSheet {
         if (f == null) return;
         try (java.io.OutputStream out = a.getContentResolver().openOutputStream(uri)) {
             BookTranslation b = BookTranslation.open(f);
-            EditorialDocx.write(out, b.title(), "", "", b.body(), false);
+            EditorialDocx.STRAIGHT.set(true);
+            try { EditorialDocx.write(out, b.title(), "", "", b.body(), false); } finally { EditorialDocx.STRAIGHT.remove(); }
             a.note("Word guardado.");
         } catch (Exception e) { a.note("No se pudo guardar: " + e.getMessage()); }
     }

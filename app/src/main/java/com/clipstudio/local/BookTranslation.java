@@ -134,11 +134,16 @@ final class BookTranslation {
         String[][] r = {
             {"\\bAllí\\b", "Ahí"}, {"\\ballí\\b", "ahí"}, {"\\bRav\\b", "Rab"}, {"\\b([Ee]n|[Dd]e|[Pp]ara|[Pp]or) el Shabat\\b", "$1 Shabat"}, {"\\b[Ee]l Shabat\\b", "Shabat"},
             {"\\b([Ee]l|[Uu]n) (coche|auto)\\b", "$1 carro"}, {"\\b(coches|autos)\\b", "carros"}, {"\\bcoche\\b", "carro"},
-            {"\\bversículos\\b", "Pesukim"}, {"\\bversículo\\b", "Pasuk"}, {"\\bD-os\\b", "Hashem"},
+            {"\\bMoisés\\b", "Moshé"}, {"\\bhijos de adam\\b", "seres humanos"}, {"\\bversículos\\b", "Pesukim"}, {"\\bversículo\\b", "Pasuk"}, {"\\bD-os\\b", "Hashem"},
             {",?\\s*de bendita memoria,?", ""}, {",\\s*bendito sea( Él)?\\b,?", ""}, {"\\s*;\\s*", ", "}, {"\\s*[—–]\\s*", ", "}, {"[“”«»]", "\""}, {"[‘’]", "'"},
         };
         for (String[] x : r) t = t.replaceAll(edges(x[0]), x[1]);
         t = t.replaceAll("(?m)^(Ahora bien|Ahora),\\s*(\\p{L})", "$2");
+        // A question with no opening ¿ gets it at the start of its sentence (after . ! ? : or an opening quote).
+        java.util.regex.Matcher q = java.util.regex.Pattern.compile("(^|[.!?:]\\s+|[\"'(]\\s*)([^.!?:¿\"'(\\n]+\\?)", java.util.regex.Pattern.MULTILINE).matcher(t);
+        StringBuffer qb = new StringBuffer();
+        while (q.find()) q.appendReplacement(qb, java.util.regex.Matcher.quoteReplacement(q.group(1) + "¿" + q.group(2).replaceFirst("^\\s+", "")));
+        q.appendTail(qb); t = qb.toString();
         t = java.util.regex.Pattern.compile("(?m)^(\\p{Ll})").matcher(t).replaceAll(m -> m.group(1).toUpperCase());
         return t.replaceAll(" ,", ",").replaceAll(",\\s*,", ",");
     }
@@ -170,7 +175,7 @@ final class BookTranslation {
         for (int i = 0; i < flags.length(); i++) red.add(flags.optJSONObject(i).optInt("page"));
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < done.length(); i++) {
-            String page = done.optString(i);
+            String page = polish(done.optString(i)); // pages from before a rule get it too
             if (red.contains(i + 1)) page = "!! " + page.replace("\n\n", "\n\n!! ");
             b.append(page).append("\n\n");
         }

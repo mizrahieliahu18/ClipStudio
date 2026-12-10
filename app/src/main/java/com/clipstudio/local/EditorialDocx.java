@@ -231,8 +231,11 @@ final class EditorialDocx {
     }
 
     private static void paragraph(StringBuilder out, String style, String text) {
-        paragraph(out, style, text, false);
+        paragraph(out, style, text, STRAIGHT.get() != null);
     }
+
+    /** Set on the saving thread when the quotes must stay straight (his translations: comillas rectas). */
+    static final ThreadLocal<Boolean> STRAIGHT = new ThreadLocal<>();
 
     private static void paragraph(StringBuilder out, String style, String text, boolean straightQuotes) {
         // "!! " marks a part that does not fit the page limit: written in red, for the person to decide.

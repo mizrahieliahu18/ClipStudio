@@ -132,6 +132,8 @@ final class GeminiWriter {
                 + "Palabras hebreas comunes van en español: adam = la persona o el hombre, ger tzedek = converso, kohen gadol = Kohen Gadol, Kedushá = santidad, etc. "
                 + "Solo quedan en hebreo los términos que el lector usa así (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá, Mitzvot, Tzadik), en *cursiva* si son transliteración, y sin agregarles \"bendito sea Él\". "
                 + "Los subtítulos del original van solos en su línea con ## delante. Conserva los números y los párrafos del original. "
+                + "Nombres propios en la fonética del lector, nunca la forma castellana: Moshé (no Moisés), Aharón, Yaakob, Itzjak, Abraham Abinu, David Hamelej. "
+                + "Toda pregunta lleva ¿ al inicio y toda exclamación ¡ al inicio. "
                 + "Comillas dobles rectas. Sin punto y coma, guiones ni rayas. "
                 + "\nGlosario del libro (para que un término se traduzca igual en todo el libro; si una entrada es una transliteración literal, tradúcela mejor):\n" + (glossary == null ? "" : glossary)
                 + "\nDiccionario del lector (grafías):\n" + (dictionary == null ? "" : dictionary)
