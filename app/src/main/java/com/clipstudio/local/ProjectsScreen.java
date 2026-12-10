@@ -39,29 +39,31 @@ final class ProjectsScreen {
         if(!books.isEmpty()){
             TextView tl=act.homeLabel("Traducciones");tl.setPadding(act.dp(4),0,0,act.dp(10));act.foldersPage.addView(tl);
             // Each book is a card like the projects, but standing (a book cover) with its name on it.
-            int cols=Math.max(2,Math.min(4,(int)(act.contentWidthDp()/230)));
+            // Smaller than the class cards (one column more): a book on a shelf, not a poster.
+            int cols=Math.max(3,Math.min(6,(int)(act.contentWidthDp()/150)));
             LinearLayout row=null;
             for(int k=0;k<books.size();k++){
                 BookTranslation b=books.get(k);
                 if(k%cols==0){row=new LinearLayout(act);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=act.dp(16);act.foldersPage.addView(row,rp);}
                 LinearLayout card=new LinearLayout(act);card.setOrientation(LinearLayout.VERTICAL);
                 FrameLayout cover=new FrameLayout(act){@Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);super.onMeasure(w,MeasureSpec.makeMeasureSpec(width*3/2,MeasureSpec.EXACTLY));}};
-                cover.setBackground(StudioUi.shape(act,StudioUi.SURFACE_HI,StudioUi.BORDER,14));cover.setClipToOutline(true);
-                android.view.View spine=new android.view.View(act);spine.setBackgroundColor(StudioUi.ACCENT);
-                cover.addView(spine,new FrameLayout.LayoutParams(act.dp(6),-1));
-                TextView title=new TextView(act);title.setText(b.title());title.setTextColor(StudioUi.TEXT);title.setTextSize(17);title.setTypeface(StudioUi.display(act));
-                title.setGravity(Gravity.CENTER);title.setMaxLines(6);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(act.dp(16),act.dp(12),act.dp(12),act.dp(12));
+                // A quiet book cover: deep gradient, a thin inner frame, the title in the middle.
+                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xFF22302F,0xFF101414});
+                bg.setCornerRadius(act.dp(8));cover.setBackground(bg);cover.setClipToOutline(true);cover.setElevation(act.dp(3));
+                android.view.View frame=new android.view.View(act);frame.setBackground(StudioUi.shape(act,0,0x40FFFFFF,4));
+                FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(-1,-1);fp.setMargins(act.dp(7),act.dp(7),act.dp(7),act.dp(7));cover.addView(frame,fp);
+                TextView title=new TextView(act);title.setText(b.title());title.setTextColor(0xFFEDEDED);title.setTextSize(13);title.setTypeface(StudioUi.display(act));
+                title.setGravity(Gravity.CENTER);title.setMaxLines(5);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setLineSpacing(0,1.1f);
+                title.setPadding(act.dp(14),act.dp(14),act.dp(14),act.dp(14));
                 cover.addView(title,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-                android.widget.ImageView ic=new android.widget.ImageView(act);ic.setImageResource(R.drawable.ic_translate);ic.setColorFilter(StudioUi.MUTED);
-                FrameLayout.LayoutParams icp=new FrameLayout.LayoutParams(act.dp(20),act.dp(20),Gravity.BOTTOM|Gravity.END);icp.setMargins(0,0,act.dp(10),act.dp(10));cover.addView(ic,icp);
                 card.addView(cover,new LinearLayout.LayoutParams(-1,-2));
-                TextView name=new TextView(act);name.setText(b.title());name.setTextSize(15);name.setTextColor(StudioUi.TEXT);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,act.dp(8),0,0);card.addView(name);
-                TextView meta=new TextView(act);meta.setText(TranslateSheet.progress(b));meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);card.addView(meta);
+                TextView name=new TextView(act);name.setText(b.title());name.setTextSize(13);name.setTextColor(StudioUi.TEXT);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,act.dp(6),0,0);card.addView(name);
+                TextView meta=new TextView(act);meta.setText(b.finished()?"Lista":(100*b.done()/Math.max(1,b.pages()))+"% traducido");meta.setTextSize(11);meta.setTextColor(StudioUi.MUTED);card.addView(meta);
                 card.setOnClickListener(v->{if(!act.working)TranslateSheet.options(act,b,null);});StudioUi.pressable(card);
-                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(k%cols>0)cp.leftMargin=act.dp(16);row.addView(card,cp);
+                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(k%cols>0)cp.leftMargin=act.dp(12);row.addView(card,cp);
             }
-            while(row!=null&&row.getChildCount()<cols){android.view.View sp=new android.view.View(act);LinearLayout.LayoutParams spp=new LinearLayout.LayoutParams(0,1,1);spp.leftMargin=act.dp(16);row.addView(sp,spp);}
+            while(row!=null&&row.getChildCount()<cols){android.view.View sp=new android.view.View(act);LinearLayout.LayoutParams spp=new LinearLayout.LayoutParams(0,1,1);spp.leftMargin=act.dp(12);row.addView(sp,spp);}
             android.view.View gap=new android.view.View(act);act.foldersPage.addView(gap,new LinearLayout.LayoutParams(1,act.dp(10)));
         }
         if(list.isEmpty()&&drafts2.isEmpty()&&books.isEmpty()){act.label(act.foldersPage,"Todavía no hay proyectos. Toca + para crear uno.");act.showPage(act.foldersPage);return;}
