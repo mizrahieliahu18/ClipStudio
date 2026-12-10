@@ -62,7 +62,13 @@ final class BookTranslation {
     static final int BLOCK = 4;
 
     /** His own Hebrew → Spanish examples ("así escribo yo"), shown to Gemini as the model of style. */
-    static String examples(Context c) { return c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("examples", ""); }
+    static String examples(Context c) {
+        android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
+        if (p.contains("examples")) return p.getString("examples", "");
+        // Until he saves his own: a sample of how he writes, from his own book (Netibé Or, Jukat).
+        try (java.io.InputStream in = c.getAssets().open("estilo_ejemplo.txt")) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+        catch (Exception e) { return ""; }
+    }
     static void setExamples(Context c, String t) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("examples", t).apply(); }
 
     /** A new name for the book. */

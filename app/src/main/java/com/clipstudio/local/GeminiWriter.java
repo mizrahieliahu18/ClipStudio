@@ -189,10 +189,10 @@ final class GeminiWriter {
                 + "3. Revisa tu borrador y corrige: frases que suenan a traducción; ideas sueltas sin lógica; citas en hebreo o arameo sin traducir; palabras hebreas comunes que debían ir en español; nombres mal escritos; algo omitido o agregado.\n"
                 + "4. Entrega SOLO la versión corregida.\n"
                 + "REGLAS: completo y en orden, sin omitir ni inventar nada. Los Pesukim, Midrashim y frases del Talmud citados se TRADUCEN al español entre comillas, con su fuente entre corchetes en fonética ([Bamidbar 20, 12], [Taanit 24B]). "
-                + "Palabras hebreas comunes en español (adam = la persona, ger = extranjero, kohen = sacerdote, salvo como título). Solo quedan en hebreo los términos que el lector usa así (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá, Mitzvot, Tzadik, Gemará, Midrash), en *cursiva* si son transliteración. "
+                + "Palabras hebreas comunes en español (adam = la persona, ger = extranjero, kohen = sacerdote, salvo como título). Solo quedan en hebreo los términos que el lector usa así (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá, Mitzvot, Tzadik, Guemará, Midrash, Perashá), en *cursiva* si son transliteración. "
                 + "Nombres en fonética: Moshé, Aharón, Yaakob, Itzjak, Rabí Israel Salanter, el Netziv, el Jatam Sofer, Raba. Nunca \"Dios\": Hashem. Toda pregunta con ¿ y toda exclamación con ¡ al inicio. "
                 + "Subtítulos del original solos en su línea con ## delante. Comillas dobles rectas. Sin punto y coma, guiones ni rayas.\n"
-                + (examples == null || examples.trim().isEmpty() ? "" : "\nASÍ ESCRIBE EL AUTOR (imita este estilo, no copies el contenido):\n" + examples.trim() + "\n")
+                + (examples == null || examples.trim().isEmpty() ? "" : "\nASÍ ESCRIBE EL AUTOR. Imita su voz: cómo explica, cómo enlaza una idea con la siguiente, cómo presenta las fuentes y cómo cierra cada idea con su enseñanza. No copies su contenido:\n" + examples.trim() + "\n")
                 + "\nGlosario del libro (para traducir igual los mismos términos; si una entrada es transliteración literal, tradúcela mejor):\n" + (glossary == null ? "" : glossary)
                 + "\nDiccionario del lector (grafías):\n" + (dictionary == null ? "" : dictionary)
                 + "\nPreferencias de estilo: " + (style == null ? "" : style)
