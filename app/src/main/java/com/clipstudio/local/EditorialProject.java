@@ -287,9 +287,9 @@ final class EditorialProject {
         // Gemini listens to the class (much faster, better with Hebrew) when there is a key and internet,
         // unless the user chose the phone. Any failure falls back to Whisper below.
         String geminiKey = GeminiWriter.key(context);
-        // The class is heard by Whisper (large) on the phone: always the same result for the same class and never
-        // out of free use. Gemini is kept for writing. (Parts Gemini already heard in a class started before stay.)
-        boolean geminiOk = false;
+        // Gemini hears the class (minutes instead of the phone's ~2 hours), at temperature 0 with a fixed seed so the
+        // same class comes out the same; the large Whisper on the phone fills whatever part Gemini could not hear.
+        boolean geminiOk = !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context);
         // Gemini hears the class in five-minute parts; each part is saved the moment it is ready, so a pause, a crash
         // or a quota stop never makes it hear the same minutes again. Parts Gemini could not hear are heard by the
         // phone (Whisper), only those.

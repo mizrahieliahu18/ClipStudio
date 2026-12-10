@@ -495,7 +495,7 @@ final class GeminiWriter {
                     .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray()
                             .put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime).put("data", base64)))
                             .put(new JSONObject().put("text", prompt)))))
-                    .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
+                    .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768).put("temperature", 0).put("seed", 7));
             String text;
             try { text = EditorialProtocol.checked(generateBody(key, body), FINISH.get()); }
             catch (java.io.IOException e) {
@@ -532,7 +532,7 @@ final class GeminiWriter {
                     .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray()
                             .put(new JSONObject().put("file_data", new JSONObject().put("mime_type", mime).put("file_uri", fileUri)))
                             .put(new JSONObject().put("text", prompt)))))
-                    .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768));
+                    .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768).put("temperature", 0).put("seed", 7));
             String text = EditorialProtocol.checked(generateBody(key, body), FINISH.get());
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
             java.util.List<Line> these = new java.util.ArrayList<>();
