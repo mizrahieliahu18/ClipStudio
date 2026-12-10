@@ -143,8 +143,8 @@ final class TranslateSheet {
         TextView redo = new TextView(a); redo.setText("Retraducir"); redo.setTextColor(StudioUi.ACCENT); redo.setTextSize(14);
         redo.setPadding(StudioUi.dp(a, 10), StudioUi.dp(a, 8), 0, StudioUi.dp(a, 8)); go.addView(redo);
         // Its own row, well below the back arrow, with a finger-sized box.
-        box.setMinHeight(StudioUi.dp(a, 40)); box.setMinWidth(StudioUi.dp(a, 52));
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 46)); gp.topMargin = StudioUi.dp(a, 4);
+        box.setMinHeight(StudioUi.dp(a, 36)); box.setMinWidth(StudioUi.dp(a, 44));
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 40)); gp.topMargin = 0;
         bar.addView(go, gp); root.addView(bar);
         LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 24));
@@ -198,6 +198,14 @@ final class TranslateSheet {
             d.dismiss();
             Popup.show(a, false, "Retraducir desde la página " + n, "Se traducen otra vez de la " + n + " a la " + done.length() + " (solo con Gemini).",
                     "Retraducir", () -> { try { b.redoFrom(n); start(a, b); } catch (Exception e) { a.note(e.getMessage()); } }, "Cancelar", null);
+        });
+        // Android 15+ draws the dialog under the status bar: push the header down by exactly the bar (and camera)
+        // height of this phone, and keep the pages above the navigation bar.
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            bar.setPadding(StudioUi.dp(a, 14), bars.top + StudioUi.dp(a, 6), StudioUi.dp(a, 14), StudioUi.dp(a, 2));
+            v.setPadding(0, 0, 0, bars.bottom);
+            return in;
         });
         d.setContentView(root); d.show();
     }
