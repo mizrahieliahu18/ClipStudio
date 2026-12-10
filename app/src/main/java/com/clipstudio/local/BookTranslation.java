@@ -111,7 +111,27 @@ final class BookTranslation {
                 }
             }
             String[] split = splitGlossary(answer);
-            String page = polish(EditorialProtocol.typography(split[0].trim()));
+            String draft = EditorialProtocol.typography(split[0].trim());
+            // Second pass: a writer rewrites the Spanish alone (no Hebrew pulling on it). If it fails or loses
+            // content (much shorter, numbers or sources missing), the first version stays.
+            String written = draft;
+            status.set("Redactando la página " + (i + 1) + " de " + pages.length() + " como escritor (" + (100 * i / pages.length()) + "%)");
+            for (int wait = 0; wait < 6; wait++) {
+                try {
+                    String w = GeminiWriter.rewriteAsWriter(key, draft, before, instructions(c)).trim();
+                    if (keepsContent(draft, w)) written = w;
+                    break;
+                } catch (java.io.InterruptedIOException e) { throw e; }
+                catch (IOException e) {
+                    String m = String.valueOf(e.getMessage());
+                    if (!(m.contains("Límite") || m.contains("429") || m.contains("503"))) break;
+                    for (int s = 60; s > 0; s--) {
+                        status.set("Gemini pide una pausa · sigo en " + s + " s · página " + (i + 1) + " de " + pages.length() + " (" + (100 * i / pages.length()) + "%)");
+                        try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
+                    }
+                }
+            }
+            String page = polish(EditorialProtocol.typography(written));
             if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
             mergeGlossary(glossary, split[1]);
             String problem = check(pages.getString(i), page);
@@ -127,6 +147,14 @@ final class BookTranslation {
             save();
         }
         status.set("Traducción terminada (100%)");
+    }
+
+    /** The writer's version keeps everything: about as long (70%+), every number and every [source] of the draft. */
+    static boolean keepsContent(String draft, String written) {
+        if (written.isEmpty() || written.length() < draft.length() * 0.7) return false;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[[^\\]]+\\]|\\d+").matcher(draft);
+        while (m.find()) if (!written.contains(m.group())) return false;
+        return true;
     }
 
     /** The word rules that are certain, applied after Gemini (it sometimes slips): his prompt's obligatory terms. */

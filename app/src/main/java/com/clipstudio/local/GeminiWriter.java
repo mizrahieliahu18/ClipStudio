@@ -152,6 +152,25 @@ final class GeminiWriter {
         } finally { SYSTEM.remove(); }
     }
 
+    /**
+     * Second pass of a translated page, with no Hebrew in front: only the Spanish draft, rewritten as a writer would.
+     * The Hebrew word order no longer pulls on the sentences, so they read as ideas, not word after word.
+     */
+    static String rewriteAsWriter(String key, String draft, String before, String mine) throws Exception {
+        String own = mine == null || mine.trim().isEmpty() ? "Eres escritor y editor profesional de libros de Torá en español." : mine.trim();
+        String prompt = "Este es el borrador de una página, traducido del hebreo. Está correcto en contenido pero suena a traducción: frases pegadas al hebreo, palabras sueltas sin hilo. "
+                + "Reescríbelo como lo escribiría un autor que piensa en español: entiende cada idea y su razonamiento, y exprésalo con frases completas, conectores lógicos (porque, por eso, sin embargo, es decir, así), "
+                + "transiciones entre párrafos y ritmo natural. Que el lector siga el argumento, no palabras. "
+                + "Puedes reordenar las palabras dentro de cada oración, unir o partir oraciones y aclarar con naturalidad lo que el hebreo daba por entendido. "
+                + "NO agregues enseñanzas, historias, fuentes ni datos, NO quites ninguna idea, conserva cada fuente entre corchetes, cada cita entre comillas, los números y los subtítulos con ##. "
+                + "Responde solo con la página reescrita."
+                + (before == null || before.isEmpty() ? "" : "\n\nCÓMO TERMINA LA PÁGINA ANTERIOR (para enlazar, no la repitas):\n" + before)
+                + "\n\nBORRADOR:\n" + draft;
+        SYSTEM.set(own); TEMP.set(0.7);
+        try { return EditorialProtocol.checked(generate(key, prompt, false), FINISH.get()); }
+        finally { SYSTEM.remove(); TEMP.remove(); }
+    }
+
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
     static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before) throws Exception {
         String prompt = EditorialProtocol.RULES
@@ -654,6 +673,9 @@ final class GeminiWriter {
     /** Which model wrote the last answer on this thread, when it was not Gemini. */
     static final ThreadLocal<String> LAST_MODEL = new ThreadLocal<>();
 
+    /** A different temperature for the next calls on this thread (the writer's pass is freer). */
+    static final ThreadLocal<Double> TEMP = new ThreadLocal<>();
+
     /** A system instruction for the next calls on this thread (his translation prompt). */
     static final ThreadLocal<String> SYSTEM = new ThreadLocal<>();
 
@@ -670,7 +692,7 @@ final class GeminiWriter {
                 // Low temperature and a fixed seed: the same class comes out (nearly) the same each time, and
                 // there is little room for "creative" additions.
                 .put("generationConfig", model.startsWith("gemini")
-                        ? new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.3).put("seed", 7)
+                        ? new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", TEMP.get() != null ? TEMP.get() : 0.3).put("seed", 7)
                         : new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.3));
         if (SYSTEM.get() != null && model.startsWith("gemini"))
             body.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", SYSTEM.get()))));
