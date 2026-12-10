@@ -44,12 +44,38 @@ final class TranslateSheet {
 
     /** One translation's actions (from this sheet or from Proyectos). */
     static void options(MainActivity a, BookTranslation b, Sheet parent) {
-        CharSequence[] what = b.finished() ? new CharSequence[]{"Guardar el Word"}
-                : new CharSequence[]{"Guardar el Word (lo traducido hasta ahora)", "Seguir traduciendo"};
+        CharSequence[] what = b.finished() ? new CharSequence[]{"Leer aquí", "Guardar el Word"}
+                : new CharSequence[]{"Leer aquí (lo traducido hasta ahora)", "Guardar el Word (lo traducido hasta ahora)", "Seguir traduciendo"};
         new Sheet(a).setTitle(b.title()).setItems(what, (d, w) -> {
-            if (w == 0) { pendingSave = b.folder; save(a, b); }
+            if (w == 0) read(a, b);
+            else if (w == 1) { pendingSave = b.folder; save(a, b); }
             else { if (parent != null) parent.dismiss(); start(a, b); }
         }).show();
+    }
+
+    /** The translation read inside the app, page by page; pages to review in red with the reason. */
+    static void read(MainActivity a, BookTranslation b) {
+        android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(StudioUi.BG);
+        root.setPadding(StudioUi.dp(a, 16), StudioUi.dp(a, 12), StudioUi.dp(a, 16), 0);
+        root.addView(StudioUi.back(a, b.title(), d::dismiss));
+        TextView sub = new TextView(a); sub.setText(progress(b)); sub.setTextColor(StudioUi.MUTED); sub.setTextSize(13);
+        sub.setPadding(0, 0, 0, StudioUi.dp(a, 10)); root.addView(sub);
+        LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
+        org.json.JSONArray done = b.state.optJSONArray("done"), flags = b.state.optJSONArray("flags");
+        java.util.Map<Integer, String> why = new java.util.HashMap<>();
+        for (int i = 0; i < flags.length(); i++) why.put(flags.optJSONObject(i).optInt("page"), flags.optJSONObject(i).optString("why"));
+        for (int i = 0; i < done.length(); i++) {
+            TextView h = new TextView(a); h.setText("Página " + (i + 1) + (why.containsKey(i + 1) ? " · revisar: " + why.get(i + 1) : ""));
+            h.setTextColor(why.containsKey(i + 1) ? 0xFFFF6B6B : StudioUi.MUTED); h.setTextSize(12);
+            h.setPadding(0, StudioUi.dp(a, 14), 0, StudioUi.dp(a, 6)); list.addView(h);
+            TextView t = new TextView(a); t.setText(done.optString(i).replace("## ", "")); t.setTextColor(StudioUi.TEXT); t.setTextSize(16);
+            t.setLineSpacing(0, 1.25f); t.setTextIsSelectable(true); list.addView(t);
+        }
+        if (done.length() == 0) { TextView e = new TextView(a); e.setText("Todavía no hay páginas traducidas."); e.setTextColor(StudioUi.MUTED); list.addView(e); }
+        ScrollView sc = new ScrollView(a); sc.addView(list);
+        root.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
+        d.setContentView(root); d.show();
     }
 
     /** One line under the title: how far it went. */
