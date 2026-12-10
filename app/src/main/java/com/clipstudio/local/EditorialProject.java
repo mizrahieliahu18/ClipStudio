@@ -804,19 +804,21 @@ final class EditorialProject {
                 if (piece.trim().isEmpty()) throw new IOException("La sección " + (i + 1) + " quedó vacía.");
                 done.put(piece); save();
             }
-            status.set("Comprobando cada párrafo con la clase…");
+            // The meaning check (Gemma): only sentences whose content the class did not say turn their paragraph red.
+            // (Comparing words could not tell a faithful rewrite from an invented story: both matched 20-30%.)
             StringBuilder doc = new StringBuilder();
             int flagged = 0, paragraphs = 0;
             for (int i = 0; i < parts.size(); i++) {
+                status.set("Revisando que no haya nada inventado · sección " + (i + 1) + " de " + parts.size());
+                java.util.List<String> bad = GeminiWriter.unsupported(key, parts.get(i), done.getString(i));
                 for (String para : done.getString(i).split("\\n")) {
                     String s = para.trim();
                     if (s.isEmpty()) { doc.append("\n"); continue; }
-                    if (s.startsWith("## ") || s.startsWith("!! ") || s.startsWith("+") || s.split("\\s+").length < 12) { doc.append(s).append("\n"); continue; }
-                    paragraphs++;
-                    // Checked against its own stretch and the ones beside it (a sentence can close the last thought).
-                    String near = (i > 0 ? parts.get(i - 1) : "") + parts.get(i) + (i + 1 < parts.size() ? parts.get(i + 1) : "");
-                    if (said(s, near, .45) && everySentenceSaid(s, near)) doc.append(s).append("\n");
-                    else { doc.append("!! ").append(s).append("\n"); flagged++; }
+                    if (!s.startsWith("## ")) paragraphs++;
+                    boolean invented = false;
+                    for (String b : bad) if (s.contains(b)) { invented = true; break; }
+                    if (invented && !s.startsWith("!! ")) { doc.append("!! ").append(s).append("\n"); flagged++; }
+                    else doc.append(s).append("\n");
                 }
                 doc.append("\n");
             }

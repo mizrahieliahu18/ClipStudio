@@ -92,6 +92,31 @@ final class GeminiWriter {
         } catch (Exception e) { return null; }
     }
 
+    /**
+     * The meaning check of one written section: Gemma (its own free allowance) reads the stretch of the class and
+     * the section, and copies back, word for word, only the sentences whose content was not said there (a story,
+     * a person, a source, a claim). Rewording is fine. Returns those sentences; empty when all is faithful or when
+     * the check could not run (better no red than red everywhere).
+     */
+    static java.util.List<String> unsupported(String key, String stretch, String section) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            String prompt = "Eres revisor de fidelidad. Abajo está un FRAGMENTO de una clase (transcripción, con errores de oído) y la REDACCIÓN de ese fragmento. "
+                    + "Que la redacción use otras palabras, ordene o resuma está bien. Busca solo frases de la REDACCIÓN cuyo CONTENIDO no está en el fragmento: "
+                    + "historias, personas, lugares, fuentes, números o afirmaciones que la clase no dijo. "
+                    + "Si todo está en el fragmento responde solo: NINGUNA. Si no, copia cada frase inventada EXACTAMENTE como está en la redacción, una por línea, sin explicar."
+                    + "\n\nFRAGMENTO:\n" + stretch + "\n\nREDACCIÓN:\n" + section;
+            if (prompt.length() > GEMMA_MAX_CHARS) return out;
+            String r = call(key, GEMMA, prompt, 1200).trim();
+            if (r.toUpperCase(java.util.Locale.ROOT).startsWith("NINGUNA")) return out;
+            for (String line : r.split("\n")) {
+                String s = line.replaceAll("^[\\s•*\\-\\d.)]+", "").replaceAll("^\"|\"$", "").trim();
+                if (s.length() >= 25 && section.contains(s)) out.add(s);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
     /** One page of a Hebrew book, translated into Spanish in his editorial voice, then the terms it used. */
     static String translatePage(String key, String hebrew, String glossary, String dictionary, String style, String before) throws Exception {
         return translatePage(key, hebrew, glossary, dictionary, style, before, "");
