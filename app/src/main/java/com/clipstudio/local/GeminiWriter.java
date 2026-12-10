@@ -25,6 +25,7 @@ final class GeminiWriter {
     private static volatile String cachedKey;
     static String key(Context c) {
         String k = cachedKey;
+        if (Usage.app == null) Usage.app = c.getApplicationContext();
         if (k == null) { k = SecretStore.get(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key").trim(); cachedKey = k; }
         return k;
     }
@@ -169,6 +170,68 @@ final class GeminiWriter {
         SYSTEM.set(own); TEMP.set(0.7);
         try { return EditorialProtocol.checked(generate(key, prompt, false), FINISH.get()); }
         finally { SYSTEM.remove(); TEMP.remove(); }
+    }
+
+    /**
+     * Up to four pages in one request, so Gemini follows the argument across them. Its instructions: understand,
+     * draft, check the draft against a list of the usual faults (word for word, lost logic, untranslated quotes,
+     * wrong names) and hand over only the corrected version, page by page between markers.
+     */
+    static String translateBlock(String key, java.util.List<String> pages, String glossary, String dictionary, String style,
+                                 String before, String mine, String examples) throws Exception {
+        StringBuilder he = new StringBuilder();
+        for (int k = 0; k < pages.size(); k++) he.append("=== PÁGINA ").append(k + 1).append(" ===\n").append(pages.get(k)).append("\n\n");
+        boolean own = mine != null && !mine.trim().isEmpty();
+        String prompt = "Escribe en español estas " + pages.size() + " páginas de un libro de Torá en hebreo, como un autor que escribe directamente en español para lectores de México y Latinoamérica.\n"
+                + "TRABAJA ASÍ (en tu cabeza, no lo escribas):\n"
+                + "1. Lee todas las páginas y entiende el argumento: qué pregunta se plantea, qué responde, cómo se conecta cada idea con la siguiente.\n"
+                + "2. Redacta cada idea en español natural, con frases completas y conectores (porque, por eso, sin embargo, es decir, así), nunca palabra por palabra ni con el orden del hebreo.\n"
+                + "3. Revisa tu borrador y corrige: frases que suenan a traducción; ideas sueltas sin lógica; citas en hebreo o arameo sin traducir; palabras hebreas comunes que debían ir en español; nombres mal escritos; algo omitido o agregado.\n"
+                + "4. Entrega SOLO la versión corregida.\n"
+                + "REGLAS: completo y en orden, sin omitir ni inventar nada. Los Pesukim, Midrashim y frases del Talmud citados se TRADUCEN al español entre comillas, con su fuente entre corchetes en fonética ([Bamidbar 20, 12], [Taanit 24B]). "
+                + "Palabras hebreas comunes en español (adam = la persona, ger = extranjero, kohen = sacerdote, salvo como título). Solo quedan en hebreo los términos que el lector usa así (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá, Mitzvot, Tzadik, Gemará, Midrash), en *cursiva* si son transliteración. "
+                + "Nombres en fonética: Moshé, Aharón, Yaakob, Itzjak, Rabí Israel Salanter, el Netziv, el Jatam Sofer, Raba. Nunca \"Dios\": Hashem. Toda pregunta con ¿ y toda exclamación con ¡ al inicio. "
+                + "Subtítulos del original solos en su línea con ## delante. Comillas dobles rectas. Sin punto y coma, guiones ni rayas.\n"
+                + (examples == null || examples.trim().isEmpty() ? "" : "\nASÍ ESCRIBE EL AUTOR (imita este estilo, no copies el contenido):\n" + examples.trim() + "\n")
+                + "\nGlosario del libro (para traducir igual los mismos términos; si una entrada es transliteración literal, tradúcela mejor):\n" + (glossary == null ? "" : glossary)
+                + "\nDiccionario del lector (grafías):\n" + (dictionary == null ? "" : dictionary)
+                + "\nPreferencias de estilo: " + (style == null ? "" : style)
+                + (before == null || before.isEmpty() ? "" : "\nCómo termina la página anterior (para enlazar, no lo repitas):\n" + before)
+                + "\n\nFORMATO DE RESPUESTA: cada página empieza con su marca exacta (=== PÁGINA 1 ===, === PÁGINA 2 ===...) y respeta dónde termina cada página del original. "
+                + "Al final, una línea que empiece con GLOSARIO: con los términos importantes y cómo los tradujiste, así: término hebreo = traducción; término hebreo = traducción"
+                + (own ? "\nSigue además tus instrucciones de sistema; la marca de página y la línea GLOSARIO: son la única excepción a \"solo el texto final\"." : "")
+                + "\n\nPÁGINAS EN HEBREO:\n" + he;
+        if (own) SYSTEM.set(mine.trim());
+        try { return EditorialProtocol.checked(generateBest(key, prompt), FINISH.get()); }
+        finally { SYSTEM.remove(); }
+    }
+
+    /** The answer split back into its pages by the markers; null when the count does not match. */
+    static String[] pagesOf(String answer, int count) {
+        String[] parts = answer.split("(?m)^\\s*=+\\s*P[ÁA]GINA\\s*\\d+\\s*=+\\s*$");
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String p : parts) if (!p.trim().isEmpty()) out.add(p.trim());
+        if (count == 1 && out.size() == 1) return new String[]{out.get(0)};
+        return out.size() == count ? out.toArray(new String[0]) : null;
+    }
+
+    /** The strongest model the free key allows first; a model out of its day's allowance is skipped until tomorrow. */
+    static final String[] BEST = {"gemini-pro-latest", "gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"};
+    private static final java.util.Map<String, Long> SPENT = new java.util.concurrent.ConcurrentHashMap<>();
+    private static String generateBest(String key, String prompt) throws Exception {
+        Exception last = null;
+        for (String model : BEST) {
+            Long until = SPENT.get(model);
+            if (until != null && until > System.currentTimeMillis()) continue;
+            try { String r = call(key, model, prompt); Usage.count(model); return r; }
+            catch (Retry e) {
+                last = e;
+                // The stronger model out of use for a while: skip it for an hour instead of asking each block.
+                if (e.getMessage().startsWith("Límite") && !model.equals(BEST[BEST.length - 1])) SPENT.put(model, System.currentTimeMillis() + 60 * 60_000L);
+            }
+        }
+        Usage.limited();
+        throw last == null ? new java.io.IOException("Gemini no respondió") : last;
     }
 
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */

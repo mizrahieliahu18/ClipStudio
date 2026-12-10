@@ -16,40 +16,101 @@ final class TranslateSheet {
 
     static void show(MainActivity a) {
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
-        TextView help = new TextView(a);
-        help.setText("Sube un libro en Word, en hebreo. Se traduce al español página por página, con tu estilo y tu diccionario, "
-                + "y cada página se guarda al terminar: si se acaba el uso de Gemini del día, sigue después donde se quedó.");
-        help.setTextColor(StudioUi.MUTED); help.setTextSize(13); help.setPadding(0, 0, 0, StudioUi.dp(a, 12));
-        box.addView(help);
-        List<BookTranslation> books = BookTranslation.all(a);
         final Sheet[] sheet = new Sheet[1];
-        for (BookTranslation b : books) {
-            TextView row = new TextView(a);
-            int flags = b.state.optJSONArray("flags").length();
-            row.setText(b.title() + "\n" + (b.finished() ? "Lista · " + b.pages() + " páginas" : b.done() + " de " + b.pages() + " páginas (" + (100 * b.done() / Math.max(1, b.pages())) + "%)")
-                    + (flags > 0 ? " · " + flags + (flags == 1 ? " página para revisar" : " páginas para revisar") : ""));
-            row.setTextColor(StudioUi.TEXT); row.setTextSize(15);
-            row.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 10), StudioUi.dp(a, 12), StudioUi.dp(a, 10));
-            row.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 12));
-            row.setOnClickListener(v -> options(a, b, sheet[0]));
-            StudioUi.pressable(row);
-            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.bottomMargin = StudioUi.dp(a, 8);
-            box.addView(row, rp);
+        TextView help = new TextView(a);
+        help.setText("Sube un libro en Word, en hebreo. Se traduce al español con tu prompt y tus ejemplos, y se guarda página por página: si se acaba el uso de Gemini, sigue después donde se quedó.");
+        help.setTextColor(StudioUi.MUTED); help.setTextSize(13); help.setPadding(0, 0, 0, StudioUi.dp(a, 12)); box.addView(help);
+        android.widget.Button up = new android.widget.Button(a); up.setText("Subir un Word en hebreo"); StudioUi.button(up, true);
+        up.setOnClickListener(v -> { if (sheet[0] != null) sheet[0].dismiss(); pick(a); });
+        box.addView(up, new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 52)));
+        TextView use = new TextView(a); use.setText(Usage.line(a)); use.setTextColor(StudioUi.MUTED); use.setTextSize(12);
+        use.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 10), 0, StudioUi.dp(a, 14)); box.addView(use);
+        String active = activePromptName(a);
+        box.addView(row(a, "Mis prompts", active.isEmpty() ? "Ninguno en uso" : "En uso: " + active, () -> { sheet[0].dismiss(); instructions(a); }));
+        String ex = BookTranslation.examples(a).trim();
+        box.addView(row(a, "Ejemplos de mi estilo", ex.isEmpty() ? "Pega páginas tuyas (hebreo y tu español) para que escriba como tú" : "Guardados · " + ex.length() + " letras", () -> { sheet[0].dismiss(); examples(a); }));
+        List<BookTranslation> books = BookTranslation.all(a);
+        if (!books.isEmpty()) {
+            TextView h = new TextView(a); h.setText("Mis libros"); h.setTextColor(StudioUi.TEXT); h.setTextSize(15);
+            h.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 14), 0, StudioUi.dp(a, 8)); box.addView(h);
         }
+        for (BookTranslation b : books) box.addView(row(a, b.title(), progress(b), () -> options(a, b, sheet[0])));
         ScrollView scroll = new ScrollView(a); scroll.addView(box);
-        sheet[0] = new Sheet(a).setTitle("Traducir un libro (hebreo → español)").setView(scroll)
-                .setPositiveButton("Subir un Word", (d, w) -> pick(a)).setNeutralButton("Mis prompts", (d, w) -> instructions(a)).setNegativeButton("Cerrar", null);
+        sheet[0] = new Sheet(a).setTitle("Traducir un libro").setView(scroll).setNegativeButton("Cerrar", null);
         sheet[0].show();
+    }
+
+    /** A tappable two-line card, like the rest of the app. */
+    static android.view.View row(MainActivity a, String title, String sub, Runnable tap) {
+        LinearLayout r = new LinearLayout(a); r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(StudioUi.dp(a, 14), StudioUi.dp(a, 12), StudioUi.dp(a, 14), StudioUi.dp(a, 12));
+        r.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 14));
+        TextView t = new TextView(a); t.setText(title); t.setTextColor(StudioUi.TEXT); t.setTextSize(15); r.addView(t);
+        TextView u = new TextView(a); u.setText(sub); u.setTextColor(StudioUi.MUTED); u.setTextSize(12); r.addView(u);
+        r.setOnClickListener(v -> tap.run()); StudioUi.pressable(r);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = StudioUi.dp(a, 8); r.setLayoutParams(lp);
+        return r;
+    }
+
+    static String activePromptName(MainActivity a) {
+        Prompts.activeText(a);
+        String id = Prompts.activeId(a);
+        for (Prompts.Prompt p : Prompts.all(a)) if (p.id.equals(id)) return p.name;
+        return "";
+    }
+
+    /** His own pages (Hebrew and his Spanish), pasted once: Gemini imitates how he writes. */
+    static void examples(MainActivity a) {
+        android.widget.EditText e = StudioUi.edit(a); e.setText(BookTranslation.examples(a)); e.setMinLines(10); e.setGravity(android.view.Gravity.TOP);
+        e.setHint("HEBREO:\n(un párrafo del libro)\n\nMI TRADUCCIÓN:\n(cómo lo escribiste tú)\n\n…2 o 3 ejemplos así");
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        new Sheet(a).setTitle("Ejemplos de mi estilo").setView(e).setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", (d, w) -> { BookTranslation.setExamples(a, e.getText().toString()); a.note("Ejemplos guardados."); }).show();
+    }
+
+    /** Before starting: the name of the book and the prompt to use, like the other creations. */
+    static void setup(MainActivity a, String name, String text, int pages) {
+        LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
+        TextView l1 = new TextView(a); l1.setText("Nombre del libro"); l1.setTextColor(StudioUi.MUTED); l1.setTextSize(13); box.addView(l1);
+        android.widget.EditText title = StudioUi.edit(a); title.setText(name); title.setSingleLine(true); box.addView(title);
+        TextView l2 = new TextView(a); l2.setText("Prompt"); l2.setTextColor(StudioUi.MUTED); l2.setTextSize(13); l2.setPadding(0, StudioUi.dp(a, 14), 0, 0); box.addView(l2);
+        java.util.List<Prompts.Prompt> all = Prompts.all(a);
+        java.util.List<String> names = new java.util.ArrayList<>(); names.add("Sin prompt (solo las reglas de la app)");
+        int sel = 0; String act = Prompts.activeId(a);
+        for (int k = 0; k < all.size(); k++) { names.add(all.get(k).name); if (all.get(k).id.equals(act)) sel = k + 1; }
+        android.widget.Spinner sp = new android.widget.Spinner(a);
+        sp.setAdapter(new android.widget.ArrayAdapter<>(a, android.R.layout.simple_spinner_dropdown_item, names)); sp.setSelection(sel); box.addView(sp);
+        TextView info = new TextView(a);
+        info.setText(pages + " páginas · se traducen de " + BookTranslation.BLOCK + " en " + BookTranslation.BLOCK + " · " + Usage.line(a));
+        info.setTextColor(StudioUi.MUTED); info.setTextSize(12); info.setPadding(0, StudioUi.dp(a, 14), 0, 0); box.addView(info);
+        new Sheet(a).setTitle("Nueva traducción").setView(box).setNegativeButton("Cancelar", null).setPositiveButton("Traducir", (d, w) -> {
+            int p = sp.getSelectedItemPosition();
+            Prompts.setActive(a, p == 0 ? null : all.get(p - 1).id);
+            String t = title.getText().toString().trim();
+            new Thread(() -> {
+                try { BookTranslation b = BookTranslation.create(a, t.isEmpty() ? name : t, text); a.runOnUiThread(() -> start(a, b)); }
+                catch (Exception e) { a.runOnUiThread(() -> a.note("No se pudo crear: " + e.getMessage())); }
+            }).start();
+        }).show();
+    }
+
+    static void renameAsk(MainActivity a, BookTranslation b) {
+        android.widget.EditText e = StudioUi.edit(a); e.setText(b.title()); e.setSingleLine(true); e.setSelectAllOnFocus(true);
+        new Sheet(a).setTitle("Nombre del libro").setView(e).setNegativeButton("Cancelar", null).setPositiveButton("Guardar", (d, w) -> {
+            String t = e.getText().toString().trim(); if (t.isEmpty()) return;
+            try { b.rename(t); a.showFolders(); } catch (Exception x) { a.note(x.getMessage()); }
+        }).show();
     }
 
     /** One translation's actions (from this sheet or from Proyectos). */
     static void options(MainActivity a, BookTranslation stale, Sheet parent) {
         final BookTranslation b = fresh(stale);
-        CharSequence[] what = b.finished() ? new CharSequence[]{"Leer aquí", "Guardar el Word"}
-                : new CharSequence[]{"Leer aquí (lo traducido hasta ahora)", "Guardar el Word (lo traducido hasta ahora)", "Seguir traduciendo"};
+        CharSequence[] what = b.finished() ? new CharSequence[]{"Leer y editar", "Guardar el Word", "Cambiar nombre"}
+                : new CharSequence[]{"Leer y editar (lo traducido hasta ahora)", "Guardar el Word (lo traducido hasta ahora)", "Cambiar nombre", "Seguir traduciendo"};
         new Sheet(a).setTitle(b.title()).setItems(what, (d, w) -> {
             if (w == 0) read(a, b);
             else if (w == 1) { pendingSave = b.folder; save(a, b); }
+            else if (w == 2) renameAsk(a, b);
             else { if (parent != null) parent.dismiss(); start(a, b); }
         }).show();
     }
@@ -58,26 +119,32 @@ final class TranslateSheet {
     static void read(MainActivity a, BookTranslation stale) {
         // Always from disk: the book keeps growing while it translates.
         final BookTranslation b = fresh(stale);
-        android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        // Not full screen: the status bar (and the camera hole) stays above, on every phone.
+        android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar);
         LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xFF3A3A3E);
         LinearLayout bar = new LinearLayout(a); bar.setOrientation(LinearLayout.VERTICAL); bar.setBackgroundColor(StudioUi.BG);
-        bar.setPadding(StudioUi.dp(a, 16), StudioUi.dp(a, 12), StudioUi.dp(a, 16), StudioUi.dp(a, 10));
-        bar.addView(StudioUi.back(a, b.title(), d::dismiss));
+        bar.setPadding(StudioUi.dp(a, 14), StudioUi.dp(a, 6), StudioUi.dp(a, 14), StudioUi.dp(a, 4));
+        LinearLayout top = StudioUi.back(a, b.title(), d::dismiss);
+        // A smaller arrow and title than the other screens: the page is what matters here.
+        android.view.View arrow = top.getChildAt(0); arrow.getLayoutParams().width = StudioUi.dp(a, 34); arrow.getLayoutParams().height = StudioUi.dp(a, 34);
+        if (top.getChildAt(1) instanceof TextView) { ((TextView) top.getChildAt(1)).setTextSize(15); ((TextView) top.getChildAt(1)).setSingleLine(true); }
+        bar.addView(top);
         org.json.JSONArray done = b.state.optJSONArray("done"), flags = b.state.optJSONArray("flags");
         // "1 / 465 páginas": the 1 is the box to choose the page (underlined, a little greyer than the rest).
-        LinearLayout go = new LinearLayout(a); go.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout go = new LinearLayout(a); go.setGravity(android.view.Gravity.CENTER);
         android.widget.EditText box = new android.widget.EditText(a); box.setText(done.length() > 0 ? "1" : "0"); box.setSingleLine(true);
-        box.setTextColor(0xFF9A9AA0); box.setTextSize(16); box.setGravity(android.view.Gravity.CENTER); box.setMinEms(2);
+        box.setTextColor(0xFF9A9AA0); box.setTextSize(14); box.setGravity(android.view.Gravity.CENTER); box.setMinEms(2);
         box.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF9A9AA0)); box.setPadding(StudioUi.dp(a, 4), 0, StudioUi.dp(a, 4), StudioUi.dp(a, 6));
         box.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO); box.setSelectAllOnFocus(true);
         go.addView(box, new LinearLayout.LayoutParams(-2, -2));
         TextView of = new TextView(a); of.setText(" / " + done.length() + " páginas"); of.setTextColor(StudioUi.TEXT); of.setTextSize(16);
-        go.addView(of, new LinearLayout.LayoutParams(0, -2, 1));
+        of.setTextSize(14); go.addView(of, new LinearLayout.LayoutParams(-2, -2));
+        android.view.View gapR = new android.view.View(a); go.addView(gapR, new LinearLayout.LayoutParams(StudioUi.dp(a, 24), 1));
         TextView redo = new TextView(a); redo.setText("Retraducir"); redo.setTextColor(StudioUi.ACCENT); redo.setTextSize(14);
         redo.setPadding(StudioUi.dp(a, 10), StudioUi.dp(a, 8), 0, StudioUi.dp(a, 8)); go.addView(redo);
         // Its own row, well below the back arrow, with a finger-sized box.
-        box.setMinHeight(StudioUi.dp(a, 48)); box.setMinWidth(StudioUi.dp(a, 64));
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 56)); gp.topMargin = StudioUi.dp(a, 14);
+        box.setMinHeight(StudioUi.dp(a, 40)); box.setMinWidth(StudioUi.dp(a, 52));
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 46)); gp.topMargin = StudioUi.dp(a, 4);
         bar.addView(go, gp); root.addView(bar);
         LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 24));
@@ -96,8 +163,12 @@ final class TranslateSheet {
                 String p = para.trim(); if (p.isEmpty()) continue;
                 boolean head = p.startsWith("#");
                 TextView t = new TextView(a); t.setText(p.replaceAll("^#+\\s*", "").replace("*", ""));
+                t.setTag(head);
                 t.setTextColor(0xFF111111); t.setTypeface(head ? android.graphics.Typeface.create(serif, android.graphics.Typeface.BOLD) : serif);
-                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * (head ? 14 : 12)); t.setLineSpacing(0, 1.15f); t.setTextIsSelectable(true);
+                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * (head ? 14 : 12)); t.setLineSpacing(0, 1.15f);
+                // Tap a paragraph to correct it; the page is saved as it now reads.
+                final int pageIndex = i; final LinearLayout pageView = pg;
+                t.setOnClickListener(v -> editParagraph(a, b, pageIndex, pageView, t));
                 t.setGravity(head ? android.view.Gravity.CENTER : android.view.Gravity.START);
                 if (!head) t.setJustificationMode(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD);
                 t.setPadding(0, 0, 0, (int) (pt * 8)); pg.addView(t);
@@ -132,6 +203,30 @@ final class TranslateSheet {
     }
 
     static BookTranslation fresh(BookTranslation b) { try { return BookTranslation.open(b.folder); } catch (Exception e) { return b; } }
+
+    /** The paragraph in a box to correct it; the whole page is then saved from what the sheet shows. */
+    static void editParagraph(MainActivity a, BookTranslation b, int page, LinearLayout pageView, TextView para) {
+        android.widget.EditText e = StudioUi.edit(a); e.setText(para.getText()); e.setMinLines(4); e.setGravity(android.view.Gravity.TOP);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        new Sheet(a).setTitle("Corregir párrafo · página " + (page + 1)).setView(e).setNegativeButton("Cancelar", null)
+                .setNeutralButton("Copiar", (d, w) -> {
+                    ((android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE))
+                            .setPrimaryClip(android.content.ClipData.newPlainText("párrafo", para.getText()));
+                    a.note("Copiado.");
+                })
+                .setPositiveButton("Guardar", (d, w) -> {
+                    para.setText(e.getText().toString().trim());
+                    StringBuilder text = new StringBuilder();
+                    for (int k = 0; k < pageView.getChildCount(); k++) {
+                        android.view.View v = pageView.getChildAt(k);
+                        if (!(v instanceof TextView) || !(v.getTag() instanceof Boolean)) continue;
+                        String p = ((TextView) v).getText().toString().trim(); if (p.isEmpty()) continue;
+                        if (text.length() > 0) text.append("\n\n");
+                        text.append((Boolean) v.getTag() ? "## " : "").append(p);
+                    }
+                    try { b.setPage(page, text.toString()); a.note("Guardado."); } catch (Exception x) { a.note("No se pudo guardar: " + x.getMessage()); }
+                }).show();
+    }
 
     /** One line under the title: how far it went. */
     static String progress(BookTranslation b) {
@@ -233,8 +328,9 @@ final class TranslateSheet {
                 String text;
                 try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { text = LearnFromWord.text(in); }
                 if (!text.matches("(?s).*[\\u0590-\\u05FF].*")) throw new java.io.IOException("Ese Word no tiene texto en hebreo.");
-                BookTranslation b = BookTranslation.create(a, name, text);
-                a.runOnUiThread(() -> start(a, b));
+                final String n = name, t = text;
+                final int count = Math.max(1, text.length() / BookTranslation.PAGE);
+                a.runOnUiThread(() -> setup(a, n, t, count));
             } catch (Exception e) { a.runOnUiThread(() -> a.note("No se pudo leer el Word: " + e.getMessage())); }
         }).start();
     }

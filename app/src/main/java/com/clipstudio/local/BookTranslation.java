@@ -58,6 +58,18 @@ final class BookTranslation {
         return b;
     }
     static final int PAGE = 2500;
+    /** Pages per request. */
+    static final int BLOCK = 4;
+
+    /** His own Hebrew → Spanish examples ("así escribo yo"), shown to Gemini as the model of style. */
+    static String examples(Context c) { return c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("examples", ""); }
+    static void setExamples(Context c, String t) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("examples", t).apply(); }
+
+    /** A new name for the book. */
+    synchronized void rename(String t) throws Exception { state.put("title", t.trim()); save(); }
+
+    /** One page changed by hand in the reader. */
+    synchronized void setPage(int index, String text) throws Exception { state.getJSONArray("done").put(index, text); save(); }
 
     static BookTranslation open(File folder) throws Exception {
         AtomicFile f = new AtomicFile(new File(folder, "book.json"));
@@ -91,59 +103,43 @@ final class BookTranslation {
         String style = WritingStyle.editorialHints(c);
         JSONArray pages = state.getJSONArray("pages"), done = state.getJSONArray("done");
         JSONObject glossary = state.getJSONObject("glossary");
-        for (int i = done.length(); i < pages.length(); i++) {
+        // Blocks of up to BLOCK pages in one request: Gemini sees the whole argument (not a loose sheet), and
+        // the book spends a quarter of the requests. Each page still comes back on its own and is saved.
+        while (done.length() < pages.length()) {
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
-            status.set("Traduciendo página " + (i + 1) + " de " + pages.length() + " (" + (100 * i / pages.length()) + "%)");
-            String before = i == 0 ? "" : last(done.getString(i - 1));
-            // Gemini's free use allows only a few requests a minute: on its limit the book waits and tries again
-            // (up to ~15 minutes) instead of stopping every few pages.
-            String answer = null;
-            for (int wait = 0; answer == null; wait++) {
-                try { answer = GeminiWriter.translatePage(key, pages.getString(i), glossaryText(glossary), rules, style, before, instructions(c)); }
-                catch (java.io.InterruptedIOException e) { throw e; }
-                catch (IOException e) {
-                    String m = String.valueOf(e.getMessage());
-                    if (wait >= 14 || !(m.contains("Límite") || m.contains("429") || m.contains("cuota") || m.contains("503") || m.contains("no respondió"))) throw e;
-                    for (int s = 60; s > 0; s--) {
-                        status.set("Gemini pide una pausa · sigo en " + s + " s · página " + (i + 1) + " de " + pages.length() + " (" + (100 * i / pages.length()) + "%)");
-                        try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
-                    }
-                }
-            }
-            String[] split = splitGlossary(answer);
-            String draft = EditorialProtocol.typography(split[0].trim());
-            // Second pass: a writer rewrites the Spanish alone (no Hebrew pulling on it). If it fails or loses
-            // content (much shorter, numbers or sources missing), the first version stays.
-            String written = draft;
-            status.set("Redactando la página " + (i + 1) + " de " + pages.length() + " como escritor (" + (100 * i / pages.length()) + "%)");
-            for (int wait = 0; wait < 6; wait++) {
+            int from = done.length(), to = Math.min(pages.length(), from + BLOCK);
+            String where = (to - from == 1 ? "página " + (from + 1) : "páginas " + (from + 1) + " a " + to) + " de " + pages.length() + " (" + (100 * from / pages.length()) + "%)";
+            status.set("Traduciendo " + where);
+            String before = from == 0 ? "" : last(done.getString(from - 1));
+            java.util.List<String> block = new java.util.ArrayList<>();
+            for (int k = from; k < to; k++) block.add(pages.getString(k));
+            String[] result = null;
+            for (int wait = 0; result == null; wait++) {
                 try {
-                    String w = GeminiWriter.rewriteAsWriter(key, draft, before, instructions(c)).trim();
-                    if (keepsContent(draft, w)) written = w;
-                    break;
+                    String answer = GeminiWriter.translateBlock(key, block, glossaryText(glossary), rules, style, before, instructions(c), examples(c));
+                    String[] split = splitGlossary(answer);
+                    result = GeminiWriter.pagesOf(split[0], block.size());
+                    if (result == null && block.size() > 1) { block = block.subList(0, 1); to = from + 1; result = null; continue; }
+                    if (result == null) result = new String[]{split[0]};
+                    mergeGlossary(glossary, split[1]);
                 } catch (java.io.InterruptedIOException e) { throw e; }
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
-                    if (!(m.contains("Límite") || m.contains("429") || m.contains("503"))) break;
+                    if (wait >= 14 || !(m.contains("Límite") || m.contains("429") || m.contains("cuota") || m.contains("503") || m.contains("no respondió") || m.contains("ocupado"))) throw e;
                     for (int s = 60; s > 0; s--) {
-                        status.set("Gemini pide una pausa · sigo en " + s + " s · página " + (i + 1) + " de " + pages.length() + " (" + (100 * i / pages.length()) + "%)");
+                        status.set("Gemini pide una pausa · sigo en " + s + " s · " + where);
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
                     }
                 }
             }
-            String page = polish(EditorialProtocol.typography(written));
-            if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
-            mergeGlossary(glossary, split[1]);
-            String problem = check(pages.getString(i), page);
-            // Second reader (Gemma, its own free allowance): meaning lost or added, which a count cannot see.
-            if (problem == null) {
-                status.set("Revisando la página " + (i + 1) + " de " + pages.length() + " contra el hebreo (" + (100 * i / pages.length()) + "%)");
-                // The second reader is extra: if its limit runs out, the page stays (unreviewed) instead of stopping the book.
-                try { problem = GeminiWriter.reviewTranslation(key, pages.getString(i), page); }
-                catch (Exception e) { problem = null; }
+            for (int k = 0; k < result.length; k++) {
+                int i = from + k;
+                String page = polish(EditorialProtocol.typography(result[k].trim()));
+                if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
+                String problem = check(pages.getString(i), page);
+                if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
+                done.put(page);
             }
-            if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
-            done.put(page);
             save();
         }
         status.set("Traducción terminada (100%)");
