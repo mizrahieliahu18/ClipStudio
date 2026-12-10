@@ -31,14 +31,7 @@ final class TranslateSheet {
             row.setTextColor(StudioUi.TEXT); row.setTextSize(15);
             row.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 10), StudioUi.dp(a, 12), StudioUi.dp(a, 10));
             row.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 12));
-            row.setOnClickListener(v -> {
-                CharSequence[] what = b.finished() ? new CharSequence[]{"Guardar el Word"}
-                        : new CharSequence[]{"Guardar el Word (lo traducido hasta ahora)", "Seguir traduciendo"};
-                new Sheet(a).setTitle(b.title()).setItems(what, (d, w) -> {
-                    if (w == 0) { pendingSave = b.folder; save(a, b); }
-                    else { if (sheet[0] != null) sheet[0].dismiss(); start(a, b); }
-                }).show();
-            });
+            row.setOnClickListener(v -> options(a, b, sheet[0]));
             StudioUi.pressable(row);
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.bottomMargin = StudioUi.dp(a, 8);
             box.addView(row, rp);
@@ -47,6 +40,23 @@ final class TranslateSheet {
         sheet[0] = new Sheet(a).setTitle("Traducir un libro (hebreo → español)").setView(scroll)
                 .setPositiveButton("Subir un Word", (d, w) -> pick(a)).setNeutralButton("Mis prompts", (d, w) -> instructions(a)).setNegativeButton("Cerrar", null);
         sheet[0].show();
+    }
+
+    /** One translation's actions (from this sheet or from Proyectos). */
+    static void options(MainActivity a, BookTranslation b, Sheet parent) {
+        CharSequence[] what = b.finished() ? new CharSequence[]{"Guardar el Word"}
+                : new CharSequence[]{"Guardar el Word (lo traducido hasta ahora)", "Seguir traduciendo"};
+        new Sheet(a).setTitle(b.title()).setItems(what, (d, w) -> {
+            if (w == 0) { pendingSave = b.folder; save(a, b); }
+            else { if (parent != null) parent.dismiss(); start(a, b); }
+        }).show();
+    }
+
+    /** One line under the title: how far it went. */
+    static String progress(BookTranslation b) {
+        int flags = b.state.optJSONArray("flags").length();
+        return (b.finished() ? "Lista · " + b.pages() + " páginas" : b.done() + " de " + b.pages() + " páginas (" + (100 * b.done() / Math.max(1, b.pages())) + "%)")
+                + (flags > 0 ? " · " + flags + " para revisar" : "");
     }
 
     /** "Mis prompts": named instructions for translating; one is in use. Each can be renamed, edited or deleted. */

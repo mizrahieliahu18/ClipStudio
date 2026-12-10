@@ -60,7 +60,10 @@ final class JobsScreen {
         if(state.equals("error")&&!act.working&&!("err"+j.id+j.data.optString("message")).equals(act.lastErrorShown)){
             act.lastErrorShown="err"+j.id+j.data.optString("message");
             Notices.add(act,"err-"+j.id,JobLabels.label(j.data),"Se detuvo por un error: "+message.replace(" · Puedes reanudar desde Inicio.","")+" · toca para reanudar",true,j.data);paintBell();
-            Popup.show(act,false,"Se detuvo por un error",message.replace(" · Puedes reanudar desde Inicio.",""),"Reanudar",
+            if(message.contains(EditorialProject.GEMINI_STOPPED))
+                Popup.show(act,false,"Gemini se detuvo",message.replace(" · Puedes reanudar desde Inicio.","")+"\n\n¿Sigo con Whisper en el teléfono o esperas a que Gemini vuelva? (Reanudar luego sigue con Gemini.)","Seguir con Whisper",
+                        ()->{act.getSharedPreferences("ear",act.MODE_PRIVATE).edit().putBoolean("phoneOnce",true).apply();try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}},"Esperar a Gemini",null);
+            else Popup.show(act,false,"Se detuvo por un error",message.replace(" · Puedes reanudar desde Inicio.",""),"Reanudar",
                     ()->{try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}},"Después",null);
         }
         // A finished job is shown once, not every time the app opens.

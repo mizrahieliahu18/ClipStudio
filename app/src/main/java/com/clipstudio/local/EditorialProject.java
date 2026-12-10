@@ -48,6 +48,7 @@ final class EditorialProject {
         }
     }
 
+    static final String GEMINI_STOPPED = "Gemini se detuvo (cuota o error).";
     static String projectId(String source, String method, WhisperEngine.Model model) throws Exception {
         return projectId(source, method, model, "es");
     }
@@ -320,6 +321,13 @@ final class EditorialProject {
             {
                 // The phone hears only what is still missing.
                 if (!missing.isEmpty() && !GeminiWriter.LAST_PART_ERROR.isEmpty()) state.put("geminiFailed", GeminiWriter.LAST_PART_ERROR);
+                // Gemini stopped halfway: the parts it heard are saved; the user chooses Whisper or waiting for Gemini.
+                android.content.SharedPreferences ear = context.getSharedPreferences("ear", android.content.Context.MODE_PRIVATE);
+                if (!missing.isEmpty() && geminiOk && !ear.getBoolean("phoneOnce", false)) {
+                    save();
+                    throw new IOException(GEMINI_STOPPED + " Ya quedaron guardadas " + (count - missing.size()) + " de " + count + " partes.");
+                }
+                ear.edit().remove("phoneOnce").apply();
                 // The phone's ear for what Gemini could not hear is the big Whisper (large-v3 turbo): in a test on an
                 // old class it wrote "pogroms, minián, Yeshivot, Sanhedrín" where the small one wrote nonsense.
                 WhisperEngine.Model model = WhisperEngine.Model.TURBO;

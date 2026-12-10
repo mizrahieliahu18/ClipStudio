@@ -26,7 +26,7 @@ final class ProjectsScreen {
         plus.setBackground(StudioUi.shape(act,StudioUi.ACCENT,0,22));plus.setContentDescription("Nuevo proyecto");plus.setIncludeFontPadding(false);
         plus.setOnClickListener(v->{if(!act.working)act.showPage(act.createPage);});StudioUi.pressable(plus);
         // Search inside everything said in every class.
-        TextView find=new TextView(act);find.setText("🔍");find.setTextSize(20);find.setGravity(Gravity.CENTER);
+        android.widget.ImageView find=new android.widget.ImageView(act);find.setImageResource(R.drawable.ic_search);find.setColorFilter(StudioUi.TEXT);find.setPadding(act.dp(13),act.dp(13),act.dp(13),act.dp(13));
         find.setBackground(StudioUi.shape(act,StudioUi.SURFACE_HI,0,22));find.setContentDescription("Buscar en mis clases");
         find.setOnClickListener(v->{if(!act.working)ClassSearch.show(act);});StudioUi.pressable(find);
         LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(act.dp(48),act.dp(48));fp.rightMargin=act.dp(10);head.addView(find,fp);
@@ -34,7 +34,23 @@ final class ProjectsScreen {
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=act.dp(8);hp.bottomMargin=act.dp(14);act.foldersPage.addView(head,hp);
         List<org.json.JSONObject> drafts2=CreateDrafts.all(act);
         List<ProjectFolders.Folder> list=ProjectFolders.all(act,act.drafts);
-        if(list.isEmpty()&&drafts2.isEmpty()){act.label(act.foldersPage,"Todavía no hay proyectos. Toca + para crear uno.");act.showPage(act.foldersPage);return;}
+        // Translations are projects too, listed like the classes.
+        List<BookTranslation> books=BookTranslation.all(act);
+        if(!books.isEmpty()){
+            TextView tl=act.homeLabel("Traducciones");tl.setPadding(act.dp(4),0,0,act.dp(10));act.foldersPage.addView(tl);
+            for(BookTranslation b:books){
+                LinearLayout row=new LinearLayout(act);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(act.dp(14),act.dp(12),act.dp(14),act.dp(12));
+                row.setBackground(StudioUi.shape(act,StudioUi.SURFACE_HI,0,16));
+                android.widget.ImageView ic=new android.widget.ImageView(act);ic.setImageResource(R.drawable.ic_translate);ic.setColorFilter(StudioUi.ACCENT);
+                row.addView(ic,new LinearLayout.LayoutParams(act.dp(26),act.dp(26)));
+                TextView t=new TextView(act);t.setText(b.title()+"\n"+TranslateSheet.progress(b));t.setTextColor(StudioUi.TEXT);t.setTextSize(15);t.setPadding(act.dp(12),0,0,0);
+                row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+                row.setOnClickListener(v->{if(!act.working)TranslateSheet.options(act,b,null);});StudioUi.pressable(row);
+                LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=act.dp(8);act.foldersPage.addView(row,rp);
+            }
+            View gap=new View(act);act.foldersPage.addView(gap,new LinearLayout.LayoutParams(1,act.dp(10)));
+        }
+        if(list.isEmpty()&&drafts2.isEmpty()&&books.isEmpty()){act.label(act.foldersPage,"Todavía no hay proyectos. Toca + para crear uno.");act.showPage(act.foldersPage);return;}
         if(!drafts2.isEmpty()){
             TextView dl=act.homeLabel("Borradores");dl.setPadding(act.dp(4),0,0,act.dp(10));act.foldersPage.addView(dl);
             android.widget.HorizontalScrollView hs=new android.widget.HorizontalScrollView(act);hs.setHorizontalScrollBarEnabled(false);
