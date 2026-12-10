@@ -43,7 +43,8 @@ final class TranslateSheet {
     }
 
     /** One translation's actions (from this sheet or from Proyectos). */
-    static void options(MainActivity a, BookTranslation b, Sheet parent) {
+    static void options(MainActivity a, BookTranslation stale, Sheet parent) {
+        final BookTranslation b = fresh(stale);
         CharSequence[] what = b.finished() ? new CharSequence[]{"Leer aquí", "Guardar el Word"}
                 : new CharSequence[]{"Leer aquí (lo traducido hasta ahora)", "Guardar el Word (lo traducido hasta ahora)", "Seguir traduciendo"};
         new Sheet(a).setTitle(b.title()).setItems(what, (d, w) -> {
@@ -54,7 +55,9 @@ final class TranslateSheet {
     }
 
     /** The translation read inside the app like a Word: white pages, a box to jump to a page, and redo from a page. */
-    static void read(MainActivity a, BookTranslation b) {
+    static void read(MainActivity a, BookTranslation stale) {
+        // Always from disk: the book keeps growing while it translates.
+        final BookTranslation b = fresh(stale);
         android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xFF3A3A3E);
         LinearLayout bar = new LinearLayout(a); bar.setOrientation(LinearLayout.VERTICAL); bar.setBackgroundColor(StudioUi.BG);
@@ -127,6 +130,8 @@ final class TranslateSheet {
         });
         d.setContentView(root); d.show();
     }
+
+    static BookTranslation fresh(BookTranslation b) { try { return BookTranslation.open(b.folder); } catch (Exception e) { return b; } }
 
     /** One line under the title: how far it went. */
     static String progress(BookTranslation b) {

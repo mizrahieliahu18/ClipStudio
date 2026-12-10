@@ -95,7 +95,21 @@ final class BookTranslation {
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
             status.set("Traduciendo página " + (i + 1) + " de " + pages.length() + " (" + (100 * i / pages.length()) + "%)");
             String before = i == 0 ? "" : last(done.getString(i - 1));
-            String answer = GeminiWriter.translatePage(key, pages.getString(i), glossaryText(glossary), rules, style, before, instructions(c));
+            // Gemini's free use allows only a few requests a minute: on its limit the book waits and tries again
+            // (up to ~15 minutes) instead of stopping every few pages.
+            String answer = null;
+            for (int wait = 0; answer == null; wait++) {
+                try { answer = GeminiWriter.translatePage(key, pages.getString(i), glossaryText(glossary), rules, style, before, instructions(c)); }
+                catch (java.io.InterruptedIOException e) { throw e; }
+                catch (IOException e) {
+                    String m = String.valueOf(e.getMessage());
+                    if (wait >= 14 || !(m.contains("Límite") || m.contains("429") || m.contains("cuota") || m.contains("503") || m.contains("no respondió"))) throw e;
+                    for (int s = 60; s > 0; s--) {
+                        status.set("Gemini pide una pausa · sigo en " + s + " s · página " + (i + 1) + " de " + pages.length() + " (" + (100 * i / pages.length()) + "%)");
+                        try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
+                    }
+                }
+            }
             String[] split = splitGlossary(answer);
             String page = polish(EditorialProtocol.typography(split[0].trim()));
             if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");

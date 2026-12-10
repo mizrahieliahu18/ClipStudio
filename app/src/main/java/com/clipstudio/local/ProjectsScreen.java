@@ -59,7 +59,10 @@ final class ProjectsScreen {
                 card.addView(cover,new LinearLayout.LayoutParams(-1,-2));
                 TextView name=new TextView(act);name.setText(b.title().replaceAll("[\\s\\u200e\\u200f\\u202a-\\u202e]+"," ").trim());name.setTextSize(13);name.setTextColor(StudioUi.TEXT);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,act.dp(6),0,0);card.addView(name);
-                TextView meta=new TextView(act);meta.setText(b.finished()?"Lista":(100*b.done()/Math.max(1,b.pages()))+"% traducido");meta.setTextSize(11);meta.setTextColor(StudioUi.MUTED);card.addView(meta);
+                TextView meta=new TextView(act);meta.setText(b.finished()?"Lista":(100*b.done()/Math.max(1,b.pages()))+"% traducido");meta.setTextSize(11);
+                // While it translates, the percentage follows the book on disk.
+                Runnable[] tick={null};tick[0]=()->{if(!meta.isAttachedToWindow())return;try{BookTranslation f=BookTranslation.open(b.folder);meta.setText(f.finished()?"Lista":(100*f.done()/Math.max(1,f.pages()))+"% traducido");}catch(Exception ignored){}meta.postDelayed(tick[0],4000);};
+                meta.postDelayed(tick[0],4000);meta.setTextColor(StudioUi.MUTED);card.addView(meta);
                 card.setOnClickListener(v->{if(!act.working)TranslateSheet.options(act,b,null);});StudioUi.pressable(card);
                 LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(k%cols>0)cp.leftMargin=act.dp(12);row.addView(card,cp);
             }
