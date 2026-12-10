@@ -53,28 +53,62 @@ final class TranslateSheet {
         }).show();
     }
 
-    /** The translation read inside the app, page by page; pages to review in red with the reason. */
+    /** The translation read inside the app like a Word: white pages, a box to jump to a page, and redo from a page. */
     static void read(MainActivity a, BookTranslation b) {
         android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(StudioUi.BG);
-        root.setPadding(StudioUi.dp(a, 16), StudioUi.dp(a, 12), StudioUi.dp(a, 16), 0);
-        root.addView(StudioUi.back(a, b.title(), d::dismiss));
-        TextView sub = new TextView(a); sub.setText(progress(b)); sub.setTextColor(StudioUi.MUTED); sub.setTextSize(13);
-        sub.setPadding(0, 0, 0, StudioUi.dp(a, 10)); root.addView(sub);
-        LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xFF3A3A3E);
+        LinearLayout bar = new LinearLayout(a); bar.setOrientation(LinearLayout.VERTICAL); bar.setBackgroundColor(StudioUi.BG);
+        bar.setPadding(StudioUi.dp(a, 16), StudioUi.dp(a, 12), StudioUi.dp(a, 16), StudioUi.dp(a, 10));
+        bar.addView(StudioUi.back(a, b.title(), d::dismiss));
         org.json.JSONArray done = b.state.optJSONArray("done"), flags = b.state.optJSONArray("flags");
+        LinearLayout go = new LinearLayout(a); go.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.EditText box = StudioUi.edit(a); box.setHint("Página"); box.setSingleLine(true);
+        box.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+        go.addView(box, new LinearLayout.LayoutParams(StudioUi.dp(a, 110), -2));
+        TextView of = new TextView(a); of.setText(" de " + done.length() + " · " + progress(b)); of.setTextColor(StudioUi.MUTED); of.setTextSize(13);
+        go.addView(of, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView redo = new TextView(a); redo.setText("Retraducir"); redo.setTextColor(StudioUi.ACCENT); redo.setTextSize(14);
+        redo.setPadding(StudioUi.dp(a, 10), StudioUi.dp(a, 8), 0, StudioUi.dp(a, 8)); go.addView(redo);
+        bar.addView(go); root.addView(bar);
+        LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 24));
         java.util.Map<Integer, String> why = new java.util.HashMap<>();
         for (int i = 0; i < flags.length(); i++) why.put(flags.optJSONObject(i).optInt("page"), flags.optJSONObject(i).optString("why"));
+        android.graphics.Typeface serif = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL);
+        java.util.List<android.view.View> sheets = new java.util.ArrayList<>();
         for (int i = 0; i < done.length(); i++) {
-            TextView h = new TextView(a); h.setText("Página " + (i + 1) + (why.containsKey(i + 1) ? " · revisar: " + why.get(i + 1) : ""));
-            h.setTextColor(why.containsKey(i + 1) ? 0xFFFF6B6B : StudioUi.MUTED); h.setTextSize(12);
-            h.setPadding(0, StudioUi.dp(a, 14), 0, StudioUi.dp(a, 6)); list.addView(h);
-            TextView t = new TextView(a); t.setText(done.optString(i).replace("## ", "")); t.setTextColor(StudioUi.TEXT); t.setTextSize(16);
-            t.setLineSpacing(0, 1.25f); t.setTextIsSelectable(true); list.addView(t);
+            LinearLayout pg = new LinearLayout(a); pg.setOrientation(LinearLayout.VERTICAL); pg.setBackgroundColor(0xFFFFFFFF);
+            pg.setPadding(StudioUi.dp(a, 22), StudioUi.dp(a, 24), StudioUi.dp(a, 22), StudioUi.dp(a, 16)); pg.setElevation(StudioUi.dp(a, 2));
+            if (why.containsKey(i + 1)) { TextView w = new TextView(a); w.setText("Revisar: " + why.get(i + 1)); w.setTextColor(0xFFC62828); w.setTextSize(12); w.setPadding(0, 0, 0, StudioUi.dp(a, 10)); pg.addView(w); }
+            for (String para : done.optString(i).split("\\n\\s*\\n")) {
+                String p = para.trim(); if (p.isEmpty()) continue;
+                boolean head = p.startsWith("#");
+                TextView t = new TextView(a); t.setText(p.replaceAll("^#+\\s*", "").replace("*", ""));
+                t.setTextColor(0xFF111111); t.setTypeface(head ? android.graphics.Typeface.create(serif, android.graphics.Typeface.BOLD) : serif);
+                t.setTextSize(head ? 18 : 15.5f); t.setLineSpacing(0, 1.3f); t.setTextIsSelectable(true);
+                t.setGravity(head ? android.view.Gravity.CENTER : android.view.Gravity.START);
+                if (!head) t.setJustificationMode(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD);
+                t.setPadding(0, 0, 0, StudioUi.dp(a, 10)); pg.addView(t);
+            }
+            TextView n = new TextView(a); n.setText(String.valueOf(i + 1)); n.setTextColor(0xFF888888); n.setTextSize(11); n.setGravity(android.view.Gravity.CENTER); pg.addView(n);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = StudioUi.dp(a, 14);
+            list.addView(pg, lp); sheets.add(pg);
         }
-        if (done.length() == 0) { TextView e = new TextView(a); e.setText("Todavía no hay páginas traducidas."); e.setTextColor(StudioUi.MUTED); list.addView(e); }
+        if (done.length() == 0) { TextView e = new TextView(a); e.setText("Todavía no hay páginas traducidas."); e.setTextColor(0xFFDDDDDD); list.addView(e); }
         ScrollView sc = new ScrollView(a); sc.addView(list);
         root.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
+        java.util.function.IntSupplier wanted = () -> { try { return Integer.parseInt(box.getText().toString().trim()); } catch (Exception e) { return 0; } };
+        box.setOnEditorActionListener((v, act, ev) -> {
+            int n = wanted.getAsInt();
+            if (n >= 1 && n <= sheets.size()) sc.smoothScrollTo(0, sheets.get(n - 1).getTop());
+            return false;
+        });
+        redo.setOnClickListener(v -> {
+            int n = wanted.getAsInt();
+            if (n < 1 || n > done.length()) { a.note("Escribe en la casilla desde qué página retraducir."); return; }
+            Popup.show(a, false, "Retraducir desde la página " + n, "Se traducen otra vez de la " + n + " a la " + done.length() + " (solo con Gemini).",
+                    "Retraducir", () -> { try { b.redoFrom(n); d.dismiss(); start(a, b); } catch (Exception e) { a.note(e.getMessage()); } }, "Cancelar", null);
+        });
         d.setContentView(root); d.show();
     }
 

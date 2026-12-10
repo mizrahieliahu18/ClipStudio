@@ -136,7 +136,8 @@ final class GeminiWriter {
                 + "\n\nResponde con la traducción y, al final, una línea que empiece con GLOSARIO: con los términos hebreos importantes de esta página "
                 + "y cómo los tradujiste, así: término hebreo = traducción; término hebreo = traducción"
                 + "\n\nPÁGINA EN HEBREO:\n" + hebrew;
-        return EditorialProtocol.checked(generate(key, prompt), FINISH.get());
+        // Only Gemini translates: Gemma's Spanish from Hebrew came out choppy. Out of Gemini, the book waits.
+        return EditorialProtocol.checked(generate(key, prompt, false), FINISH.get());
     }
 
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
@@ -621,7 +622,8 @@ final class GeminiWriter {
                 + "Escribe «Rab» con B. Responde solo con el texto.\n\n" + paragraph).trim();
     }
 
-    private static String generate(String key, String prompt) throws Exception {
+    private static String generate(String key, String prompt) throws Exception { return generate(key, prompt, true); }
+    private static String generate(String key, String prompt, boolean gemma) throws Exception {
         LAST_MODEL.remove();
         Exception last = null;
         for (String model : MODELS) {
@@ -630,7 +632,7 @@ final class GeminiWriter {
         }
         // Text work only (never listening): when every Gemini model is out of free use, Gemma, on the same key and
         // with a much larger free allowance per day, writes it, so the job keeps going instead of waiting.
-        if (prompt.length() < GEMMA_MAX_CHARS) try { String r = call(key, GEMMA, prompt, 8192); LAST_MODEL.set(GEMMA); return r; }
+        if (gemma && prompt.length() < GEMMA_MAX_CHARS) try { String r = call(key, GEMMA, prompt, 8192); LAST_MODEL.set(GEMMA); return r; }
         catch (Exception e) { if (e instanceof java.io.InterruptedIOException) throw e; }
         throw last == null ? new java.io.IOException("Gemini no respondió") : last;
     }

@@ -115,6 +115,14 @@ final class BookTranslation {
         status.set("Traducción terminada (100%)");
     }
 
+    /** Pages from {@code page} (1-based) on are translated again (their glossary entries stay). */
+    synchronized void redoFrom(int page) throws Exception {
+        JSONArray done = state.getJSONArray("done"), keep = new JSONArray(), flags = state.getJSONArray("flags"), keepFlags = new JSONArray();
+        for (int i = 0; i < Math.min(page - 1, done.length()); i++) keep.put(done.get(i));
+        for (int i = 0; i < flags.length(); i++) if (flags.optJSONObject(i).optInt("page") < page) keepFlags.put(flags.get(i));
+        state.put("done", keep); state.put("flags", keepFlags); save();
+    }
+
     /** The whole translation, with the pages to review marked red. */
     String body() {
         JSONArray done = state.optJSONArray("done"), flags = state.optJSONArray("flags");
