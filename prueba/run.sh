@@ -1,8 +1,8 @@
 set -e
 cd prueba
-url=$(curl -s https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | grep -o 'https://[^"]*bin-ubuntu-x64.zip' | head -1)
-curl -sL "$url" -o l.zip && unzip -q l.zip -d l
-srv=$(find l -name llama-server -type f | head -1); chmod +x $srv
+git clone -q --depth 1 https://github.com/ggml-org/llama.cpp l
+cmake -S l -B l/b -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF >/dev/null && cmake --build l/b -j4 --target llama-server >/dev/null
+srv=l/b/bin/llama-server
 pip install -q huggingface_hub
 python -c "from huggingface_hub import hf_hub_download as d;print(d('unsloth/gemma-4-E4B-it-GGUF','gemma-4-E4B-it-Q4_K_M.gguf',local_dir='.'))"
 LD_LIBRARY_PATH=$(dirname $srv) $srv -m gemma-4-E4B-it-Q4_K_M.gguf -c 8192 -t 4 --port 8080 > srv.log 2>&1 &
