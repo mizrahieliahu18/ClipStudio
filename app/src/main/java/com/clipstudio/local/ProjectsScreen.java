@@ -48,7 +48,7 @@ final class ProjectsScreen {
                 row.setOnClickListener(v->{if(!act.working)TranslateSheet.options(act,b,null);});StudioUi.pressable(row);
                 LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=act.dp(8);act.foldersPage.addView(row,rp);
             }
-            View gap=new View(act);act.foldersPage.addView(gap,new LinearLayout.LayoutParams(1,act.dp(10)));
+            android.view.View gap=new android.view.View(act);act.foldersPage.addView(gap,new LinearLayout.LayoutParams(1,act.dp(10)));
         }
         if(list.isEmpty()&&drafts2.isEmpty()&&books.isEmpty()){act.label(act.foldersPage,"Todavía no hay proyectos. Toca + para crear uno.");act.showPage(act.foldersPage);return;}
         if(!drafts2.isEmpty()){
