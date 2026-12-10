@@ -51,7 +51,7 @@ final class ProjectsScreen {
                 android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xFF22302F,0xFF101414});
                 bg.setCornerRadius(act.dp(8));cover.setBackground(bg);cover.setClipToOutline(true);cover.setElevation(act.dp(3));
                 android.view.View frame=new android.view.View(act);frame.setBackground(StudioUi.shape(act,0,0x40FFFFFF,4));
-                FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(-1,-1);fp.setMargins(act.dp(7),act.dp(7),act.dp(7),act.dp(7));cover.addView(frame,fp);
+                FrameLayout.LayoutParams frp=new FrameLayout.LayoutParams(-1,-1);frp.setMargins(act.dp(7),act.dp(7),act.dp(7),act.dp(7));cover.addView(frame,frp);
                 TextView title=new TextView(act);title.setText(b.title());title.setTextColor(0xFFEDEDED);title.setTextSize(13);title.setTypeface(StudioUi.display(act));
                 title.setGravity(Gravity.CENTER);title.setMaxLines(5);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setLineSpacing(0,1.1f);
                 title.setPadding(act.dp(14),act.dp(14),act.dp(14),act.dp(14));
