@@ -260,6 +260,8 @@ final class TranslateSheet {
                 }).show();
     }
 
+    static BookTranslation fresh(BookTranslation b) { try { return BookTranslation.open(b.folder); } catch (Exception e) { return b; } }
+
     /** One line under the title: how far it went. */
     static String progress(BookTranslation b) {
         int flags = b.state.optJSONArray("flags").length();
