@@ -90,6 +90,12 @@ final class BookTranslation {
 
     static void setExamples(Context c, String t) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("examples", t).apply(); }
 
+    /** A whole line in Hebrew letters left in the Spanish (a heading Gemini did not translate). */
+    static boolean hebrewLeft(String t) {
+        for (String l : t.split("\n")) { String x = l.trim(); if (x.length() > 4 && x.replaceAll("[^\u05D0-\u05EA]", "").length() > x.length() / 2) return true; }
+        return false;
+    }
+
     /** "5, 20, 54" or "10-30" (or both) → page numbers 1..total, in order, without repeats. */
     static List<Integer> parsePages(String text, int total) {
         java.util.TreeSet<Integer> out = new java.util.TreeSet<>();
@@ -197,8 +203,14 @@ final class BookTranslation {
             String[] result = null;
             for (int wait = 0; result == null; wait++) {
                 try {
-                    String answer = GeminiWriter.translateBlock(key, block, glossaryText(glossary), rules, style, before, instructions(c), styleFor(c, from / BLOCK));
+                    // On the second try (a Hebrew subtitle was left), a little freer and with another seed: the same request would give the same answer.
+                    if (wait > 0) GeminiWriter.TEMP.set(0.5);
+                    String answer;
+                    try { answer = GeminiWriter.translateBlock(key, block, glossaryText(glossary), rules, style, before, instructions(c), styleFor(c, from / BLOCK)); }
+                    finally { GeminiWriter.TEMP.remove(); }
                     String[] split = splitGlossary(answer);
+                    // A subtitle left in Hebrew (Gemini copied it): one more try for the block.
+                    if (hebrewLeft(split[0]) && wait < 1) { wait++; continue; }
                     result = GeminiWriter.pagesOf(split[0], block.size());
                     if (result == null && block.size() > 1) { block = block.subList(0, 1); to = from + 1; result = null; continue; }
                     if (result == null) result = new String[]{split[0]};
@@ -329,6 +341,7 @@ final class BookTranslation {
         java.util.List<String> missing = new java.util.ArrayList<>();
         while (m.find()) if (!Pattern.compile("(?<!\\d)" + m.group() + "(?!\\d)").matcher(spanish).find()) missing.add(m.group());
         if (!missing.isEmpty()) return "Faltan números del original: " + String.join(", ", missing.subList(0, Math.min(5, missing.size())));
+        if (hebrewLeft(spanish)) return "Quedó texto en hebreo sin traducir (un subtítulo).";
         // Subtitles: short Hebrew lines with no sentence end. Each must still be a ## line in Spanish.
         int heads = 0, got = 0;
         for (String l : hebrew.split("\n")) { String x = l.trim(); if (!x.isEmpty() && x.length() < 60 && !x.matches(".*[.:?!]$")) heads++; }
