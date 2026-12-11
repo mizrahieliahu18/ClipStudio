@@ -145,16 +145,17 @@ final class TranslateSheet {
         redo.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.ACCENT)); redo.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4));
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(StudioUi.dp(a, 32), StudioUi.dp(a, 32)); rp.gravity = android.view.Gravity.END;
         right.addView(redo, rp);
-        LinearLayout nums = new LinearLayout(a); nums.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout nums = new LinearLayout(a); nums.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END);
         android.widget.EditText box = new android.widget.EditText(a); box.setText(done.length() > 0 ? "1" : "0"); box.setSingleLine(true);
-        box.setTextColor(0xFF9A9AA0); box.setTextSize(12); box.setGravity(android.view.Gravity.CENTER); box.setMinEms(2);
+        box.setTextColor(0xFF9A9AA0); box.setTextSize(12); box.setGravity(android.view.Gravity.CENTER); box.setMinWidth(0); box.setMinimumWidth(0); box.setMinHeight(0); box.setMinimumHeight(0);
         box.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF9A9AA0)); box.setPadding(StudioUi.dp(a, 2), 0, StudioUi.dp(a, 2), StudioUi.dp(a, 4));
         box.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO); box.setSelectAllOnFocus(true);
-        nums.addView(box, new LinearLayout.LayoutParams(-2, -2));
-        TextView of = new TextView(a); of.setText("/ " + done.length()); of.setTextColor(StudioUi.MUTED); of.setTextSize(12);
-        nums.addView(of);
+        nums.addView(box, new LinearLayout.LayoutParams(StudioUi.dp(a, 38), StudioUi.dp(a, 30)));
+        TextView of = new TextView(a); of.setText("/ " + done.length()); of.setTextColor(StudioUi.MUTED); of.setTextSize(12); of.setSingleLine(true);
+        nums.addView(of, new LinearLayout.LayoutParams(-2, -2));
         right.addView(nums);
-        bar.addView(right, new LinearLayout.LayoutParams(-2, -2));
+        // A fixed column, wide enough for "999 / 999": nothing gets cut on any phone.
+        bar.addView(right, new LinearLayout.LayoutParams(StudioUi.dp(a, 92), -2));
         root.addView(bar);
         java.util.Map<Integer, String> why = new java.util.HashMap<>();
         for (int i = 0; i < flags.length(); i++) why.put(flags.optJSONObject(i).optInt("page"), flags.optJSONObject(i).optString("why"));
