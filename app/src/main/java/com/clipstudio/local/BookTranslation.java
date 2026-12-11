@@ -222,7 +222,7 @@ final class BookTranslation {
             {"\\b([Ee]l|[Uu]n) (coche|auto)\\b", "$1 carro"}, {"\\b(coches|autos)\\b", "carros"}, {"\\bcoche\\b", "carro"},
             {"\\bMoisés\\b", "Moshé"}, {"\\b[Ee]l Santo,? [Bb]endito [Ss]ea\\b", "Hashem"}, {"\\bal Santo,? [Bb]endito [Ss]ea\\b", "a Hashem"}, {"\\bdel Santo,? [Bb]endito [Ss]ea\\b", "de Hashem"},
             {"\\bse merita\\b", "se merece"}, {"\\bmeritar\\b", "merecer"}, {"\\bCerta vez\\b", "Cierta vez"}, {"\\bun adam\\b", "una persona"}, {"\\bel adam\\b", "la persona"},
-            {"\\bHaz[oó]n Ish\\b", "Jazón Ish"}, {"\\bJerusalén\\b", "Yerushalaim"}, {"\\b[Mm]ar Rojo\\b", "Yam Suf"}, {"\\bmar de (Iam|Yam) Suf\\b", "Yam Suf"},
+            {"\\bHaz[oó]n Ish\\b", "Jazón Ish"}, {"\\bJerusalén\\b", "Yerushalaim"}, {"\\bYerushalayim\\b", "Yerushalaim"}, {"\\bZohar HaKadosh\\b", "Zohar"}, {"\\bhijos de Adam\\b", "seres humanos"}, {"\\b[Mm]ar Rojo\\b", "Yam Suf"}, {"\\bmar de (Iam|Yam) Suf\\b", "Yam Suf"},
             {"\\bDios (nos )?libre\\b", "Hashem nos libre"}, {"\\bDios no lo (permita|quiera)\\b", "Hashem no lo permita"},
             {"\\b(?<!Hashem (tu|su|nuestro|vuestro) )(?<!Hashem, (tu|su|nuestro) )Dios\\b", "Hashem"},
             {"\\b[Hh]ijos? de adam\\b", "ser humano"}, {"\\b(al|del) adam\\b", "$1 ser humano"}, {"\\bun adam\\b", "una persona"},
@@ -310,6 +310,11 @@ final class BookTranslation {
         java.util.List<String> missing = new java.util.ArrayList<>();
         while (m.find()) if (!Pattern.compile("(?<!\\d)" + m.group() + "(?!\\d)").matcher(spanish).find()) missing.add(m.group());
         if (!missing.isEmpty()) return "Faltan números del original: " + String.join(", ", missing.subList(0, Math.min(5, missing.size())));
+        // Subtitles: short Hebrew lines with no sentence end. Each must still be a ## line in Spanish.
+        int heads = 0, got = 0;
+        for (String l : hebrew.split("\n")) { String x = l.trim(); if (!x.isEmpty() && x.length() < 60 && !x.matches(".*[.:?!]$")) heads++; }
+        for (String l : spanish.split("\n")) if (l.trim().startsWith("#")) got++;
+        if (heads > 0 && got < heads) return "Faltan subtítulos: el original tiene " + heads + " y la traducción " + got + ".";
         double ratio = spanish.length() / (double) Math.max(1, hebrew.length());
         if (ratio < .8) return "La traducción es mucho más corta que el original: puede faltar texto.";
         if (ratio > 2.6) return "La traducción es mucho más larga que el original: puede haber texto agregado.";
