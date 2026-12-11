@@ -61,7 +61,10 @@ final class ProjectsScreen {
                 name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,act.dp(6),0,0);card.addView(name);
                 TextView meta=new TextView(act);meta.setText(b.finished()?"Lista":(100*b.done()/Math.max(1,b.pages()))+"% traducido");meta.setTextSize(11);
                 // While it translates, the percentage follows the book on disk.
-                Runnable[] tick={null};tick[0]=()->{if(!meta.isAttachedToWindow())return;try{BookTranslation f=BookTranslation.open(b.folder);meta.setText(f.finished()?"Lista":(100*f.done()/Math.max(1,f.pages()))+"% traducido");}catch(Exception ignored){}meta.postDelayed(tick[0],4000);};
+                Runnable[] tick={null};tick[0]=()->{if(!meta.isAttachedToWindow())return;
+                    // Read the (big) book off the screen's thread: doing it here every 4 s made Proyectos stutter.
+                    new Thread(()->{try{BookTranslation f=BookTranslation.open(b.folder);String t=f.finished()?"Lista":(100*f.done()/Math.max(1,f.pages()))+"% traducido";meta.post(()->meta.setText(t));}catch(Exception ignored){}}).start();
+                    meta.postDelayed(tick[0],8000);};
                 meta.postDelayed(tick[0],4000);meta.setTextColor(StudioUi.MUTED);card.addView(meta);
                 card.setOnClickListener(v->{if(!act.working)TranslateSheet.options(act,b,null);});StudioUi.pressable(card);
                 LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(k%cols>0)cp.leftMargin=act.dp(12);row.addView(card,cp);

@@ -71,6 +71,31 @@ final class BookTranslation {
     }
     static void setExamples(Context c, String t) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("examples", t).apply(); }
 
+    /** "5, 20, 54" or "10-30" (or both) → page numbers 1..total, in order, without repeats. */
+    static List<Integer> parsePages(String text, int total) {
+        java.util.TreeSet<Integer> out = new java.util.TreeSet<>();
+        for (String part : text.split("[,;\\s]+")) {
+            String p = part.trim(); if (p.isEmpty()) continue;
+            try {
+                int dash = p.indexOf('-');
+                int from = Integer.parseInt(dash < 0 ? p : p.substring(0, dash).trim()), to = dash < 0 ? from : Integer.parseInt(p.substring(dash + 1).trim());
+                for (int n = Math.min(from, to); n <= Math.max(from, to); n++) if (n >= 1 && n <= total) out.add(n);
+            } catch (NumberFormatException ignored) { }
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** These pages (1-based) are translated again first, the rest of the book stays as it is. */
+    synchronized void queueRedo(List<Integer> pages) throws Exception {
+        JSONArray q = state.optJSONArray("redo"); if (q == null) q = new JSONArray();
+        java.util.Set<Integer> have = new java.util.HashSet<>(); for (int i = 0; i < q.length(); i++) have.add(q.getInt(i));
+        for (int p : pages) if (have.add(p)) q.put(p);
+        state.put("redo", q);
+        JSONArray flags = state.getJSONArray("flags"), keep = new JSONArray();
+        for (int i = 0; i < flags.length(); i++) if (!pages.contains(flags.optJSONObject(i).optInt("page"))) keep.put(flags.get(i));
+        state.put("flags", keep); save();
+    }
+
     /** A new name for the book. */
     synchronized void rename(String t) throws Exception { state.put("title", t.trim()); save(); }
 
@@ -99,7 +124,7 @@ final class BookTranslation {
 
     int pages() { return state.optJSONArray("pages").length(); }
     int done() { return state.optJSONArray("done").length(); }
-    boolean finished() { return done() >= pages(); }
+    boolean finished() { JSONArray q = state.optJSONArray("redo"); return done() >= pages() && (q == null || q.length() == 0); }
     String title() { return state.optString("title"); }
 
     /** Translates the pages still missing. Stops cleanly when paused; what was translated stays. */
@@ -111,6 +136,37 @@ final class BookTranslation {
         JSONObject glossary = state.getJSONObject("glossary");
         // Blocks of up to BLOCK pages in one request: Gemini sees the whole argument (not a loose sheet), and
         // the book spends a quarter of the requests. Each page still comes back on its own and is saved.
+        // Pages asked again ("5, 20, 54"): one by one, with the page before as context, each replacing the old one.
+        JSONArray queue = state.optJSONArray("redo");
+        while (queue != null && queue.length() > 0) {
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
+            int i = queue.getInt(0) - 1;
+            if (i < 0 || i >= done.length()) { queue.remove(0); save(); continue; }
+            String where = "página " + (i + 1) + " otra vez (faltan " + queue.length() + ")";
+            status.set("Retraduciendo " + where);
+            String answer = null;
+            for (int wait = 0; answer == null; wait++) {
+                try { answer = GeminiWriter.translateBlock(key, java.util.Collections.singletonList(pages.getString(i)), glossaryText(glossary), rules, style,
+                        i == 0 ? "" : last(done.getString(i - 1)), instructions(c), examples(c)); }
+                catch (java.io.InterruptedIOException e) { throw e; }
+                catch (IOException e) {
+                    String m = String.valueOf(e.getMessage());
+                    if (wait >= 14 || !(m.contains("Límite") || m.contains("429") || m.contains("503") || m.contains("ocupado") || m.contains("no respondió"))) throw e;
+                    for (int s = 60; s > 0; s--) {
+                        status.set("Gemini pide una pausa · sigo en " + s + " s · " + where);
+                        try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
+                    }
+                }
+            }
+            String[] split = splitGlossary(answer);
+            String[] one = GeminiWriter.pagesOf(split[0], 1);
+            String page = polish(EditorialProtocol.typography((one == null ? split[0] : one[0]).trim()));
+            mergeGlossary(glossary, split[1]);
+            if (!page.isEmpty()) done.put(i, page);
+            String problem = check(pages.getString(i), page);
+            if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
+            queue.remove(0); save();
+        }
         while (done.length() < pages.length()) {
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
             int from = done.length(), to = Math.min(pages.length(), from + BLOCK);

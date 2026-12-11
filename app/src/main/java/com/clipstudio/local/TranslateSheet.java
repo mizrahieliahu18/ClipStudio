@@ -104,7 +104,11 @@ final class TranslateSheet {
 
     /** One translation's actions (from this sheet or from Proyectos). */
     static void options(MainActivity a, BookTranslation stale, Sheet parent) {
-        final BookTranslation b = fresh(stale);
+        // The book file is big: read it off the screen's thread, then show the menu (opening stuttered).
+        new Thread(() -> { BookTranslation f = fresh(stale); a.runOnUiThread(() -> menu(a, f, parent)); }).start();
+    }
+
+    private static void menu(MainActivity a, BookTranslation b, Sheet parent) {
         CharSequence[] what = b.finished() ? new CharSequence[]{"Leer y editar", "Guardar el Word", "Cambiar nombre"}
                 : new CharSequence[]{"Leer y editar (lo traducido hasta ahora)", "Guardar el Word (lo traducido hasta ahora)", "Cambiar nombre", "Seguir traduciendo"};
         new Sheet(a).setTitle(b.title()).setItems(what, (d, w) -> {
@@ -115,102 +119,122 @@ final class TranslateSheet {
         }).show();
     }
 
-    /** The translation read inside the app like a Word: white pages, a box to jump to a page, and redo from a page. */
+    /**
+     * The translation read inside the app like a Word. Pages are built only as they come on screen (a list, not
+     * 465 pages at once: it opened slowly and stuttered), with the same grab bar as the Word screen.
+     * Header: back · title · on the right the redo icon over the small "1 / 465".
+     */
     static void read(MainActivity a, BookTranslation stale) {
-        // Always from disk: the book keeps growing while it translates.
-        final BookTranslation b = fresh(stale);
-        // Not full screen: the status bar (and the camera hole) stays above, on every phone.
+        final BookTranslation b = stale; // already read fresh by the menu
         android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar);
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(a);
         LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xFF3A3A3E);
-        LinearLayout bar = new LinearLayout(a); bar.setOrientation(LinearLayout.VERTICAL); bar.setBackgroundColor(StudioUi.BG);
-        bar.setPadding(StudioUi.dp(a, 14), StudioUi.dp(a, 6), StudioUi.dp(a, 14), StudioUi.dp(a, 4));
-        LinearLayout top = StudioUi.back(a, b.title(), d::dismiss);
-        // A smaller arrow and title than the other screens: the page is what matters here.
-        android.view.View arrow = top.getChildAt(0); arrow.getLayoutParams().width = StudioUi.dp(a, 34); arrow.getLayoutParams().height = StudioUi.dp(a, 34);
-        if (top.getChildAt(1) instanceof TextView) { ((TextView) top.getChildAt(1)).setTextSize(15); ((TextView) top.getChildAt(1)).setSingleLine(true); }
-        bar.addView(top);
+        frame.addView(root);
+        LinearLayout bar = new LinearLayout(a); bar.setGravity(android.view.Gravity.CENTER_VERTICAL); bar.setBackgroundColor(StudioUi.BG);
+        android.widget.ImageView back = new android.widget.ImageView(a); back.setImageResource(R.drawable.ic_back);
+        back.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.TEXT)); back.setPadding(StudioUi.dp(a, 8), StudioUi.dp(a, 8), StudioUi.dp(a, 8), StudioUi.dp(a, 8));
+        back.setBackground(StudioUi.shape(a, StudioUi.SURFACE, StudioUi.BORDER, 18)); back.setOnClickListener(v -> d.dismiss());
+        bar.addView(back, new LinearLayout.LayoutParams(StudioUi.dp(a, 36), StudioUi.dp(a, 36)));
+        TextView title = new TextView(a); title.setText(b.title()); title.setTextColor(StudioUi.TEXT); title.setTextSize(15);
+        title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setGravity(android.view.Gravity.CENTER);
+        title.setPadding(StudioUi.dp(a, 10), 0, StudioUi.dp(a, 10), 0);
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         org.json.JSONArray done = b.state.optJSONArray("done"), flags = b.state.optJSONArray("flags");
-        // "1 / 465 páginas": the 1 is the box to choose the page (underlined, a little greyer than the rest).
-        LinearLayout go = new LinearLayout(a); go.setGravity(android.view.Gravity.CENTER);
+        LinearLayout right = new LinearLayout(a); right.setOrientation(LinearLayout.VERTICAL); right.setGravity(android.view.Gravity.END);
+        android.widget.ImageView redo = new android.widget.ImageView(a); redo.setImageResource(R.drawable.ic_redo_page);
+        redo.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.ACCENT)); redo.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(StudioUi.dp(a, 32), StudioUi.dp(a, 32)); rp.gravity = android.view.Gravity.END;
+        right.addView(redo, rp);
+        LinearLayout nums = new LinearLayout(a); nums.setGravity(android.view.Gravity.CENTER_VERTICAL);
         android.widget.EditText box = new android.widget.EditText(a); box.setText(done.length() > 0 ? "1" : "0"); box.setSingleLine(true);
-        box.setTextColor(0xFF9A9AA0); box.setTextSize(14); box.setGravity(android.view.Gravity.CENTER); box.setMinEms(2);
-        box.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF9A9AA0)); box.setPadding(StudioUi.dp(a, 4), 0, StudioUi.dp(a, 4), StudioUi.dp(a, 6));
+        box.setTextColor(0xFF9A9AA0); box.setTextSize(12); box.setGravity(android.view.Gravity.CENTER); box.setMinEms(2);
+        box.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF9A9AA0)); box.setPadding(StudioUi.dp(a, 2), 0, StudioUi.dp(a, 2), StudioUi.dp(a, 4));
         box.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO); box.setSelectAllOnFocus(true);
-        go.addView(box, new LinearLayout.LayoutParams(-2, -2));
-        TextView of = new TextView(a); of.setText(" / " + done.length() + " páginas"); of.setTextColor(StudioUi.TEXT); of.setTextSize(16);
-        of.setTextSize(14); go.addView(of, new LinearLayout.LayoutParams(-2, -2));
-        android.view.View gapR = new android.view.View(a); go.addView(gapR, new LinearLayout.LayoutParams(StudioUi.dp(a, 24), 1));
-        TextView redo = new TextView(a); redo.setText("Retraducir"); redo.setTextColor(StudioUi.ACCENT); redo.setTextSize(14);
-        redo.setPadding(StudioUi.dp(a, 10), StudioUi.dp(a, 8), 0, StudioUi.dp(a, 8)); go.addView(redo);
-        // Its own row, well below the back arrow, with a finger-sized box.
-        box.setMinHeight(StudioUi.dp(a, 36)); box.setMinWidth(StudioUi.dp(a, 44));
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 40)); gp.topMargin = 0;
-        bar.addView(go, gp); root.addView(bar);
-        LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 24));
+        nums.addView(box, new LinearLayout.LayoutParams(-2, -2));
+        TextView of = new TextView(a); of.setText("/ " + done.length()); of.setTextColor(StudioUi.MUTED); of.setTextSize(12);
+        nums.addView(of);
+        right.addView(nums);
+        bar.addView(right, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(bar);
         java.util.Map<Integer, String> why = new java.util.HashMap<>();
         for (int i = 0; i < flags.length(); i++) why.put(flags.optJSONObject(i).optInt("page"), flags.optJSONObject(i).optString("why"));
         android.graphics.Typeface serif = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL);
-        java.util.List<android.view.View> sheets = new java.util.ArrayList<>();
-        // Like Word's print layout: a letter page (8.5 x 11 in) scaled to the screen, 1-inch margins, Times 12 pt.
         int pageW = a.getResources().getDisplayMetrics().widthPixels - StudioUi.dp(a, 24);
-        float inch = pageW / 8.5f, pt = inch / 72f, sp = a.getResources().getDisplayMetrics().scaledDensity;
-        for (int i = 0; i < done.length(); i++) {
-            LinearLayout pg = new LinearLayout(a); pg.setOrientation(LinearLayout.VERTICAL); pg.setBackgroundColor(0xFFFFFFFF);
-            pg.setMinimumHeight((int) (inch * 11)); pg.setPadding((int) inch, (int) inch, (int) inch, (int) (inch * 0.6f)); pg.setElevation(StudioUi.dp(a, 2));
-            if (why.containsKey(i + 1)) { TextView w = new TextView(a); w.setText("Revisar: " + why.get(i + 1)); w.setTextColor(0xFFC62828); w.setTextSize(12); w.setPadding(0, 0, 0, StudioUi.dp(a, 10)); pg.addView(w); }
-            for (String para : BookTranslation.polish(done.optString(i)).split("\\n\\s*\\n")) {
-                String p = para.trim(); if (p.isEmpty()) continue;
-                boolean head = p.startsWith("#");
-                TextView t = new TextView(a); t.setText(p.replaceAll("^#+\\s*", "").replace("*", ""));
-                t.setTag(head);
-                t.setTextColor(0xFF111111); t.setTypeface(head ? android.graphics.Typeface.create(serif, android.graphics.Typeface.BOLD) : serif);
-                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * (head ? 14 : 12)); t.setLineSpacing(0, 1.15f);
-                // Tap a paragraph to correct it; the page is saved as it now reads.
-                final int pageIndex = i; final LinearLayout pageView = pg;
-                t.setOnClickListener(v -> editParagraph(a, b, pageIndex, pageView, t));
-                t.setGravity(head ? android.view.Gravity.CENTER : android.view.Gravity.START);
-                if (!head) t.setJustificationMode(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD);
-                t.setPadding(0, 0, 0, (int) (pt * 8)); pg.addView(t);
+        float inch = pageW / 8.5f, pt = inch / 72f;
+        android.widget.ListView list = new android.widget.ListView(a);
+        list.setDivider(null); list.setVerticalScrollBarEnabled(false);
+        list.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 24)); list.setClipToPadding(false);
+        list.setAdapter(new android.widget.BaseAdapter() {
+            public int getCount() { return done.length(); }
+            public Object getItem(int i) { return i; }
+            public long getItemId(int i) { return i; }
+            public android.view.View getView(int i, android.view.View old, android.view.ViewGroup parent) {
+                LinearLayout pg = new LinearLayout(a); pg.setOrientation(LinearLayout.VERTICAL); pg.setBackgroundColor(0xFFFFFFFF);
+                pg.setMinimumHeight((int) (inch * 11)); pg.setPadding((int) inch, (int) inch, (int) inch, (int) (inch * 0.6f));
+                if (why.containsKey(i + 1)) { TextView w = new TextView(a); w.setText("Revisar: " + why.get(i + 1)); w.setTextColor(0xFFC62828); w.setTextSize(12); w.setPadding(0, 0, 0, StudioUi.dp(a, 10)); pg.addView(w); }
+                for (String para : BookTranslation.polish(done.optString(i)).split("\\n\\s*\\n")) {
+                    String p = para.trim(); if (p.isEmpty()) continue;
+                    boolean head = p.startsWith("#");
+                    TextView t = new TextView(a); t.setText(p.replaceAll("^#+\\s*", "").replace("*", "")); t.setTag(head);
+                    t.setTextColor(0xFF111111); t.setTypeface(head ? android.graphics.Typeface.create(serif, android.graphics.Typeface.BOLD) : serif);
+                    t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * (head ? 14 : 12)); t.setLineSpacing(0, 1.15f);
+                    t.setGravity(head ? android.view.Gravity.CENTER : android.view.Gravity.START);
+                    if (!head) t.setJustificationMode(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD);
+                    t.setPadding(0, 0, 0, (int) (pt * 8));
+                    t.setOnClickListener(v -> editParagraph(a, b, i, pg, t));
+                    pg.addView(t);
+                }
+                TextView n = new TextView(a); n.setText(String.valueOf(i + 1)); n.setTextColor(0xFF888888); n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
+                n.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1)); n.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL); pg.addView(n);
+                android.widget.FrameLayout holder = new android.widget.FrameLayout(a);
+                android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, -2); lp.bottomMargin = StudioUi.dp(a, 14);
+                holder.addView(pg, lp);
+                return holder;
             }
-            TextView n = new TextView(a); n.setText(String.valueOf(i + 1)); n.setTextColor(0xFF888888); n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
-            n.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1)); n.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL); pg.addView(n);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = StudioUi.dp(a, 14);
-            list.addView(pg, lp); sheets.add(pg);
-        }
-        if (done.length() == 0) { TextView e = new TextView(a); e.setText("Todavía no hay páginas traducidas."); e.setTextColor(0xFFDDDDDD); list.addView(e); }
-        ScrollView sc = new ScrollView(a); sc.addView(list);
-        root.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
-        sc.setOnScrollChangeListener((v, x, y, ox, oy) -> {
-            if (box.hasFocus()) return;
-            for (int i = sheets.size() - 1; i >= 0; i--) if (sheets.get(i).getTop() <= y + StudioUi.dp(a, 80)) { String n = String.valueOf(i + 1); if (!n.contentEquals(box.getText())) box.setText(n); break; }
         });
-        java.util.function.IntSupplier wanted = () -> { try { return Integer.parseInt(box.getText().toString().trim()); } catch (Exception e) { return 0; } };
+        if (done.length() == 0) { TextView e = new TextView(a); e.setText("Todavía no hay páginas traducidas."); e.setTextColor(0xFFDDDDDD); e.setPadding(StudioUi.dp(a, 20), StudioUi.dp(a, 20), 0, 0); root.addView(e); }
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        ReaderScroller.attach(a, frame, list, done.length());
+        list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            public void onScrollStateChanged(android.widget.AbsListView v, int st) { }
+            public void onScroll(android.widget.AbsListView v, int first, int count, int total) {
+                if (!box.hasFocus() && total > 0) { String n = String.valueOf(first + 1); if (!n.contentEquals(box.getText())) box.setText(n); }
+                ReaderScroller.moved(frame);
+            }
+        });
         box.setOnEditorActionListener((v, act, ev) -> {
-            int n = wanted.getAsInt();
-            if (n >= 1 && n <= sheets.size()) sc.smoothScrollTo(0, sheets.get(n - 1).getTop());
+            try { int n = Integer.parseInt(box.getText().toString().trim()); if (n >= 1 && n <= done.length()) list.setSelection(n - 1); } catch (Exception ignored) { }
             box.clearFocus(); ((android.view.inputmethod.InputMethodManager) a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(box.getWindowToken(), 0);
             return true;
         });
-        redo.setOnClickListener(v -> {
-            int n = wanted.getAsInt();
-            if (n < 1 || n > done.length()) { android.widget.Toast.makeText(a, "Escribe la página arriba.", android.widget.Toast.LENGTH_SHORT).show(); return; }
-            d.dismiss();
-            Popup.show(a, false, "Retraducir desde la página " + n, "Se traducen otra vez de la " + n + " a la " + done.length() + " (solo con Gemini).",
-                    "Retraducir", () -> { try { b.redoFrom(n); start(a, b); } catch (Exception e) { a.note(e.getMessage()); } }, "Cancelar", null);
-        });
-        // Android 15+ draws the dialog under the status bar: push the header down by exactly the bar (and camera)
-        // height of this phone, and keep the pages above the navigation bar.
+        redo.setOnClickListener(v -> redoAsk(a, b, d, done.length()));
         root.setOnApplyWindowInsetsListener((v, in) -> {
             android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
-            bar.setPadding(StudioUi.dp(a, 14), bars.top + StudioUi.dp(a, 6), StudioUi.dp(a, 14), StudioUi.dp(a, 2));
+            bar.setPadding(StudioUi.dp(a, 12), bars.top + StudioUi.dp(a, 6), StudioUi.dp(a, 12), StudioUi.dp(a, 6));
             v.setPadding(0, 0, 0, bars.bottom);
             return in;
         });
-        d.setContentView(root); d.show();
+        d.setContentView(frame); d.show();
     }
 
-    static BookTranslation fresh(BookTranslation b) { try { return BookTranslation.open(b.folder); } catch (Exception e) { return b; } }
+    /** "Rehacer": the whole book, or some pages: a range (10-30) or a list (5, 20, 54). */
+    static void redoAsk(MainActivity a, BookTranslation b, android.app.Dialog reader, int total) {
+        new Sheet(a).setTitle("Volver a traducir").setItems(new CharSequence[]{"Todo el libro", "Algunas páginas"}, (x, w) -> {
+            if (w == 0) {
+                Popup.show(a, false, "Volver a traducir todo", "Se traducen otra vez las " + total + " páginas, con el glosario nuevo.", "Retraducir",
+                        () -> { try { b.redoFrom(1); reader.dismiss(); start(a, b); } catch (Exception e) { a.note(e.getMessage()); } }, "Cancelar", null);
+                return;
+            }
+            android.widget.EditText e = StudioUi.edit(a); e.setHint("Ej.: 5, 20, 54  o  10-30"); e.setSingleLine(true);
+            e.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+            new Sheet(a).setTitle("¿Qué páginas?").setView(e).setNegativeButton("Cancelar", null).setPositiveButton("Retraducir", (y, z) -> {
+                java.util.List<Integer> pages = BookTranslation.parsePages(e.getText().toString(), total);
+                if (pages.isEmpty()) { a.note("Escribe páginas como 5, 20, 54 o 10-30."); return; }
+                try { b.queueRedo(pages); reader.dismiss(); start(a, b); a.note("Retraduciendo " + pages.size() + (pages.size() == 1 ? " página." : " páginas.")); }
+                catch (Exception x2) { a.note(x2.getMessage()); }
+            }).show();
+        }).show();
+    }
 
     /** The paragraph in a box to correct it; the whole page is then saved from what the sheet shows. */
     static void editParagraph(MainActivity a, BookTranslation b, int page, LinearLayout pageView, TextView para) {
