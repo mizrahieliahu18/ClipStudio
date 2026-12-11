@@ -49,15 +49,15 @@ final class EditorialDocx {
             put(zip, "word/styles.xml", styles);
             StringBuilder doc = new StringBuilder(XML).append("<w:document xmlns:w=\"").append(W).append("\"><w:body>");
             // No &, + or = marks in the Word: titles and headings go plain, with their Word style.
-            paragraph(doc, "Title", title, editorial);
-            if (!author.trim().isEmpty()) paragraph(doc, "Subtitle", author, editorial);
-            if (!date.trim().isEmpty()) paragraph(doc, "Subtitle", date, editorial);
+            paragraph(doc, "Title", title, editorial || STRAIGHT.get() != null);
+            if (!author.trim().isEmpty()) paragraph(doc, "Subtitle", author, editorial || STRAIGHT.get() != null);
+            if (!date.trim().isEmpty()) paragraph(doc, "Subtitle", date, editorial || STRAIGHT.get() != null);
             for (String line : body.split("\\r?\\n")) {
                 String s = line.trim();
                 if (s.isEmpty()) continue;
                 String h = WordText.heading(s);
-                if (h != null) paragraph(doc, "Heading1", h, editorial);
-                else paragraph(doc, "Normal", s, editorial);
+                if (h != null) paragraph(doc, "Heading1", h, editorial || STRAIGHT.get() != null);
+                else paragraph(doc, "Normal", s, editorial || STRAIGHT.get() != null);
             }
             doc.append("<w:sectPr><w:pgSz w:w=\"").append(booklet ? "8391" : "12240")
                     .append("\" w:h=\"").append(booklet ? "11906" : "15840")

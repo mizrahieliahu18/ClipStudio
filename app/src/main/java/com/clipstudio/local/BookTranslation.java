@@ -166,17 +166,23 @@ final class BookTranslation {
             {"\\b([Ee]l|[Uu]n) (coche|auto)\\b", "$1 carro"}, {"\\b(coches|autos)\\b", "carros"}, {"\\bcoche\\b", "carro"},
             {"\\bMoisés\\b", "Moshé"}, {"\\b[Ee]l Santo,? [Bb]endito [Ss]ea\\b", "Hashem"}, {"\\bal Santo,? [Bb]endito [Ss]ea\\b", "a Hashem"}, {"\\bdel Santo,? [Bb]endito [Ss]ea\\b", "de Hashem"},
             {"\\bse merita\\b", "se merece"}, {"\\bmeritar\\b", "merecer"}, {"\\bCerta vez\\b", "Cierta vez"}, {"\\bun adam\\b", "una persona"}, {"\\bel adam\\b", "la persona"},
-            {"\\bHaz[oó]n Ish\\b", "Jazón Ish"}, {"\\bhijos de adam\\b", "seres humanos"}, {"\\bversículos\\b", "Pesukim"}, {"\\bversículo\\b", "Pasuk"}, {"\\bD-os\\b", "Hashem"},
+            {"\\bHaz[oó]n Ish\\b", "Jazón Ish"}, {"\\bJerusalén\\b", "Yerushalaim"}, {"\\b[Mm]ar Rojo\\b", "Yam Suf"}, {"\\bmar de (Iam|Yam) Suf\\b", "Yam Suf"},
+            {"\\bDios (nos )?libre\\b", "Hashem nos libre"}, {"\\bDios no lo (permita|quiera)\\b", "Hashem no lo permita"},
+            {"\\b(?<!Hashem (tu|su|nuestro|vuestro) )(?<!Hashem, (tu|su|nuestro) )Dios\\b", "Hashem"},
+            {"\\b[Hh]ijos? de adam\\b", "ser humano"}, {"\\b(al|del) adam\\b", "$1 ser humano"}, {"\\bun adam\\b", "una persona"},
+            {"\\[(\\p{L}[^\\]]*?) (\\d+), ([AB])\\]", "[$1 $2$3]"}, {"\\bhijos de adam\\b", "seres humanos"}, {"\\bversículos\\b", "Pesukim"}, {"\\bversículo\\b", "Pasuk"}, {"\\bD-os\\b", "Hashem"},
             {",?\\s*de bendita memoria,?", ""}, {",\\s*bendito sea( Él)?\\b,?", ""}, {"\\s*;\\s*", ", "}, {"\\s*[—–]\\s*", ", "}, {"[“”«»]", "\""}, {"[‘’]", "'"},
         };
         for (String[] x : r) t = t.replaceAll(edges(x[0]), x[1]);
         t = t.replaceAll("(?m)^(Ahora bien|Ahora),\\s*(\\p{L})", "$2");
         // A question with no opening ¿ gets it at the start of its sentence (after . ! ? : or an opening quote).
-        java.util.regex.Matcher q = java.util.regex.Pattern.compile("(^|[.!?:]\\s+|[\"'(]\\s*)([^.!?:¿\"'(\\n]+\\?)", java.util.regex.Pattern.MULTILINE).matcher(t);
+        java.util.regex.Matcher q = java.util.regex.Pattern.compile("(^|[.!?:]\\s+|(?:^|\\s)[\"(]\\s*)([^.!?:¿\"'(\\n]+\\?)", java.util.regex.Pattern.MULTILINE).matcher(t);
         StringBuffer qb = new StringBuffer();
         while (q.find()) q.appendReplacement(qb, java.util.regex.Matcher.quoteReplacement(q.group(1) + "¿" + q.group(2).replaceFirst("^\\s+", "")));
         q.appendTail(qb); t = qb.toString();
         t = java.util.regex.Pattern.compile("(?m)^(\\p{Ll})").matcher(t).replaceAll(m -> m.group(1).toUpperCase());
+        // Capital after a sentence end, also behind ¡ ¿ ("… [Mishlé 16, 5]. ¡quien" → "¡Quien").
+        t = java.util.regex.Pattern.compile("([.!?]\"?\\s+[¡¿]?)(\\p{Ll})").matcher(t).replaceAll(m -> java.util.regex.Matcher.quoteReplacement(m.group(1) + m.group(2).toUpperCase()));
         return t.replaceAll(" ,", ",").replaceAll(",\\s*,", ",");
     }
 
