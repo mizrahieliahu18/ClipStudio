@@ -64,11 +64,30 @@ final class BookTranslation {
     /** His own Hebrew → Spanish examples ("así escribo yo"), shown to Gemini as the model of style. */
     static String examples(Context c) {
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
-        if (p.contains("examples")) return p.getString("examples", "");
+        if (p.contains("examples") && !p.getString("examples", "").trim().isEmpty()) return p.getString("examples", "");
         // Until he saves his own: a sample of how he writes, from his own book (Netibé Or, Jukat).
         try (java.io.InputStream in = c.getAssets().open("estilo_ejemplo.txt")) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
         catch (Exception e) { return ""; }
     }
+    /**
+     * What goes with each block so Gemini writes like him: his editorial manual (voice, how a section moves,
+     * his connectors, how he cites, his spellings) and two passages of his books, a different pair each block.
+     */
+    static String styleFor(Context c, int block) {
+        StringBuilder s = new StringBuilder(asset(c, "manual_editorial.txt"));
+        android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
+        String own = p.getString("examples", "").trim();
+        String[] pool = asset(c, "estilo_muestras.txt").split("\n\\s*=====\\s*\n");
+        s.append("\n\nPASAJES DEL AUTOR (imita su voz, no copies el contenido):\n");
+        if (!own.isEmpty()) s.append(own).append("\n\n");
+        if (pool.length > 1) for (int k = 0; k < 2; k++) s.append("---\n").append(pool[(block * 2 + k) % pool.length].trim()).append("\n\n");
+        return s.toString();
+    }
+    static String asset(Context c, String name) {
+        try (java.io.InputStream in = c.getAssets().open(name)) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+        catch (Exception e) { return ""; }
+    }
+
     static void setExamples(Context c, String t) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("examples", t).apply(); }
 
     /** "5, 20, 54" or "10-30" (or both) → page numbers 1..total, in order, without repeats. */
@@ -147,7 +166,7 @@ final class BookTranslation {
             String answer = null;
             for (int wait = 0; answer == null; wait++) {
                 try { answer = GeminiWriter.translateBlock(key, java.util.Collections.singletonList(pages.getString(i)), glossaryText(glossary), rules, style,
-                        i == 0 ? "" : last(done.getString(i - 1)), instructions(c), examples(c)); }
+                        i == 0 ? "" : last(done.getString(i - 1)), instructions(c), styleFor(c, i)); }
                 catch (java.io.InterruptedIOException e) { throw e; }
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
@@ -178,7 +197,7 @@ final class BookTranslation {
             String[] result = null;
             for (int wait = 0; result == null; wait++) {
                 try {
-                    String answer = GeminiWriter.translateBlock(key, block, glossaryText(glossary), rules, style, before, instructions(c), examples(c));
+                    String answer = GeminiWriter.translateBlock(key, block, glossaryText(glossary), rules, style, before, instructions(c), styleFor(c, from / BLOCK));
                     String[] split = splitGlossary(answer);
                     result = GeminiWriter.pagesOf(split[0], block.size());
                     if (result == null && block.size() > 1) { block = block.subList(0, 1); to = from + 1; result = null; continue; }
@@ -222,7 +241,7 @@ final class BookTranslation {
             {"\\b([Ee]l|[Uu]n) (coche|auto)\\b", "$1 carro"}, {"\\b(coches|autos)\\b", "carros"}, {"\\bcoche\\b", "carro"},
             {"\\bMoisés\\b", "Moshé"}, {"\\b[Ee]l Santo,? [Bb]endito [Ss]ea\\b", "Hashem"}, {"\\bal Santo,? [Bb]endito [Ss]ea\\b", "a Hashem"}, {"\\bdel Santo,? [Bb]endito [Ss]ea\\b", "de Hashem"},
             {"\\bse merita\\b", "se merece"}, {"\\bmeritar\\b", "merecer"}, {"\\bCerta vez\\b", "Cierta vez"}, {"\\bun adam\\b", "una persona"}, {"\\bel adam\\b", "la persona"},
-            {"\\bHaz[oó]n Ish\\b", "Jazón Ish"}, {"\\bJerusalén\\b", "Yerushalaim"}, {"\\bYerushalayim\\b", "Yerushalaim"}, {"\\bZohar HaKadosh\\b", "Zohar"}, {"\\bhijos de Adam\\b", "seres humanos"}, {"\\b[Mm]ar Rojo\\b", "Yam Suf"}, {"\\bmar de (Iam|Yam) Suf\\b", "Yam Suf"},
+            {"\\bHaz[oó]n Ish\\b", "Jazón Ish"}, {"\\bJerusalén\\b", "Yerushalaim"}, {"\\bYerushalayim\\b", "Yerushalaim"}, {"\\b(monte |de )Sinaí\\b", "$1Sinai"}, {"\\bZohar HaKadosh\\b", "Zohar"}, {"\\bhijos de Adam\\b", "seres humanos"}, {"\\b[Mm]ar Rojo\\b", "Yam Suf"}, {"\\bmar de (Iam|Yam) Suf\\b", "Yam Suf"},
             {"\\bDios (nos )?libre\\b", "Hashem nos libre"}, {"\\bDios no lo (permita|quiera)\\b", "Hashem no lo permita"},
             {"\\b(?<!Hashem (tu|su|nuestro|vuestro) )(?<!Hashem, (tu|su|nuestro) )Dios\\b", "Hashem"},
             {"\\b[Hh]ijos? de adam\\b", "ser humano"}, {"\\b(al|del) adam\\b", "$1 ser humano"}, {"\\bun adam\\b", "una persona"},
