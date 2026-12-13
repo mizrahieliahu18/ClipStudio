@@ -206,8 +206,8 @@ final class TranslateSheet {
         list.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 24)); list.setClipToPadding(false);
         // Pages are kept once built (an edited paragraph must not be rebuilt under the finger when the keyboard opens).
         java.util.Map<Integer, android.view.View> built = new java.util.HashMap<>();
-        InlineBar[] bar = {null};
-        list.setItemsCanFocus(true); list.setDescendantFocusability(android.view.ViewGroup.AFTER_DESCENDANTS);
+        InlineBar[] ibar = {null};
+        list.setItemsCanFocus(true); list.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
         list.setAdapter(new android.widget.BaseAdapter() {
             public int getCount() { return done.length(); }
             public Object getItem(int i) { return i; }
@@ -220,7 +220,7 @@ final class TranslateSheet {
                 if (why.containsKey(i + 1)) { TextView w = new TextView(a); w.setText("Revisar: " + why.get(i + 1)); w.setTextColor(0xFFC62828); w.setTextSize(12); w.setPadding(0, 0, 0, StudioUi.dp(a, 10)); pg.addView(w); }
                 for (String para : BookTranslation.polish(done.optString(i)).split("\\n\\s*\\n")) {
                     if (para.trim().isEmpty()) continue;
-                    pg.addView(paragraphView(a, b, i, pg, para.trim(), serif, pt, bar[0]));
+                    pg.addView(paragraphView(a, b, i, pg, para.trim(), serif, pt, ibar[0]));
                 }
                 TextView n = new TextView(a); n.setText(String.valueOf(i + 1)); n.setTextColor(0xFF888888); n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
                 n.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1)); n.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL); pg.addView(n);
@@ -234,7 +234,7 @@ final class TranslateSheet {
         if (done.length() == 0) { TextView e = new TextView(a); e.setText("Todavía no hay páginas traducidas."); e.setTextColor(0xFFDDDDDD); e.setPadding(StudioUi.dp(a, 20), StudioUi.dp(a, 20), 0, 0); root.addView(e); }
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         ReaderScroller.attach(a, frame, list, done.length());
-        bar[0] = new InlineBar(a, frame, new InlineBar.Finder() {
+        ibar[0] = new InlineBar(a, frame, new InlineBar.Finder() {
             public int count(String q) { return b.countPlain(q); }
             public void go(String q, int dir) {
                 int from = list.getFirstVisiblePosition(), n = done.length();
@@ -248,7 +248,7 @@ final class TranslateSheet {
                 try { int r = b.replacePlain(q, with); built.clear(); list.invalidateViews(); return r; } catch (Exception x) { return 0; }
             }
         });
-        d.setOnDismissListener(x -> { if (bar[0].editing()) bar[0].done(); });
+        d.setOnDismissListener(x -> { if (ibar[0].editing()) ibar[0].done(); });
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             public void onScrollStateChanged(android.widget.AbsListView v, int st) { }
             public void onScroll(android.widget.AbsListView v, int first, int count, int total) {
