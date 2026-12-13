@@ -10,7 +10,8 @@ import java.util.List;
 /** "Traducir un libro": the books being translated, and starting a new one from a Hebrew Word. */
 final class TranslateSheet {
     private TranslateSheet() { }
-    static final int PICK = 97, SAVE = 98;
+    static final int PICK = 97, SAVE = 98, LEARN = 96;
+    private static String learnFolder;
     /** The book waiting for "Guardar Word" to choose where to save. */
     static File pendingSave;
 
@@ -29,6 +30,9 @@ final class TranslateSheet {
         box.addView(row(a, "Mis prompts", active.isEmpty() ? "Ninguno en uso" : "En uso: " + active, () -> { sheet[0].dismiss(); instructions(a); }));
         String ex = BookTranslation.examples(a).trim();
         box.addView(row(a, "Ejemplos de mi estilo", ex.isEmpty() ? "Pega páginas tuyas (hebreo y tu español) para que escriba como tú" : "Guardados · " + ex.length() + " letras", () -> { sheet[0].dismiss(); examples(a); }));
+        int learned = BookTranslation.learnedCount(a);
+        box.addView(row(a, "Aprender de mi libro publicado", learned == 0 ? "Sube tu Word final de una perashá: la app compara cómo lo tradujo con cómo lo publicaste" : learned + " párrafos tuyos aprendidos · sube otro Word para sumar más",
+                () -> { sheet[0].dismiss(); learnAsk(a); }));
         List<BookTranslation> books = BookTranslation.all(a);
         if (!books.isEmpty()) {
             TextView h = new TextView(a); h.setText("Mis libros"); h.setTextColor(StudioUi.TEXT); h.setTextSize(15);
@@ -38,6 +42,41 @@ final class TranslateSheet {
         ScrollView scroll = new ScrollView(a); scroll.addView(box);
         sheet[0] = new Sheet(a).setTitle("Traducir un libro").setView(scroll).setNegativeButton("Cerrar", null);
         sheet[0].show();
+    }
+
+    /** Which book the published Word belongs to, then the Word itself. */
+    static void learnAsk(MainActivity a) {
+        new Thread(() -> {
+            List<BookTranslation> books = BookTranslation.all(a);
+            a.runOnUiThread(() -> {
+                if (books.isEmpty()) { a.note("Primero traduce el libro en hebreo: la app compara su traducción con tu Word publicado."); return; }
+                CharSequence[] names = new CharSequence[books.size()];
+                for (int k = 0; k < books.size(); k++) names[k] = books.get(k).title() + " · " + books.get(k).done() + " páginas traducidas";
+                new Sheet(a).setTitle("¿De qué libro es tu Word publicado?").setItems(names, (d, w) -> {
+                    learnFolder = books.get(w).folder.getAbsolutePath();
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+                    try { a.startActivityForResult(i, LEARN); } catch (Exception e) { a.note("No se pudo abrir el selector de archivos."); }
+                }).show();
+            });
+        }).start();
+    }
+
+    /** His published Word read and matched paragraph by paragraph against the app's translation of the same book. */
+    static void learnPicked(MainActivity a, android.net.Uri uri) {
+        String folder = learnFolder; if (folder == null) return;
+        a.note("Comparando tu Word con la traducción…");
+        new Thread(() -> {
+            try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) {
+                String his = LearnFromWord.text(in);
+                BookTranslation b = BookTranslation.open(new java.io.File(folder));
+                int n = BookTranslation.learnFromPublished(a, b, his);
+                a.runOnUiThread(() -> Popup.show(a, n > 0, n > 0 ? "Aprendido" : "No encontré coincidencias",
+                        n > 0 ? "Emparejé " + n + " párrafos: cómo los tradujo la app y cómo los publicaste tú. Desde ahora cada bloque que se traduzca recibe varios de ellos como ejemplo."
+                              : "Tu Word no coincide con las páginas traducidas de este libro. Revisa que sea la misma perashá y que esas páginas ya estén traducidas.",
+                        "Listo", null, null, null));
+            } catch (Exception e) { a.runOnUiThread(() -> a.note("No se pudo leer el Word: " + e.getMessage())); }
+        }).start();
     }
 
     /** A tappable two-line card, like the rest of the app. */

@@ -87,9 +87,18 @@ final class BookTranslation {
             org.json.JSONArray fx = new org.json.JSONArray(p.getString("corrections", "[]"));
             if (fx.length() > 0) {
                 s.append("\n\nCORRECCIONES RECIENTES DEL AUTOR a traducciones anteriores (aprende de ellas: así NO / así SÍ):\n");
-                for (int k = fx.length() - 1, n = 0; k >= 0 && n < 8; k--, n++) {
+                for (int k = fx.length() - 1, n = 0; k >= 0 && n < 5; k--, n++) {
                     org.json.JSONObject o = fx.getJSONObject(k);
                     s.append("ASÍ NO: ").append(o.optString("from")).append("\nASÍ SÍ: ").append(o.optString("to")).append("\n\n");
+                }
+            }
+            // From his published books: a different handful each block, so over the book it sees hundreds.
+            org.json.JSONArray ln = new org.json.JSONArray(learnedRaw(c));
+            if (ln.length() > 0) {
+                s.append("\n\nCÓMO TRADUJO LA APP → CÓMO LO PUBLICÓ EL AUTOR (de sus libros, aprende el cambio):\n");
+                for (int n = 0; n < Math.min(4, ln.length()); n++) {
+                    org.json.JSONObject o = ln.getJSONObject((block * 4 + n) % ln.length());
+                    s.append("APP: ").append(o.optString("from")).append("\nAUTOR: ").append(o.optString("to")).append("\n\n");
                 }
             }
         } catch (Exception ignored) { }
@@ -114,6 +123,56 @@ final class BookTranslation {
             p.edit().putString("corrections", a.toString()).apply();
         } catch (Exception ignored) { }
     }
+    /**
+     * His published Word against the app's translation of the same Hebrew: each of his paragraphs is paired with the
+     * app's paragraph that shares the most content words (both say the same thing). Good pairs become "así lo tradujo
+     * la app → así lo publicó él" examples, hundreds at once, with no request to Gemini.
+     */
+    static int learnFromPublished(Context c, BookTranslation b, String published) throws Exception {
+        java.util.List<String> mine = new java.util.ArrayList<>(), app = new java.util.ArrayList<>();
+        for (String p : published.split("\n")) { String x = p.trim(); if (x.length() > 140) mine.add(x); }
+        JSONArray done = b.state.getJSONArray("done");
+        for (int i = 0; i < done.length(); i++) for (String p : polish(done.getString(i)).split("\n\\s*\n")) { String x = p.trim(); if (x.length() > 140 && !x.startsWith("#")) app.add(x); }
+        java.util.List<java.util.Set<String>> appWords = new java.util.ArrayList<>();
+        for (String p : app) appWords.add(words(p));
+        JSONArray learned = new JSONArray(learnedRaw(c));
+        java.util.Set<String> have = new java.util.HashSet<>(); for (int i = 0; i < learned.length(); i++) have.add(learned.getJSONObject(i).optString("to"));
+        int added = 0;
+        for (String p : mine) {
+            if (have.contains(p)) continue;
+            java.util.Set<String> w = words(p); if (w.size() < 8) continue;
+            int best = -1; double score = 0;
+            for (int k = 0; k < app.size(); k++) {
+                java.util.Set<String> o = appWords.get(k); int common = 0;
+                for (String x : w) if (o.contains(x)) common++;
+                double s = common / (double) Math.max(1, Math.min(w.size(), o.size()));
+                if (s > score) { score = s; best = k; }
+            }
+            if (best < 0 || score < 0.35) continue;
+            double ratio = p.length() / (double) app.get(best).length();
+            if (ratio < 0.6 || ratio > 2.5 || app.get(best).equals(p)) continue;
+            learned.put(new JSONObject().put("from", app.get(best)).put("to", p)); added++;
+        }
+        while (learned.length() > 1500) learned.remove(0);
+        c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("learned", learned.toString()).apply();
+        return added;
+    }
+    private static java.util.Set<String> words(String t) {
+        java.util.Set<String> s = new java.util.HashSet<>();
+        for (String w : java.text.Normalizer.normalize(t.toLowerCase(), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").split("[^\\p{L}\\d]+"))
+            if (w.length() > 4) s.add(w);
+        return s;
+    }
+    /** His pairs: the ones the app learned on this phone, or to start, the 748 taken from his 7 published Netibé Or. */
+    static String learnedRaw(Context c) {
+        android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
+        return p.contains("learned") ? p.getString("learned", "[]") : asset(c, "pares_autor.json");
+    }
+    static int learnedCount(Context c) {
+        try { return new JSONArray(learnedRaw(c)).length(); }
+        catch (Exception e) { return 0; }
+    }
+
     static int corrections(Context c) {
         try { return new org.json.JSONArray(c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("corrections", "[]")).length(); }
         catch (Exception e) { return 0; }
