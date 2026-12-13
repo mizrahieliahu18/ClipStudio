@@ -287,7 +287,8 @@ final class TranslateSheet {
                     a.note("Copiado.");
                 })
                 .setPositiveButton("Guardar", (d, w) -> {
-                    BookTranslation.learnCorrection(a, para.getText().toString(), e.getText().toString());
+                    final String oldText = para.getText().toString(), newText = e.getText().toString();
+                    BookTranslation.learnCorrection(a, oldText, newText);
                     para.setText(e.getText().toString().trim());
                     StringBuilder text = new StringBuilder();
                     for (int k = 0; k < pageView.getChildCount(); k++) {
@@ -298,10 +299,30 @@ final class TranslateSheet {
                         text.append((Boolean) v.getTag() ? "## " : "").append(p);
                     }
                     try { b.setPage(page, text.toString()); a.note("Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ")."); } catch (Exception x) { a.note("No se pudo guardar: " + x.getMessage()); }
+                    offerEverywhere(a, b, oldText, newText);
                 }).show();
     }
 
     static BookTranslation fresh(BookTranslation b) { try { return BookTranslation.open(b.folder); } catch (Exception e) { return b; } }
+
+    /**
+     * A word or short phrase changed in a paragraph ("sacerdotes" → "Cohanim"): offered for the whole book, and kept
+     * so the pages still to be translated come out the same way.
+     */
+    static void offerEverywhere(MainActivity a, BookTranslation b, String before, String after) {
+        String[] ch = BookTranslation.changedWords(before, after);
+        if (ch == null) return;
+        new Thread(() -> {
+            int n = b.count(ch[0]);
+            if (n == 0) return;
+            a.runOnUiThread(() -> Popup.show(a, true, "¿Cambiar en todo el libro?",
+                    "\"" + ch[0] + "\" → \"" + ch[1] + "\"\n\nAparece " + n + (n == 1 ? " vez" : " veces") + " más en el libro. También se aplicará a las páginas que falten por traducir.",
+                    "Cambiar todas", () -> new Thread(() -> {
+                        try { int done = b.replaceEverywhere(ch[0], ch[1]); a.runOnUiThread(() -> a.note("Cambiado " + done + (done == 1 ? " vez." : " veces."))); }
+                        catch (Exception x) { a.runOnUiThread(() -> a.note("No se pudo: " + x.getMessage())); }
+                    }).start(), "Solo aquí", null));
+        }).start();
+    }
 
     /** One line under the title: how far it went. */
     static String progress(BookTranslation b) {

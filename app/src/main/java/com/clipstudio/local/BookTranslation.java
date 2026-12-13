@@ -240,6 +240,47 @@ final class BookTranslation {
         state.put("flags", keep); save();
     }
 
+    /** The words that differ between the two versions of a paragraph, when it is one small swap (up to 4 words each side). */
+    static String[] changedWords(String before, String after) {
+        String[] x = before.trim().split("\\s+"), y = after.trim().split("\\s+");
+        int s = 0; while (s < x.length && s < y.length && x[s].equals(y[s])) s++;
+        int ex = x.length - 1, ey = y.length - 1;
+        while (ex >= s && ey >= s && x[ex].equals(y[ey])) { ex--; ey--; }
+        if (ex < s || ey < s || ex - s > 3 || ey - s > 3) return null;
+        String from = String.join(" ", java.util.Arrays.copyOfRange(x, s, ex + 1)).replaceAll("^[\\p{P}]+|[\\p{P}]+$", "");
+        String to = String.join(" ", java.util.Arrays.copyOfRange(y, s, ey + 1)).replaceAll("^[\\p{P}]+|[\\p{P}]+$", "");
+        if (from.length() < 3 || to.isEmpty() || from.equalsIgnoreCase(to)) return null;
+        return new String[]{from, to};
+    }
+    private static Pattern whole(String w) { return Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(w) + "(?![\\p{L}\\p{N}])"); }
+
+    /** How many times these words appear in the translated pages. */
+    synchronized int count(String w) {
+        JSONArray done = state.optJSONArray("done"); int n = 0;
+        for (int i = 0; done != null && i < done.length(); i++) { Matcher m = whole(w).matcher(done.optString(i)); while (m.find()) n++; }
+        return n;
+    }
+
+    /** Replaced in every page, and remembered for the pages still to come. */
+    synchronized int replaceEverywhere(String from, String to) throws Exception {
+        JSONArray done = state.getJSONArray("done"); int n = 0;
+        for (int i = 0; i < done.length(); i++) {
+            Matcher m = whole(from).matcher(done.getString(i)); StringBuffer sb = new StringBuffer();
+            while (m.find()) { m.appendReplacement(sb, Matcher.quoteReplacement(to)); n++; }
+            m.appendTail(sb); done.put(i, sb.toString());
+        }
+        JSONObject rep = state.optJSONObject("replace"); if (rep == null) rep = new JSONObject();
+        rep.put(from, to); state.put("replace", rep); save();
+        return n;
+    }
+
+    /** His "change everywhere" choices, applied to each new page. */
+    String replaced(String page) {
+        JSONObject rep = state.optJSONObject("replace"); if (rep == null) return page;
+        for (java.util.Iterator<String> it = rep.keys(); it.hasNext(); ) { String k = it.next(); page = whole(k).matcher(page).replaceAll(Matcher.quoteReplacement(rep.optString(k))); }
+        return page;
+    }
+
     /** A new name for the book. */
     synchronized void rename(String t) throws Exception { state.put("title", t.trim()); save(); }
 
@@ -304,7 +345,7 @@ final class BookTranslation {
             }
             String[] split = splitGlossary(answer);
             String[] one = GeminiWriter.pagesOf(split[0], 1);
-            String page = polish(EditorialProtocol.typography((one == null ? split[0] : one[0]).trim()));
+            String page = replaced(polish(EditorialProtocol.typography((one == null ? split[0] : one[0]).trim())));
             mergeGlossary(glossary, split[1]);
             if (!page.isEmpty()) done.put(i, page);
             String problem = check(pages.getString(i), page);
@@ -346,7 +387,7 @@ final class BookTranslation {
             }
             for (int k = 0; k < result.length; k++) {
                 int i = from + k;
-                String page = polish(EditorialProtocol.typography(result[k].trim()));
+                String page = replaced(polish(EditorialProtocol.typography(result[k].trim())));
                 if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
                 String problem = check(pages.getString(i), page);
                 if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
