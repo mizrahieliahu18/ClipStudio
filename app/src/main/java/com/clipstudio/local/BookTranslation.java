@@ -337,6 +337,18 @@ final class BookTranslation {
     synchronized void rename(String t) throws Exception { state.put("title", t.trim()); save(); }
 
     /** One page changed by hand in the reader. */
+    /** All translated pages as they are now (to undo a "Reemplazar todo"). */
+    synchronized String[] snapshot() {
+        JSONArray done = state.optJSONArray("done"); String[] out = new String[done == null ? 0 : done.length()];
+        for (int i = 0; i < out.length; i++) out[i] = done.optString(i);
+        return out;
+    }
+    /** Puts the pages back as a snapshot had them (pages translated since then stay). */
+    synchronized void restore(String[] pages) throws Exception {
+        JSONArray done = state.getJSONArray("done");
+        for (int i = 0; i < pages.length && i < done.length(); i++) done.put(i, pages[i]);
+        save();
+    }
     synchronized void setPage(int index, String text) throws Exception { state.getJSONArray("done").put(index, text); save(); }
 
     static BookTranslation open(File folder) throws Exception {

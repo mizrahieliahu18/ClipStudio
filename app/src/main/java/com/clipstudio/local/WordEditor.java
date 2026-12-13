@@ -52,29 +52,30 @@ final class WordEditor {
         int pad = StudioUi.dp(a, 22); body.setPadding(pad, pad, pad, pad);
 
         bar = new LinearLayout(a); bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(StudioUi.shape(a, 0xfff1f3f4, 0, 14));
+        // Same line icons and colors as the bar for editing on the page (no emoji, no text glyphs).
+        bar.setBackground(StudioUi.shape(a, StudioUi.SURFACE, StudioUi.BORDER, 18));
         bar.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 2), StudioUi.dp(a, 4), StudioUi.dp(a, 2));
-        tool("↶", "Deshacer", this::undo);
-        tool("↷", "Rehacer", this::redoStep);
-        tool("B", "Negrita", () -> wrap("**")).setTypeface(Typeface.DEFAULT_BOLD);
-        tool("I", "Itálica", () -> wrap("*")).setTypeface(Typeface.create(Typeface.SERIF, Typeface.ITALIC));
-        tool("≡←", "Alinear a la izquierda", () -> align('i'));
-        tool("≡", "Centrar", () -> align('c'));
-        tool("→≡", "Alinear a la derecha", () -> align('d'));
-        tool("☰", "Justificar", () -> align('j'));
-        tool("⇄", "De derecha a izquierda", this::toggleRtl);
-        tool("🔍", "Buscar", this::toggleFind);
+        tool(R.drawable.ic_undo, "Deshacer", this::undo);
+        tool(R.drawable.ic_redo, "Rehacer", this::redoStep);
+        tool(R.drawable.ic_fmt_bold, "Negrita", () -> wrap("**"));
+        tool(R.drawable.ic_fmt_italic, "Itálica", () -> wrap("*"));
+        tool(R.drawable.ic_align_left, "Alinear a la izquierda", () -> align('i'));
+        tool(R.drawable.ic_align_center, "Centrar", () -> align('c'));
+        tool(R.drawable.ic_align_right, "Alinear a la derecha", () -> align('d'));
+        tool(R.drawable.ic_align_justify, "Justificar", () -> align('j'));
+        tool(R.drawable.ic_rtl, "Escribir de derecha a izquierda", this::toggleRtl);
+        tool(R.drawable.ic_search, "Buscar y reemplazar", this::toggleFind);
         HorizontalScrollView hs = new HorizontalScrollView(a); hs.setHorizontalScrollBarEnabled(false); hs.addView(bar);
 
         find = new LinearLayout(a); find.setOrientation(LinearLayout.VERTICAL); find.setVisibility(View.GONE);
-        find.setBackground(StudioUi.shape(a, 0xfff1f3f4, 0, 14));
+        find.setBackground(StudioUi.shape(a, StudioUi.SURFACE, StudioUi.BORDER, 18));
         find.setPadding(StudioUi.dp(a, 10), StudioUi.dp(a, 6), StudioUi.dp(a, 10), StudioUi.dp(a, 6));
         LinearLayout r1 = new LinearLayout(a); r1.setGravity(Gravity.CENTER_VERTICAL);
         query = light(new EditText(a), "Buscar en el documento");
         r1.addView(query, new LinearLayout.LayoutParams(0, -2, 1));
-        found = new TextView(a); found.setTextColor(0xff5f6368); found.setTextSize(13); found.setPadding(StudioUi.dp(a, 6), 0, StudioUi.dp(a, 6), 0);
+        found = new TextView(a); found.setTextColor(StudioUi.MUTED); found.setTextSize(13); found.setPadding(StudioUi.dp(a, 6), 0, StudioUi.dp(a, 6), 0);
         r1.addView(found);
-        r1.addView(small("‹", () -> jump(-1))); r1.addView(small("›", () -> jump(1)));
+        r1.addView(iconSmall(R.drawable.ic_up, "Anterior", () -> jump(-1))); r1.addView(iconSmall(R.drawable.ic_down, "Siguiente", () -> jump(1)));
         find.addView(r1);
         LinearLayout r2 = new LinearLayout(a); r2.setGravity(Gravity.CENTER_VERTICAL);
         EditText with = light(new EditText(a), "Reemplazar por");
@@ -133,17 +134,23 @@ final class WordEditor {
         else { last = body.getText().toString(); undo.clear(); redo.clear(); style(body.getText()); }
     }
 
-    private TextView tool(String label, String what, Runnable r) {
-        TextView t = new TextView(a); t.setText(label); t.setTextSize(17); t.setTextColor(0xff202124); t.setGravity(Gravity.CENTER);
-        t.setContentDescription(what); t.setMinWidth(StudioUi.dp(a, 42));
-        t.setPadding(StudioUi.dp(a, 8), StudioUi.dp(a, 6), StudioUi.dp(a, 8), StudioUi.dp(a, 6));
-        t.setOnClickListener(v -> { StudioUi.haptic(v, false); r.run(); });
-        t.setOnLongClickListener(v -> { android.widget.Toast.makeText(a, what, android.widget.Toast.LENGTH_SHORT).show(); return true; });
-        bar.addView(t, new LinearLayout.LayoutParams(-2, StudioUi.dp(a, 44)));
-        return t;
+    private android.widget.ImageView tool(int icon, String what, Runnable r) {
+        android.widget.ImageView v = iconSmall(icon, what, r);
+        bar.addView(v, new LinearLayout.LayoutParams(StudioUi.dp(a, 42), StudioUi.dp(a, 42)));
+        return v;
+    }
+    private android.widget.ImageView iconSmall(int icon, String what, Runnable r) {
+        android.widget.ImageView v = new android.widget.ImageView(a); v.setImageResource(icon);
+        v.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.TEXT));
+        int p = StudioUi.dp(a, 10); v.setPadding(p, p, p, p);
+        v.setContentDescription(what); v.setTooltipText(what);
+        v.setOnClickListener(x -> { StudioUi.haptic(x, false); r.run(); });
+        StudioUi.pressable(v);
+        v.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(a, 40), StudioUi.dp(a, 40)));
+        return v;
     }
     private TextView small(String label, Runnable r) {
-        TextView t = new TextView(a); t.setText(label); t.setTextSize(18); t.setTextColor(0xff1a73e8);
+        TextView t = new TextView(a); t.setText(label); t.setTextSize(14); t.setTextColor(StudioUi.ACCENT); t.setTypeface(StudioUi.display(a));
         t.setPadding(StudioUi.dp(a, 8), StudioUi.dp(a, 4), StudioUi.dp(a, 8), StudioUi.dp(a, 4));
         t.setOnClickListener(v -> r.run());
         return t;

@@ -33,9 +33,29 @@ final class DocPages {
     /** A paragraph tapped to edit it in place: its body line, its page (holder) and where and how it is drawn there. */
     interface ParaTap { void tapped(int line, android.widget.FrameLayout holder, RectF where, float textPx, Typeface face, int gravity, boolean justify, boolean rtl, float lineH, float tapX, float tapY); }
     /** Whether this page view shows that body line. */
+    static float hitY(View v) { return v instanceof PageView ? ((PageView) v).hitY() : -1; }
     static boolean pageShows(View v, int line) { return v instanceof PageView && ((PageView) v).shows(line); }
     /** Set by the screen that edits in place (the class Word); null = read only. */
     static ParaTap onPara;
+    /** Search marks: every place {@code findQ} appears is marked yellow; the one being shown (body line, n-th in it) orange. */
+    static String findQ; static int findLine = -1, findNth = -1;
+
+    /**
+     * Marks every place {@code q} appears in {@code t} (yellow), the {@code target}-th one counted by {@code seen}
+     * orange. Returns where the orange one starts in {@code t}, or -1.
+     */
+    static int mark(android.text.Spannable t, String q, int[] seen, int target) {
+        if (q == null || q.isEmpty()) return -1;
+        String low = t.toString().toLowerCase(), k = q.toLowerCase();
+        int hit = -1;
+        for (int f = low.indexOf(k); f >= 0; f = low.indexOf(k, f + k.length())) {
+            boolean now = seen[0] == target;
+            t.setSpan(new android.text.style.BackgroundColorSpan(now ? 0xffffb74d : 0xfffff59d), f, f + k.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (now) hit = f;
+            seen[0]++;
+        }
+        return hit;
+    }
 
     /** One paragraph style, in twips (1/20 pt) and Word half-points. */
     private static final class Style {
@@ -48,7 +68,7 @@ final class DocPages {
 
     /** A paragraph placed on a page: which lines of its layout, where. */
     private static final class Placed { Para p; int from, to; float x, y; }
-    private static final class Para { StaticLayout layout; Style style; int bodyLine = -1; boolean red, keepNext; float lineH; float textPx; Typeface face; boolean rtl; }
+    private static final class Para { StaticLayout layout; Style style; int bodyLine = -1, hitLine = -1; boolean red, keepNext; float lineH; float textPx; Typeface face; boolean rtl; }
     private static final class Page { final List<Placed> items = new ArrayList<>(); }
 
     /** Builds the pages into {@code box} (one view per page) and returns how many there are. */
@@ -88,6 +108,10 @@ final class DocPages {
             Para p = h != null ? para(h, headS, face, colW, s, false) : para(l, bodyS, face, colW, s, true);
             p.bodyLine = i;
             p.keepNext = h != null;
+            if (findQ != null && p.layout.getText() instanceof android.text.Spannable) {
+                int at = mark((android.text.Spannable) p.layout.getText(), findQ, new int[]{0}, i == findLine ? findNth : -1);
+                if (at >= 0) p.hitLine = p.layout.getLineForOffset(at);
+            }
             flow.add(p);
         }
 
@@ -292,6 +316,11 @@ final class DocPages {
         private float downX, downY;
         private final ParaTap para = onPara;
         /** The body lines this page shows (for search: which page has a line). */
+        /** Where on this page (pixels from its top) the orange search mark is, or -1. */
+        float hitY() {
+            for (Placed pl : page.items) if (pl.p.hitLine >= pl.from && pl.p.hitLine < pl.to) return (pl.y + (pl.p.hitLine - pl.from) * pl.p.lineH) * s;
+            return -1;
+        }
         boolean shows(int line) { for (Placed pl : page.items) if (pl.p.bodyLine == line) return true; return false; }
 
         @Override public boolean onTouchEvent(MotionEvent e) {

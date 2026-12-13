@@ -27,7 +27,17 @@ import java.util.function.IntConsumer;
  */
 final class InlineBar {
     /** Search across the whole document; the host jumps to the page with the match. */
-    interface Finder { int count(String q); void go(String q, int dir); int replaceAll(String q, String with); }
+    interface Finder {
+        int count(String q);
+        /** Goes to the next (1) or previous (-1) place where it appears and marks it on the page. */
+        int go(String q, int dir); // which one it is now (1, 2…), 0 when it does not appear
+        int replaceAll(String q, String with);
+        /** Undo / redo of the whole-document changes (Reemplazar todo); false when there is none. */
+        boolean undoAll();
+        boolean redoAll();
+        /** The search marks are taken off the pages. */
+        void clear();
+    }
 
     private final Activity a;
     private final FrameLayout host;
@@ -35,7 +45,7 @@ final class InlineBar {
     private final Finder finder;
     private EditText current;
     private Runnable onDone;
-    private final List<String> undo = new ArrayList<>();
+    private final List<String> undo = new ArrayList<>(), redo = new ArrayList<>();
     private String last = "";
     private boolean styling;
     private final EditText query;
@@ -80,12 +90,15 @@ final class InlineBar {
                 found.setTextColor(n == 0 ? StudioUi.ALERT : StudioUi.MUTED);
             }
         });
+        query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        query.setOnEditorActionListener((v, act, ev) -> { go(1); return true; });
         panel.addView(find);
 
         // Tools: they scroll sideways on a narrow phone; "Listo" always stays at the right.
         LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout tools = new LinearLayout(a); tools.setGravity(Gravity.CENTER_VERTICAL);
         tools.addView(button(R.drawable.ic_undo, "Deshacer", this::undo));
+        tools.addView(button(R.drawable.ic_redo, "Rehacer", this::redo));
         tools.addView(divider());
         tools.addView(button(R.drawable.ic_fmt_bold, "Negrita", () -> { if (current != null) WordEditor.wrap(a, current, "**"); }));
         tools.addView(button(R.drawable.ic_fmt_italic, "Itálica", () -> { if (current != null) WordEditor.wrap(a, current, "*"); }));
@@ -130,14 +143,14 @@ final class InlineBar {
     /** Editing starts on this paragraph; {@code done} saves it. */
     void edit(EditText e, Runnable done) {
         if (current != null && current != e) finishCurrent();
-        current = e; onDone = done; undo.clear(); last = e.getText().toString();
+        current = e; onDone = done; undo.clear(); redo.clear(); last = e.getText().toString();
         e.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
             public void onTextChanged(CharSequence s, int x, int y, int z) { }
             public void afterTextChanged(Editable ed) {
                 if (styling || current != e) return;
                 String now = ed.toString();
-                if (!now.equals(last)) { undo.add(last); if (undo.size() > 80) undo.remove(0); last = now; }
+                if (!now.equals(last)) { undo.add(last); if (undo.size() > 80) undo.remove(0); redo.clear(); last = now; }
                 styling = true; WordEditor.paint(ed); styling = false;
                 states();
                 e.post(InlineBar.this::keepCaretVisible);
@@ -161,6 +174,7 @@ final class InlineBar {
     /** Saves the paragraph being edited (if any) and closes the bar. */
     void done() {
         finishCurrent();
+        if (find.getVisibility() == View.VISIBLE) finder.clear();
         panel.setVisibility(View.GONE); find.setVisibility(View.GONE); findButton.setImageTintList(ColorStateList.valueOf(StudioUi.TEXT));
         findButton.setBackground(null);
         tellHeight();
@@ -256,7 +270,7 @@ final class InlineBar {
         if (on) {
             query.requestFocus();
             ((InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE)).showSoftInput(query, InputMethodManager.SHOW_IMPLICIT);
-        } else if (current != null) current.requestFocus();
+        } else { finder.clear(); if (current != null) current.requestFocus(); }
     }
 
     private void align(char how) {
@@ -277,15 +291,31 @@ final class InlineBar {
         current.setText(t);
         current.setSelection(Math.max(0, Math.min(t.length(), c + (t.length() - before))));
     }
+    /** Undo: first what was typed in this paragraph; then the last "Reemplazar todo". */
     private void undo() {
-        if (current == null || undo.isEmpty()) return;
-        String t = undo.remove(undo.size() - 1);
+        if (current != null && !undo.isEmpty()) { redo.add(current.getText().toString()); put(undo.remove(undo.size() - 1)); return; }
+        if (current != null) finishCurrent();
+        say(finder.undoAll() ? "Se deshizo el reemplazo." : "No hay nada que deshacer.");
+    }
+    private void redo() {
+        if (current != null && !redo.isEmpty()) { undo.add(current.getText().toString()); put(redo.remove(redo.size() - 1)); return; }
+        if (current != null) finishCurrent();
+        say(finder.redoAll() ? "Se rehízo el reemplazo." : "No hay nada que rehacer.");
+    }
+    private void put(String t) {
         styling = true; current.setText(t); last = t; WordEditor.paint(current.getText()); styling = false;
         current.setSelection(t.length());
         states();
     }
+    private void say(String t) { android.widget.Toast.makeText(a, t, android.widget.Toast.LENGTH_SHORT).show(); }
 
-    private void go(int dir) { String q = query.getText().toString(); if (!q.isEmpty()) { finishCurrent(); finder.go(q, dir); } }
+    private void go(int dir) {
+        String q = query.getText().toString(); if (q.isEmpty()) return;
+        finishCurrent();
+        int at = finder.go(q, dir), n = finder.count(q);
+        found.setText(at > 0 ? at + " de " + n : "Sin resultados");
+        found.setTextColor(at > 0 ? StudioUi.MUTED : StudioUi.ALERT);
+    }
     private void replaceAsk() {
         String q = query.getText().toString(); if (q.isEmpty()) return;
         EditText with = StudioUi.edit(a); with.setHint("Reemplazar \"" + q + "\" por…"); with.setSingleLine(true);

@@ -207,6 +207,10 @@ final class TranslateSheet {
         // Pages are kept once built (an edited paragraph must not be rebuilt under the finger when the keyboard opens).
         java.util.Map<Integer, android.view.View> built = new java.util.HashMap<>();
         InlineBar[] ibar = {null};
+        // Search: the word asked, which match is shown (page, n-th on it) and the paragraph / place where it fell.
+        String[] fq = {null}; int[] fpage = {-1}, fnth = {-1}, fat = {-1};
+        TextView[] hitView = {null}; int[] hitOff = {-1};
+        java.util.List<String[]> undoAll = new java.util.ArrayList<>(), redoAll = new java.util.ArrayList<>();
         list.setItemsCanFocus(true); list.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
         list.setAdapter(new android.widget.BaseAdapter() {
             public int getCount() { return done.length(); }
@@ -222,6 +226,17 @@ final class TranslateSheet {
                     if (para.trim().isEmpty()) continue;
                     pg.addView(paragraphView(a, b, i, pg, para.trim(), serif, pt, ibar[0]));
                 }
+                if (fq[0] != null) {
+                    int[] seen = {0};
+                    for (int k = 0; k < pg.getChildCount(); k++) {
+                        android.view.View c = pg.getChildAt(k);
+                        if (!(c instanceof TextView) || c instanceof android.widget.EditText || !(c.getTag() instanceof String)) continue;
+                        android.text.SpannableString sp = new android.text.SpannableString(((TextView) c).getText());
+                        int at = DocPages.mark(sp, fq[0], seen, i == fpage[0] ? fnth[0] : -1);
+                        ((TextView) c).setText(sp);
+                        if (at >= 0) { hitView[0] = (TextView) c; hitOff[0] = at; }
+                    }
+                }
                 TextView n = new TextView(a); n.setText(String.valueOf(i + 1)); n.setTextColor(0xFF888888); n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
                 n.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1)); n.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL); pg.addView(n);
                 android.widget.FrameLayout holder = new android.widget.FrameLayout(a);
@@ -236,16 +251,51 @@ final class TranslateSheet {
         ReaderScroller.attach(a, frame, list, done.length());
         ibar[0] = new InlineBar(a, frame, new InlineBar.Finder() {
             public int count(String q) { return b.countPlain(q); }
-            public void go(String q, int dir) {
-                int from = list.getFirstVisiblePosition(), n = done.length();
-                for (int k = 1; k <= n; k++) {
-                    int pgi = ((from + dir * k) % n + n) % n;
-                    if (done.optString(pgi).toLowerCase().contains(q.toLowerCase())) { list.setSelection(pgi); box.setText(String.valueOf(pgi + 1)); return; }
+            public int go(String q, int dir) {
+                // Every match in the book, in order: (page, n-th on that page).
+                String k = q.toLowerCase();
+                java.util.List<int[]> hits = new java.util.ArrayList<>();
+                for (int pgi = 0; pgi < done.length(); pgi++) {
+                    String t = done.optString(pgi).toLowerCase(); int nth = 0;
+                    for (int f = t.indexOf(k); f >= 0; f = t.indexOf(k, f + k.length())) hits.add(new int[]{pgi, nth++});
                 }
-                toast(a, "No aparece en el libro.");
+                if (hits.isEmpty()) { clear(); return 0; }
+                if (!q.equals(fq[0])) {
+                    // A new word: start from the page on screen.
+                    int from = list.getFirstVisiblePosition(), at = 0;
+                    while (at < hits.size() && hits.get(at)[0] < from) at++;
+                    fat[0] = dir > 0 ? at - 1 : at;
+                }
+                fat[0] = ((fat[0] + dir) % hits.size() + hits.size()) % hits.size();
+                fq[0] = q; fpage[0] = hits.get(fat[0])[0]; fnth[0] = hits.get(fat[0])[1];
+                hitView[0] = null; built.clear(); list.invalidateViews();
+                int page = fpage[0];
+                list.setSelection(page); box.setText(String.valueOf(page + 1));
+                // Once the page is built: scroll so the orange word sits near the top, under the header.
+                list.postDelayed(() -> {
+                    TextView hv = hitView[0];
+                    if (hv == null || hv.getLayout() == null) return;
+                    int y = hv.getTop() + hv.getLayout().getLineTop(hv.getLayout().getLineForOffset(Math.max(0, hitOff[0])));
+                    list.setSelectionFromTop(page, StudioUi.dp(a, 120) - y);
+                }, 120);
+                return fat[0] + 1;
+            }
+            public void clear() { if (fq[0] != null) { fq[0] = null; fat[0] = -1; hitView[0] = null; built.clear(); list.invalidateViews(); } }
+            public boolean undoAll() { return history(undoAll, redoAll); }
+            public boolean redoAll() { return history(redoAll, undoAll); }
+            private boolean history(java.util.List<String[]> from, java.util.List<String[]> to) {
+                if (from.isEmpty()) return false;
+                try { to.add(b.snapshot()); b.restore(from.remove(from.size() - 1)); } catch (Exception x) { toast(a, "No se pudo: " + x.getMessage()); return false; }
+                fq[0] = null; built.clear(); list.invalidateViews();
+                return true;
             }
             public int replaceAll(String q, String with) {
-                try { int r = b.replacePlain(q, with); built.clear(); list.invalidateViews(); return r; } catch (Exception x) { return 0; }
+                try {
+                    String[] before = b.snapshot();
+                    int r = b.replacePlain(q, with);
+                    if (r > 0) { undoAll.add(before); redoAll.clear(); }
+                    fq[0] = null; built.clear(); list.invalidateViews(); return r;
+                } catch (Exception x) { return 0; }
             }
         });
         int listBottom = StudioUi.dp(a, 24);

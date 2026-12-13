@@ -359,12 +359,17 @@ public final class EditorialActivity extends Activity {
         if (inlineBar != null && inlineBar.editing()) { inlineBar.done(); return; }
         if (inlineBar == null) inlineBar = new InlineBar(this, findViewById(android.R.id.content), new InlineBar.Finder() {
             public int count(String q) { String t = body.getText().toString().toLowerCase(), k = q.toLowerCase(); int n = 0; for (int f = t.indexOf(k); f >= 0; f = t.indexOf(k, f + k.length())) n++; return n; }
-            public void go(String q, int dir) { findInWord(q, dir); }
+            public int go(String q, int dir) { return findInWord(q, dir); }
+            public void clear() { if (DocPages.findQ != null) { DocPages.findQ = null; findAt = -1; renderPaper(); } }
+            public boolean undoAll() { return history(wordUndo, wordRedo); }
+            public boolean redoAll() { return history(wordRedo, wordUndo); }
             public int replaceAll(String q, String with) {
+                String before = body.getText().toString();
                 java.util.regex.Matcher m = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(q), java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(body.getText().toString());
                 int n = 0; StringBuffer sb = new StringBuffer();
                 while (m.find()) { m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(with)); n++; }
-                m.appendTail(sb); if (n > 0) { body.setText(sb.toString()); saveEdit(); }
+                m.appendTail(sb);
+                if (n > 0) { wordUndo.add(before); wordRedo.clear(); DocPages.findQ = null; body.setText(sb.toString()); saveEdit(); }
                 return n;
             }
         });
@@ -405,25 +410,47 @@ public final class EditorialActivity extends Activity {
     }
     private int scrollBase = -1;
 
-    /** Search in the whole Word: goes to the page with the next match and opens that paragraph there. */
-    private void findInWord(String q, int dir) {
+    private final java.util.List<String> wordUndo = new java.util.ArrayList<>(), wordRedo = new java.util.ArrayList<>();
+    /** Takes the Word back (or forward) to how it was before / after a "Reemplazar todo". */
+    private boolean history(java.util.List<String> from, java.util.List<String> to) {
+        if (from.isEmpty()) return false;
+        to.add(body.getText().toString());
+        DocPages.findQ = null;
+        body.setText(from.remove(from.size() - 1));
+        saveEdit();
+        return true;
+    }
+
+    /** Search in the whole Word: every place is marked yellow, the current one orange, and the page scrolls right to it. */
+    private int findInWord(String q, int dir) {
         String[] lines = body.getText().toString().split("\\r?\\n", -1);
         String k = q.toLowerCase();
-        java.util.List<Integer> hits = new java.util.ArrayList<>();
-        for (int i = 0; i < lines.length; i++) if (lines[i].toLowerCase().contains(k)) hits.add(i);
-        if (hits.isEmpty()) { Snack.show(this, "No aparece en el documento.", null, null); return; }
+        java.util.List<int[]> hits = new java.util.ArrayList<>();
+        for (int i = 0; i < lines.length; i++) {
+            String l = lines[i].toLowerCase(); int nth = 0;
+            for (int f = l.indexOf(k); f >= 0; f = l.indexOf(k, f + k.length())) hits.add(new int[]{i, nth++});
+        }
+        if (hits.isEmpty()) { DocPages.findQ = null; renderPaper(); return 0; }
+        if (!q.equals(DocPages.findQ)) findAt = dir > 0 ? -1 : 0;
         findAt = ((findAt + dir) % hits.size() + hits.size()) % hits.size();
-        int target = hits.get(findAt);
+        DocPages.findQ = q; DocPages.findLine = hits.get(findAt)[0]; DocPages.findNth = hits.get(findAt)[1];
         renderPaper();
         for (int p = 0; p < pagesBox.getChildCount(); p++) {
             View holder = pagesBox.getChildAt(p);
             Object v = holder.getTag();
-            if (v instanceof View && DocPages.pageShows((View) v, target)) {
-                editorialScroll.post(() -> editorialScroll.smoothScrollTo(0, holder.getTop() + pagesBox.getTop()));
-                Snack.show(this, (findAt + 1) + " de " + hits.size() + " · página " + (p + 1), null, null);
-                return;
+            float y = v instanceof View ? DocPages.hitY((View) v) : -1;
+            if (y >= 0) {
+                editorialScroll.post(() -> editorialScroll.smoothScrollTo(0, Math.max(0, layoutTop(holder) + Math.round(y) - StudioUi.dp(this, 160))));
+                break;
             }
         }
+        return findAt + 1;
+    }
+    /** A view's top inside the scrolling content. */
+    private int layoutTop(View v) {
+        int y = 0;
+        for (View x = v; x != null && x != editorialScroll; x = x.getParent() instanceof View ? (View) x.getParent() : null) y += x.getTop();
+        return y;
     }
     private int findAt = -1;
     private LinearLayout pagesBox, redCard; private TextView redText; private int pageWidth, pageCount; private FastScroller scroller;
