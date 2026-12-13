@@ -102,6 +102,18 @@ final class BookTranslation {
                 }
             }
         } catch (Exception ignored) { }
+        // The strongest lesson: his own Hebrew → Spanish, paragraph by paragraph (Netive Or tomo 3, Vida de Torá),
+        // three different pairs each block.
+        try {
+            org.json.JSONArray hp = new org.json.JSONArray(asset(c, "pares_hebreo.json"));
+            if (hp.length() > 0) {
+                s.append("\n\nASÍ TRADUJO EL AUTOR DEL HEBREO (pares reales de su libro; traduce así, con su libertad y su voz, sin copiar el contenido):\n");
+                for (int n = 0; n < 3; n++) {
+                    org.json.JSONObject o = hp.getJSONObject((block * 3 + n) % hp.length());
+                    s.append("HEBREO: ").append(o.optString("he")).append("\nEL AUTOR: ").append(o.optString("es")).append("\n\n");
+                }
+            }
+        } catch (Exception ignored) { }
         s.append("\n\nPASAJES DEL AUTOR (imita su voz, no copies el contenido):\n");
         if (!own.isEmpty()) s.append(own).append("\n\n");
         if (pool.length > 1) for (int k = 0; k < 2; k++) s.append("---\n").append(pool[(block * 2 + k) % pool.length].trim()).append("\n\n");
