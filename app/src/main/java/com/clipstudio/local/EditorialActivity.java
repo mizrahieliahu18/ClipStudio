@@ -201,11 +201,14 @@ public final class EditorialActivity extends Activity {
         layout.addView(redCard, rcp);
         redCard.setVisibility(View.GONE);
         pagesBox = new LinearLayout(this); pagesBox.setOrientation(LinearLayout.VERTICAL);
-        pagesBox.setPadding(0, StudioUi.dp(this, 12), 0, StudioUi.dp(this, 4));
+        // Word's grey desk behind the white pages (the black behind them was too much contrast).
+        pagesBox.setPadding(StudioUi.dp(this, 8), StudioUi.dp(this, 12), StudioUi.dp(this, 8), StudioUi.dp(this, 12));
+        pagesBox.setBackground(StudioUi.shape(this, 0xffe8eaed, 0, 12));
         layout.addView(pagesBox, new LinearLayout.LayoutParams(-1, -2));
         pageWidth = Math.min(maxPage, screen);
         editHint = label("## al inicio = subtítulo · !! al inicio = parte en rojo (no cabe en el máximo de páginas).", 13);
         body = field("Aquí aparecerá el documento redactado", "", true);
+        wordEditor = WordEditor.attach(this, layout, body);
         body.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
             public void onTextChanged(CharSequence x, int a, int b, int c) { }
@@ -330,7 +333,8 @@ public final class EditorialActivity extends Activity {
     private void setEditing(boolean on) {
         if (!on && editing) saveEdit();
         editing = on;
-        body.setVisibility(on ? View.VISIBLE : View.GONE); editHint.setVisibility(on ? View.VISIBLE : View.GONE);
+        body.setVisibility(on ? View.VISIBLE : View.GONE); editHint.setVisibility(View.GONE);
+        if (wordEditor != null) wordEditor.show(on);
         pagesBox.setVisibility(on ? View.GONE : View.VISIBLE);
         if (on) redCard.setVisibility(View.GONE);
         if (scroller != null) scroller.setEnabled(!on);
@@ -339,6 +343,7 @@ public final class EditorialActivity extends Activity {
         editToggle.setBackground(StudioUi.shape(this, on ? StudioUi.ACCENT : StudioUi.SURFACE_HI, 0, 20));
         if (!on) renderPaper();
     }
+    private WordEditor wordEditor;
     private LinearLayout pagesBox, redCard; private TextView redText; private int pageWidth, pageCount; private FastScroller scroller;
 
     /** The pages exactly as the Word: drawn again after every change. Red parts can be tapped. */
@@ -733,7 +738,9 @@ public final class EditorialActivity extends Activity {
                 String folder=j.data.optString("editorialFolder");boolean brief=j.data.optBoolean("brief");
                 Runnable openBrief=()->{for(EditorialProject p:EditorialProject.byFolder(this,folder)){saveEdit();project=p;currentKey=p.key;selectedOutput="brief";
                         output.setSelection(1);body.setText(editedText(p,"brief"));showDocument(true);break;}};
-                Popup.show(this,true,brief?"Tu folleto está listo":"Listo",null,brief?"Ver folleto":"Ver",brief?openBrief:null,"Ir al inicio",this::finish);
+                Runnable openWord=()->{for(EditorialProject p:EditorialProject.byFolder(this,folder)){saveEdit();project=p;currentKey=p.key;selectedOutput="full";
+                        output.setSelection(0);body.setText(editedText(p,"full"));showDocument(true);break;}};
+                Popup.show(this,true,brief?"Tu folleto está listo":"Listo",null,brief?"Ver folleto":"Ver",brief?openBrief:openWord,"Ir al inicio",this::finish);
                 return;
             }
         }
@@ -1095,10 +1102,35 @@ public final class EditorialActivity extends Activity {
         return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 
+    /**
+     * What he corrected in the Word, paragraph by paragraph ("así no → así sí"): learned for the next Words and
+     * translations. Only real rewrites (similar paragraphs that changed), not moved or deleted blocks.
+     */
+    private void learnEdits(String before, String after) {
+        if (before == null || after == null || before.equals(after)) return;
+        java.util.Set<String> was = new java.util.HashSet<>(java.util.Arrays.asList(before.split("\\n\\s*\\n|\\n")));
+        String[] old = before.split("\\n\\s*\\n|\\n"), now = after.split("\\n\\s*\\n|\\n");
+        int learned = 0;
+        for (String p : now) {
+            String n = ParaFormat.of(p).text.trim();
+            if (n.length() < 60 || was.contains(p)) continue;
+            String best = null; double score = 0;
+            java.util.Set<String> w = new java.util.HashSet<>(java.util.Arrays.asList(n.toLowerCase().split("\\W+")));
+            for (String o : old) {
+                String ot = ParaFormat.of(o).text.trim(); if (ot.length() < 60) continue;
+                int common = 0; String[] ow = ot.toLowerCase().split("\\W+");
+                for (String x : ow) if (w.contains(x)) common++;
+                double s = common / (double) Math.max(ow.length, w.size());
+                if (s > score) { score = s; best = ot; }
+            }
+            if (best != null && score > 0.5 && !best.equals(n) && learned < 20) { BookTranslation.learnCorrection(this, best, n); learned++; }
+        }
+    }
     private void saveEdit() {
         if (project == null || body == null || loading || working) return;
         try {
             String value = body.getText().toString();
+            learnEdits(editedText(project, selectedOutput), value);
             if ((!value.isEmpty() && !value.equals(project.text(selectedOutput))) || project.state.has(selectedOutput + "Edited")) {
                 project.state.put(selectedOutput + "Edited", value);
             }

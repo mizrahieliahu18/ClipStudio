@@ -239,11 +239,14 @@ final class EditorialDocx {
 
     private static void paragraph(StringBuilder out, String style, String text, boolean straightQuotes) {
         // "!! " marks a part that does not fit the page limit: written in red, for the person to decide.
+        // Alignment / direction chosen in the editor ("⟦c⟧ ", "⟦j,rtl⟧ "…).
+        ParaFormat pf = ParaFormat.of(text);
+        text = pf.text;
         boolean red = text.startsWith("!! ");
         if (red) text = text.substring(3);
-        boolean rtl = rtl(text);
+        boolean rtl = pf.rtl || rtl(text);
         out.append("<w:p><w:pPr><w:pStyle w:val=\"").append(style).append("\"/>")
-                .append(rtl ? "<w:bidi/>" : "").append("</w:pPr>");
+                .append(rtl ? "<w:bidi/>" : "").append(pf.jc() == null ? "" : "<w:jc w:val=\"" + pf.jc() + "\"/>").append("</w:pPr>");
         // The AI's *cursiva* / **negrita** marks become real formatting, « » become “ ”, Hebrew gets its own piece.
         boolean plainStyle = style.equals("Normal");
         for (WordText.Piece p : WordText.piecesWithQuotes(plainStyle ? text : WordText.marksOff(text), straightQuotes)) {

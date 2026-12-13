@@ -19,7 +19,7 @@ final class WordText {
 
     /** "### 1. Saber perdonar" → "1. Saber perdonar" when the line is a heading of any level; null if it is not. */
     static String heading(String line) {
-        String s = line.trim();
+        String s = ParaFormat.of(line).text.trim();
         if (!s.startsWith("#")) return null;
         int i = 0;
         while (i < s.length() && s.charAt(i) == '#') i++;

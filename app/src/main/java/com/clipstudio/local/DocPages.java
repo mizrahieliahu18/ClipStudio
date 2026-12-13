@@ -178,6 +178,16 @@ final class DocPages {
     }
 
     private static Para para(String text, Style st, Typeface face, int widthTw, float s, boolean marks) {
+        // Alignment / direction from the editor's paragraph mark.
+        ParaFormat pf = ParaFormat.of(text);
+        text = pf.text;
+        if (pf.align != 0 || pf.rtl) {
+            Layout.Alignment al = pf.align == 'c' ? Layout.Alignment.ALIGN_CENTER : pf.align == 'd' ? Layout.Alignment.ALIGN_OPPOSITE
+                    : pf.align == 'i' ? Layout.Alignment.ALIGN_NORMAL : st.align;
+            if (pf.rtl && pf.align != 'c' && pf.align != 'j') al = pf.align == 'd' ? Layout.Alignment.ALIGN_NORMAL : Layout.Alignment.ALIGN_OPPOSITE;
+            Style c = new Style(st.size, st.bold, st.italic, st.color, st.before, st.after, st.line, al, pf.align == 'j' || (pf.align == 0 && st.justify));
+            c.rule = st.rule; st = c;
+        }
         boolean red = text.startsWith("!! ");
         if (red) text = text.substring(3);
         SpannableStringBuilder b = new SpannableStringBuilder();
@@ -195,6 +205,7 @@ final class DocPages {
         StaticLayout.Builder lb = StaticLayout.Builder.obtain(b, 0, b.length(), paint, Math.max(1, Math.round(widthTw * s)))
                 .setAlignment(st.align).setIncludePad(false);
         if (st.justify) lb.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
+        if (pf.rtl) lb.setTextDirection(android.text.TextDirectionHeuristics.RTL);
         Para p = new Para();
         p.layout = lb.build();
         p.style = st;
