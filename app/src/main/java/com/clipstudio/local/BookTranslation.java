@@ -119,6 +119,29 @@ final class BookTranslation {
         if (pool.length > 1) for (int k = 0; k < 2; k++) s.append("---\n").append(pool[(block * 2 + k) % pool.length].trim()).append("\n\n");
         return s.toString();
     }
+    /**
+     * The same voice for the class Word: his manual, two passages of his books and his latest corrections. Only how
+     * he writes: the facts still come only from the class (the protocol and the meaning check stay above this).
+     */
+    static String voiceFor(Context c, int part) {
+        StringBuilder s = new StringBuilder("\n\nVOZ DEL AUTOR PARA REDACTAR (solo cómo escribe: los hechos salen únicamente de la transcripción, nunca de estos textos):\n");
+        s.append(asset(c, "manual_editorial.txt"));
+        String[] pool = asset(c, "estilo_muestras.txt").split("\n\\s*=====\\s*\n");
+        if (pool.length > 1) {
+            s.append("\n\nPASAJES DEL AUTOR (imita su voz; NO tomes de aquí ninguna historia, fuente ni idea):\n");
+            for (int k = 0; k < 2; k++) s.append("---\n").append(pool[(part * 2 + k + 7) % pool.length].trim()).append("\n\n");
+        }
+        try {
+            org.json.JSONArray fx = new org.json.JSONArray(c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("corrections", "[]"));
+            if (fx.length() > 0) {
+                s.append("\nCORRECCIONES DEL AUTOR (así NO / así SÍ):\n");
+                for (int k = fx.length() - 1, n = 0; k >= 0 && n < 4; k--, n++)
+                    s.append("ASÍ NO: ").append(fx.getJSONObject(k).optString("from")).append("\nASÍ SÍ: ").append(fx.getJSONObject(k).optString("to")).append("\n\n");
+            }
+        } catch (Exception ignored) { }
+        return s.toString();
+    }
+
     static String asset(Context c, String name) {
         try (java.io.InputStream in = c.getAssets().open(name)) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
         catch (Exception e) { return ""; }
