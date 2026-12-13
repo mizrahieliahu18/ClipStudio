@@ -284,7 +284,7 @@ final class TranslateSheet {
                 .setNeutralButton("Copiar", (d, w) -> {
                     ((android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE))
                             .setPrimaryClip(android.content.ClipData.newPlainText("párrafo", para.getText()));
-                    a.note("Copiado.");
+                    toast(a, "Copiado.");
                 })
                 .setPositiveButton("Guardar", (d, w) -> {
                     final String oldText = para.getText().toString(), newText = e.getText().toString();
@@ -298,7 +298,7 @@ final class TranslateSheet {
                         if (text.length() > 0) text.append("\n\n");
                         text.append((Boolean) v.getTag() ? "## " : "").append(p);
                     }
-                    try { b.setPage(page, text.toString()); a.note("Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ")."); } catch (Exception x) { a.note("No se pudo guardar: " + x.getMessage()); }
+                    try { b.setPage(page, text.toString()); toast(a, "Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ")."); } catch (Exception x) { toast(a, "No se pudo guardar: " + x.getMessage()); }
                     offerEverywhere(a, b, oldText, newText);
                 }).show();
     }
@@ -309,18 +309,23 @@ final class TranslateSheet {
      * A word or short phrase changed in a paragraph ("sacerdotes" → "Cohanim"): offered for the whole book, and kept
      * so the pages still to be translated come out the same way.
      */
+    /** Shown above the reader (a.note sits behind the full-screen window). */
+    static void toast(MainActivity a, String t) { android.widget.Toast.makeText(a, t, android.widget.Toast.LENGTH_LONG).show(); }
+
     static void offerEverywhere(MainActivity a, BookTranslation b, String before, String after) {
         String[] ch = BookTranslation.changedWords(before, after);
         if (ch == null) return;
         new Thread(() -> {
             int n = b.count(ch[0]);
             if (n == 0) return;
-            a.runOnUiThread(() -> Popup.show(a, true, "¿Cambiar en todo el libro?",
-                    "\"" + ch[0] + "\" → \"" + ch[1] + "\"\n\nAparece " + n + (n == 1 ? " vez" : " veces") + " más en el libro. También se aplicará a las páginas que falten por traducir.",
-                    "Cambiar todas", () -> new Thread(() -> {
-                        try { int done = b.replaceEverywhere(ch[0], ch[1]); a.runOnUiThread(() -> a.note("Cambiado " + done + (done == 1 ? " vez." : " veces."))); }
-                        catch (Exception x) { a.runOnUiThread(() -> a.note("No se pudo: " + x.getMessage())); }
-                    }).start(), "Solo aquí", null));
+            // A Sheet (a window of its own) so it shows above the full-screen reader; the old card stayed behind it.
+            a.runOnUiThread(() -> new Sheet(a).setTitle("¿Cambiar en todo el libro?")
+                    .setMessage("\"" + ch[0] + "\" → \"" + ch[1] + "\"\n\nAparece " + n + (n == 1 ? " vez" : " veces") + " más en el libro. También se aplicará a las páginas que falten por traducir. Lo verás al volver a abrir el libro.")
+                    .setNegativeButton("Solo aquí", null)
+                    .setPositiveButton("Cambiar todas", (d, w) -> new Thread(() -> {
+                        try { int done = b.replaceEverywhere(ch[0], ch[1]); a.runOnUiThread(() -> android.widget.Toast.makeText(a, "Cambiado " + done + (done == 1 ? " vez." : " veces."), android.widget.Toast.LENGTH_LONG).show()); }
+                        catch (Exception x) { a.runOnUiThread(() -> android.widget.Toast.makeText(a, "No se pudo: " + x.getMessage(), android.widget.Toast.LENGTH_LONG).show()); }
+                    }).start()).show());
         }).start();
     }
 
