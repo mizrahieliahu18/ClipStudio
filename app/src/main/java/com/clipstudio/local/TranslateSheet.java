@@ -210,7 +210,7 @@ final class TranslateSheet {
         // Search: the word asked, which match is shown (page, n-th on it) and the paragraph / place where it fell.
         String[] fq = {null}; int[] fpage = {-1}, fnth = {-1}, fat = {-1};
         TextView[] hitView = {null}; int[] hitOff = {-1};
-        java.util.List<String[]> undoAll = new java.util.ArrayList<>(), redoAll = new java.util.ArrayList<>();
+
         list.setItemsCanFocus(true); list.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
         list.setAdapter(new android.widget.BaseAdapter() {
             public int getCount() { return done.length(); }
@@ -281,28 +281,23 @@ final class TranslateSheet {
                 return fat[0] + 1;
             }
             public void clear() { if (fq[0] != null) { fq[0] = null; fat[0] = -1; hitView[0] = null; built.clear(); list.invalidateViews(); } }
-            public boolean undoAll() { return history(undoAll, redoAll); }
-            public boolean redoAll() { return history(redoAll, undoAll); }
-            private boolean history(java.util.List<String[]> from, java.util.List<String[]> to) {
-                if (from.isEmpty()) return false;
-                try { to.add(b.snapshot()); b.restore(from.remove(from.size() - 1)); } catch (Exception x) { toast(a, "No se pudo: " + x.getMessage()); return false; }
+            public Object snapshot() { return b.snapshot(); }
+            public void restore(Object copy) {
+                try { b.restore((String[]) copy); } catch (Exception x) { toast(a, "No se pudo: " + x.getMessage()); }
                 fq[0] = null; built.clear(); list.invalidateViews();
-                return true;
             }
             public int replaceAll(String q, String with) {
                 try {
-                    String[] before = b.snapshot();
                     int r = b.replacePlain(q, with);
-                    if (r > 0) { undoAll.add(before); redoAll.clear(); }
                     fq[0] = null; built.clear(); list.invalidateViews(); return r;
                 } catch (Exception x) { return 0; }
             }
-        });
+        }, true);
         int listBottom = StudioUi.dp(a, 24);
         // While editing, the page can scroll above the floating bar, and the line being typed is kept in sight.
         ibar[0].onHeight(h -> list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), listBottom + h));
         ibar[0].scrollBy(dy -> list.smoothScrollBy(dy, 160));
-        d.setOnDismissListener(x -> { if (ibar[0].editing()) ibar[0].done(); });
+        d.setOnDismissListener(x -> { if (ibar[0].on()) ibar[0].stop(); });
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             public void onScrollStateChanged(android.widget.AbsListView v, int st) { }
             public void onScroll(android.widget.AbsListView v, int first, int count, int total) {
@@ -417,7 +412,7 @@ final class TranslateSheet {
         float[] tap = {-1, -1};
         t.setOnTouchListener((v, ev) -> { if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { tap[0] = ev.getX(); tap[1] = ev.getY(); } return false; });
         t.setOnClickListener(v -> {
-            if (bar == null) return;
+            if (bar == null || !bar.on()) return; // preview: the pencil starts editing, like Google Docs
             int at = pg.indexOfChild(t); if (at < 0) return;
             android.widget.EditText e = new android.widget.EditText(a);
             e.setTag(raw);

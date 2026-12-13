@@ -33,6 +33,8 @@ final class DocPages {
     /** A paragraph tapped to edit it in place: its body line, its page (holder) and where and how it is drawn there. */
     interface ParaTap { void tapped(int line, android.widget.FrameLayout holder, RectF where, float textPx, Typeface face, int gravity, boolean justify, boolean rtl, float lineH, float tapX, float tapY); }
     /** Whether this page view shows that body line. */
+    /** Opens that body line for typing on this page (as if tapped there); false when the page does not show it. */
+    static boolean open(Object v, int line, float x, float y) { return v instanceof PageView && ((PageView) v).open(line, x, y); }
     static float hitY(View v) { return v instanceof PageView ? ((PageView) v).hitY() : -1; }
     static boolean pageShows(View v, int line) { return v instanceof PageView && ((PageView) v).shows(line); }
     /** Set by the screen that edits in place (the class Word); null = read only. */
@@ -321,6 +323,22 @@ final class DocPages {
             for (Placed pl : page.items) if (pl.p.hitLine >= pl.from && pl.p.hitLine < pl.to) return (pl.y + (pl.p.hitLine - pl.from) * pl.p.lineH) * s;
             return -1;
         }
+        boolean open(int line, float x, float y) {
+            if (para == null || !(getParent() instanceof android.widget.FrameLayout)) return false;
+            for (Placed pl : page.items) {
+                if (pl.p.bodyLine != line) continue;
+                RectF r = new RectF(pl.x * s, pl.y * s, pl.x * s + pl.p.layout.getWidth(), (pl.y + pl.p.lineH * (pl.to - pl.from)) * s);
+                if (!r.contains(x, y)) { x = r.left; y = r.top + 1; }
+                tap(pl, r, x, y);
+                return true;
+            }
+            return false;
+        }
+        private void tap(Placed pl, RectF r, float x, float y) {
+            Layout.Alignment al = pl.p.style.align;
+            int g = al == Layout.Alignment.ALIGN_CENTER ? android.view.Gravity.CENTER_HORIZONTAL : al == Layout.Alignment.ALIGN_OPPOSITE ? android.view.Gravity.END : android.view.Gravity.START;
+            para.tapped(pl.p.bodyLine, (android.widget.FrameLayout) getParent(), r, pl.p.textPx, pl.p.face, g, pl.p.style.justify, pl.p.rtl, pl.p.lineH * s, x, y);
+        }
         boolean shows(int line) { for (Placed pl : page.items) if (pl.p.bodyLine == line) return true; return false; }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
@@ -334,10 +352,7 @@ final class DocPages {
                     if (pl.p.bodyLine < 0) continue;
                     RectF r = new RectF(pl.x * s, pl.y * s, pl.x * s + pl.p.layout.getWidth(), (pl.y + pl.p.lineH * (pl.to - pl.from)) * s);
                     if (!r.contains(e.getX(), e.getY())) continue;
-                    Layout.Alignment al = pl.p.style.align;
-                    int g = al == Layout.Alignment.ALIGN_CENTER ? android.view.Gravity.CENTER_HORIZONTAL : al == Layout.Alignment.ALIGN_OPPOSITE ? android.view.Gravity.END : android.view.Gravity.START;
-                    if (getParent() instanceof android.widget.FrameLayout)
-                        para.tapped(pl.p.bodyLine, (android.widget.FrameLayout) getParent(), r, pl.p.textPx, pl.p.face, g, pl.p.style.justify, pl.p.rtl, pl.p.lineH * s, e.getX(), e.getY());
+                    if (getParent() instanceof android.widget.FrameLayout) tap(pl, r, e.getX(), e.getY());
                     return true;
                 }
             }

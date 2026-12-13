@@ -24,153 +24,177 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /**
- * The floating format bar for editing right on the page, like a simple Word: one paragraph at a time becomes editable
- * in its place and the bar floats just above the keyboard. What you see is what you get: bold and italic show as real
- * bold / italic (no marks in the text), the alignment changes the paragraph at once, and the button of the alignment it
- * has now is the lit one. Few buttons: undo, redo, bold, italic, alignment (opens the four choices with their names),
- * search, and "Listo". The paragraph goes back to the document with its marks (**bold**, *italic*, ⟦j⟧…).
+ * Editing on the page the way Google Docs does it on a phone.
+ * <ul>
+ * <li>Preview: only the pages, no bars. A round pencil button (bottom right) starts editing.</li>
+ * <li>Editing: a bar on top (✓ to finish, undo, redo, search) and, while a paragraph is being typed, a format strip
+ * stuck to the keyboard (bold, italic and the four alignments). Tap any paragraph to type in it, in its place.</li>
+ * </ul>
+ * What you see is what you get: bold / italic show for real (no marks in the text), the alignment changes the paragraph
+ * at once and the lit button is the one it has. Undo walks back typing, formats, saved paragraphs and "Reemplazar
+ * todo", like in Docs. The paragraph goes back to the document with its marks (**bold**, *italic*, ⟦j⟧…).
  */
 final class InlineBar {
-    /** Search across the whole document; the host jumps to the page with the match. */
+    /** What the host does for the bar: search, replace, and keeping copies of the whole document for undo. */
     interface Finder {
         int count(String q);
-        /** Goes to the next (1) or previous (-1) place where it appears and marks it on the page. */
-        int go(String q, int dir); // which one it is now (1, 2…), 0 when it does not appear
+        /** Goes to the next (1) or previous (-1) place where it appears and marks it on the page; which one (1, 2…), 0 = none. */
+        int go(String q, int dir);
         int replaceAll(String q, String with);
-        /** Undo / redo of the whole-document changes (Reemplazar todo); false when there is none. */
-        boolean undoAll();
-        boolean redoAll();
         /** The search marks are taken off the pages. */
         void clear();
+        /** A copy of the whole document now, and putting one back (for undo / redo across paragraphs). */
+        Object snapshot();
+        void restore(Object copy);
     }
 
-    /** One undo step: the text with its bold / italic, and the alignment. */
+    /** One undo step inside the paragraph: the text with its bold / italic, and the alignment. */
     private static final class Step { final CharSequence text; final char align; final int cursor; Step(CharSequence t, char a, int c) { text = t; align = a; cursor = c; } }
 
     private final Activity a;
     private final FrameLayout host;
-    private final LinearLayout panel, find, alignRow;
     private final Finder finder;
+    private final LinearLayout top, tools, search, strip;
+    private final View fab;
+    private boolean on;
+    private Runnable onStart, onStop;
     private EditText current;
     private Consumer<String> onDone;
     private String prefix = "", original = "", originalBody = "";
     private char align, startAlign; private boolean rtl;
     private final List<Step> undo = new ArrayList<>(), redo = new ArrayList<>();
+    private final List<Object> docUndo = new ArrayList<>(), docRedo = new ArrayList<>();
     private String last = "";
     private boolean quiet;
     private final EditText query;
     private final TextView found;
-    private final ImageView boldB, italicB, alignB, findB;
+    private final ImageView boldB, italicB;
     private final ImageView[] aligns = new ImageView[4];
     private static final char[] HOW = {'i', 'c', 'd', 'j'};
     private static final int[] ICONS = {R.drawable.ic_align_left, R.drawable.ic_align_center, R.drawable.ic_align_right, R.drawable.ic_align_justify};
-    private static final String[] NAMES = {"Izquierda", "Centrado", "Derecha", "Justificado"};
+    private static final String[] NAMES = {"Alinear a la izquierda", "Centrar", "Alinear a la derecha", "Justificar"};
     private IntConsumer onHeight, scrollBy;
 
-    InlineBar(Activity a, FrameLayout host, Finder finder) {
+    /** {@code withFab}: the round pencil button to start editing (when the screen has no "Editar" of its own). */
+    InlineBar(Activity a, FrameLayout host, Finder finder, boolean withFab) {
         this.a = a; this.host = host; this.finder = finder;
-        panel = new LinearLayout(a); panel.setOrientation(LinearLayout.VERTICAL); panel.setVisibility(View.GONE);
-        panel.setBackground(StudioUi.shape(a, StudioUi.SURFACE, StudioUi.BORDER, 20));
-        panel.setElevation(StudioUi.dp(a, 12));
-        panel.setPadding(StudioUi.dp(a, 6), StudioUi.dp(a, 5), StudioUi.dp(a, 6), StudioUi.dp(a, 5));
-        panel.setClickable(true); // taps on the bar never reach the page under it
 
-        // Search row (hidden until the magnifier is tapped).
-        find = new LinearLayout(a); find.setGravity(Gravity.CENTER_VERTICAL); find.setVisibility(View.GONE);
-        find.setPadding(StudioUi.dp(a, 4), 0, 0, StudioUi.dp(a, 4));
-        LinearLayout field = new LinearLayout(a); field.setGravity(Gravity.CENTER_VERTICAL);
-        field.setBackground(StudioUi.shape(a, StudioUi.BG, StudioUi.BORDER, 14));
-        field.setPadding(StudioUi.dp(a, 10), 0, StudioUi.dp(a, 10), 0);
-        ImageView lens = icon(R.drawable.ic_search); lens.setImageTintList(ColorStateList.valueOf(StudioUi.MUTED));
-        field.addView(lens, new LinearLayout.LayoutParams(StudioUi.dp(a, 16), StudioUi.dp(a, 16)));
-        query = new EditText(a); query.setHint("Buscar en todo el documento"); query.setSingleLine(true); query.setTextSize(14);
+        // ---- top bar: ✓ · · · undo redo search   (or, searching: field, count, ↑ ↓ replace ✕)
+        top = new LinearLayout(a); top.setOrientation(LinearLayout.VERTICAL); top.setVisibility(View.GONE);
+        top.setBackgroundColor(StudioUi.SURFACE); top.setElevation(StudioUi.dp(a, 8)); top.setClickable(true);
+        tools = new LinearLayout(a); tools.setGravity(Gravity.CENTER_VERTICAL);
+        tools.setPadding(StudioUi.dp(a, 6), 0, StudioUi.dp(a, 6), 0);
+        ImageView check = button(R.drawable.ic_check, "Terminar de editar", this::stop);
+        check.setImageTintList(ColorStateList.valueOf(StudioUi.ACCENT));
+        tools.addView(check);
+        TextView label = new TextView(a); label.setText("Editando"); label.setTextColor(StudioUi.TEXT); label.setTextSize(16);
+        label.setTypeface(StudioUi.display(a)); label.setPadding(StudioUi.dp(a, 6), 0, 0, 0);
+        tools.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(button(R.drawable.ic_undo, "Deshacer", this::undo));
+        tools.addView(button(R.drawable.ic_redo, "Rehacer", this::redo));
+        tools.addView(button(R.drawable.ic_search, "Buscar y reemplazar", this::openSearch));
+        top.addView(tools, new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 56)));
+
+        search = new LinearLayout(a); search.setGravity(Gravity.CENTER_VERTICAL); search.setVisibility(View.GONE);
+        search.setPadding(StudioUi.dp(a, 6), 0, StudioUi.dp(a, 6), 0);
+        search.addView(button(R.drawable.ic_back, "Cerrar la búsqueda", this::closeSearch));
+        query = new EditText(a); query.setHint("Buscar en el documento"); query.setSingleLine(true); query.setTextSize(16);
         query.setTextColor(StudioUi.TEXT); query.setHintTextColor(StudioUi.MUTED); query.setBackground(null);
-        query.setPadding(StudioUi.dp(a, 8), StudioUi.dp(a, 8), StudioUi.dp(a, 4), StudioUi.dp(a, 8));
+        query.setPadding(StudioUi.dp(a, 6), 0, StudioUi.dp(a, 4), 0);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         query.setOnEditorActionListener((v, act, ev) -> { go(1); return true; });
-        field.addView(query, new LinearLayout.LayoutParams(0, -2, 1));
-        found = new TextView(a); found.setTextColor(StudioUi.MUTED); found.setTextSize(12);
-        field.addView(found);
-        find.addView(field, new LinearLayout.LayoutParams(0, StudioUi.dp(a, 38), 1));
-        find.addView(button(R.drawable.ic_up, "Anterior", () -> go(-1)));
-        find.addView(button(R.drawable.ic_down, "Siguiente", () -> go(1)));
-        find.addView(button(R.drawable.ic_replace, "Reemplazar en todo", this::replaceAsk));
+        search.addView(query, new LinearLayout.LayoutParams(0, -1, 1));
+        found = new TextView(a); found.setTextColor(StudioUi.MUTED); found.setTextSize(13); found.setPadding(0, 0, StudioUi.dp(a, 4), 0);
+        search.addView(found);
+        search.addView(button(R.drawable.ic_up, "Anterior", () -> go(-1)));
+        search.addView(button(R.drawable.ic_down, "Siguiente", () -> go(1)));
+        search.addView(button(R.drawable.ic_replace, "Reemplazar", this::replaceAsk));
         query.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
             public void onTextChanged(CharSequence s, int x, int y, int z) { }
             public void afterTextChanged(Editable e) {
                 if (e.length() == 0) { found.setText(""); return; }
                 int n = finder.count(e.toString());
-                found.setText(n == 0 ? "Sin resultados" : n == 1 ? "1 vez" : n + " veces");
+                found.setText(n == 0 ? "0" : String.valueOf(n));
                 found.setTextColor(n == 0 ? StudioUi.ALERT : StudioUi.MUTED);
             }
         });
-        panel.addView(find);
+        top.addView(search, new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 56)));
+        View line = new View(a); line.setBackgroundColor(StudioUi.BORDER);
+        top.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, StudioUi.dp(a, 1) / 2)));
+        host.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
-        // Alignment choices, each with its name (opened from the alignment button).
-        alignRow = new LinearLayout(a); alignRow.setGravity(Gravity.CENTER_VERTICAL); alignRow.setVisibility(View.GONE);
-        alignRow.setPadding(0, 0, 0, StudioUi.dp(a, 4));
-        for (int k = 0; k < 4; k++) {
-            char h = HOW[k];
-            LinearLayout opt = new LinearLayout(a); opt.setOrientation(LinearLayout.VERTICAL); opt.setGravity(Gravity.CENTER);
-            opt.setPadding(0, StudioUi.dp(a, 6), 0, StudioUi.dp(a, 6));
-            aligns[k] = icon(ICONS[k]);
-            opt.addView(aligns[k], new LinearLayout.LayoutParams(StudioUi.dp(a, 22), StudioUi.dp(a, 22)));
-            TextView name = new TextView(a); name.setText(NAMES[k]); name.setTextSize(11); name.setTextColor(StudioUi.MUTED);
-            name.setPadding(0, StudioUi.dp(a, 3), 0, 0); name.setTag("name");
-            opt.addView(name);
-            opt.setContentDescription(NAMES[k]);
-            opt.setOnClickListener(v -> { StudioUi.haptic(v, false); setAlign(h); alignRow.setVisibility(View.GONE); lit(alignB, false); });
-            StudioUi.pressable(opt);
-            alignRow.addView(opt, new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        panel.addView(alignRow);
+        // ---- format strip stuck to the keyboard: B I | ≡ ≡ ≡ ≡
+        strip = new LinearLayout(a); strip.setGravity(Gravity.CENTER); strip.setVisibility(View.GONE);
+        strip.setBackgroundColor(StudioUi.SURFACE); strip.setElevation(StudioUi.dp(a, 8)); strip.setClickable(true);
+        boldB = button(R.drawable.ic_fmt_bold, "Negrita", () -> style(Typeface.BOLD)); strip.addView(boldB, weight());
+        italicB = button(R.drawable.ic_fmt_italic, "Cursiva", () -> style(Typeface.ITALIC)); strip.addView(italicB, weight());
+        strip.addView(divider());
+        for (int k = 0; k < 4; k++) { char h = HOW[k]; aligns[k] = button(ICONS[k], NAMES[k], () -> setAlign(h)); strip.addView(aligns[k], weight()); }
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, StudioUi.dp(a, 48), Gravity.BOTTOM);
+        host.addView(strip, sp);
 
-        // The bar: undo, redo | bold, italic | alignment | search ……… Listo
-        LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(button(R.drawable.ic_undo, "Deshacer", this::undo));
-        row.addView(button(R.drawable.ic_redo, "Rehacer", this::redo));
-        row.addView(divider());
-        boldB = button(R.drawable.ic_fmt_bold, "Negrita", () -> style(Typeface.BOLD)); row.addView(boldB);
-        italicB = button(R.drawable.ic_fmt_italic, "Itálica", () -> style(Typeface.ITALIC)); row.addView(italicB);
-        row.addView(divider());
-        alignB = button(R.drawable.ic_align_justify, "Alineación", this::toggleAlign); row.addView(alignB);
-        findB = button(R.drawable.ic_search, "Buscar y reemplazar", this::toggleFind); row.addView(findB);
-        row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
-        LinearLayout done = new LinearLayout(a); done.setGravity(Gravity.CENTER);
-        done.setBackground(StudioUi.shape(a, StudioUi.ACCENT, 0, 16));
-        done.setPadding(StudioUi.dp(a, 10), 0, StudioUi.dp(a, 14), 0);
-        ImageView ok = icon(R.drawable.ic_check); ok.setImageTintList(ColorStateList.valueOf(StudioUi.ON_ACCENT));
-        done.addView(ok, new LinearLayout.LayoutParams(StudioUi.dp(a, 18), StudioUi.dp(a, 18)));
-        TextView dt = new TextView(a); dt.setText("Listo"); dt.setTextSize(14); dt.setTextColor(StudioUi.ON_ACCENT);
-        dt.setTypeface(StudioUi.display(a)); dt.setPadding(StudioUi.dp(a, 5), 0, 0, 0);
-        done.addView(dt);
-        done.setContentDescription("Guardar y terminar"); done.setOnClickListener(v -> { StudioUi.haptic(v, false); done(); });
-        StudioUi.pressable(done);
-        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-2, StudioUi.dp(a, 36)); dp.leftMargin = StudioUi.dp(a, 4);
-        row.addView(done, dp);
-        panel.addView(row);
+        // ---- the pencil, in preview
+        if (withFab) {
+            FrameLayout f = new FrameLayout(a);
+            f.setBackground(StudioUi.shape(a, StudioUi.ACCENT, 0, 18)); f.setElevation(StudioUi.dp(a, 6));
+            ImageView pen = new ImageView(a); pen.setImageResource(R.drawable.ic_edit); pen.setImageTintList(ColorStateList.valueOf(StudioUi.ON_ACCENT));
+            f.addView(pen, new FrameLayout.LayoutParams(StudioUi.dp(a, 24), StudioUi.dp(a, 24), Gravity.CENTER));
+            f.setContentDescription("Editar"); f.setTooltipText("Editar");
+            f.setOnClickListener(v -> { StudioUi.haptic(v, false); start(); });
+            StudioUi.pressable(f);
+            FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(StudioUi.dp(a, 56), StudioUi.dp(a, 56), Gravity.BOTTOM | Gravity.END);
+            fp.rightMargin = StudioUi.dp(a, 18); fp.bottomMargin = StudioUi.dp(a, 24);
+            host.addView(f, fp);
+            fab = f;
+        } else fab = null;
 
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        lp.setMargins(StudioUi.dp(a, 10), 0, StudioUi.dp(a, 10), StudioUi.dp(a, 10));
-        host.addView(panel, lp);
-        // Always just above the keyboard (on Android 15+ the window no longer shrinks for it by itself).
+        // Bars follow the status bar on top and the keyboard below (on Android 15+ the window no longer shrinks for it).
         host.getViewTreeObserver().addOnGlobalLayoutListener(this::follow);
-        panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) tellHeight(); });
+        strip.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> tellHeight());
+    }
+    private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, StudioUi.dp(a, 44), 1); }
+
+    /** Told the format strip's height while it shows (0 when it hides), so the page can scroll a little further down. */
+    void onHeight(IntConsumer c) { onHeight = c; }
+    /** How the host scrolls its pages by some pixels (to keep the line being typed in sight). */
+    void scrollBy(IntConsumer c) { scrollBy = c; }
+    /** Told when editing starts / ends (e.g. to hide the host's own header). */
+    void onMode(Runnable started, Runnable stopped) { onStart = started; onStop = stopped; }
+
+    /** In editing mode (paragraphs open on a tap); otherwise the pages are only a preview. */
+    boolean on() { return on; }
+    boolean editing() { return current != null; }
+
+    void start() {
+        if (on) return;
+        on = true;
+        top.setVisibility(View.VISIBLE); tools.setVisibility(View.VISIBLE); search.setVisibility(View.GONE);
+        top.setAlpha(0f); top.animate().alpha(1f).setDuration(160).start();
+        if (fab != null) fab.setVisibility(View.GONE);
+        follow();
+        if (onStart != null) onStart.run();
+        say("Toca el párrafo que quieras cambiar.");
+    }
+    /** ✓: the paragraph being typed is saved and the pages go back to preview. */
+    void stop() {
+        finish();
+        if (search.getVisibility() == View.VISIBLE) finder.clear();
+        on = false;
+        top.setVisibility(View.GONE); strip.setVisibility(View.GONE);
+        if (fab != null) fab.setVisibility(View.VISIBLE);
+        tellHeight();
+        if (onStop != null) onStop.run();
     }
 
-    /** Told the bar's height while it shows (0 when it hides), so the page can scroll a little further down. */
-    void onHeight(IntConsumer c) { onHeight = c; }
-    /** How the host scrolls its pages by some pixels (to keep the line being typed above the bar). */
-    void scrollBy(IntConsumer c) { scrollBy = c; }
-
     /**
-     * Editing starts: {@code e} sits on the page where the paragraph is; {@code raw} is the paragraph with its marks;
+     * A paragraph opens for typing: {@code e} sits on the page where it is; {@code raw} is the paragraph with its marks;
      * {@code shown} the alignment it has on the page now ('i', 'c', 'd', 'j'). {@code done} gets the paragraph back
      * with its marks, as the user left it.
      */
     void edit(EditText e, String raw, char shown, Consumer<String> done) {
-        if (current != null && current != e) finishCurrent();
+        if (current != null && current != e) finish();
+        if (!on) start();
         original = raw;
         ParaFormat pf = ParaFormat.of(raw);
         String body = pf.text;
@@ -196,48 +220,41 @@ final class InlineBar {
                 // One undo step per word or pause, not per letter.
                 if (before != null && !now.equals(last) && (undo.isEmpty() || Math.abs(now.length() - last.length()) > 1 || now.endsWith(" ") || now.length() < last.length())) push(before);
                 last = now; before = null;
+                states();
                 e.post(InlineBar.this::keepCaretVisible);
             }
         });
+        // Bold / italic light up for the text where the cursor is.
         e.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void sendAccessibilityEvent(View host, int type) {
-                super.sendAccessibilityEvent(host, type);
+            @Override public void sendAccessibilityEvent(View v, int type) {
+                super.sendAccessibilityEvent(v, type);
                 if (type == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) states();
             }
         });
-        panel.setVisibility(View.VISIBLE); alignRow.setVisibility(View.GONE); lit(alignB, false);
-        panel.setAlpha(0f); panel.setTranslationY(StudioUi.dp(a, 12) - covered());
-        panel.animate().alpha(1f).translationY(-covered()).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+        strip.setVisibility(View.VISIBLE);
         states();
         e.requestFocus();
         ((InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE)).showSoftInput(e, InputMethodManager.SHOW_IMPLICIT);
-        tellHeight();
-        // The keyboard takes a moment to come up: then the line with the cursor is brought above the bar.
-        for (int ms : new int[]{250, 500, 800}) panel.postDelayed(() -> { follow(); keepCaretVisible(); }, ms);
+        follow(); tellHeight();
+        // The keyboard takes a moment to come up: then the line with the cursor is brought into sight.
+        for (int ms : new int[]{250, 500, 800}) strip.postDelayed(() -> { follow(); keepCaretVisible(); }, ms);
     }
 
-    boolean editing() { return current != null; }
-
-    /** Saves the paragraph being edited (if any) and closes the bar. */
-    void done() {
-        finishCurrent();
-        if (find.getVisibility() == View.VISIBLE) finder.clear();
-        panel.setVisibility(View.GONE); find.setVisibility(View.GONE); alignRow.setVisibility(View.GONE);
-        lit(findB, false); lit(alignB, false);
-        tellHeight();
-    }
-
-    private void finishCurrent() {
+    /** The paragraph being typed (if any) goes back to the document; editing mode stays on. */
+    void finish() {
         if (current == null) return;
         EditText e = current; Consumer<String> r = onDone;
         current = null; onDone = null;
+        strip.setVisibility(View.GONE); tellHeight();
         ((InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(), 0);
         String text = toMarks(e.getText()).trim();
         // The alignment is written only when it was there already or was changed here.
         char keep = align == startAlign && ParaFormat.of(original).align == 0 ? 0 : align;
         String out = text.isEmpty() ? "" : ParaFormat.mark(keep, rtl) + prefix + text;
         // Nothing really changed: the paragraph goes back exactly as it was (no false "saved").
-        if (align == startAlign && text.equals(toMarks(fromMarks(originalBody)).trim())) out = original;
+        boolean same = align == startAlign && text.equals(toMarks(fromMarks(originalBody)).trim());
+        if (same) out = original;
+        else { docUndo.add(finder.snapshot()); docRedo.clear(); if (docUndo.size() > 50) docUndo.remove(0); }
         if (r != null) r.accept(out);
     }
 
@@ -301,8 +318,8 @@ final class InlineBar {
             if (s == en) { say("Selecciona el texto o pon el cursor en una palabra."); return; }
         }
         push(step());
-        boolean on = has(t, s, en, what);
-        // Take the style off the range (keeping it outside), then put it back on when it was not there.
+        boolean had = has(t, s, en, what);
+        // Take the style off the range (keeping it outside), then put it on when it was not there.
         for (StyleSpan sp : t.getSpans(s, en, StyleSpan.class)) {
             if ((sp.getStyle() & what) == 0) continue;
             int a0 = t.getSpanStart(sp), a1 = t.getSpanEnd(sp); int rest = sp.getStyle() & ~what;
@@ -311,7 +328,7 @@ final class InlineBar {
             if (a1 > en) t.setSpan(new StyleSpan(sp.getStyle()), en, a1, Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
             if (rest != 0) t.setSpan(new StyleSpan(rest), Math.max(a0, s), Math.min(a1, en), Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
         }
-        if (!on) t.setSpan(new StyleSpan(what), s, en, Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
+        if (!had) t.setSpan(new StyleSpan(what), s, en, Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
         last = t.toString();
         states();
     }
@@ -328,14 +345,13 @@ final class InlineBar {
     }
 
     private void setAlign(char how) { if (current == null || how == align) return; push(step()); align = how; showAlign(); }
-    /** The paragraph shows its alignment for real while editing. */
+    /** The paragraph shows its alignment for real while typing. */
     private void showAlign() {
         EditText e = current; if (e == null) return;
         int g = align == 'c' ? Gravity.CENTER_HORIZONTAL : align == 'd' ? Gravity.END : Gravity.START;
         e.setGravity(g | Gravity.TOP);
         e.setJustificationMode(align == 'j' ? Layout.JUSTIFICATION_MODE_INTER_WORD : Layout.JUSTIFICATION_MODE_NONE);
         e.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_FIRST_STRONG);
-        for (int k = 0; k < 4; k++) if (HOW[k] == align) alignB.setImageResource(ICONS[k]);
         states();
     }
 
@@ -353,16 +369,20 @@ final class InlineBar {
         current.setSelection(Math.min(s.cursor, current.length()));
     }
 
-    /** Undo: first what was done in this paragraph; then the last "Reemplazar todo". */
+    /** Undo: first inside the paragraph being typed; then whole saved changes (paragraphs, "Reemplazar todo"). */
     private void undo() {
         if (current != null && !undo.isEmpty()) { redo.add(step()); put(undo.remove(undo.size() - 1)); return; }
-        if (current != null) finishCurrent();
-        say(finder.undoAll() ? "Se deshizo el reemplazo." : "No hay nada que deshacer.");
+        finish();
+        if (docUndo.isEmpty()) { say("No hay nada que deshacer."); return; }
+        docRedo.add(finder.snapshot());
+        finder.restore(docUndo.remove(docUndo.size() - 1));
     }
     private void redo() {
         if (current != null && !redo.isEmpty()) { undo.add(step()); put(redo.remove(redo.size() - 1)); return; }
-        if (current != null) finishCurrent();
-        say(finder.redoAll() ? "Se rehízo el reemplazo." : "No hay nada que rehacer.");
+        finish();
+        if (docRedo.isEmpty()) { say("No hay nada que rehacer."); return; }
+        docUndo.add(finder.snapshot());
+        finder.restore(docRedo.remove(docRedo.size() - 1));
     }
     private void say(String t) { android.widget.Toast.makeText(a, t, android.widget.Toast.LENGTH_SHORT).show(); }
 
@@ -375,115 +395,103 @@ final class InlineBar {
         if (s >= 0 && s == en) { s = Math.max(0, s - 1); en = Math.min(t.length(), s + 1); }
         lit(boldB, s >= 0 && en > s && has(t, s, en, Typeface.BOLD));
         lit(italicB, s >= 0 && en > s && has(t, s, en, Typeface.ITALIC));
-        for (int k = 0; k < 4; k++) {
-            boolean on = HOW[k] == align;
-            aligns[k].setImageTintList(ColorStateList.valueOf(on ? StudioUi.ACCENT : StudioUi.TEXT));
-            View opt = (View) aligns[k].getParent();
-            opt.setBackground(on ? StudioUi.shape(a, (StudioUi.ACCENT & 0x00ffffff) | 0x26000000, 0, 12) : null);
-            View name = opt.findViewWithTag("name");
-            if (name instanceof TextView) ((TextView) name).setTextColor(on ? StudioUi.ACCENT : StudioUi.MUTED);
-        }
+        for (int k = 0; k < 4; k++) lit(aligns[k], HOW[k] == align);
     }
     private void lit(ImageView v, boolean on) {
         v.setImageTintList(ColorStateList.valueOf(on ? StudioUi.ACCENT : StudioUi.TEXT));
         v.setBackground(on ? StudioUi.shape(a, (StudioUi.ACCENT & 0x00ffffff) | 0x26000000, 0, 12) : null);
     }
 
-    // ---- keyboard and scrolling ----------------------------------------------------------------------------------
+    // ---- status bar, keyboard and scrolling ----------------------------------------------------------------------
 
-    /** How much of the host the keyboard covers at the bottom. */
-    private int covered() {
+    private void follow() {
         View root = host.getRootView();
         WindowInsets in = root.getRootWindowInsets();
-        if (in == null) return 0;
-        int ime = in.getInsets(WindowInsets.Type.ime()).bottom;
-        if (ime <= 0) return 0;
         int[] at = new int[2]; host.getLocationInWindow(at);
-        int below = root.getHeight() - (at[1] + host.getHeight());
-        return Math.max(0, ime - Math.max(0, below));
-    }
-    private void follow() {
-        if (panel.getVisibility() != View.VISIBLE) return;
-        float want = -covered();
-        if (panel.getAlpha() >= 1f && panel.getTranslationY() != want) panel.setTranslationY(want);
+        int statusTop = 0, ime = 0;
+        if (in != null) {
+            statusTop = in.getInsets(WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top;
+            ime = in.getInsets(WindowInsets.Type.ime()).bottom;
+            int nav = in.getInsets(WindowInsets.Type.navigationBars()).bottom;
+            int below = root.getHeight() - (at[1] + host.getHeight());
+            ime = Math.max(ime, nav) - Math.max(0, below);
+        }
+        int pad = Math.max(0, statusTop - at[1]);
+        if (top.getPaddingTop() != pad) top.setPadding(0, pad, 0, 0);
+        float want = -Math.max(0, ime);
+        if (strip.getTranslationY() != want) strip.setTranslationY(want);
     }
     private void tellHeight() {
-        if (onHeight != null) onHeight.accept(panel.getVisibility() == View.VISIBLE ? panel.getHeight() + StudioUi.dp(a, 20) : 0);
+        if (onHeight != null) onHeight.accept(strip.getVisibility() == View.VISIBLE ? strip.getHeight() + StudioUi.dp(a, 16) : 0);
     }
 
-    /** The line with the cursor stays above the bar while typing (the page scrolls up a little when it would go under). */
+    /** The line with the cursor stays in sight while typing: above the format strip and below the top bar. */
     private void keepCaretVisible() {
         EditText e = current;
-        if (e == null || scrollBy == null || panel.getVisibility() != View.VISIBLE) return;
+        if (e == null || scrollBy == null || strip.getVisibility() != View.VISIBLE) return;
         Layout l = e.getLayout(); if (l == null) return;
         int off = Math.max(0, e.getSelectionEnd());
-        int line = l.getLineForOffset(Math.min(off, e.length()));
+        int ln = l.getLineForOffset(Math.min(off, e.length()));
         int[] at = new int[2]; e.getLocationOnScreen(at);
-        int top = at[1] + e.getTotalPaddingTop() + l.getLineTop(line), bottom = at[1] + e.getTotalPaddingTop() + l.getLineBottom(line);
-        int[] bar = new int[2]; panel.getLocationOnScreen(bar);
-        int limit = bar[1] - StudioUi.dp(a, 16);
-        if (bottom > limit) { scrollBy.accept(bottom - limit + StudioUi.dp(a, 24)); return; }
-        int[] h = new int[2]; host.getLocationOnScreen(h);
-        int ceiling = h[1] + StudioUi.dp(a, 90);
-        if (top < ceiling) scrollBy.accept(top - ceiling - StudioUi.dp(a, 12));
+        int lineTop = at[1] + e.getTotalPaddingTop() + l.getLineTop(ln), lineBottom = at[1] + e.getTotalPaddingTop() + l.getLineBottom(ln);
+        int[] s = new int[2]; strip.getLocationOnScreen(s);
+        int limit = s[1] - StudioUi.dp(a, 16);
+        if (lineBottom > limit) { scrollBy.accept(lineBottom - limit + StudioUi.dp(a, 24)); return; }
+        int[] tp = new int[2]; top.getLocationOnScreen(tp);
+        int ceiling = tp[1] + top.getHeight() + StudioUi.dp(a, 12);
+        if (lineTop < ceiling) scrollBy.accept(lineTop - ceiling - StudioUi.dp(a, 12));
     }
 
     // ---- pieces --------------------------------------------------------------------------------------------------
 
-    private ImageView icon(int res) {
+    private ImageView button(int res, String what, Runnable r) {
         ImageView v = new ImageView(a); v.setImageResource(res); v.setScaleType(ImageView.ScaleType.FIT_CENTER);
         v.setImageTintList(ColorStateList.valueOf(StudioUi.TEXT));
-        return v;
-    }
-    private ImageView button(int res, String what, Runnable r) {
-        ImageView v = icon(res);
-        int p = StudioUi.dp(a, 9); v.setPadding(p, p, p, p);
+        int p = StudioUi.dp(a, 11); v.setPadding(p, p, p, p);
         v.setContentDescription(what); v.setTooltipText(what);
         v.setOnClickListener(x -> { StudioUi.haptic(x, false); r.run(); });
         StudioUi.pressable(v);
-        v.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(a, 40), StudioUi.dp(a, 40)));
+        v.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(a, 46), StudioUi.dp(a, 46)));
         return v;
     }
     private View divider() {
         View d = new View(a); d.setBackgroundColor(StudioUi.BORDER);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(1, StudioUi.dp(a, 1)), StudioUi.dp(a, 20));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(1, StudioUi.dp(a, 1)), StudioUi.dp(a, 24));
         lp.leftMargin = lp.rightMargin = StudioUi.dp(a, 4);
         d.setLayoutParams(lp);
         return d;
     }
 
-    private void toggleAlign() {
-        boolean on = alignRow.getVisibility() != View.VISIBLE;
-        if (on) { find.setVisibility(View.GONE); lit(findB, false); }
-        alignRow.setVisibility(on ? View.VISIBLE : View.GONE);
-        lit(alignB, on);
-        states();
+    private void openSearch() {
+        finish();
+        tools.setVisibility(View.GONE); search.setVisibility(View.VISIBLE);
+        query.requestFocus();
+        ((InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE)).showSoftInput(query, InputMethodManager.SHOW_IMPLICIT);
     }
-    private void toggleFind() {
-        boolean on = find.getVisibility() != View.VISIBLE;
-        if (on) { alignRow.setVisibility(View.GONE); lit(alignB, false); }
-        find.setVisibility(on ? View.VISIBLE : View.GONE);
-        lit(findB, on);
-        if (on) {
-            query.requestFocus();
-            ((InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE)).showSoftInput(query, InputMethodManager.SHOW_IMPLICIT);
-        } else { finder.clear(); if (current != null) current.requestFocus(); }
+    private void closeSearch() {
+        ((InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(query.getWindowToken(), 0);
+        search.setVisibility(View.GONE); tools.setVisibility(View.VISIBLE);
+        found.setText("");
+        finder.clear();
     }
 
     private void go(int dir) {
         String q = query.getText().toString(); if (q.isEmpty()) return;
-        finishCurrent();
+        finish();
+        ((InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(query.getWindowToken(), 0);
         int at = finder.go(q, dir), n = finder.count(q);
-        found.setText(at > 0 ? at + " de " + n : "Sin resultados");
+        found.setText(at > 0 ? at + " de " + n : "0");
         found.setTextColor(at > 0 ? StudioUi.MUTED : StudioUi.ALERT);
     }
     private void replaceAsk() {
-        String q = query.getText().toString(); if (q.isEmpty()) return;
+        String q = query.getText().toString(); if (q.isEmpty()) { say("Primero escribe qué buscar."); return; }
         EditText with = StudioUi.edit(a); with.setHint("Reemplazar \"" + q + "\" por…"); with.setSingleLine(true);
         new Sheet(a).setTitle("Reemplazar en todo el documento").setView(with).setNegativeButton("Cancelar", null)
                 .setPositiveButton("Reemplazar todo", (d, w) -> {
-                    finishCurrent();
+                    finish();
+                    Object before = finder.snapshot();
                     int n = finder.replaceAll(q, with.getText().toString());
+                    if (n > 0) { docUndo.add(before); docRedo.clear(); }
                     found.setText("");
                     say("Reemplazado " + n + (n == 1 ? " vez." : " veces.") + (n > 0 ? " Con deshacer lo regresas." : ""));
                 }).show();

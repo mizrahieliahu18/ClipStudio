@@ -162,7 +162,12 @@ public final class EditorialActivity extends Activity {
         editToggle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         editToggle.setTextColor(StudioUi.TEXT); editToggle.setBackground(StudioUi.shape(this, StudioUi.SURFACE_HI, 0, 20));
         editToggle.setPadding(StudioUi.dp(this, 18), 0, StudioUi.dp(this, 18), 0); StudioUi.pressable(editToggle);
-        editToggle.setOnClickListener(v -> { if (!working) setEditing(!editing); });
+        // Like Google Docs: the pages are a preview; "Editar" shows the editing bars and any paragraph opens on a tap.
+        editToggle.setOnClickListener(v -> {
+            if (working) { Snack.show(this, "Espera a que termine lo que se está haciendo para editar.", null, null); return; }
+            if (editing) setEditing(false);
+            bar().start();
+        });
         top.addView(editToggle, new LinearLayout.LayoutParams(-2, StudioUi.dp(this, 40)));
         layout.addView(top);
         paper = new TextView(this); paper.setTextIsSelectable(true);
@@ -355,28 +360,13 @@ public final class EditorialActivity extends Activity {
                              android.graphics.Typeface face, int gravity, boolean justify, boolean rtl, float lineH, float tapX, float tapY) {
         if (editing) return;
         if (working) { Snack.show(this, "Espera a que termine lo que se está haciendo para editar.", null, null); return; }
-        // Another paragraph open: it is saved first (the pages are laid out again, so tap again to edit this one).
-        if (inlineBar != null && inlineBar.editing()) { inlineBar.done(); return; }
-        if (inlineBar == null) inlineBar = new InlineBar(this, findViewById(android.R.id.content), new InlineBar.Finder() {
-            public int count(String q) { String t = body.getText().toString().toLowerCase(), k = q.toLowerCase(); int n = 0; for (int f = t.indexOf(k); f >= 0; f = t.indexOf(k, f + k.length())) n++; return n; }
-            public int go(String q, int dir) { return findInWord(q, dir); }
-            public void clear() { if (DocPages.findQ != null) { DocPages.findQ = null; findAt = -1; renderPaper(); } }
-            public boolean undoAll() { return history(wordUndo, wordRedo); }
-            public boolean redoAll() { return history(wordRedo, wordUndo); }
-            public int replaceAll(String q, String with) {
-                String before = body.getText().toString();
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(q), java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(body.getText().toString());
-                int n = 0; StringBuffer sb = new StringBuffer();
-                while (m.find()) { m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(with)); n++; }
-                m.appendTail(sb);
-                if (n > 0) { wordUndo.add(before); wordRedo.clear(); DocPages.findQ = null; body.setText(sb.toString()); saveEdit(); }
-                return n;
-            }
-        });
-        if (scrollBase < 0) scrollBase = editorialScroll.getPaddingBottom();
-        editorialScroll.setClipToPadding(false);
-        inlineBar.onHeight(h -> editorialScroll.setPadding(editorialScroll.getPaddingLeft(), editorialScroll.getPaddingTop(), editorialScroll.getPaddingRight(), scrollBase + h));
-        inlineBar.scrollBy(dy -> editorialScroll.smoothScrollBy(0, dy));
+        if (!bar().on()) return; // preview: "Editar" starts editing, like Google Docs
+        // Another paragraph open: it is saved (the pages are laid out again) and the tapped one opens right after.
+        if (inlineBar.editing()) {
+            inlineBar.finish();
+            for (int p = 0; p < pagesBox.getChildCount(); p++) if (DocPages.open(pagesBox.getChildAt(p).getTag(), line, tapX, tapY)) return;
+            return;
+        }
         String[] lines = body.getText().toString().split("\\r?\\n", -1);
         if (line < 0 || line >= lines.length) return;
         String raw = lines[line].trim();
@@ -412,15 +402,31 @@ public final class EditorialActivity extends Activity {
     }
     private int scrollBase = -1;
 
-    private final java.util.List<String> wordUndo = new java.util.ArrayList<>(), wordRedo = new java.util.ArrayList<>();
-    /** Takes the Word back (or forward) to how it was before / after a "Reemplazar todo". */
-    private boolean history(java.util.List<String> from, java.util.List<String> to) {
-        if (from.isEmpty()) return false;
-        to.add(body.getText().toString());
-        DocPages.findQ = null;
-        body.setText(from.remove(from.size() - 1));
-        saveEdit();
-        return true;
+    /** The Google-Docs-like editing bars of this Word (made once). */
+    private InlineBar bar() {
+        if (inlineBar != null) return inlineBar;
+        inlineBar = new InlineBar(this, findViewById(android.R.id.content), new InlineBar.Finder() {
+            public int count(String q) { String t = body.getText().toString().toLowerCase(), k = q.toLowerCase(); int n = 0; for (int f = t.indexOf(k); f >= 0; f = t.indexOf(k, f + k.length())) n++; return n; }
+            public int go(String q, int dir) { return findInWord(q, dir); }
+            public void clear() { if (DocPages.findQ != null) { DocPages.findQ = null; findAt = -1; renderPaper(); } }
+            public Object snapshot() { return body.getText().toString(); }
+            public void restore(Object copy) { DocPages.findQ = null; body.setText((String) copy); saveEdit(); }
+            public int replaceAll(String q, String with) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(q), java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(body.getText().toString());
+                int n = 0; StringBuffer sb = new StringBuffer();
+                while (m.find()) { m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(with)); n++; }
+                m.appendTail(sb);
+                if (n > 0) { DocPages.findQ = null; body.setText(sb.toString()); saveEdit(); }
+                return n;
+            }
+        }, false);
+        scrollBase = editorialScroll.getPaddingBottom();
+        editorialScroll.setClipToPadding(false);
+        inlineBar.onHeight(h -> editorialScroll.setPadding(editorialScroll.getPaddingLeft(), editorialScroll.getPaddingTop(), editorialScroll.getPaddingRight(), scrollBase + h));
+        inlineBar.scrollBy(dy -> editorialScroll.smoothScrollBy(0, dy));
+        // While editing the "Editar" button says so; ✓ on the top bar ends it.
+        inlineBar.onMode(() -> editToggle.setVisibility(View.INVISIBLE), () -> editToggle.setVisibility(View.VISIBLE));
+        return inlineBar;
     }
 
     /** Search in the whole Word: every place is marked yellow, the current one orange, and the page scrolls right to it. */
