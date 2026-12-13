@@ -18,14 +18,15 @@ final class FastScroller {
     private final ScrollView scroll;
     private final LinearLayout pagesBox;
     private final View thumb;
-    private final TextView bubble;
+    private final TextView bubble, counter;
+    private final FrameLayout root;
     private int pages;
     private boolean enabled = true, dragging;
     private final Runnable hide;
 
     private FastScroller(Activity a, ScrollView scroll, LinearLayout pagesBox) {
         this.scroll = scroll; this.pagesBox = pagesBox;
-        FrameLayout root = a.findViewById(android.R.id.content);
+        root = a.findViewById(android.R.id.content);
         thumb = new View(a);
         thumb.setBackground(StudioUi.shape(a, (StudioUi.MUTED & 0x00ffffff) | 0xcc000000, 0, 4));
         FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(StudioUi.dp(a, 6), StudioUi.dp(a, 56), Gravity.TOP | Gravity.END);
@@ -41,6 +42,16 @@ final class FastScroller {
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         bp.rightMargin = StudioUi.dp(a, 28);
         root.addView(bubble, bp);
+        // Always on while the pages are on screen, like the book: "3 / 12" at the top right.
+        counter = new TextView(a);
+        counter.setTextColor(StudioUi.TEXT); counter.setTextSize(12); counter.setTypeface(StudioUi.display(a));
+        counter.setBackground(StudioUi.shape(a, (StudioUi.SURFACE & 0x00ffffff) | 0xe6000000, StudioUi.BORDER, 14));
+        counter.setPadding(StudioUi.dp(a, 10), StudioUi.dp(a, 4), StudioUi.dp(a, 10), StudioUi.dp(a, 4));
+        counter.setVisibility(View.GONE); counter.setElevation(StudioUi.dp(a, 4));
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        cp.rightMargin = StudioUi.dp(a, 14);
+        root.addView(counter, cp);
+        scroll.getViewTreeObserver().addOnGlobalLayoutListener(this::place);
         FrameLayout.LayoutParams gp = new FrameLayout.LayoutParams(StudioUi.dp(a, 28), -1, Gravity.END);
         root.addView(grip, gp);
         thumb.setAlpha(0f);
@@ -71,7 +82,7 @@ final class FastScroller {
     static FastScroller attach(Activity a, ScrollView scroll, LinearLayout pagesBox) { return new FastScroller(a, scroll, pagesBox); }
 
     void pages(int n) { pages = n; place(); }
-    void setEnabled(boolean on) { enabled = on; if (!on) { thumb.setAlpha(0f); bubble.setVisibility(View.GONE); } }
+    void setEnabled(boolean on) { enabled = on; if (!on) { thumb.setAlpha(0f); bubble.setVisibility(View.GONE); counter.setVisibility(View.GONE); } else place(); }
 
     private boolean active() { return enabled && pages > 1 && pagesBox.isShown(); }
 
@@ -103,6 +114,16 @@ final class FastScroller {
             if (top <= middle) page = i + 1;
         }
         bubble.setText("Página " + page + " de " + pages);
+        // The fixed counter: only while some page is on screen.
+        pagesBox.getLocationOnScreen(box);
+        int[] rt = new int[2]; root.getLocationOnScreen(rt);
+        boolean seen = enabled && pages > 0 && pagesBox.isShown() && box[1] < sc[1] + scroll.getHeight() && box[1] + pagesBox.getHeight() > sc[1];
+        counter.setVisibility(seen ? View.VISIBLE : View.GONE);
+        if (seen) {
+            String t = page + " / " + pages;
+            if (!t.contentEquals(counter.getText())) counter.setText(t);
+            counter.setTranslationY(sc[1] - rt[1] + StudioUi.dp(scroll.getContext(), 10));
+        }
         bubble.setTranslationY(f * track + thumb.getHeight() / 2f - StudioUi.dp(scroll.getContext(), 16));
     }
 }

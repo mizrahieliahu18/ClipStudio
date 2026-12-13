@@ -420,13 +420,13 @@ final class TranslateSheet {
             if (bar == null) return;
             int at = pg.indexOfChild(t); if (at < 0) return;
             android.widget.EditText e = new android.widget.EditText(a);
-            e.setText(raw); e.setTag(raw);
+            e.setTag(raw);
             look(e, raw, serif, pt);
             e.setBackground(StudioUi.shape(a, 0x00000000, 0xff8ab4f8, 4));
             e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             pg.removeViewAt(at); pg.addView(e, at, t.getLayoutParams());
-            bar.edit(e, () -> {
-                String now = e.getText().toString().trim();
+            boolean head = ParaFormat.of(raw).text.trim().startsWith("#");
+            bar.edit(e, raw, head ? 'c' : 'j', now -> {
                 int idx = pg.indexOfChild(e);
                 if (idx >= 0) { pg.removeViewAt(idx); if (!now.isEmpty()) pg.addView(paragraphView(a, b, page, pg, now, serif, pt, bar), idx); }
                 if (now.equals(raw)) return;

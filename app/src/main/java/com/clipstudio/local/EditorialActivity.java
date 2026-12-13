@@ -381,20 +381,22 @@ public final class EditorialActivity extends Activity {
         if (line < 0 || line >= lines.length) return;
         String raw = lines[line].trim();
         EditText e = new EditText(this);
-        e.setText(raw);
         e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textPx); e.setTypeface(face); e.setTextColor(0xff262626);
         e.setGravity(gravity | android.view.Gravity.TOP); e.setPadding(0, 0, 0, 0);
         e.setLineSpacing(Math.max(0, lineH - textPx * 1.17f), 1f);
         if (justify) e.setJustificationMode(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD);
         if (rtl) e.setTextDirection(View.TEXT_DIRECTION_RTL);
         e.setBackground(StudioUi.shape(this, 0xffffffff, 0xff8ab4f8, 4));
+        // Above the page: the page has a shadow (elevation), and without this the paragraph being typed stayed hidden under it.
+        e.setElevation(StudioUi.dp(this, 6));
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(Math.round(where.width()), -2);
         lp.leftMargin = Math.round(where.left); lp.topMargin = Math.round(where.top);
         holder.addView(e, lp);
-        inlineBar.edit(e, () -> {
+        char shown = justify ? 'j' : (gravity & android.view.Gravity.HORIZONTAL_GRAVITY_MASK) == android.view.Gravity.CENTER_HORIZONTAL ? 'c'
+                : (gravity & android.view.Gravity.END) == android.view.Gravity.END ? 'd' : 'i';
+        inlineBar.edit(e, raw, shown, now -> {
             holder.removeView(e);
-            String now = e.getText().toString().trim();
             String[] ls = body.getText().toString().split("\\r?\\n", -1);
             if (line < ls.length && !now.equals(raw)) {
                 ls[line] = now;
