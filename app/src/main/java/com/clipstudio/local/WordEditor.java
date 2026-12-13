@@ -121,7 +121,7 @@ final class WordEditor {
         this.toolbar = hs;
     }
     private final View toolbar;
-    private final Runnable restyle = () -> style(body.getText());
+    private final Runnable restyle = () -> style(this.body.getText());
 
     static WordEditor attach(Activity a, ViewGroup parent, EditText body) { return new WordEditor(a, parent, body); }
 
