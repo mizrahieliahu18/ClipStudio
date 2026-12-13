@@ -248,6 +248,10 @@ final class TranslateSheet {
                 try { int r = b.replacePlain(q, with); built.clear(); list.invalidateViews(); return r; } catch (Exception x) { return 0; }
             }
         });
+        int listBottom = StudioUi.dp(a, 24);
+        // While editing, the page can scroll above the floating bar, and the line being typed is kept in sight.
+        ibar[0].onHeight(h -> list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), listBottom + h));
+        ibar[0].scrollBy(dy -> list.smoothScrollBy(dy, 160));
         d.setOnDismissListener(x -> { if (ibar[0].editing()) ibar[0].done(); });
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             public void onScrollStateChanged(android.widget.AbsListView v, int st) { }
@@ -266,8 +270,8 @@ final class TranslateSheet {
             android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
             int ime = in.getInsets(android.view.WindowInsets.Type.ime()).bottom;
             bar.setPadding(StudioUi.dp(a, 12), bars.top + StudioUi.dp(a, 6), StudioUi.dp(a, 12), StudioUi.dp(a, 6));
-            // Keyboard open: the pages end above it and above the floating bar.
-            v.setPadding(0, 0, 0, Math.max(bars.bottom, ime) + (ime > 0 ? StudioUi.dp(a, 110) : 0));
+            // Keyboard open: the pages end right at it (the bar floats above it, over the page, no grey gap).
+            v.setPadding(0, 0, 0, Math.max(bars.bottom, ime));
             return in;
         });
         d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -360,6 +364,8 @@ final class TranslateSheet {
         t.setText(rich(ParaFormat.of(raw).text.replaceAll("^#+\\s*", "")));
         t.setTag(raw);
         look(t, raw, serif, pt);
+        float[] tap = {-1, -1};
+        t.setOnTouchListener((v, ev) -> { if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { tap[0] = ev.getX(); tap[1] = ev.getY(); } return false; });
         t.setOnClickListener(v -> {
             if (bar == null) return;
             int at = pg.indexOfChild(t); if (at < 0) return;
@@ -386,7 +392,9 @@ final class TranslateSheet {
                 toast(a, "Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ").");
                 offerEverywhere(a, b, raw, now);
             });
+            // The cursor goes where the finger touched, like in Word.
             e.setSelection(e.length());
+            e.post(() -> { if (tap[0] >= 0 && e.getLayout() != null) e.setSelection(Math.max(0, Math.min(e.length(), e.getOffsetForPosition(tap[0], tap[1])))); });
         });
         return t;
     }

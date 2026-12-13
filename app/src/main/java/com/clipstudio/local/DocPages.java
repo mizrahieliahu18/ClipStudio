@@ -31,7 +31,7 @@ final class DocPages {
     /** Tapping a red paragraph: its line number in the document text. */
     interface RedTap { void tapped(int line); }
     /** A paragraph tapped to edit it in place: its body line, its page (holder) and where and how it is drawn there. */
-    interface ParaTap { void tapped(int line, android.widget.FrameLayout holder, RectF where, float textPx, Typeface face, int gravity, boolean justify, boolean rtl, float lineH); }
+    interface ParaTap { void tapped(int line, android.widget.FrameLayout holder, RectF where, float textPx, Typeface face, int gravity, boolean justify, boolean rtl, float lineH, float tapX, float tapY); }
     /** Whether this page view shows that body line. */
     static boolean pageShows(View v, int line) { return v instanceof PageView && ((PageView) v).shows(line); }
     /** Set by the screen that edits in place (the class Word); null = read only. */
@@ -308,7 +308,7 @@ final class DocPages {
                     Layout.Alignment al = pl.p.style.align;
                     int g = al == Layout.Alignment.ALIGN_CENTER ? android.view.Gravity.CENTER_HORIZONTAL : al == Layout.Alignment.ALIGN_OPPOSITE ? android.view.Gravity.END : android.view.Gravity.START;
                     if (getParent() instanceof android.widget.FrameLayout)
-                        para.tapped(pl.p.bodyLine, (android.widget.FrameLayout) getParent(), r, pl.p.textPx, pl.p.face, g, pl.p.style.justify, pl.p.rtl, pl.p.lineH * s);
+                        para.tapped(pl.p.bodyLine, (android.widget.FrameLayout) getParent(), r, pl.p.textPx, pl.p.face, g, pl.p.style.justify, pl.p.rtl, pl.p.lineH * s, e.getX(), e.getY());
                     return true;
                 }
             }

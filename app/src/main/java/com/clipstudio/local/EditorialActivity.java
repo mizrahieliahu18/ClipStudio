@@ -352,8 +352,9 @@ public final class EditorialActivity extends Activity {
      * lays the pages out again (text that no longer fits moves to the next page, like in Word).
      */
     private void editInPlace(int line, android.widget.FrameLayout holder, android.graphics.RectF where, float textPx,
-                             android.graphics.Typeface face, int gravity, boolean justify, boolean rtl, float lineH) {
-        if (working || editing) return;
+                             android.graphics.Typeface face, int gravity, boolean justify, boolean rtl, float lineH, float tapX, float tapY) {
+        if (editing) return;
+        if (working) { Snack.show(this, "Espera a que termine lo que se está haciendo para editar.", null, null); return; }
         // Another paragraph open: it is saved first (the pages are laid out again, so tap again to edit this one).
         if (inlineBar != null && inlineBar.editing()) { inlineBar.done(); return; }
         if (inlineBar == null) inlineBar = new InlineBar(this, findViewById(android.R.id.content), new InlineBar.Finder() {
@@ -367,6 +368,10 @@ public final class EditorialActivity extends Activity {
                 return n;
             }
         });
+        if (scrollBase < 0) scrollBase = editorialScroll.getPaddingBottom();
+        editorialScroll.setClipToPadding(false);
+        inlineBar.onHeight(h -> editorialScroll.setPadding(editorialScroll.getPaddingLeft(), editorialScroll.getPaddingTop(), editorialScroll.getPaddingRight(), scrollBase + h));
+        inlineBar.scrollBy(dy -> editorialScroll.smoothScrollBy(0, dy));
         String[] lines = body.getText().toString().split("\\r?\\n", -1);
         if (line < 0 || line >= lines.length) return;
         String raw = lines[line].trim();
@@ -394,14 +399,11 @@ public final class EditorialActivity extends Activity {
                 Snack.show(this, "Guardado · la app aprende de tu corrección.", null, null);
             } else renderPaper();
         });
+        // The cursor goes where the finger touched, like in Word (the bar keeps that line above the keyboard).
         e.setSelection(e.length());
-        // Keep the paragraph in sight above the keyboard and the bar.
-        editorialScroll.postDelayed(() -> {
-            int[] at = new int[2]; e.getLocationOnScreen(at);
-            int visible = getResources().getDisplayMetrics().heightPixels / 3;
-            if (at[1] > visible) editorialScroll.smoothScrollBy(0, at[1] - visible);
-        }, 350);
+        e.post(() -> { if (e.getLayout() != null) e.setSelection(Math.max(0, Math.min(e.length(), e.getOffsetForPosition(tapX - where.left, tapY - where.top)))); });
     }
+    private int scrollBase = -1;
 
     /** Search in the whole Word: goes to the page with the next match and opens that paragraph there. */
     private void findInWord(String q, int dir) {
@@ -435,7 +437,7 @@ public final class EditorialActivity extends Activity {
         if (text.trim().isEmpty()) { pagesBox.removeAllViews(); redCard.setVisibility(View.GONE); pageCount = 0; return; }
         BookletDesign.Design d = brief ? design() : null;
         if (inlineBar != null && inlineBar.editing()) return; // editing a paragraph in place: the page stays as it is
-        DocPages.onPara = working ? null : this::editInPlace;
+        DocPages.onPara = this::editInPlace; // always on: "working" is checked at the tap (pages drawn while working stayed dead)
         pageCount = DocPages.render(this, pagesBox, pageWidth, t, author.getText().toString(), date.getText().toString(), text, d, brief,
                 line -> { if (!working) redMenu(line, false); });
         DocPages.onPara = null;
