@@ -44,6 +44,7 @@ final class WordEditor {
 
     private WordEditor(Activity a, ViewGroup parent, EditText body) {
         this.a = a; this.body = body;
+        this.restyle = () -> style(body.getText());
         // White page with dark letters, like a Word document (the dark field was hard to read).
         body.setBackground(StudioUi.shape(a, 0xffffffff, 0xffdadce0, 4));
         body.setTextColor(0xff202124); body.setHintTextColor(0xff9aa0a6);
@@ -121,7 +122,7 @@ final class WordEditor {
         this.toolbar = hs;
     }
     private final View toolbar;
-    private final Runnable restyle = () -> style(this.body.getText());
+    private final Runnable restyle;
 
     static WordEditor attach(Activity a, ViewGroup parent, EditText body) { return new WordEditor(a, parent, body); }
 
