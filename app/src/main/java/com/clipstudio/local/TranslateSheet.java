@@ -248,6 +248,7 @@ final class TranslateSheet {
                     a.note("Copiado.");
                 })
                 .setPositiveButton("Guardar", (d, w) -> {
+                    BookTranslation.learnCorrection(a, para.getText().toString(), e.getText().toString());
                     para.setText(e.getText().toString().trim());
                     StringBuilder text = new StringBuilder();
                     for (int k = 0; k < pageView.getChildCount(); k++) {
@@ -257,7 +258,7 @@ final class TranslateSheet {
                         if (text.length() > 0) text.append("\n\n");
                         text.append((Boolean) v.getTag() ? "## " : "").append(p);
                     }
-                    try { b.setPage(page, text.toString()); a.note("Guardado."); } catch (Exception x) { a.note("No se pudo guardar: " + x.getMessage()); }
+                    try { b.setPage(page, text.toString()); a.note("Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ")."); } catch (Exception x) { a.note("No se pudo guardar: " + x.getMessage()); }
                 }).show();
     }
 

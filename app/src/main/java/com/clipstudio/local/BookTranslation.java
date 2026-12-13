@@ -78,6 +78,21 @@ final class BookTranslation {
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
         String own = p.getString("examples", "").trim();
         String[] pool = asset(c, "estilo_muestras.txt").split("\n\\s*=====\\s*\n");
+        // His real editing: the app's draft of Bamidbar and his published version. Shows what to do, not just rules.
+        s.append("\n\nCÓMO EDITA EL AUTOR (ejemplo real). BORRADOR DE UNA TRADUCCIÓN:\n").append(asset(c, "par_antes.txt"))
+         .append("\n\nLO QUE ÉL PUBLICÓ:\n").append(asset(c, "par_despues.txt"))
+         .append("\n\nEscribe directamente como en LO QUE ÉL PUBLICÓ: presenta cada fuente, explica lo que enseña, desarrolla y enlaza cada idea, sin inventar contenido.");
+        // His own corrections in the reader, the newest first: "Gemini wrote → he left it".
+        try {
+            org.json.JSONArray fx = new org.json.JSONArray(p.getString("corrections", "[]"));
+            if (fx.length() > 0) {
+                s.append("\n\nCORRECCIONES RECIENTES DEL AUTOR a traducciones anteriores (aprende de ellas: así NO / así SÍ):\n");
+                for (int k = fx.length() - 1, n = 0; k >= 0 && n < 8; k--, n++) {
+                    org.json.JSONObject o = fx.getJSONObject(k);
+                    s.append("ASÍ NO: ").append(o.optString("from")).append("\nASÍ SÍ: ").append(o.optString("to")).append("\n\n");
+                }
+            }
+        } catch (Exception ignored) { }
         s.append("\n\nPASAJES DEL AUTOR (imita su voz, no copies el contenido):\n");
         if (!own.isEmpty()) s.append(own).append("\n\n");
         if (pool.length > 1) for (int k = 0; k < 2; k++) s.append("---\n").append(pool[(block * 2 + k) % pool.length].trim()).append("\n\n");
@@ -86,6 +101,22 @@ final class BookTranslation {
     static String asset(Context c, String name) {
         try (java.io.InputStream in = c.getAssets().open(name)) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
         catch (Exception e) { return ""; }
+    }
+
+    /** A paragraph he corrected in the reader: kept (last 40) so the next blocks learn from it. */
+    static void learnCorrection(Context c, String from, String to) {
+        if (from == null || to == null || from.trim().equals(to.trim()) || to.trim().isEmpty()) return;
+        android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(p.getString("corrections", "[]"));
+            a.put(new org.json.JSONObject().put("from", from.trim()).put("to", to.trim()));
+            while (a.length() > 40) a.remove(0);
+            p.edit().putString("corrections", a.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+    static int corrections(Context c) {
+        try { return new org.json.JSONArray(c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("corrections", "[]")).length(); }
+        catch (Exception e) { return 0; }
     }
 
     static void setExamples(Context c, String t) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("examples", t).apply(); }
@@ -214,8 +245,7 @@ final class BookTranslation {
             }
             String[] split = splitGlossary(answer);
             String[] one = GeminiWriter.pagesOf(split[0], 1);
-            String[] ed1 = edited(c, key, new String[]{(one == null ? split[0] : one[0]).trim()}, i == 0 ? "" : last(done.getString(i - 1)), status, where);
-            String page = polish(EditorialProtocol.typography(ed1[0].trim()));
+            String page = polish(EditorialProtocol.typography((one == null ? split[0] : one[0]).trim()));
             mergeGlossary(glossary, split[1]);
             if (!page.isEmpty()) done.put(i, page);
             String problem = check(pages.getString(i), page);
@@ -255,7 +285,6 @@ final class BookTranslation {
                     }
                 }
             }
-            result = edited(c, key, result, before, status, where);
             for (int k = 0; k < result.length; k++) {
                 int i = from + k;
                 String page = polish(EditorialProtocol.typography(result[k].trim()));
