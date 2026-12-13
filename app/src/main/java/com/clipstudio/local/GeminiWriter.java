@@ -206,6 +206,29 @@ final class GeminiWriter {
         finally { SYSTEM.remove(); }
     }
 
+    /**
+     * Second pass, the author's own editing: the draft (already faithful) is rewritten the way he turned the app's
+     * draft of Bamidbar into his published version. He is shown that real BEFORE → AFTER, so the model copies his
+     * editing moves (frame each source, explain what it means, link paragraphs, richer words) and not a list of rules.
+     */
+    static String editAsAuthor(String key, String draftWithMarkers, int pages, String before, String after, String manual, String mine) throws Exception {
+        String prompt = "Eres el autor de este libro de Torá en español y estás editando el borrador de una traducción para dejarlo listo para publicar.\n"
+                + "Abajo tienes un EJEMPLO REAL de cómo editaste tú un borrador: ANTES (el borrador) y DESPUÉS (tu versión publicada). Fíjate en lo que haces al editar:\n"
+                + "- presentas cada fuente y cada cita, y después de citarla explicas con tus palabras qué enseña;\n"
+                + "- cada idea se desarrolla y se conecta con la anterior, nunca queda una frase suelta;\n"
+                + "- los subtítulos se vuelven más claros y expresivos;\n"
+                + "- el vocabulario es más rico y preciso, el ritmo natural, como un libro escrito en español desde el principio;\n"
+                + "- conservas todas las ideas, fuentes, citas, nombres y números, y no inventas enseñanzas nuevas.\n\n"
+                + "EJEMPLO, ANTES:\n" + before + "\n\nEJEMPLO, DESPUÉS:\n" + after + "\n\n"
+                + (manual == null || manual.isEmpty() ? "" : "Tu manual editorial (para recordar tu voz y tus grafías):\n" + manual + "\n\n")
+                + "AHORA EDITA ASÍ ESTE BORRADOR NUEVO (" + pages + (pages == 1 ? " página" : " páginas") + "). Conserva exactamente las marcas === PÁGINA n === y que cada página tenga lo suyo. "
+                + "Subtítulos solos en su línea con ##. Comillas dobles rectas. Responde solo con el texto editado.\n\nBORRADOR:\n" + draftWithMarkers;
+        if (mine != null && !mine.trim().isEmpty()) SYSTEM.set(mine.trim());
+        TEMP.set(0.6);
+        try { return EditorialProtocol.checked(generateBest(key, prompt), FINISH.get()); }
+        finally { SYSTEM.remove(); TEMP.remove(); }
+    }
+
     /** The answer split back into its pages by the markers; null when the count does not match. */
     static String[] pagesOf(String answer, int count) {
         String[] parts = answer.split("(?m)^\\s*=+\\s*P[ÁA]GINA\\s*\\d+\\s*=+\\s*$");

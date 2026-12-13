@@ -90,6 +90,35 @@ final class BookTranslation {
 
     static void setExamples(Context c, String t) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("examples", t).apply(); }
 
+    /**
+     * The author's editing pass over translated pages. Kept only page by page when it keeps the content (about as long,
+     * every number and [source]); if Gemini has no room left or the answer does not split back, the draft stays.
+     */
+    String[] edited(Context c, String key, String[] draft, String before, YouTubeEngine.Status status, String where) throws java.io.InterruptedIOException {
+        StringBuilder w = new StringBuilder();
+        for (int k = 0; k < draft.length; k++) w.append("=== PÁGINA ").append(k + 1).append(" ===\n").append(draft[k].trim()).append("\n\n");
+        for (int wait = 0; ; wait++) {
+        status.set("Editando como el autor " + where);
+        try {
+            String answer = GeminiWriter.editAsAuthor(key, w.toString(), draft.length, asset(c, "par_antes.txt"), asset(c, "par_despues.txt"), asset(c, "manual_editorial.txt"), instructions(c));
+            String[] out = GeminiWriter.pagesOf(splitGlossary(answer)[0], draft.length);
+            if (out == null) return draft;
+            String[] keep = draft.clone();
+            for (int k = 0; k < draft.length; k++) if (keepsContent(draft[k], out[k]) && !hebrewLeft(out[k])) keep[k] = out[k];
+            return keep;
+        } catch (java.io.InterruptedIOException e) { throw e; }
+        catch (Exception e) {
+            // Out of Gemini for a moment: wait like the translation does (up to ~6 min), then keep the draft.
+            String m = String.valueOf(e.getMessage());
+            if (wait >= 5 || !(m.contains("Límite") || m.contains("429") || m.contains("503") || m.contains("ocupado"))) return draft;
+            for (int s = 60; s > 0; s--) {
+                status.set("Gemini pide una pausa · sigo en " + s + " s · editando " + where);
+                try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
+            }
+        }
+        }
+    }
+
     /** A whole line in Hebrew letters left in the Spanish (a heading Gemini did not translate). */
     static boolean hebrewLeft(String t) {
         for (String l : t.split("\n")) { String x = l.trim(); if (x.length() > 4 && x.replaceAll("[^\u05D0-\u05EA]", "").length() > x.length() / 2) return true; }
@@ -185,7 +214,8 @@ final class BookTranslation {
             }
             String[] split = splitGlossary(answer);
             String[] one = GeminiWriter.pagesOf(split[0], 1);
-            String page = polish(EditorialProtocol.typography((one == null ? split[0] : one[0]).trim()));
+            String[] ed1 = edited(c, key, new String[]{(one == null ? split[0] : one[0]).trim()}, i == 0 ? "" : last(done.getString(i - 1)), status, where);
+            String page = polish(EditorialProtocol.typography(ed1[0].trim()));
             mergeGlossary(glossary, split[1]);
             if (!page.isEmpty()) done.put(i, page);
             String problem = check(pages.getString(i), page);
@@ -225,6 +255,7 @@ final class BookTranslation {
                     }
                 }
             }
+            result = edited(c, key, result, before, status, where);
             for (int k = 0; k < result.length; k++) {
                 int i = from + k;
                 String page = polish(EditorialProtocol.typography(result[k].trim()));
