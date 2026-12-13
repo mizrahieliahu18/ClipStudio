@@ -344,6 +344,86 @@ public final class EditorialActivity extends Activity {
         if (!on) renderPaper();
     }
     private WordEditor wordEditor;
+    private InlineBar inlineBar;
+
+    /**
+     * A paragraph tapped on the page: it becomes editable right there (same letter and place, a thin blue line around)
+     * with the floating bar below. "Listo" (or another paragraph) puts it back in the Word, learns the change and
+     * lays the pages out again (text that no longer fits moves to the next page, like in Word).
+     */
+    private void editInPlace(int line, android.widget.FrameLayout holder, android.graphics.RectF where, float textPx,
+                             android.graphics.Typeface face, int gravity, boolean justify, boolean rtl, float lineH) {
+        if (working || editing) return;
+        // Another paragraph open: it is saved first (the pages are laid out again, so tap again to edit this one).
+        if (inlineBar != null && inlineBar.editing()) { inlineBar.done(); return; }
+        if (inlineBar == null) inlineBar = new InlineBar(this, findViewById(android.R.id.content), new InlineBar.Finder() {
+            public int count(String q) { String t = body.getText().toString().toLowerCase(), k = q.toLowerCase(); int n = 0; for (int f = t.indexOf(k); f >= 0; f = t.indexOf(k, f + k.length())) n++; return n; }
+            public void go(String q, int dir) { findInWord(q, dir); }
+            public int replaceAll(String q, String with) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(q), java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(body.getText().toString());
+                int n = 0; StringBuffer sb = new StringBuffer();
+                while (m.find()) { m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(with)); n++; }
+                m.appendTail(sb); if (n > 0) { body.setText(sb.toString()); saveEdit(); }
+                return n;
+            }
+        });
+        String[] lines = body.getText().toString().split("\\r?\\n", -1);
+        if (line < 0 || line >= lines.length) return;
+        String raw = lines[line].trim();
+        EditText e = new EditText(this);
+        e.setText(raw);
+        e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textPx); e.setTypeface(face); e.setTextColor(0xff262626);
+        e.setGravity(gravity | android.view.Gravity.TOP); e.setPadding(0, 0, 0, 0);
+        e.setLineSpacing(Math.max(0, lineH - textPx * 1.17f), 1f);
+        if (justify) e.setJustificationMode(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD);
+        if (rtl) e.setTextDirection(View.TEXT_DIRECTION_RTL);
+        e.setBackground(StudioUi.shape(this, 0xffffffff, 0xff8ab4f8, 4));
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(Math.round(where.width()), -2);
+        lp.leftMargin = Math.round(where.left); lp.topMargin = Math.round(where.top);
+        holder.addView(e, lp);
+        inlineBar.edit(e, () -> {
+            holder.removeView(e);
+            String now = e.getText().toString().trim();
+            String[] ls = body.getText().toString().split("\\r?\\n", -1);
+            if (line < ls.length && !now.equals(raw)) {
+                ls[line] = now;
+                BookTranslation.learnCorrection(this, ParaFormat.of(raw).text, ParaFormat.of(now).text);
+                body.setText(String.join("\n", ls));
+                saveEdit();
+                Snack.show(this, "Guardado · la app aprende de tu corrección.", null, null);
+            } else renderPaper();
+        });
+        e.setSelection(e.length());
+        // Keep the paragraph in sight above the keyboard and the bar.
+        editorialScroll.postDelayed(() -> {
+            int[] at = new int[2]; e.getLocationOnScreen(at);
+            int visible = getResources().getDisplayMetrics().heightPixels / 3;
+            if (at[1] > visible) editorialScroll.smoothScrollBy(0, at[1] - visible);
+        }, 350);
+    }
+
+    /** Search in the whole Word: goes to the page with the next match and opens that paragraph there. */
+    private void findInWord(String q, int dir) {
+        String[] lines = body.getText().toString().split("\\r?\\n", -1);
+        String k = q.toLowerCase();
+        java.util.List<Integer> hits = new java.util.ArrayList<>();
+        for (int i = 0; i < lines.length; i++) if (lines[i].toLowerCase().contains(k)) hits.add(i);
+        if (hits.isEmpty()) { Snack.show(this, "No aparece en el documento.", null, null); return; }
+        findAt = ((findAt + dir) % hits.size() + hits.size()) % hits.size();
+        int target = hits.get(findAt);
+        renderPaper();
+        for (int p = 0; p < pagesBox.getChildCount(); p++) {
+            View holder = pagesBox.getChildAt(p);
+            Object v = holder.getTag();
+            if (v instanceof View && DocPages.pageShows((View) v, target)) {
+                editorialScroll.post(() -> editorialScroll.smoothScrollTo(0, holder.getTop() + pagesBox.getTop()));
+                Snack.show(this, (findAt + 1) + " de " + hits.size() + " · página " + (p + 1), null, null);
+                return;
+            }
+        }
+    }
+    private int findAt = -1;
     private LinearLayout pagesBox, redCard; private TextView redText; private int pageWidth, pageCount; private FastScroller scroller;
 
     /** The pages exactly as the Word: drawn again after every change. Red parts can be tapped. */
@@ -354,8 +434,11 @@ public final class EditorialActivity extends Activity {
         String text = body.getText().toString();
         if (text.trim().isEmpty()) { pagesBox.removeAllViews(); redCard.setVisibility(View.GONE); pageCount = 0; return; }
         BookletDesign.Design d = brief ? design() : null;
+        if (inlineBar != null && inlineBar.editing()) return; // editing a paragraph in place: the page stays as it is
+        DocPages.onPara = working ? null : this::editInPlace;
         pageCount = DocPages.render(this, pagesBox, pageWidth, t, author.getText().toString(), date.getText().toString(), text, d, brief,
                 line -> { if (!working) redMenu(line, false); });
+        DocPages.onPara = null;
         if (scroller == null) scroller = FastScroller.attach(this, editorialScroll, pagesBox);
         scroller.pages(pageCount);
         // Red parts: explained first, before the document, with what you can do.

@@ -309,6 +309,23 @@ final class BookTranslation {
         return n;
     }
 
+    /** Plain text search in the translated pages (any case). */
+    synchronized int countPlain(String q) {
+        JSONArray done = state.optJSONArray("done"); int n = 0; String k = q.toLowerCase();
+        for (int i = 0; done != null && i < done.length(); i++) { String t = done.optString(i).toLowerCase(); for (int f = t.indexOf(k); f >= 0; f = t.indexOf(k, f + k.length())) n++; }
+        return n;
+    }
+    /** "Reemplazar todo" from the search bar: exact text, in every page. */
+    synchronized int replacePlain(String q, String with) throws Exception {
+        JSONArray done = state.getJSONArray("done"); int n = 0;
+        for (int i = 0; i < done.length(); i++) {
+            Matcher m = Pattern.compile(Pattern.quote(q), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(done.getString(i)); StringBuffer sb = new StringBuffer();
+            while (m.find()) { m.appendReplacement(sb, Matcher.quoteReplacement(with)); n++; }
+            m.appendTail(sb); done.put(i, sb.toString());
+        }
+        save(); return n;
+    }
+
     /** His "change everywhere" choices, applied to each new page. */
     String replaced(String page) {
         JSONObject rep = state.optJSONObject("replace"); if (rep == null) return page;

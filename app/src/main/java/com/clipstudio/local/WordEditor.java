@@ -158,7 +158,8 @@ final class WordEditor {
     // ---- formatting -------------------------------------------------------------------------------------------
 
     /** Bold or italic on the selection (or off, when it already has it). */
-    private void wrap(String m) {
+    private void wrap(String m) { wrap(a, body, m); }
+    static void wrap(Activity a, EditText body, String m) {
         int s = Math.min(body.getSelectionStart(), body.getSelectionEnd()), e = Math.max(body.getSelectionStart(), body.getSelectionEnd());
         if (s < 0 || e <= s) { android.widget.Toast.makeText(a, "Primero selecciona el texto.", android.widget.Toast.LENGTH_SHORT).show(); return; }
         Editable t = body.getText();
@@ -201,8 +202,8 @@ final class WordEditor {
     }
 
     /** Shows bold, italic and alignment for real; the marks stay, faint and small. */
-    private void style(Editable e) {
-        styling = true;
+    private void style(Editable e) { styling = true; try { paint(e); } finally { styling = false; } }
+    static void paint(Editable e) {
         try {
             for (Object o : e.getSpans(0, e.length(), StyleSpan.class)) e.removeSpan(o);
             for (Object o : e.getSpans(0, e.length(), RelativeSizeSpan.class)) e.removeSpan(o);
@@ -228,7 +229,6 @@ final class WordEditor {
                 start = end + 1;
             }
         } catch (Exception ignored) { }
-        finally { styling = false; }
     }
     private static final Pattern BOLD = Pattern.compile("\\*\\*(.+?)\\*\\*"), ITALIC = Pattern.compile("(?<!\\*)\\*(?!\\*)(.+?)(?<!\\*)\\*(?!\\*)");
     private static void span(Editable e, Object s, int from, int to) { if (to > from) e.setSpan(s, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); }

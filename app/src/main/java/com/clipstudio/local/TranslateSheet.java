@@ -204,37 +204,51 @@ final class TranslateSheet {
         android.widget.ListView list = new android.widget.ListView(a);
         list.setDivider(null); list.setVerticalScrollBarEnabled(false);
         list.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 12), StudioUi.dp(a, 24)); list.setClipToPadding(false);
+        // Pages are kept once built (an edited paragraph must not be rebuilt under the finger when the keyboard opens).
+        java.util.Map<Integer, android.view.View> built = new java.util.HashMap<>();
+        InlineBar[] bar = {null};
+        list.setItemsCanFocus(true); list.setDescendantFocusability(android.view.ViewGroup.AFTER_DESCENDANTS);
         list.setAdapter(new android.widget.BaseAdapter() {
             public int getCount() { return done.length(); }
             public Object getItem(int i) { return i; }
             public long getItemId(int i) { return i; }
             public android.view.View getView(int i, android.view.View old, android.view.ViewGroup parent) {
+                android.view.View have = built.get(i);
+                if (have != null) { if (have.getParent() instanceof android.view.ViewGroup && have.getParent() != parent) ((android.view.ViewGroup) have.getParent()).removeView(have); return have; }
                 LinearLayout pg = new LinearLayout(a); pg.setOrientation(LinearLayout.VERTICAL); pg.setBackgroundColor(0xFFFFFFFF);
                 pg.setMinimumHeight((int) (inch * 11)); pg.setPadding((int) inch, (int) inch, (int) inch, (int) (inch * 0.6f));
                 if (why.containsKey(i + 1)) { TextView w = new TextView(a); w.setText("Revisar: " + why.get(i + 1)); w.setTextColor(0xFFC62828); w.setTextSize(12); w.setPadding(0, 0, 0, StudioUi.dp(a, 10)); pg.addView(w); }
                 for (String para : BookTranslation.polish(done.optString(i)).split("\\n\\s*\\n")) {
-                    String p = para.trim(); if (p.isEmpty()) continue;
-                    boolean head = p.startsWith("#");
-                    TextView t = new TextView(a); t.setText(p.replaceAll("^#+\\s*", "").replace("*", "")); t.setTag(head);
-                    t.setTextColor(0xFF111111); t.setTypeface(head ? android.graphics.Typeface.create(serif, android.graphics.Typeface.BOLD) : serif);
-                    t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * (head ? 14 : 12)); t.setLineSpacing(0, 1.15f);
-                    t.setGravity(head ? android.view.Gravity.CENTER : android.view.Gravity.START);
-                    if (!head) t.setJustificationMode(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD);
-                    t.setPadding(0, 0, 0, (int) (pt * 8));
-                    t.setOnClickListener(v -> editParagraph(a, b, i, pg, t));
-                    pg.addView(t);
+                    if (para.trim().isEmpty()) continue;
+                    pg.addView(paragraphView(a, b, i, pg, para.trim(), serif, pt, bar[0]));
                 }
                 TextView n = new TextView(a); n.setText(String.valueOf(i + 1)); n.setTextColor(0xFF888888); n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
                 n.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1)); n.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL); pg.addView(n);
                 android.widget.FrameLayout holder = new android.widget.FrameLayout(a);
                 android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, -2); lp.bottomMargin = StudioUi.dp(a, 14);
                 holder.addView(pg, lp);
+                built.put(i, holder);
                 return holder;
             }
         });
         if (done.length() == 0) { TextView e = new TextView(a); e.setText("Todavía no hay páginas traducidas."); e.setTextColor(0xFFDDDDDD); e.setPadding(StudioUi.dp(a, 20), StudioUi.dp(a, 20), 0, 0); root.addView(e); }
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         ReaderScroller.attach(a, frame, list, done.length());
+        bar[0] = new InlineBar(a, frame, new InlineBar.Finder() {
+            public int count(String q) { return b.countPlain(q); }
+            public void go(String q, int dir) {
+                int from = list.getFirstVisiblePosition(), n = done.length();
+                for (int k = 1; k <= n; k++) {
+                    int pgi = ((from + dir * k) % n + n) % n;
+                    if (done.optString(pgi).toLowerCase().contains(q.toLowerCase())) { list.setSelection(pgi); box.setText(String.valueOf(pgi + 1)); return; }
+                }
+                toast(a, "No aparece en el libro.");
+            }
+            public int replaceAll(String q, String with) {
+                try { int r = b.replacePlain(q, with); built.clear(); list.invalidateViews(); return r; } catch (Exception x) { return 0; }
+            }
+        });
+        d.setOnDismissListener(x -> { if (bar[0].editing()) bar[0].done(); });
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             public void onScrollStateChanged(android.widget.AbsListView v, int st) { }
             public void onScroll(android.widget.AbsListView v, int first, int count, int total) {
@@ -250,10 +264,13 @@ final class TranslateSheet {
         redo.setOnClickListener(v -> redoAsk(a, b, d, done.length()));
         root.setOnApplyWindowInsetsListener((v, in) -> {
             android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            int ime = in.getInsets(android.view.WindowInsets.Type.ime()).bottom;
             bar.setPadding(StudioUi.dp(a, 12), bars.top + StudioUi.dp(a, 6), StudioUi.dp(a, 12), StudioUi.dp(a, 6));
-            v.setPadding(0, 0, 0, bars.bottom);
+            // Keyboard open: the pages end above it and above the floating bar.
+            v.setPadding(0, 0, 0, Math.max(bars.bottom, ime) + (ime > 0 ? StudioUi.dp(a, 110) : 0));
             return in;
         });
+        d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         d.setContentView(frame); d.show();
     }
 
@@ -309,6 +326,71 @@ final class TranslateSheet {
      * A word or short phrase changed in a paragraph ("sacerdotes" → "Cohanim"): offered for the whole book, and kept
      * so the pages still to be translated come out the same way.
      */
+    /** **bold** and *italic* shown for real (the marks hidden). */
+    static CharSequence rich(String t) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        for (WordText.Piece p : WordText.pieces(t)) {
+            int st = sb.length(); sb.append(p.text);
+            int f = (p.bold ? android.graphics.Typeface.BOLD : 0) | (p.italic ? android.graphics.Typeface.ITALIC : 0);
+            if (f != 0) sb.setSpan(new android.text.style.StyleSpan(f), st, sb.length(), 0);
+        }
+        return sb;
+    }
+
+    /** How a paragraph looks on the page (heading, alignment, direction), for both its read and edit forms. */
+    private static void look(TextView t, String raw, android.graphics.Typeface serif, float pt) {
+        ParaFormat pf = ParaFormat.of(raw);
+        boolean head = pf.text.trim().startsWith("#");
+        t.setTextColor(0xFF111111); t.setTypeface(head ? android.graphics.Typeface.create(serif, android.graphics.Typeface.BOLD) : serif);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * (head ? 14 : 12)); t.setLineSpacing(0, 1.15f);
+        int g = pf.align == 'c' || (head && pf.align == 0) ? android.view.Gravity.CENTER_HORIZONTAL : pf.align == 'd' ? android.view.Gravity.END : android.view.Gravity.START;
+        t.setGravity(g | android.view.Gravity.TOP);
+        t.setTextDirection(pf.rtl ? android.view.View.TEXT_DIRECTION_RTL : android.view.View.TEXT_DIRECTION_FIRST_STRONG);
+        t.setJustificationMode(!head && (pf.align == 0 || pf.align == 'j') ? android.text.Layout.JUSTIFICATION_MODE_INTER_WORD : android.text.Layout.JUSTIFICATION_MODE_NONE);
+        t.setPadding(0, 0, 0, (int) (pt * 8));
+    }
+
+    /**
+     * One paragraph on the page. Tap it and it becomes editable right there (same letter, same place, a thin blue
+     * line around), with the floating bar below; "Listo" or tapping another paragraph saves the page.
+     */
+    static android.view.View paragraphView(MainActivity a, BookTranslation b, int page, LinearLayout pg, String raw,
+                                           android.graphics.Typeface serif, float pt, InlineBar bar) {
+        TextView t = new TextView(a);
+        t.setText(rich(ParaFormat.of(raw).text.replaceAll("^#+\\s*", "")));
+        t.setTag(raw);
+        look(t, raw, serif, pt);
+        t.setOnClickListener(v -> {
+            if (bar == null) return;
+            int at = pg.indexOfChild(t); if (at < 0) return;
+            android.widget.EditText e = new android.widget.EditText(a);
+            e.setText(raw); e.setTag(raw);
+            look(e, raw, serif, pt);
+            e.setBackground(StudioUi.shape(a, 0x00000000, 0xff8ab4f8, 4));
+            e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            pg.removeViewAt(at); pg.addView(e, at, t.getLayoutParams());
+            bar.edit(e, () -> {
+                String now = e.getText().toString().trim();
+                int idx = pg.indexOfChild(e);
+                if (idx >= 0) { pg.removeViewAt(idx); if (!now.isEmpty()) pg.addView(paragraphView(a, b, page, pg, now, serif, pt, bar), idx); }
+                if (now.equals(raw)) return;
+                StringBuilder text = new StringBuilder();
+                for (int k = 0; k < pg.getChildCount(); k++) {
+                    Object tag = pg.getChildAt(k).getTag();
+                    if (!(tag instanceof String)) continue;
+                    if (text.length() > 0) text.append("\n\n");
+                    text.append((String) tag);
+                }
+                try { b.setPage(page, text.toString()); } catch (Exception x) { toast(a, "No se pudo guardar: " + x.getMessage()); return; }
+                BookTranslation.learnCorrection(a, ParaFormat.of(raw).text, ParaFormat.of(now).text);
+                toast(a, "Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ").");
+                offerEverywhere(a, b, raw, now);
+            });
+            e.setSelection(e.length());
+        });
+        return t;
+    }
+
     /** Shown above the reader (a.note sits behind the full-screen window). */
     static void toast(MainActivity a, String t) { android.widget.Toast.makeText(a, t, android.widget.Toast.LENGTH_LONG).show(); }
 

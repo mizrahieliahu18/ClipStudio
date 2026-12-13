@@ -30,6 +30,12 @@ final class DocPages {
 
     /** Tapping a red paragraph: its line number in the document text. */
     interface RedTap { void tapped(int line); }
+    /** A paragraph tapped to edit it in place: its body line, its page (holder) and where and how it is drawn there. */
+    interface ParaTap { void tapped(int line, android.widget.FrameLayout holder, RectF where, float textPx, Typeface face, int gravity, boolean justify, boolean rtl, float lineH); }
+    /** Whether this page view shows that body line. */
+    static boolean pageShows(View v, int line) { return v instanceof PageView && ((PageView) v).shows(line); }
+    /** Set by the screen that edits in place (the class Word); null = read only. */
+    static ParaTap onPara;
 
     /** One paragraph style, in twips (1/20 pt) and Word half-points. */
     private static final class Style {
@@ -42,7 +48,7 @@ final class DocPages {
 
     /** A paragraph placed on a page: which lines of its layout, where. */
     private static final class Placed { Para p; int from, to; float x, y; }
-    private static final class Para { StaticLayout layout; Style style; int bodyLine = -1; boolean red, keepNext; float lineH; }
+    private static final class Para { StaticLayout layout; Style style; int bodyLine = -1; boolean red, keepNext; float lineH; float textPx; Typeface face; boolean rtl; }
     private static final class Page { final List<Placed> items = new ArrayList<>(); }
 
     /** Builds the pages into {@code box} (one view per page) and returns how many there are. */
@@ -167,7 +173,11 @@ final class DocPages {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, Math.round(pageHpx));
             lp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
             lp.bottomMargin = StudioUi.dp(c, 14);
-            box.addView(v, lp);
+            // Each page in a holder, so a paragraph can be edited right on top of where it is drawn.
+            android.widget.FrameLayout holder = new android.widget.FrameLayout(c);
+            holder.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            holder.setTag(v);
+            box.addView(holder, lp);
         }
         return total;
     }
@@ -207,6 +217,7 @@ final class DocPages {
         if (st.justify) lb.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
         if (pf.rtl) lb.setTextDirection(android.text.TextDirectionHeuristics.RTL);
         Para p = new Para();
+        p.textPx = paint.getTextSize(); p.face = paint.getTypeface(); p.rtl = pf.rtl;
         p.layout = lb.build();
         p.style = st;
         p.red = red;
@@ -278,11 +289,29 @@ final class DocPages {
             }
         }
 
+        private float downX, downY;
+        private final ParaTap para = onPara;
+        /** The body lines this page shows (for search: which page has a line). */
+        boolean shows(int line) { for (Placed pl : page.items) if (pl.p.bodyLine == line) return true; return false; }
+
         @Override public boolean onTouchEvent(MotionEvent e) {
-            if (onRed == null || redAreas.isEmpty()) return false;
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) return true;
-            if (e.getActionMasked() == MotionEvent.ACTION_UP)
-                for (Object[] a : redAreas) if (((RectF) a[0]).contains(e.getX(), e.getY())) { StudioUi.haptic(this, false); onRed.tapped((Integer) a[1]); return true; }
+            boolean paras = para != null;
+            if ((onRed == null || redAreas.isEmpty()) && !paras) return false;
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { downX = e.getX(); downY = e.getY(); return true; }
+            if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                if (Math.hypot(e.getX() - downX, e.getY() - downY) > StudioUi.dp(getContext(), 12)) return false;
+                if (onRed != null) for (Object[] a : redAreas) if (((RectF) a[0]).contains(e.getX(), e.getY())) { StudioUi.haptic(this, false); onRed.tapped((Integer) a[1]); return true; }
+                if (paras) for (Placed pl : page.items) {
+                    if (pl.p.bodyLine < 0) continue;
+                    RectF r = new RectF(pl.x * s, pl.y * s, pl.x * s + pl.p.layout.getWidth(), (pl.y + pl.p.lineH * (pl.to - pl.from)) * s);
+                    if (!r.contains(e.getX(), e.getY())) continue;
+                    Layout.Alignment al = pl.p.style.align;
+                    int g = al == Layout.Alignment.ALIGN_CENTER ? android.view.Gravity.CENTER_HORIZONTAL : al == Layout.Alignment.ALIGN_OPPOSITE ? android.view.Gravity.END : android.view.Gravity.START;
+                    if (getParent() instanceof android.widget.FrameLayout)
+                        para.tapped(pl.p.bodyLine, (android.widget.FrameLayout) getParent(), r, pl.p.textPx, pl.p.face, g, pl.p.style.justify, pl.p.rtl, pl.p.lineH * s);
+                    return true;
+                }
+            }
             return false;
         }
     }
