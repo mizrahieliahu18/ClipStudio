@@ -75,6 +75,25 @@ final class BookTranslation {
      * his connectors, how he cites, his spellings) and two passages of his books, a different pair each block.
      */
     static String styleFor(Context c, int block) { return styleFor(c, block, ""); }
+    /** Which model translated page {@code i} (0-based): "pro", "flash"…, shown in the reader. */
+    private void markModel(int i) throws Exception {
+        String m = GeminiWriter.BEST_USED.get();
+        if (m == null) return;
+        JSONObject k = state.optJSONObject("models"); if (k == null) { k = new JSONObject(); state.put("models", k); }
+        k.put(String.valueOf(i), m);
+    }
+    /** The model of a page, short: "Pro", "Flash", "Flash-Lite", or "" when not known (translated before this was kept). */
+    synchronized String modelOf(int i) {
+        JSONObject k = state.optJSONObject("models"); String m = k == null ? "" : k.optString(String.valueOf(i));
+        return m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
+    }
+    /** Pages not translated by Pro (or not known): to translate them again. 1-based. */
+    synchronized java.util.List<Integer> notPro() {
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        JSONArray done = state.optJSONArray("done");
+        for (int i = 0; done != null && i < done.length(); i++) if (!"Pro".equals(modelOf(i))) out.add(i + 1);
+        return out;
+    }
     /** When Google gives the free Gemini back: midnight in California (2:00 in Mexico), plus 5 minutes. */
     static long nextGeminiDay() {
         java.util.Calendar k = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Los_Angeles"));
@@ -440,6 +459,12 @@ final class BookTranslation {
 
     /** Translates the pages still missing. Stops cleanly when paused; what was translated stays. */
     void run(Context c, String rules, YouTubeEngine.Status status) throws Exception {
+        // Only Gemini Pro translates books: Flash and Flash-Lite came out word for word. When Pro runs out for the
+        // day, the book waits for it (2:05) instead of going on worse.
+        GeminiWriter.ONLY.set(new String[]{GeminiWriter.BEST[0]});
+        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); }
+    }
+    private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(c);
         if (key.isEmpty()) throw new IOException("Para traducir, pon tu clave de Gemini en Ajustes.");
         String style = WritingStyle.editorialHints(c);
@@ -473,7 +498,7 @@ final class BookTranslation {
             String[] one = GeminiWriter.pagesOf(split[0], 1);
             String page = replaced(polish(EditorialProtocol.typography((one == null ? split[0] : one[0]).trim())));
             mergeGlossary(glossary, split[1]);
-            if (!page.isEmpty()) synchronized (this) { done.put(i, page); }
+            if (!page.isEmpty()) synchronized (this) { done.put(i, page); markModel(i); }
             String problem = check(pages.getString(i), page);
             if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
             queue.remove(0); save();
@@ -534,6 +559,7 @@ final class BookTranslation {
                 synchronized (this) {
                     if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
                     done.put(page);
+                    markModel(i);
                 }
             }
             save();

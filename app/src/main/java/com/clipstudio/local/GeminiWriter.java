@@ -241,12 +241,17 @@ final class GeminiWriter {
     /** The strongest model the free key allows first; a model out of its day's allowance is skipped until tomorrow. */
     static final String[] BEST = {"gemini-pro-latest", "gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"};
     private static final java.util.Map<String, Long> SPENT = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Books: only these models (set on the translating thread). Pro only: the smaller ones translate word for word. */
+    static final ThreadLocal<String[]> ONLY = new ThreadLocal<>();
+    /** The model that wrote the last answer on this thread (for the book: which model translated each page). */
+    static final ThreadLocal<String> BEST_USED = new ThreadLocal<>();
     private static String generateBest(String key, String prompt) throws Exception {
         Exception last = null;
-        for (String model : BEST) {
+        String[] models = ONLY.get() != null ? ONLY.get() : BEST;
+        for (String model : models) {
             Long until = SPENT.get(model);
-            if (until != null && until > System.currentTimeMillis()) continue;
-            try { String r = call(key, model, prompt); Usage.count(model); return r; }
+            if (models.length > 1 && until != null && until > System.currentTimeMillis()) continue;
+            try { String r = call(key, model, prompt); Usage.count(model); BEST_USED.set(model); return r; }
             catch (Retry e) {
                 last = e;
                 // The stronger model out of use for a while: skip it for an hour instead of asking each block.

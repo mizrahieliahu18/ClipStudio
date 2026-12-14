@@ -239,7 +239,8 @@ final class TranslateSheet {
                         if (at >= 0) { hitView[0] = (TextView) c; hitOff[0] = at; }
                     }
                 }
-                TextView n = new TextView(a); n.setText(String.valueOf(i + 1)); n.setTextColor(0xFF888888); n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
+                String model = b.modelOf(i);
+                TextView n = new TextView(a); n.setText((i + 1) + (model.isEmpty() ? "" : "  ·  " + model)); n.setTextColor(0xFF888888); n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
                 n.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1)); n.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL); pg.addView(n);
                 android.widget.FrameLayout holder = new android.widget.FrameLayout(a);
                 android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, -2); lp.bottomMargin = StudioUi.dp(a, 14);
@@ -346,7 +347,14 @@ final class TranslateSheet {
 
     /** "Rehacer": the whole book, or some pages: a range (10-30) or a list (5, 20, 54). */
     static void redoAsk(MainActivity a, BookTranslation b, android.app.Dialog reader, int total) {
-        new Sheet(a).setTitle("Volver a traducir").setItems(new CharSequence[]{"Todo el libro", "Algunas páginas"}, (x, w) -> {
+        java.util.List<Integer> weak = b.notPro();
+        new Sheet(a).setTitle("Volver a traducir").setItems(new CharSequence[]{"Todo el libro", "Algunas páginas", "Las que no salieron con Pro o son de antes (" + weak.size() + ")"}, (x, w) -> {
+            if (w == 2) {
+                if (weak.isEmpty()) { a.note("Todas las páginas salieron con Pro."); return; }
+                try { b.queueRedo(weak); reader.dismiss(); start(a, b); a.note("Retraduciendo " + weak.size() + " páginas con Pro."); }
+                catch (Exception x2) { a.note(x2.getMessage()); }
+                return;
+            }
             if (w == 0) {
                 Popup.show(a, false, "Volver a traducir todo", "Se traducen otra vez las " + total + " páginas, con el glosario nuevo.", "Retraducir",
                         () -> { try { b.redoFrom(1); reader.dismiss(); start(a, b); } catch (Exception e) { a.note(e.getMessage()); } }, "Cancelar", null);
