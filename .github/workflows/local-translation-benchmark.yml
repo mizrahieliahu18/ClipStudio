@@ -50,7 +50,7 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:8080/health
-          python3 tests/local_translation_benchmark.py --model "$MODEL" --out results
+          python3 tests/local_translation_benchmark.py --model "$MODEL" --out results --suite transfer --modes compact,targeted
       - uses: actions/upload-artifact@v4
         if: always()
         with:
