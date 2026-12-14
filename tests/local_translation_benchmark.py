@@ -23,6 +23,31 @@ GUIDANCE = """Write natural, clear, warm Mexican/Latin American editorial Spanis
 def prompt(he, mode):
     if mode == "baseline":
         return "Translate the following Hebrew text into Spanish. Output only the translation:\n"+he
+    if mode in ("compact", "targeted"):
+        rules = "Translate the Hebrew/Aramaic text into natural editorial Spanish. Preserve every idea, speaker, number, negation and paragraph. Output only the translation."
+        if mode == "targeted":
+            glossary = [
+                ("פטור מן החיוב", "exento de la obligación, no de un impuesto"),
+                ("חייב", "obligado, sin inventar qué debe pagar"),
+                ("לא שמיע ליה", "no lo oyó"),
+                ("דשמיע ליה", "que sí lo oyó"),
+                ("נפקא מינה", "diferencia práctica"),
+                ("האי גוונא", "este caso"),
+                ("עלה בדעתו", "se le ocurrió"),
+                ("נתיישבה דעתו", "recuperó la tranquilidad"),
+                ("הכיר טובה", "expresó su gratitud"),
+                ("הולך בדרך יחידי", "quien camina solo"),
+                ("במשנה", "en la Mishná"),
+                ("אבות", "Abot"),
+                ("רבו", "su Rab"),
+                ("הרב", "el Rab"),
+                ("בשעה שמונה", "a las ocho"),
+                ("השעה עשר", "las diez"),
+            ]
+            relevant = [(a,b) for a,b in glossary if a in he]
+            if relevant:
+                rules += "\nReference the following context-specific translations:\n"+"\n".join(a+" = "+b for a,b in relevant)
+        return rules+"\n\n"+he
     return "[Source Text]\n"+he+"\n[Translation Tasks]\n1. "+GUIDANCE+"\n2. Translate the [Source Text] into Spanish."
 def request(port, p):
     body=json.dumps({"messages":[{"role":"user","content":p}],"temperature":0.7,"top_p":0.6,"top_k":20,"repeat_penalty":1.05,"seed":7,"max_tokens":512,"stream":False}).encode()
@@ -36,17 +61,22 @@ def checks(text, finish, he):
     return {"nonempty":bool(text.strip()),"not_length_truncated":finish=="stop",
             "no_hebrew":not bool(re.search(r"[\u0590-\u05ff]",text)),
             "numbers_preserved":all(re.search(r"\b"+n+r"\b",text) for n in re.findall(r"\d+",he)),
-            "paragraph_count":len(re.split(r"\n\s*\n",text.strip()))==len(re.split(r"\n\s*\n",he.strip()))}
+            "paragraph_count":len(re.split(r"\n\s*\n",text.strip()))==len(re.split(r"\n\s*\n",he.strip())),
+            "no_instruction_echo":not bool(re.search(r"Hashem,\s*Torá,\s*Rab|Hashem,\s*Rab,\s*Pasuk|Output only the translation",text,re.I)),
+            "no_invented_tax":not ("פטור מן החיוב" in he and re.search(r"\b(impuesto|tributo|pagarlo)\b",text,re.I))}
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--port",type=int,default=8080)
     ap.add_argument("--model",required=True)
     ap.add_argument("--out",type=pathlib.Path,required=True)
+    ap.add_argument("--modes",default="compact,targeted")
     a=ap.parse_args()
+    modes=a.modes.split(",")
+    assert all(m in ("baseline","editorial","compact","targeted") for m in modes)
     a.out.mkdir(parents=True,exist_ok=True)
     results=[]
     for ident,he,criteria in CASES:
-        for mode in ("baseline","editorial"):
+        for mode in modes:
             record={"id":ident,"mode":mode,"he":he,"review_criteria":criteria}
             try:
                 out,finish,usage,elapsed=request(a.port,prompt(he,mode))
