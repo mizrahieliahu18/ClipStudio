@@ -189,12 +189,12 @@ final class GeminiWriter {
                 + "Nombres en fonética: Moshé, Aharón, Yaakob, Itzjak, Rabí Israel Salanter, el Netziv, el Jatam Sofer, Raba. Nunca \"Dios\": Hashem. Toda pregunta con ¿ y toda exclamación con ¡ al inicio. "
                 + "Los corchetes [ ] son SOLO para fuentes; una aclaración o relato entre paréntesis del original va entre paréntesis o integrada en la frase. Folios sin coma: [Zohar, Bamidbar 219B]. Lugares: Yerushalaim, Yam Suf, Mitzráyim. \"Dios\" solo dentro de un Pasuk que dice \"Hashem tu Dios\"; expresiones como \"Dios nos libre\" van como \"Hashem nos libre\". TONO Y ENLACES: aplica la reconstrucción editorial anterior también dentro de una misma frase. No impongas conectores, sinónimos ni adornos por sistema. CONSERVA LA ESTRUCTURA: cada subtítulo del original se TRADUCE al español y sale solo en su línea con ## delante (jamás dejes una línea en hebreo) (nunca lo conviertas en una oración del texto), mismos párrafos y mismo orden. Las citas de Pesukim dentro del Midrash llevan su fuente si el original la da. Subtítulos del original solos en su línea con ## delante. Comillas dobles rectas. Sin punto y coma, guiones ni rayas.\n"
                 + (examples == null || examples.trim().isEmpty() ? "" : "\n" + examples.trim() + "\n")
-                + "\nGlosario del libro (para traducir igual los mismos términos; si una entrada es transliteración literal, tradúcela mejor):\n" + (glossary == null ? "" : glossary)
+                + "\nGlosario del libro (coherencia de términos técnicos y nombres, no sustitución mecánica de frases; decide por significado):\n" + BookContextGlossary.withoutFixedDiscourse(glossary)
                 + "\nDiccionario del lector (grafías):\n" + (dictionary == null ? "" : dictionary)
                 + "\nPreferencias de estilo: " + (style == null ? "" : style)
                 + (before == null || before.isEmpty() ? "" : "\nCómo termina la página anterior (para enlazar, no lo repitas):\n" + before)
                 + "\n\nFORMATO DE RESPUESTA: cada página empieza con su marca exacta (=== PÁGINA 1 ===, === PÁGINA 2 ===...) y respeta dónde termina cada página del original. "
-                + "Al final, una línea que empiece con GLOSARIO: con los términos importantes y cómo los tradujiste, así: término hebreo = traducción; término hebreo = traducción"
+                + "Al final, una línea que empiece con GLOSARIO: solo nombres y términos técnicos que necesiten coherencia; no incluyas conectores, preguntas, verbos comunes ni frases de transición. Formato: término hebreo = traducción; término hebreo = traducción"
                 + (own ? "\nSigue además tus instrucciones de sistema; la marca de página y la línea GLOSARIO: son la única excepción a \"solo el texto final\"." : "")
                 + "\n\nPÁGINAS EN HEBREO:\n" + he;
         if (own) SYSTEM.set(mine.trim());
