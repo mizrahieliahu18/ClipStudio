@@ -1,0 +1,70 @@
+# Ejercicios didácticos sintéticos, NO citas del autor ni salidas reales de la app. No son traducciones fijas.
+# id	categoría	activadores	hebreo	calco ilustrativo	redacción natural propuesta	operación
+P01	pregunta	מהו|מהי	הדבר הזה נזכר בתורה. מהו הדבר הזה?	Esto se menciona en la Torá. ¿Qué es esta cosa?	Esto se menciona en la Torá, pero ¿qué significa realmente?	Recuperar el referente sin repetir el sustantivo.
+P02	pregunta	מדוע|למה	החכם חזר על דבריו. מדוע חזר עליהם?	El sabio repitió sus palabras. ¿Por qué las repitió?	¿Por qué razón volvió el sabio a repetir sus palabras?	Integrar el antecedente sin perder la acción.
+P03	pregunta	מנין|מניין	מנין אנו יודעים זאת? שנאמר כך בפסוק.	¿De dónde sabemos esto? Que fue dicho así en el Pasuk.	¿Cómo lo sabemos? Porque así está escrito en el Pasuk.	Conectar la pregunta por la prueba con la fuente.
+P04	pregunta	יש לשאול|יש להקשות	יש לשאול מדוע לא הזכיר את הדבר בתחילה.	Hay que preguntar por qué no mencionó la cosa al principio.	Cabe preguntarse por qué no lo mencionó desde un principio.	Formular la duda sin una obligación artificial.
+P05	pregunta	צריך להבין|יש להבין	צריך להבין מה הקשר בין שני הדברים.	Se necesita entender cuál es la conexión entre las dos cosas.	Es necesario comprender qué relación existe entre ambas ideas.	Precisar la pregunta conservando su objeto.
+P06	pregunta	התשובה היא	מדוע לא הלך? התשובה היא שלא היה יכול ללכת.	¿Por qué no fue? La respuesta es que no podía ir.	¿Por qué no fue? Porque no podía hacerlo.	Resolver la pregunta sin etiqueta de respuesta.
+P07	pregunta	מה הכוונה|מה ענין|מה עניין	מה הכוונה בדברים אלו?	¿Cuál es la intención en estas palabras?	¿Qué quieren decir estas palabras?	Formular una aclaración idiomática.
+P08	pregunta	עדיין קשה|עדיין יש להבין	אך עדיין קשה מדוע עשה זאת.	Pero todavía es difícil por qué hizo esto.	Sin embargo, aún queda por explicar por qué lo hizo.	Mantener la objeción pendiente.
+C01	contraste	אבל|אך|אולם	הוא רצה ללמוד אבל לא היה לו זמן.	Él quería estudiar pero no había para él tiempo.	Quería estudiar, pero no tenía tiempo.	Resolver posesión y contraste en español.
+C02	contraste	אף על פי	אף על פי שהיה עייף המשיך ללמוד.	A pesar de que estaba cansado continuó estudiando.	Aunque estaba cansado, siguió estudiando.	Integrar concesión con la acción principal.
+C03	contraste	ואילו	זה חזר לביתו ואילו חברו נשאר שם.	Este volvió a su casa y en cambio su compañero quedó ahí.	Mientras que uno regresó a casa, su compañero permaneció ahí.	Distinguir sujetos y construir contraste.
+C04	contraste	אלא	לא מפני הפחד עשה זאת אלא מפני האהבה.	No por causa del miedo hizo esto sino por causa del amor.	No lo hizo por miedo, sino por amor.	Conservar la oposición sin repetir perífrasis.
+C05	contraste	לכאורה	לכאורה הדבר פשוט אבל יש בו קושי.	Aparentemente la cosa es simple. Pero hay en ella dificultad.	A primera vista parece sencillo, aunque presenta una dificultad.	Integrar apariencia y objeción.
+C06	contraste	לא זו בלבד|לא רק	לא רק שלמד בעצמו אלא גם לימד אחרים.	No solo que estudió él mismo sino también enseñó a otros.	No solo estudió, sino que también enseñó a otros.	Completar la correlación sin calcar partículas.
+C07	contraste	מצד אחד|מצד שני	מצד אחד הוא רצה להישאר ומצד שני היה עליו לצאת.	De un lado quería quedarse y del segundo lado tenía sobre él salir.	Por un lado, quería quedarse, pero por otro, tenía que salir.	Conservar ambas perspectivas.
+C08	contraste	עם זאת|יחד עם זאת	הוא עסק במלאכתו ועם זאת מצא זמן ללמוד.	Se ocupaba de su trabajo y junto con eso encontró tiempo para estudiar.	A pesar de sus ocupaciones, encontró tiempo para estudiar.	Integrar contraste sin añadir dificultad ajena.
+A01	causa	מפני ש|משום ש	הוא לא יצא מפני שהיה חולה.	Él no salió por causa que estaba enfermo.	No salió porque estaba enfermo.	Expresar directamente la causa.
+A02	causa	כיון ש|מכיוון ש|מכיון ש	כיון שלא היה לו ספר ביקש ספר מחברו.	Siendo que no había para él libro pidió un libro de su compañero.	Como no tenía un libro, se lo pidió a su compañero.	Integrar causa y recuperar el objeto.
+A03	causa	שהרי	אין לו צורך לחזור שהרי שמע את הדברים.	No tiene necesidad de volver, pues ya que escuchó las cosas.	No necesita volver, pues ya escuchó lo que se dijo.	Eliminar duplicación causal.
+A04	causa	בגלל|עקב	בגלל הרעש לא הצליח להתרכז.	Por causa del ruido no tuvo éxito en concentrarse.	El ruido no le permitió concentrarse.	Expresar impedimento con verbo natural.
+A05	causa	כדי|על מנת	הקדים לבוא כדי שיוכל ללמוד.	Adelantó en venir para que pueda estudiar.	Llegó temprano para poder estudiar.	Distinguir finalidad de causa.
+D01	condición	אם	אם יקרא את הדברים יבין את הכוונה.	Si leerá las cosas entenderá la intención.	Si lee el texto, comprenderá su significado.	Usar tiempos españoles de condición.
+D02	condición	אילו|לו	אילו היה יודע לא היה עושה כך.	Si sabía no hacía así.	Si lo hubiera sabido, no habría actuado de esa manera.	Conservar el carácter contrafáctico.
+D03	condición	לולא|אלמלא	לולא עזר לו חברו לא היה מצליח.	Si no que su compañero le ayudó no tendría éxito.	De no haber sido por la ayuda de su compañero, no lo habría logrado.	Conservar la hipótesis negativa.
+D04	condición	כל עוד	כל עוד הוא נמצא כאן יכול הוא ללמוד.	Todo mientras que él se encuentra aquí puede él estudiar.	Mientras permanezca ahí, puede estudiar.	Integrar duración y condición sin duplicar sujeto.
+D05	condición	ואם תאמר|ואם תאמרו	ואם תאמר שאין הדבר אפשרי הרי כבר ראינו שהוא אפשרי.	Y si dirás que la cosa no es posible he aquí que ya vimos que es posible.	Si alguien objeta que no es posible, recordemos que ya vimos que sí lo es.	Plantear y responder a la objeción.
+D06	condición	כל שכן|קל וחומר	אם כך בקטן כל שכן בגדול.	Si así en el pequeño, todo sí en el grande.	Si esto se aplica al caso menor, con mayor razón al mayor.	Conservar la inferencia sin inventar casos.
+L01	conclusión	לכן|לפיכך|על כן	הוא לא שמע את הדברים לכן שאל שוב.	Él no escuchó las cosas por lo tanto preguntó otra vez.	Como no había escuchado lo que se dijo, volvió a preguntar.	Integrar la relación causa y resultado.
+L02	conclusión	מכאן|מכאן למדנו	מכאן למדנו שצריך להקשיב היטב.	De aquí aprendimos que se necesita escuchar bien.	De ahí aprendemos la importancia de escuchar con atención.	Recoger la enseñanza conservando la necesidad.
+L03	conclusión	נמצא ש|יוצא ש	נמצא ששני הדברים קשורים זה לזה.	Se encuentra que las dos cosas están relacionadas una a la otra.	De ello se desprende que ambas ideas están relacionadas.	Reemplazar la fórmula impersonal por una inferencia.
+L04	conclusión	ממילא	אם אין לו ספר ממילא אינו יכול לקרוא בו.	Si no hay para él libro de por sí no puede leer en él.	Si no tiene el libro, tampoco puede leerlo.	Integrar la consecuencia evidente.
+L05	conclusión	לפי זה|לאור זאת	לפי זה אפשר להבין את דבריו.	Según esto se puede entender sus cosas.	A la luz de lo anterior, podemos comprender sus palabras.	Retomar el argumento sin agregar premisas.
+E01	aclaración	כלומר|דהיינו	הוא למד בלילה כלומר לאחר שכולם ישנו.	Él estudió en la noche, es decir después de que todos durmieron.	Estudió por la noche, cuando todos ya dormían.	Integrar la aclaración temporal.
+E02	aclaración	ישנה בחינה|יש בחינה	ישנה בחינה נוספת בענין זה.	Existe otra dimensión en el asunto de esto.	Hay otro aspecto de este tema que debemos considerar.	Nombrar el aspecto con claridad.
+E03	aclaración	וזהו|זהו	זהו שאמר החכם בתחילת דבריו.	Esto es lo que dijo el sabio al principio de sus cosas.	A esto se refería el sabio al comenzar su explicación.	Recuperar antecedente y función.
+E04	aclaración	הכוונה|עניינו|ענינו	הכוונה אינה למקום אלא לרעיון.	La intención no es al lugar sino a la idea.	No se refiere al lugar, sino a la idea.	Usar el régimen verbal propio del español.
+E05	aclaración	כפי שנאמר|שנאמר|ככתוב	כך אנו לומדים כפי שנאמר בפסוק.	Así nosotros aprendemos como que fue dicho en el Pasuk.	Así lo aprendemos de lo que está escrito en el Pasuk.	Presentar la fuente sin añadir referencias.
+E06	aclaración	רמז|מרמז	הדבר מרמז על ענין אחר.	La cosa insinúa sobre otro asunto.	Esto alude a otra idea.	Conservar la alusión sin convertirla en prueba.
+N01	narración	פעם|פעם אחת	פעם הגיע אדם לביתו של הרב.	Una vez llegó un hombre a la casa del Rab.	En cierta ocasión, un hombre llegó a casa del Rab.	Introducir un relato con naturalidad.
+N02	narración	אמר לו|השיב לו	אמר לו הרב שב כאן ולמד.	Dijo a él el Rab siéntate aquí y estudia.	El Rab le dijo: "Siéntate ahí y estudia".	Orden natural y diálogo directo.
+N03	narración	אחר כך|לאחר מכן	אחר כך חזר לביתו ופתח את הספר.	Después de eso regresó a su casa y abrió el libro.	Luego regresó a casa y abrió el libro.	Conservar la secuencia sin rodeos.
+N04	narración	המשיך|ממשיך	המשיך האיש לדבר ולאחר מכן יצא.	Continuó el hombre en hablar y después de eso salió.	El hombre siguió hablando y después salió.	Verbo y orden naturales.
+N05	narración	באותה שעה|באותו רגע	באותה שעה הגיע חברו וראה אותו.	En esa hora llegó su compañero y lo vio.	En ese momento llegó su compañero y lo vio.	Expresar simultaneidad sin literalismo.
+N06	narración	בסופו של דבר	בסופו של דבר מצאו את הספר.	Al final de la cosa encontraron el libro.	Finalmente encontraron el libro.	Resolver modismo narrativo.
+M01	modismo	עלה בדעתו|עלה על דעתו	עלה בדעתו לשאול את הרב.	Subió a su mente preguntar al Rab.	Se le ocurrió consultar al Rab.	Expresar pensamiento con construcción idiomática.
+M02	modismo	שם לב|נתן דעתו	הוא שם לב לדבר שלא ראה קודם.	Puso corazón a algo que no vio antes.	Advirtió algo que antes no había visto.	Traducir el acto de advertir.
+M03	modismo	מסירות נפש	הוא למד מתוך מסירות נפש.	Estudió desde la entrega del alma.	Estudió con una gran entrega.	Expresar dedicación sin introducir riesgo vital.
+M04	modismo	יצא ידי חובה|יצא ידי חובתו	הוא יצא ידי חובתו.	Salió de las manos de su obligación.	Cumplió con su obligación.	Conservar el significado halájico.
+M05	modismo	מכל מקום	מכל מקום עדיין צריך להבין זאת.	De cualquier lugar todavía se necesita entender esto.	En todo caso, aún debemos comprenderlo.	Resolver la fórmula de reserva.
+M06	modismo	עמל התורה|עמלה של תורה	הוא הקדיש את זמנו לעמל התורה.	Dedicó su tiempo al trabajo de la Torá.	Dedicó su tiempo al esfuerzo que requiere el estudio de la Torá.	Desambiguar dedicación y trabajo.
+M07	modismo	זכה ל|לזכות ל	הוא זכה ללמוד עם רבו.	Él mereció a estudiar con su Rab.	Tuvo el mérito de estudiar con su Rab.	Resolver el régimen verbal.
+M08	modismo	ישוב הדעת|יישוב הדעת	הוא קרא את הדברים בישוב הדעת.	Leyó las cosas con asentamiento de la mente.	Leyó el texto con serenidad.	Expresar el estado mental sin calcarlo.
+M09	modismo	הכרת הטוב	הוא הראה הכרת הטוב לחברו.	Mostró reconocimiento de lo bueno a su compañero.	Manifestó su gratitud a su compañero.	Expresar agradecimiento.
+M10	modismo	חשבון הנפש	על האדם לעשות חשבון הנפש.	Sobre la persona está hacer una cuenta del alma.	La persona debe examinar su propia conducta.	Expresar reflexión personal.
+M11	modismo	בין אדם למקום	יש מצוות שבין אדם למקום.	Hay Mitzvot que están entre el hombre y el lugar.	Hay Mitzvot que se refieren a la relación de la persona con Hashem.	Desambiguar la expresión rabínica.
+M12	modismo	מידות טובות|מדות טובות	יש ללמוד מידות טובות.	Hay que aprender buenas medidas.	Debemos aprender buenas cualidades personales.	Conservar el sentido ético.
+M13	modismo	כל ימי חייו	הוא עסק בתורה כל ימי חייו.	Se ocupó de la Torá todos los días de su vida.	Dedicó toda su vida al estudio de la Torá.	Resolver el alcance temporal sin redundancia.
+M14	modismo	אין אלא	אין כאן אלא שאלה אחת.	No hay aquí sino una sola pregunta.	Aquí solo se plantea una pregunta.	Conservar la restricción.
+M15	modismo	עד כדי כך	הוא היה עייף עד כדי כך שלא יכול לדבר.	Estaba cansado hasta tal punto que no pudo hablar.	Estaba tan cansado que no podía hablar.	Integrar grado y consecuencia.
+M16	modismo	נתיישבה דעתו	לאחר ששמע את הדברים נתיישבה דעתו.	Después de escuchar las cosas se asentó su mente.	Tras escuchar la explicación, recuperó la tranquilidad.	Interpretar el estado según el pasaje.
+T01	talmud	מאי טעמא	מאי טעמא? משום שכך שנינו.	¿Qué sabor? Por causa que así estudiamos.	¿Cuál es el motivo? Porque así lo hemos aprendido.	Interpretar la pregunta por el fundamento.
+T02	talmud	פשיטא	פשיטא! לא צריכא אלא למקרה אחר.	¡Simple! No se necesita sino para otro caso.	¡Eso es evidente! La enseñanza es necesaria para otro caso.	Distinguir la objeción y su resolución.
+T03	talmud	נפקא מינה	מאי נפקא מינה בין שתי הדעות?	¿Qué sale de ella entre las dos opiniones?	¿Qué diferencia práctica existe entre ambas posturas?	Conservar la relevancia práctica.
+T04	talmud	בדיעבד|לכתחילה	לכתחילה לא יעשה כך אבל בדיעבד יצא.	Desde el principio no hará así, pero después del hecho salió.	En principio no debe actuar de esa forma, pero si ya lo hizo, cumplió con su obligación.	Conservar la distinción normativa.
+T05	talmud	חייב|פטור	זה חייב וזה פטור.	Este está obligado y este liberado.	Uno está obligado, mientras que el otro está exento.	Conservar los dos sujetos y sus estados.
+T06	talmud	כולי עלמא|לכולי עלמא	בענין זה כולי עלמא מסכימים.	En este asunto todo el mundo está de acuerdo.	En este punto coinciden todas las posturas.	Limitar el consenso al debate.
+T07	talmud	איכא דאמרי|לישנא אחרינא	איכא דאמרי שכך השיב לו.	Hay los que dicen que así respondió a él.	Según otra versión, así le respondió.	Conservar la versión alternativa.
+T08	talmud	תיקו	השאלה נשארה בתיקו.	La pregunta quedó en empate.	La cuestión quedó sin resolver.	No inventar una resolución.
