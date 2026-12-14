@@ -22,7 +22,7 @@ public final class LabActivity extends Activity {
  private static final String[] MODELS={"Hy-MT3-1.8B","Hy-MT3-7B"};
  private static final String[] SHA={"bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942","e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9"};
  private static final long[] SPACE={2_000_000_000L,6_000_000_000L};
- private static final String VERSION="alignment-v2-isolated";
+ private static final String VERSION="alignment-v3-whole";
  // Original synthetic passage only. No private books, no external services.
  private static final String[] SRC={
  "אדם אחד קבע לעצמו זמן ללמוד בכל ערב. בתחילה חשב שעליו למצוא שעה פנויה בלבד, אולם לאחר כמה ימים הבין שעליו לשמור גם על ההחלטה שקיבל.",
@@ -34,16 +34,18 @@ public final class LabActivity extends Activity {
  };
  private volatile boolean stop,busy;
  private TextView status,output;
- private Button run,pause,reset,copy;
+ private Button run,pause,reset,copy,importWeights;
+ private int pendingImport=-1;
  private Spinner modelSelector;
  private PowerManager power;
  @Override public void onCreate(Bundle b){
   super.onCreate(b);power=getSystemService(PowerManager.class);
   LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(24,42,24,24);
   TextView heading=new TextView(this);heading.setText("Laboratorio de traducción local");heading.setTextSize(24);heading.setTypeface(null,Typeface.BOLD);col.addView(heading);
-  TextView desc=new TextView(this);desc.setText("Prueba CPU · 6 párrafos ficticios · traducción aislada, control de correspondencia. Descarga inicial por Wi-Fi. Al salir se pausa; solo se conservan bloques que pasan el control del ensayo.");col.addView(desc);
+  TextView desc=new TextView(this);desc.setText("Prueba CPU · seis párrafos completos en una sola solicitud, con un único modelo. Puedes importar un GGUF guardado en Descargas. Al salir se pausa.");col.addView(desc);
   modelSelector=new Spinner(this);modelSelector.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,MODELS));col.addView(modelSelector);
   run=new Button(this);run.setText("Descargar / iniciar / reanudar");col.addView(run);
+  importWeights=new Button(this);importWeights.setText("Importar modelo GGUF desde Descargas");col.addView(importWeights);
   pause=new Button(this);pause.setText("Pausar");pause.setEnabled(false);col.addView(pause);
   reset=new Button(this);reset.setText("Borrar avance de la prueba");col.addView(reset);
   copy=new Button(this);copy.setText("Copiar informe y traducción");col.addView(copy);
@@ -52,9 +54,31 @@ public final class LabActivity extends Activity {
   ScrollView scroll=new ScrollView(this);scroll.addView(col);setContentView(scroll);
   modelSelector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> a,android.view.View v,int p,long id){if(!busy)showSaved(p);}public void onNothingSelected(android.widget.AdapterView<?> a){}});
   run.setOnClickListener(v->{int m=modelSelector.getSelectedItemPosition();if(busy)return;new AlertDialog.Builder(this).setTitle(MODELS[m]).setMessage("Solo se descargan los pesos por Wi-Fi si no están verificados. Modelo pequeño: ~1.35 GB; grande: ~5.15 GB. El texto se procesa aquí, sin Gemini. Mantén abierta esta prueba inicial.").setNegativeButton("Cancelar",null).setPositiveButton("Iniciar",(d,w)->start(m)).show();});
+  importWeights.setOnClickListener(v->{if(busy)return;pendingImport=modelSelector.getSelectedItemPosition();Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");startActivityForResult(pick,71);});
   pause.setOnClickListener(v->{stop=true;status.setText("Pausando; se conserva el último bloque completo…");});
   reset.setOnClickListener(v->{if(!busy)new AlertDialog.Builder(this).setMessage("¿Borrar únicamente el avance de este modelo? Los pesos se conservan.").setNegativeButton("Cancelar",null).setPositiveButton("Borrar",(d,w)->{checkpoint(modelSelector.getSelectedItemPosition()).delete();showSaved(modelSelector.getSelectedItemPosition());}).show();});
   copy.setOnClickListener(v->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Informe local",output.getText()));Toast.makeText(this,"Informe copiado",Toast.LENGTH_SHORT).show();});
+ }
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request!=71||result!=RESULT_OK||data==null||data.getData()==null||pendingImport<0||busy)return;
+  int m=pendingImport;pendingImport=-1;Uri uri=data.getData();
+  busy=true;stop=false;modelSelector.setEnabled(false);run.setEnabled(false);reset.setEnabled(false);importWeights.setEnabled(false);pause.setEnabled(true);
+  new Thread(()->{String end="Modelo importado y verificado";File part=new File(getFilesDir(),MODELS[m]+"-Q4_K_M.gguf.import");
+   try{
+    File target=new File(getFilesDir(),MODELS[m]+"-Q4_K_M.gguf");
+    if(target.isFile()&&SHA[m].equals(sha(target))){end="Modelo ya disponible";return;}
+    if(getFilesDir().getUsableSpace()<SPACE[m])throw new IOException("Espacio insuficiente para importar");
+    say("Copiando modelo desde el archivo seleccionado…");
+    try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(part)){
+     if(in==null)throw new IOException("No se puede abrir el archivo");byte[] buf=new byte[262144];int n;long bytes=0,last=0;
+     while((n=in.read(buf))!=-1){check();out.write(buf,0,n);bytes+=n;if(bytes>SPACE[m])throw new IOException("El archivo supera el tamaño esperado");if(bytes-last>32_000_000){last=bytes;say("Importando "+bytes/1_000_000+" MB…");}}
+     out.getFD().sync();
+    }
+    say("Verificando SHA-256…");if(!SHA[m].equals(sha(part)))throw new IOException("El archivo no corresponde al modelo seleccionado");
+    if(!part.renameTo(target))throw new IOException("No se pudo guardar el modelo");
+   }catch(Exception e){end="Importación detenida: "+e.getMessage();}finally{part.delete();String msg=end;runOnUiThread(()->{busy=false;modelSelector.setEnabled(true);run.setEnabled(true);reset.setEnabled(true);importWeights.setEnabled(true);pause.setEnabled(false);status.setText(msg);});}
+  },"import-model").start();
  }
  @Override protected void onStop(){stop=true;super.onStop();}
  private AtomicFile checkpoint(int m){return new AtomicFile(new File(getFilesDir(),VERSION+"-"+MODELS[m]+".json"));}
@@ -68,10 +92,9 @@ public final class LabActivity extends Activity {
  private void showSaved(int m){try{JSONObject j=read(m);status.setText(j.getJSONArray("blocks").length()+"/"+SRC.length+" bloques guardados · "+MODELS[m]);output.setText(report(j));}catch(Exception e){status.setText("Error leyendo avance: "+e.getMessage());}}
  private String report(JSONObject j)throws Exception{
   JSONArray a=j.getJSONArray("blocks");StringBuilder t=new StringBuilder(j.getString("model")+" · CPU · "+VERSION+"\n"+a.length()+"/"+SRC.length+" bloques\n");
-  double total=0;for(int i=0;i<a.length();i++)total+=a.getJSONObject(i).getDouble("seconds");
-  t.append(String.format(Locale.US,"Tiempo medido (sin descarga): %.1f s\n",total));
-  for(int i=0;i<a.length();i++){JSONObject b=a.getJSONObject(i);t.append("\n").append(i+1).append(". ").append(b.getString("es")).append("\n[").append(b.getDouble("seconds")).append(" s; ").append(b.optInt("pssMiB")).append(" MiB PSS; térmico ").append(b.optInt("thermal")).append("; batería ").append(b.optInt("battery")).append("%; ").append(b.optString("warning")).append("]\n");}
-  JSONObject rejected=j.optJSONObject("rejected");if(rejected!=null)t.append("\nBLOQUE NO ACEPTADO ").append(rejected.optInt("index")).append(": ").append(rejected.optString("reason")).append("\n").append(rejected.optString("es")).append("\n");
+  if(j.has("seconds"))t.append(String.format(Locale.US,"Tiempo medido del grupo (sin descarga): %.1f s\n",j.getDouble("seconds"))).append("PSS al terminar: ").append(j.optInt("pssMiB")).append(" MiB; térmico ").append(j.optInt("thermal")).append("; batería ").append(j.optInt("battery")).append("%\n");
+  for(int i=0;i<a.length();i++){JSONObject b=a.getJSONObject(i);t.append("\n").append(i+1).append(". ").append(b.getString("es")).append("\n[").append(b.optString("warning")).append("]\n");}
+  JSONObject rejected=j.optJSONObject("rejected");if(rejected!=null)t.append("\nGRUPO NO ACEPTADO ").append(": ").append(rejected.optString("reason")).append("\n").append(rejected.optString("es")).append("\n");
   return t.toString();
  }
  private void say(String text){runOnUiThread(()->status.setText(text));}
@@ -95,25 +118,29 @@ public final class LabActivity extends Activity {
   }finally{h.disconnect();}
   say("Verificando SHA-256…");if(!SHA[m].equals(sha(part))){part.delete();throw new IOException("SHA-256 incorrecto: no se ejecuta");}if(!part.renameTo(f))throw new IOException("No se pudo guardar el modelo");return f;
  }
- private String prompt(int i,JSONArray blocks){
-  return "Translate the Hebrew into natural editorial Spanish. Preserve every idea, actor, negation, number, dialogue and paragraph. Use Rab for the rabbinic teacher. Output only the translation.\n\n"+SRC[i];
+ private String prompt(){
+  return "Translate the Hebrew into natural editorial Spanish. Preserve every idea, actor, negation, number, dialogue and paragraph. Use Rab for the rabbinic teacher. Output only the translation.\n\n"+String.join("\n\n",SRC);
  }
  private void start(int m){
-  if(busy)return;busy=true;stop=false;modelSelector.setEnabled(false);run.setEnabled(false);reset.setEnabled(false);pause.setEnabled(true);
+  if(busy)return;busy=true;stop=false;modelSelector.setEnabled(false);run.setEnabled(false);reset.setEnabled(false);importWeights.setEnabled(false);pause.setEnabled(true);
   new Thread(()->{String end="Prueba terminada; falta revisión editorial";try{
    JSONObject j=read(m);JSONArray blocks=j.getJSONArray("blocks");if(blocks.length()==SRC.length){end="Prueba ya completada";return;}
    File f=weights(m);int threads=Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()));
-   for(int i=blocks.length();i<SRC.length;i++){
-    check();final int index=i;long begin=SystemClock.elapsedRealtime();String input=prompt(i,blocks);say("Abriendo modelo / bloque "+(i+1)+"/"+SRC.length);
-    final long[] last={0};byte[] raw=infer(f.getAbsolutePath(),input.getBytes(StandardCharsets.UTF_8),threads,n->{long now=SystemClock.elapsedRealtime();if(now-last[0]>1500){last[0]=now;say("Bloque "+(index+1)+"/"+SRC.length+" · "+n+" tokens");}return allowed();});
-    check();String es=new String(raw,StandardCharsets.UTF_8).trim();if(es.isEmpty())throw new IOException("Respuesta vacía");
-    List<String> previous=new ArrayList<>();for(int k=0;k<blocks.length();k++)previous.add(blocks.getJSONObject(k).getString("es"));
-    String issue=LabAlignment.issue(i,es,previous);
-    if(!issue.isEmpty()){j.put("rejected",new JSONObject().put("index",i+1).put("reason",issue).put("es",es).put("seconds",(SystemClock.elapsedRealtime()-begin)/1000.0));save(m,j);throw new IOException(issue+"; no se acepta el bloque");}
-    j.remove("rejected");
-    JSONObject result=new JSONObject().put("es",es).put("seconds",(SystemClock.elapsedRealtime()-begin)/1000.0).put("pssMiB",Debug.getPss()/1024).put("thermal",power.getCurrentThermalStatus()).put("battery",getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)).put("warning",LabAlignment.warning(es));
-    blocks.put(result);save(m,j);String rendered=report(j);runOnUiThread(()->output.setText(rendered));
+   check();long begin=SystemClock.elapsedRealtime();say("Traduciendo los seis párrafos juntos…");
+   final long[] last={0};byte[] raw=infer(f.getAbsolutePath(),prompt().getBytes(StandardCharsets.UTF_8),threads,n->{long now=SystemClock.elapsedRealtime();if(now-last[0]>1500){last[0]=now;say("Texto completo · "+n+" tokens");}return allowed();});
+   check();String es=new String(raw,StandardCharsets.UTF_8).trim();
+   double seconds=(SystemClock.elapsedRealtime()-begin)/1000.0;
+   String[] translated=es.split("\\n\\s*\\n");String issue="";
+   if(translated.length!=SRC.length)issue="Se esperaban "+SRC.length+" párrafos; llegaron "+translated.length;
+   List<String> prev=new ArrayList<>();JSONArray accepted=new JSONArray();
+   if(issue.isEmpty())for(int i=0;i<translated.length;i++){
+    String paragraph=translated[i].trim();issue=LabAlignment.issue(i,paragraph,prev);
+    if(!issue.isEmpty()){issue="Párrafo "+(i+1)+": "+issue;break;}
+    prev.add(paragraph);accepted.put(new JSONObject().put("es",paragraph).put("warning",LabAlignment.warning(paragraph)));
    }
-  }catch(Throwable e){end=stop?"Pausado; avance guardado":"Prueba detenida: "+String.valueOf(e.getMessage());}finally{release();String msg=end;runOnUiThread(()->{busy=false;modelSelector.setEnabled(true);run.setEnabled(true);reset.setEnabled(true);pause.setEnabled(false);showSaved(m);status.setText(msg+" · "+MODELS[m]);});}},"local-lab").start();
+   j.put("seconds",seconds).put("pssMiB",Debug.getPss()/1024).put("thermal",power.getCurrentThermalStatus()).put("battery",getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
+   if(!issue.isEmpty()){j.put("rejected",new JSONObject().put("index",0).put("reason",issue).put("es",es));save(m,j);throw new IOException(issue+"; grupo no aceptado");}
+   j.remove("rejected");j.put("blocks",accepted);save(m,j);String rendered=report(j);runOnUiThread(()->output.setText(rendered));
+  }catch(Throwable e){end=stop?"Pausado; avance guardado":"Prueba detenida: "+String.valueOf(e.getMessage());}finally{release();String msg=end;runOnUiThread(()->{busy=false;modelSelector.setEnabled(true);run.setEnabled(true);reset.setEnabled(true);importWeights.setEnabled(true);pause.setEnabled(false);showSaved(m);status.setText(msg+" · "+MODELS[m]);});}},"local-lab").start();
  }
 }
