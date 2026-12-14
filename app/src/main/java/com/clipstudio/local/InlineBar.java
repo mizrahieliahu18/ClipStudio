@@ -65,7 +65,7 @@ final class InlineBar {
     private final List<Step> undo = new ArrayList<>(), redo = new ArrayList<>();
     private final List<Object> docUndo = new ArrayList<>(), docRedo = new ArrayList<>();
     private String last = "";
-    private boolean quiet;
+    private boolean quiet, pinned;
     private final EditText query;
     private final TextView found;
     private final ImageView boldB, italicB;
@@ -192,8 +192,14 @@ final class InlineBar {
      * {@code shown} the alignment it has on the page now ('i', 'c', 'd', 'j'). {@code done} gets the paragraph back
      * with its marks, as the user left it.
      */
-    void edit(EditText e, String raw, char shown, Consumer<String> done) {
+    void edit(EditText e, String raw, char shown, Consumer<String> done) { edit(e, raw, shown, done, false); }
+    /**
+     * {@code pinned}: the box sits fixed on top of the pages (the book): instead of scrolling the pages, it grows down
+     * to the format strip and then scrolls inside itself, so the cursor is always in sight.
+     */
+    void edit(EditText e, String raw, char shown, Consumer<String> done, boolean pinned) {
         if (current != null && current != e) finish();
+        this.pinned = pinned;
         if (!on) start();
         original = raw;
         ParaFormat pf = ParaFormat.of(raw);
@@ -351,7 +357,9 @@ final class InlineBar {
         int g = align == 'c' ? Gravity.CENTER_HORIZONTAL : align == 'd' ? Gravity.END : Gravity.START;
         e.setGravity(g | Gravity.TOP);
         e.setJustificationMode(align == 'j' ? Layout.JUSTIFICATION_MODE_INTER_WORD : Layout.JUSTIFICATION_MODE_NONE);
-        e.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_FIRST_STRONG);
+        // Left to right unless the paragraph is marked right-to-left: guessing from the first letter turned a
+        // paragraph that starts with Hebrew around, and then delete took the letter on the other side of the cursor.
+        e.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
         states();
     }
 
@@ -420,6 +428,13 @@ final class InlineBar {
         if (top.getPaddingTop() != pad) top.setPadding(0, pad, 0, 0);
         float want = -Math.max(0, ime);
         if (strip.getTranslationY() != want) strip.setTranslationY(want);
+        // A pinned box ends just above the format strip and scrolls inside itself.
+        if (pinned && current != null) {
+            int[] es = new int[2], w = new int[2]; current.getLocationOnScreen(es); host.getLocationOnScreen(w);
+            int limit = w[1] + host.getHeight() - Math.max(0, ime) - (strip.getVisibility() == View.VISIBLE ? strip.getHeight() : 0) - StudioUi.dp(a, 8);
+            int max = Math.max(StudioUi.dp(a, 80), limit - es[1]);
+            if (current.getMaxHeight() != max) current.setMaxHeight(max);
+        }
     }
     private void tellHeight() {
         if (onHeight != null) onHeight.accept(strip.getVisibility() == View.VISIBLE ? strip.getHeight() + StudioUi.dp(a, 16) : 0);
@@ -428,7 +443,7 @@ final class InlineBar {
     /** The line with the cursor stays in sight while typing: above the format strip and below the top bar. */
     private void keepCaretVisible() {
         EditText e = current;
-        if (e == null || scrollBy == null || strip.getVisibility() != View.VISIBLE) return;
+        if (e == null || pinned || scrollBy == null || strip.getVisibility() != View.VISIBLE) return;
         Layout l = e.getLayout(); if (l == null) return;
         int off = Math.max(0, e.getSelectionEnd());
         int ln = l.getLineForOffset(Math.min(off, e.length()));

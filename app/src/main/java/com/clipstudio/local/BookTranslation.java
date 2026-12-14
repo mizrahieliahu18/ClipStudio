@@ -54,6 +54,7 @@ final class BookTranslation {
         JSONObject s = new JSONObject().put("title", title).put("created", System.currentTimeMillis())
                 .put("pages", pages).put("done", new JSONArray()).put("glossary", new JSONObject()).put("flags", new JSONArray());
         BookTranslation b = new BookTranslation(folder, s);
+        synchronized (OPEN) { OPEN.put(folder.getAbsolutePath(), b); }
         b.save();
         return b;
     }
@@ -351,9 +352,21 @@ final class BookTranslation {
     }
     synchronized void setPage(int index, String text) throws Exception { state.getJSONArray("done").put(index, text); save(); }
 
+    /**
+     * One book = one copy in memory, shared by the translation running in the background and the reader. (With two
+     * copies, the translation saving its next pages wrote over the corrections and "Reemplazar todo" done in the reader.)
+     */
+    private static final java.util.Map<String, BookTranslation> OPEN = new java.util.HashMap<>();
     static BookTranslation open(File folder) throws Exception {
-        AtomicFile f = new AtomicFile(new File(folder, "book.json"));
-        return new BookTranslation(folder, new JSONObject(new String(f.readFully(), StandardCharsets.UTF_8)));
+        String k = folder.getAbsolutePath();
+        synchronized (OPEN) {
+            BookTranslation b = OPEN.get(k);
+            if (b != null && new File(folder, "book.json").exists()) return b;
+            AtomicFile f = new AtomicFile(new File(folder, "book.json"));
+            b = new BookTranslation(folder, new JSONObject(new String(f.readFully(), StandardCharsets.UTF_8)));
+            OPEN.put(k, b);
+            return b;
+        }
     }
 
     static List<BookTranslation> all(Context c) {
@@ -411,7 +424,7 @@ final class BookTranslation {
             String[] one = GeminiWriter.pagesOf(split[0], 1);
             String page = replaced(polish(EditorialProtocol.typography((one == null ? split[0] : one[0]).trim())));
             mergeGlossary(glossary, split[1]);
-            if (!page.isEmpty()) done.put(i, page);
+            if (!page.isEmpty()) synchronized (this) { done.put(i, page); }
             String problem = check(pages.getString(i), page);
             if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
             queue.remove(0); save();
@@ -454,8 +467,10 @@ final class BookTranslation {
                 String page = replaced(polish(EditorialProtocol.typography(result[k].trim())));
                 if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
                 String problem = check(pages.getString(i), page);
-                if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
-                done.put(page);
+                synchronized (this) {
+                    if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
+                    done.put(page);
+                }
             }
             save();
         }

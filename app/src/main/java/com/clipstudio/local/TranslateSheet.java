@@ -185,12 +185,14 @@ final class TranslateSheet {
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(StudioUi.dp(a, 32), StudioUi.dp(a, 32)); rp.gravity = android.view.Gravity.END;
         right.addView(redo, rp);
         LinearLayout nums = new LinearLayout(a); nums.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END);
-        android.widget.EditText box = new android.widget.EditText(a); box.setText(done.length() > 0 ? "1" : "0"); box.setSingleLine(true);
-        box.setTextColor(0xFF9A9AA0); box.setTextSize(12); box.setGravity(android.view.Gravity.CENTER); box.setMinWidth(0); box.setMinimumWidth(0); box.setMinHeight(0); box.setMinimumHeight(0);
-        box.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF9A9AA0)); box.setPadding(StudioUi.dp(a, 2), 0, StudioUi.dp(a, 2), StudioUi.dp(a, 4));
-        box.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO); box.setSelectAllOnFocus(true);
-        nums.addView(box, new LinearLayout.LayoutParams(StudioUi.dp(a, 38), StudioUi.dp(a, 30)));
-        TextView of = new TextView(a); of.setText("/ " + done.length()); of.setTextColor(StudioUi.MUTED); of.setTextSize(12); of.setSingleLine(true);
+        // The page on screen; tapping it asks which page to go to (in its own little window: nothing on the
+        // reader can take the typing away from it).
+        TextView box = new TextView(a); box.setText(done.length() > 0 ? "1" : "0"); box.setSingleLine(true);
+        box.setTextColor(StudioUi.TEXT); box.setTextSize(13); box.setGravity(android.view.Gravity.CENTER);
+        box.setBackground(StudioUi.shape(a, StudioUi.SURFACE, StudioUi.BORDER, 8));
+        box.setPadding(StudioUi.dp(a, 6), StudioUi.dp(a, 2), StudioUi.dp(a, 6), StudioUi.dp(a, 2));
+        nums.addView(box, new LinearLayout.LayoutParams(-2, -2));
+        TextView of = new TextView(a); of.setText(" / " + done.length()); of.setTextColor(StudioUi.MUTED); of.setTextSize(12); of.setSingleLine(true);
         nums.addView(of, new LinearLayout.LayoutParams(-2, -2));
         right.addView(nums);
         // A fixed column, wide enough for "999 / 999": nothing gets cut on any phone.
@@ -248,6 +250,9 @@ final class TranslateSheet {
         });
         if (done.length() == 0) { TextView e = new TextView(a); e.setText("Todavía no hay páginas traducidas."); e.setTextColor(0xFFDDDDDD); e.setPadding(StudioUi.dp(a, 20), StudioUi.dp(a, 20), 0, 0); root.addView(e); }
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        readerFrame = frame; readerList = list;
+        // While a paragraph is being typed the pages hold still (the paragraph sits on top of them, not inside the list).
+        list.setOnTouchListener((v, ev) -> ibar[0] != null && ibar[0].editing() && ev.getActionMasked() == android.view.MotionEvent.ACTION_MOVE);
         ReaderScroller.attach(a, frame, list, done.length());
         ibar[0] = new InlineBar(a, frame, new InlineBar.Finder() {
             public int count(String q) { return b.countPlain(q); }
@@ -301,14 +306,30 @@ final class TranslateSheet {
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             public void onScrollStateChanged(android.widget.AbsListView v, int st) { }
             public void onScroll(android.widget.AbsListView v, int first, int count, int total) {
-                if (!box.hasFocus() && total > 0) { String n = String.valueOf(first + 1); if (!n.contentEquals(box.getText())) box.setText(n); }
+                if (total > 0) { String n = String.valueOf(first + 1); if (!n.contentEquals(box.getText())) box.setText(n); }
                 ReaderScroller.moved(frame);
             }
         });
-        box.setOnEditorActionListener((v, act, ev) -> {
-            try { int n = Integer.parseInt(box.getText().toString().trim()); if (n >= 1 && n <= done.length()) list.setSelection(n - 1); } catch (Exception ignored) { }
-            box.clearFocus(); ((android.view.inputmethod.InputMethodManager) a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(box.getWindowToken(), 0);
-            return true;
+        nums.setOnClickListener(v -> {
+            if (ibar[0].on()) ibar[0].finish();
+            android.widget.EditText n = StudioUi.edit(a);
+            n.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); n.setSingleLine(true);
+            n.setHint("Del 1 al " + done.length());
+            Runnable jump = () -> {
+                int to;
+                try { to = Integer.parseInt(n.getText().toString().trim()); } catch (Exception x) { return; }
+                to = Math.max(1, Math.min(done.length(), to));
+                int at = to - 1;
+                list.post(() -> { list.setSelectionFromTop(at, 0); box.setText(String.valueOf(at + 1)); });
+            };
+            android.app.Dialog[] sd = {null};
+            n.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+            n.setOnEditorActionListener((x, act, ev) -> { jump.run(); if (sd[0] != null) sd[0].dismiss(); return true; });
+            Sheet sh = new Sheet(a); sh.setTitle("Ir a la página"); sh.setView(n); sh.setNegativeButton("Cancelar", null);
+            sh.setPositiveButton("Ir", (dd, w) -> jump.run());
+            sd[0] = sh; sh.show();
+            n.requestFocus();
+            n.postDelayed(() -> ((android.view.inputmethod.InputMethodManager) a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).showSoftInput(n, 0), 200);
         });
         redo.setOnClickListener(v -> redoAsk(a, b, d, done.length()));
         root.setOnApplyWindowInsetsListener((v, in) -> {
@@ -403,6 +424,9 @@ final class TranslateSheet {
      * One paragraph on the page. Tap it and it becomes editable right there (same letter, same place, a thin blue
      * line around), with the floating bar below; "Listo" or tapping another paragraph saves the page.
      */
+    private static android.widget.FrameLayout readerFrame;
+    private static android.widget.ListView readerList;
+
     static android.view.View paragraphView(MainActivity a, BookTranslation b, int page, LinearLayout pg, String raw,
                                            android.graphics.Typeface serif, float pt, InlineBar bar) {
         TextView t = new TextView(a);
@@ -413,33 +437,52 @@ final class TranslateSheet {
         t.setOnTouchListener((v, ev) -> { if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { tap[0] = ev.getX(); tap[1] = ev.getY(); } return false; });
         t.setOnClickListener(v -> {
             if (bar == null || !bar.on()) return; // preview: the pencil starts editing, like Google Docs
-            int at = pg.indexOfChild(t); if (at < 0) return;
-            android.widget.EditText e = new android.widget.EditText(a);
-            e.setTag(raw);
-            look(e, raw, serif, pt);
-            e.setBackground(StudioUi.shape(a, 0x00000000, 0xff8ab4f8, 4));
-            e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            pg.removeViewAt(at); pg.addView(e, at, t.getLayoutParams());
-            boolean head = ParaFormat.of(raw).text.trim().startsWith("#");
-            bar.edit(e, raw, head ? 'c' : 'j', now -> {
-                int idx = pg.indexOfChild(e);
-                if (idx >= 0) { pg.removeViewAt(idx); if (!now.isEmpty()) pg.addView(paragraphView(a, b, page, pg, now, serif, pt, bar), idx); }
-                if (now.equals(raw)) return;
-                StringBuilder text = new StringBuilder();
-                for (int k = 0; k < pg.getChildCount(); k++) {
-                    Object tag = pg.getChildAt(k).getTag();
-                    if (!(tag instanceof String)) continue;
-                    if (text.length() > 0) text.append("\n\n");
-                    text.append((String) tag);
-                }
-                try { b.setPage(page, text.toString()); } catch (Exception x) { toast(a, "No se pudo guardar: " + x.getMessage()); return; }
-                BookTranslation.learnCorrection(a, ParaFormat.of(raw).text, ParaFormat.of(now).text);
-                toast(a, "Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ").");
-                offerEverywhere(a, b, raw, now);
-            });
-            // The cursor goes where the finger touched, like in Word.
-            e.setSelection(e.length());
-            e.post(() -> { if (tap[0] >= 0 && e.getLayout() != null) e.setSelection(Math.max(0, Math.min(e.length(), e.getOffsetForPosition(tap[0], tap[1])))); });
+            android.widget.FrameLayout frame = readerFrame; android.widget.ListView list = readerList;
+            if (frame == null || list == null) return;
+            bar.finish();
+            // 1) The paragraph is brought up, just under the top bar, so it stays above the keyboard.
+            android.view.View holder = (android.view.View) pg.getParent();
+            int want = StudioUi.dp(a, 120);
+            int[] tf = new int[2], lf = new int[2]; t.getLocationOnScreen(tf); list.getLocationOnScreen(lf);
+            int now = tf[1] - lf[1];
+            if (Math.abs(now - want) > StudioUi.dp(a, 8) && holder != null) list.setSelectionFromTop(page, holder.getTop() - (now - want));
+            // 2) Once in place: a box for typing goes right on top of it (same letter, same size, same spot).
+            t.postDelayed(() -> {
+                if (!t.isAttachedToWindow() || bar.editing()) return;
+                int[] at = new int[2], fr = new int[2]; t.getLocationOnScreen(at); frame.getLocationOnScreen(fr);
+                android.widget.EditText e = new android.widget.EditText(a);
+                look(e, raw, serif, pt);
+                e.setPadding(0, 0, 0, 0);
+                e.setBackground(StudioUi.shape(a, 0xFFFFFFFF, 0xff8ab4f8, 4));
+                e.setElevation(StudioUi.dp(a, 4));
+                e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(t.getWidth(), -2);
+                lp.leftMargin = at[0] - fr[0]; lp.topMargin = at[1] - fr[1];
+                frame.addView(e, lp);
+                t.setVisibility(android.view.View.INVISIBLE);
+                boolean head = ParaFormat.of(raw).text.trim().startsWith("#");
+                bar.edit(e, raw, head ? 'c' : 'j', done -> {
+                    frame.removeView(e);
+                    int idx = pg.indexOfChild(t);
+                    if (idx < 0) return;
+                    pg.removeViewAt(idx);
+                    if (!done.isEmpty()) pg.addView(paragraphView(a, b, page, pg, done, serif, pt, bar), idx);
+                    if (done.equals(raw)) return;
+                    StringBuilder text = new StringBuilder();
+                    for (int k = 0; k < pg.getChildCount(); k++) {
+                        Object tag = pg.getChildAt(k).getTag();
+                        if (!(tag instanceof String)) continue;
+                        if (text.length() > 0) text.append("\n\n");
+                        text.append((String) tag);
+                    }
+                    try { b.setPage(page, text.toString()); } catch (Exception x) { toast(a, "No se pudo guardar: " + x.getMessage()); return; }
+                    BookTranslation.learnCorrection(a, ParaFormat.of(raw).text, ParaFormat.of(done).text);
+                    toast(a, "Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ").");
+                    offerEverywhere(a, b, raw, done);
+                }, true);
+                // The cursor goes where the finger touched, like in Word.
+                e.post(() -> { if (tap[0] >= 0 && e.getLayout() != null) e.setSelection(Math.max(0, Math.min(e.length(), e.getOffsetForPosition(tap[0], tap[1])))); });
+            }, 60);
         });
         return t;
     }
