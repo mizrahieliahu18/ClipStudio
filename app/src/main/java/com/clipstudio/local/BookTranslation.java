@@ -124,14 +124,14 @@ final class BookTranslation {
         return pick;
     }
     static String styleFor(Context c, int block, String hebrew) {
-        StringBuilder s = new StringBuilder(asset(c, "manual_editorial.txt"));
+        StringBuilder s = new StringBuilder(BookEditorialRules.referenceManual(asset(c, "manual_editorial.txt")));
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
         String own = p.getString("examples", "").trim();
         String[] pool = asset(c, "estilo_muestras.txt").split("\n\\s*=====\\s*\n");
         // His real editing: the app's draft of Bamidbar and his published version. Shows what to do, not just rules.
         s.append("\n\nCÓMO EDITA EL AUTOR (ejemplo real). BORRADOR DE UNA TRADUCCIÓN:\n").append(asset(c, "par_antes.txt"))
          .append("\n\nLO QUE ÉL PUBLICÓ:\n").append(asset(c, "par_despues.txt"))
-         .append("\n\nEscribe directamente como en LO QUE ÉL PUBLICÓ: presenta cada fuente, explica lo que enseña, desarrolla y enlaza cada idea, sin inventar contenido.");
+         .append("\n\nObserva cómo el autor reconstruye el orden interno de las frases y conecta ideas. Aprende su estilo, no importes contenido ni imites omisiones o interpretaciones ajenas al hebreo actual.");
         // His own corrections in the reader, the newest first: "Gemini wrote → he left it".
         try {
             org.json.JSONArray fx = new org.json.JSONArray(p.getString("corrections", "[]"));
