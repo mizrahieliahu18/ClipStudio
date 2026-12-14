@@ -11,6 +11,26 @@ final class BookContextGlossary {
                 .replaceAll("[^\\u05D0-\\u05EA]+", " ").trim()) + " ";
     }
 
+    /** A phrase may end in a productive Hebrew prefix (משום ש..., זכה ל...). */
+    static boolean matchesForm(String normalizedSource, String key) {
+        if(key==null || key.isEmpty()) return false;
+        if(normalizedSource.contains(" "+key+" ") || normalizedSource.contains(" ו"+key+" ")) return true;
+        if(key.endsWith(" ש") || key.endsWith(" ל")) {
+            for(String start:new String[]{" "+key, " ו"+key}) {
+                int pos=normalizedSource.indexOf(start);
+                while(pos>=0) {
+                    int end=pos+start.length();
+                    if(end<normalizedSource.length()) {
+                        char c=normalizedSource.charAt(end);
+                        if(c>='\u05d0' && c<='\u05ea') return true;
+                    }
+                    pos=normalizedSource.indexOf(start,pos+1);
+                }
+            }
+        }
+        return false;
+    }
+
     private static final class Entry {
         String expression, function, guidance;
         int specificity, attested;
@@ -37,7 +57,7 @@ final class BookContextGlossary {
             for(String form:p[0].split("\\|")) {
                 String key=normalized(form).trim();
                 if(key.isEmpty()) continue;
-                if(h.contains(" "+key+" ") || h.contains(" ו"+key+" ")) {
+                if(matchesForm(h,key)) {
                     found.add(form);
                     specificity=Math.max(specificity, key.split(" ").length);
                 }
