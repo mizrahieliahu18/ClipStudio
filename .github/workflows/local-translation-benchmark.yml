@@ -2,7 +2,7 @@ name: Evaluación local de traductores
 on:
   push:
     branches: [experimental/motores-locales]
-    paths: ['.github/workflows/local-translation-benchmark.yml', 'tests/local_translation_benchmark.py']
+    paths: ['.github/workflows/local-translation-benchmark.yml', 'tests/local_translation_benchmark.py', 'tests/local_grammar_benchmark.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,7 +50,7 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:8080/health
-          python3 tests/local_translation_benchmark.py --model "$MODEL" --out results --suite transfer --modes compact,targeted
+          python3 tests/local_grammar_benchmark.py --model "$MODEL" --out results
       - uses: actions/upload-artifact@v4
         if: always()
         with:
