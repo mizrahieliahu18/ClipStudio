@@ -32,6 +32,8 @@ public final class BookContextMemoryChecks {
         require(fixed.contains("תשובה = Teshubá") && fixed.contains("משה = Moshé"),"keep technical terms and names");
         String talmud=BookContextGlossary.forPage(data,"מאי טעמא פשיטא בדיעבד",12,2400);
         require(talmud.contains("מאי טעמא") && talmud.contains("פשיטא") && talmud.contains("בדיעבד"),"rabbinic forms retrieved");
-        System.out.println("21 context and correction-memory checks passed; 184 entries; no Gemini calls");
+        require(BookContextGlossary.forPage(data,"הוא חזר משום שהיה עייף",12,2400).contains("משום ש"),"bound causal particle");
+        require(BookContextGlossary.forPage(data,"הוא זכה ללמוד",12,2400).contains("זכה ל"),"bound infinitive");
+        System.out.println("23 context and correction-memory checks passed; 184 entries; no Gemini calls");
     }
 }
