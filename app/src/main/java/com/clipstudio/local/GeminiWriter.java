@@ -204,10 +204,13 @@ final class GeminiWriter {
         try {
             LAST_MODEL.remove();
             String model = BEST[0];
+            BOOK_USAGE.set(true);
+            Diag.note("Libro: " + pages.size() + " páginas; modelo=" + model + "; caracteres de entrada=" + (prompt.length() + (own ? mine.trim().length() : 0)));
             String result = call(key, model, prompt);
             Usage.count(model); LAST_MODEL.set(model);
             return EditorialProtocol.checked(result, FINISH.get());
         } finally {
+            BOOK_USAGE.remove();
             SYSTEM.remove();
             if (previousTemp == null) TEMP.remove(); else TEMP.set(previousTemp);
         }
@@ -793,6 +796,16 @@ final class GeminiWriter {
     }
 
     /** Why Gemini stopped writing, for the last answer on this thread ("MAX_TOKENS" = cut off before the end). */
+    private static final ThreadLocal<Boolean> BOOK_USAGE = new ThreadLocal<>();
+    private static void noteBookUsage(JSONObject res) {
+        if (!Boolean.TRUE.equals(BOOK_USAGE.get())) return;
+        JSONObject u = res.optJSONObject("usageMetadata");
+        if (u == null) return;
+        Diag.note("Libro: tokens entrada=" + u.optInt("promptTokenCount", -1)
+            + "; salida=" + u.optInt("candidatesTokenCount", -1)
+            + "; razonamiento=" + u.optInt("thoughtsTokenCount", -1)
+            + "; total=" + u.optInt("totalTokenCount", -1));
+    }
     static final ThreadLocal<String> FINISH = new ThreadLocal<>();
     /** Requests waiting on Gemini right now: a pause closes them so the job stops at once (a read never notices
      *  a thread interrupt by itself). */
@@ -827,6 +840,7 @@ final class GeminiWriter {
         if (code >= 500) throw new Retry("Gemini ocupado");
         if (code >= 400) throw new java.io.IOException("Gemini respondió " + code);
         JSONObject res = new JSONObject(text);
+        noteBookUsage(res);
         JSONArray candidates = res.optJSONArray("candidates");
         if (candidates == null || candidates.length() == 0) throw new java.io.IOException("Gemini no devolvió texto.");
         FINISH.set(candidates.getJSONObject(0).optString("finishReason", ""));
@@ -870,6 +884,7 @@ final class GeminiWriter {
             throw new java.io.IOException("Gemini respondió " + code);
         }
         StringBuilder out = new StringBuilder();
+        JSONObject lastUsage = null;
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(h.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = r.readLine()) != null) {
@@ -878,6 +893,7 @@ final class GeminiWriter {
                 if (data.isEmpty() || data.equals("[DONE]")) continue;
                 JSONObject res;
                 try { res = new JSONObject(data); } catch (Exception e) { continue; }
+                if (res.optJSONObject("usageMetadata") != null) lastUsage = res;
                 JSONArray candidates = res.optJSONArray("candidates");
                 if (candidates == null || candidates.length() == 0) continue;
                 String why = candidates.getJSONObject(0).optString("finishReason", "");
@@ -893,6 +909,7 @@ final class GeminiWriter {
                 progress.accept(out.length());
             }
         }
+        if (lastUsage != null) noteBookUsage(lastUsage);
         // The stream ended without saying it finished: the connection was cut mid-answer.
         if (FINISH.get() == null) FINISH.set("CUT");
         if (out.toString().trim().isEmpty()) throw new java.io.IOException("Gemini no devolvió texto.");
