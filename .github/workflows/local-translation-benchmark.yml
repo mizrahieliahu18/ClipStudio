@@ -1,0 +1,60 @@
+name: Evaluación local de traductores
+on:
+  push:
+    branches: [experimental/motores-locales]
+    paths: ['.github/workflows/local-translation-benchmark.yml', 'tests/local_translation_benchmark.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/experimental/motores-locales'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: Hy-MT3-1.8B
+            sha: bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942
+          - model: Hy-MT3-7B
+            sha: e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build CPU inference engine
+        run: |
+          git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama"
+          cmake -S "$RUNNER_TEMP/llama" -B "$RUNNER_TEMP/llama/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF
+          cmake --build "$RUNNER_TEMP/llama/build" --config Release --target llama-server -j 4
+          git -C "$RUNNER_TEMP/llama" rev-parse HEAD
+      - name: Download and verify official weights
+        env:
+          MODEL: ${{ matrix.model }}
+          SHA: ${{ matrix.sha }}
+        run: |
+          curl -fL --retry 2 --max-time 900 "https://huggingface.co/tencent/${MODEL}-GGUF/resolve/main/${MODEL}-Q4_K_M.gguf" -o "$RUNNER_TEMP/model.gguf"
+          echo "$SHA  $RUNNER_TEMP/model.gguf" | sha256sum -c -
+      - name: Run synthetic translation cases
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          mkdir -p results
+          "$RUNNER_TEMP/llama/build/bin/llama-server" -m "$RUNNER_TEMP/model.gguf" -c 8192 -t 4 -ngl 0 --host 127.0.0.1 --port 8080 --parallel 1 > results/server.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1; then break; fi
+            if ! kill -0 "$PID" 2>/dev/null; then tail -60 results/server.log; exit 1; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/health
+          python3 tests/local_translation_benchmark.py --model "$MODEL" --out results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-${{ matrix.model }}
+          path: results/
+          if-no-files-found: ignore
+          retention-days: 7
