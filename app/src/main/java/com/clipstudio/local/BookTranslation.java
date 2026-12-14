@@ -127,6 +127,8 @@ final class BookTranslation {
         StringBuilder s = new StringBuilder(BookEditorialRules.referenceManual(asset(c, "manual_editorial.txt")));
         String contextual = BookContextGlossary.forPage(asset(c, "contexto_editorial.tsv"), hebrew, 12, 2400);
         if (!contextual.isEmpty()) s.append("\n\nORIENTACIONES CONTEXTUALES PARA ESTA PÁGINA (propuestas, no equivalencias fijas ni fuente de significado):\n").append(contextual);
+        String transformations = BookSentenceExamples.forPage(asset(c, "transformaciones_editoriales.tsv"), hebrew, 4, 2200);
+        if (!transformations.isEmpty()) s.append("\n\nEJERCICIOS SINTÉTICOS DE REDACCIÓN (no son citas del autor ni traducciones del texto actual; aprende la operación, no copies su contenido):\n").append(transformations);
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
         String own = p.getString("examples", "").trim();
         String[] pool = asset(c, "estilo_muestras.txt").split("\n\\s*=====\\s*\n");
