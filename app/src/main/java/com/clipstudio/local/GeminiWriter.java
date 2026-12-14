@@ -183,15 +183,11 @@ final class GeminiWriter {
         for (int k = 0; k < pages.size(); k++) he.append("=== PÁGINA ").append(k + 1).append(" ===\n").append(pages.get(k)).append("\n\n");
         boolean own = mine != null && !mine.trim().isEmpty();
         String prompt = "Escribe en español estas " + pages.size() + " páginas de un libro de Torá en hebreo, como un autor que escribe directamente en español para lectores de México y Latinoamérica.\n"
-                + "TRABAJA ASÍ (en tu cabeza, no lo escribas):\n"
-                + "1. Lee todas las páginas y entiende el argumento: qué pregunta se plantea, qué responde, cómo se conecta cada idea con la siguiente.\n"
-                + "2. Redacta cada idea en español natural, con frases completas y conectores (porque, por eso, sin embargo, es decir, así), nunca palabra por palabra ni con el orden del hebreo.\n"
-                + "3. Revisa tu borrador y corrige: frases que suenan a traducción; ideas sueltas sin lógica; citas en hebreo o arameo sin traducir; palabras hebreas comunes que debían ir en español; nombres mal escritos; algo omitido o agregado.\n"
-                + "4. Entrega SOLO la versión corregida.\n"
+                + BookEditorialRules.GUIDE + "\n"
                 + "REGLAS: completo y en orden, sin omitir ni inventar nada. Los Pesukim, Midrashim y frases del Talmud citados se TRADUCEN al español entre comillas, con su fuente entre corchetes en fonética ([Bamidbar 20, 12], [Taanit 24B]). "
                 + "Palabras hebreas comunes en español (adam = la persona, ger = extranjero, kohen = sacerdote, salvo como título). Solo quedan en hebreo los términos que el lector usa así (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá, Mitzvot, Tzadik, Guemará, Midrash, Perashá), en *cursiva* si son transliteración. "
                 + "Nombres en fonética: Moshé, Aharón, Yaakob, Itzjak, Rabí Israel Salanter, el Netziv, el Jatam Sofer, Raba. Nunca \"Dios\": Hashem. Toda pregunta con ¿ y toda exclamación con ¡ al inicio. "
-                + "Los corchetes [ ] son SOLO para fuentes; una aclaración o relato entre paréntesis del original va entre paréntesis o integrada en la frase. Folios sin coma: [Zohar, Bamidbar 219B]. Lugares: Yerushalaim, Yam Suf, Mitzráyim. \"Dios\" solo dentro de un Pasuk que dice \"Hashem tu Dios\"; expresiones como \"Dios nos libre\" van como \"Hashem nos libre\". TONO: claro, cálido y con vocabulario rico de libro; palabras expresivas como \"impera\", \"abrasador\" o \"paraje\" son bienvenidas cuando suenan naturales; evita solo el relleno vacío que no presenta nada. ENLACES: el texto debe fluir como un libro. En cada cambio de idea, antes de una cita, de una pregunta, de su respuesta, de un relato y de la conclusión, escribe una frase de enlace propia que nazca del contenido de ESE momento (qué se va a citar, qué se pregunta, qué se responde). Nunca copies frases hechas ni fórmulas de ejemplo, y nunca pongas una frase de enlace que no corresponda a lo que sigue. Cada párrafo retoma algo del anterior. LÉXICO: no repitas la misma palabra en oraciones seguidas; alterna sinónimos naturales (enseñar, explicar, mostrar; decir, afirmar), sin tocar Hashem, Torá, Pasuk, Mitzvá. Verbos precisos. Ningún párrafo empieza igual que el anterior. CONSERVA LA ESTRUCTURA: cada subtítulo del original se TRADUCE al español y sale solo en su línea con ## delante (jamás dejes una línea en hebreo) (nunca lo conviertas en una oración del texto), mismos párrafos y mismo orden. Las citas de Pesukim dentro del Midrash llevan su fuente si el original la da. Subtítulos del original solos en su línea con ## delante. Comillas dobles rectas. Sin punto y coma, guiones ni rayas.\n"
+                + "Los corchetes [ ] son SOLO para fuentes; una aclaración o relato entre paréntesis del original va entre paréntesis o integrada en la frase. Folios sin coma: [Zohar, Bamidbar 219B]. Lugares: Yerushalaim, Yam Suf, Mitzráyim. \"Dios\" solo dentro de un Pasuk que dice \"Hashem tu Dios\"; expresiones como \"Dios nos libre\" van como \"Hashem nos libre\". TONO Y ENLACES: aplica la reconstrucción editorial anterior también dentro de una misma frase. No impongas conectores, sinónimos ni adornos por sistema. CONSERVA LA ESTRUCTURA: cada subtítulo del original se TRADUCE al español y sale solo en su línea con ## delante (jamás dejes una línea en hebreo) (nunca lo conviertas en una oración del texto), mismos párrafos y mismo orden. Las citas de Pesukim dentro del Midrash llevan su fuente si el original la da. Subtítulos del original solos en su línea con ## delante. Comillas dobles rectas. Sin punto y coma, guiones ni rayas.\n"
                 + (examples == null || examples.trim().isEmpty() ? "" : "\n" + examples.trim() + "\n")
                 + "\nGlosario del libro (para traducir igual los mismos términos; si una entrada es transliteración literal, tradúcela mejor):\n" + (glossary == null ? "" : glossary)
                 + "\nDiccionario del lector (grafías):\n" + (dictionary == null ? "" : dictionary)
@@ -202,8 +198,19 @@ final class GeminiWriter {
                 + (own ? "\nSigue además tus instrucciones de sistema; la marca de página y la línea GLOSARIO: son la única excepción a \"solo el texto final\"." : "")
                 + "\n\nPÁGINAS EN HEBREO:\n" + he;
         if (own) SYSTEM.set(mine.trim());
-        try { return EditorialProtocol.checked(generateBest(key, prompt), FINISH.get()); }
-        finally { SYSTEM.remove(); }
+        // Books in this experiment must never silently fall back to Flash.
+        Double previousTemp = TEMP.get();
+        if (previousTemp == null) TEMP.set(0.7);
+        try {
+            LAST_MODEL.remove();
+            String model = BEST[0];
+            String result = call(key, model, prompt);
+            Usage.count(model); LAST_MODEL.set(model);
+            return EditorialProtocol.checked(result, FINISH.get());
+        } finally {
+            SYSTEM.remove();
+            if (previousTemp == null) TEMP.remove(); else TEMP.set(previousTemp);
+        }
     }
 
     /**
