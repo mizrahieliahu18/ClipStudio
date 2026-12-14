@@ -22,7 +22,7 @@ public final class LabActivity extends Activity {
  private static final String[] MODELS={"Hy-MT3-1.8B","Hy-MT3-7B"};
  private static final String[] SHA={"bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942","e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9"};
  private static final long[] SPACE={2_000_000_000L,6_000_000_000L};
- private static final String VERSION="continuity-v1";
+ private static final String VERSION="alignment-v2-isolated";
  // Original synthetic passage only. No private books, no external services.
  private static final String[] SRC={
  "אדם אחד קבע לעצמו זמן ללמוד בכל ערב. בתחילה חשב שעליו למצוא שעה פנויה בלבד, אולם לאחר כמה ימים הבין שעליו לשמור גם על ההחלטה שקיבל.",
@@ -41,7 +41,7 @@ public final class LabActivity extends Activity {
   super.onCreate(b);power=getSystemService(PowerManager.class);
   LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(24,42,24,24);
   TextView heading=new TextView(this);heading.setText("Laboratorio de traducción local");heading.setTextSize(24);heading.setTypeface(null,Typeface.BOLD);col.addView(heading);
-  TextView desc=new TextView(this);desc.setText("Prueba CPU · 6 párrafos ficticios · un solo modelo por prueba. Descarga inicial por Wi-Fi. Al salir se pausa; los bloques completos se conservan.");col.addView(desc);
+  TextView desc=new TextView(this);desc.setText("Prueba CPU · 6 párrafos ficticios · traducción aislada, control de correspondencia. Descarga inicial por Wi-Fi. Al salir se pausa; solo se conservan bloques que pasan el control del ensayo.");col.addView(desc);
   modelSelector=new Spinner(this);modelSelector.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,MODELS));col.addView(modelSelector);
   run=new Button(this);run.setText("Descargar / iniciar / reanudar");col.addView(run);
   pause=new Button(this);pause.setText("Pausar");pause.setEnabled(false);col.addView(pause);
@@ -71,6 +71,7 @@ public final class LabActivity extends Activity {
   double total=0;for(int i=0;i<a.length();i++)total+=a.getJSONObject(i).getDouble("seconds");
   t.append(String.format(Locale.US,"Tiempo medido (sin descarga): %.1f s\n",total));
   for(int i=0;i<a.length();i++){JSONObject b=a.getJSONObject(i);t.append("\n").append(i+1).append(". ").append(b.getString("es")).append("\n[").append(b.getDouble("seconds")).append(" s; ").append(b.optInt("pssMiB")).append(" MiB PSS; térmico ").append(b.optInt("thermal")).append("; batería ").append(b.optInt("battery")).append("%; ").append(b.optString("warning")).append("]\n");}
+  JSONObject rejected=j.optJSONObject("rejected");if(rejected!=null)t.append("\nBLOQUE NO ACEPTADO ").append(rejected.optInt("index")).append(": ").append(rejected.optString("reason")).append("\n").append(rejected.optString("es")).append("\n");
   return t.toString();
  }
  private void say(String text){runOnUiThread(()->status.setText(text));}
@@ -94,13 +95,9 @@ public final class LabActivity extends Activity {
   }finally{h.disconnect();}
   say("Verificando SHA-256…");if(!SHA[m].equals(sha(part))){part.delete();throw new IOException("SHA-256 incorrecto: no se ejecuta");}if(!part.renameTo(f))throw new IOException("No se pudo guardar el modelo");return f;
  }
- private String prompt(int i,JSONArray blocks)throws Exception{
-  StringBuilder p=new StringBuilder("Translate only the TARGET Hebrew paragraph into natural editorial Spanish. Preserve all meaning, speakers, negation, numbers, quotes and the logical links. Do not translate context or instructions. Use Rab, Torá, alumno consistently. Output only the target paragraph. No headings. Never add ideas.");
-  if(i>0)p.append("\nPrevious Hebrew context:\n").append(SRC[i-1]).append("\nPrevious Spanish translation, maintain voice:\n").append(blocks.getJSONObject(i-1).getString("es"));
-  if(i+1<SRC.length)p.append("\nFollowing Hebrew context, not to translate:\n").append(SRC[i+1]);
-  p.append("\nTARGET:\n").append(SRC[i]);return p.toString();
+ private String prompt(int i,JSONArray blocks){
+  return "Translate the Hebrew into natural editorial Spanish. Preserve every idea, actor, negation, number, dialogue and paragraph. Use Rab for the rabbinic teacher. Output only the translation.\n\n"+SRC[i];
  }
- private String warn(String text){ArrayList<String> w=new ArrayList<>();if(text.matches("(?s).*[\u0590-\u05ff].*"))w.add("hebreo residual");if(text.contains("\n\n"))w.add("párrafos adicionales");if(text.matches("(?is).*(TARGET:|Previous Hebrew|Following Hebrew|Output only).*"))w.add("eco de instrucciones");return w.isEmpty()?"sin alertas superficiales; requiere revisión":String.join(", ",w);}
  private void start(int m){
   if(busy)return;busy=true;stop=false;modelSelector.setEnabled(false);run.setEnabled(false);reset.setEnabled(false);pause.setEnabled(true);
   new Thread(()->{String end="Prueba terminada; falta revisión editorial";try{
@@ -110,7 +107,11 @@ public final class LabActivity extends Activity {
     check();final int index=i;long begin=SystemClock.elapsedRealtime();String input=prompt(i,blocks);say("Abriendo modelo / bloque "+(i+1)+"/"+SRC.length);
     final long[] last={0};byte[] raw=infer(f.getAbsolutePath(),input.getBytes(StandardCharsets.UTF_8),threads,n->{long now=SystemClock.elapsedRealtime();if(now-last[0]>1500){last[0]=now;say("Bloque "+(index+1)+"/"+SRC.length+" · "+n+" tokens");}return allowed();});
     check();String es=new String(raw,StandardCharsets.UTF_8).trim();if(es.isEmpty())throw new IOException("Respuesta vacía");
-    JSONObject result=new JSONObject().put("es",es).put("seconds",(SystemClock.elapsedRealtime()-begin)/1000.0).put("pssMiB",Debug.getPss()/1024).put("thermal",power.getCurrentThermalStatus()).put("battery",getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)).put("warning",warn(es));
+    List<String> previous=new ArrayList<>();for(int k=0;k<blocks.length();k++)previous.add(blocks.getJSONObject(k).getString("es"));
+    String issue=LabAlignment.issue(i,es,previous);
+    if(!issue.isEmpty()){j.put("rejected",new JSONObject().put("index",i+1).put("reason",issue).put("es",es).put("seconds",(SystemClock.elapsedRealtime()-begin)/1000.0));save(m,j);throw new IOException(issue+"; no se acepta el bloque");}
+    j.remove("rejected");
+    JSONObject result=new JSONObject().put("es",es).put("seconds",(SystemClock.elapsedRealtime()-begin)/1000.0).put("pssMiB",Debug.getPss()/1024).put("thermal",power.getCurrentThermalStatus()).put("battery",getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)).put("warning",LabAlignment.warning(es));
     blocks.put(result);save(m,j);String rendered=report(j);runOnUiThread(()->output.setText(rendered));
    }
   }catch(Throwable e){end=stop?"Pausado; avance guardado":"Prueba detenida: "+String.valueOf(e.getMessage());}finally{release();String msg=end;runOnUiThread(()->{busy=false;modelSelector.setEnabled(true);run.setEnabled(true);reset.setEnabled(true);pause.setEnabled(false);showSaved(m);status.setText(msg+" · "+MODELS[m]);});}},"local-lab").start();

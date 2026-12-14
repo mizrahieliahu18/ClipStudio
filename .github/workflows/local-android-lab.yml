@@ -23,6 +23,11 @@ jobs:
         with:
           gradle-version: '8.9'
       - uses: android-actions/setup-android@v4.0.3
+      - name: Alignment regression checks
+        run: |
+          mkdir -p /tmp/lab-check
+          javac -encoding UTF-8 -d /tmp/lab-check lab-android/app/src/main/java/com/derashtudio/locallab/LabAlignment.java lab-android/tests/LabAlignmentChecks.java
+          java -cp /tmp/lab-check com.derashtudio.locallab.LabAlignmentChecks
       - name: SDK and NDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Assemble independent lab
@@ -30,7 +35,7 @@ jobs:
       - name: Verify package and signature
         run: |
           APK=lab-android/app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "^package: name='com.derashtudio.locallab'"
           unzip -l "$APK" | grep lib/arm64-v8a/libderalab.so
           sha256sum "$APK"
