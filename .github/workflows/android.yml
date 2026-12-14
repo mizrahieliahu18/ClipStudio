@@ -101,7 +101,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish signed APK as a GitHub Release
-        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[firmar]')
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[firmar]'))
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
