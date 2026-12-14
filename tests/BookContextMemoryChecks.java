@@ -5,7 +5,7 @@ public final class BookContextMemoryChecks {
     public static void main(String[] args) throws Exception {
         String data=java.nio.file.Files.readString(java.nio.file.Path.of("app/src/main/assets/contexto_editorial.tsv"));
         long count=data.lines().filter(l->!l.startsWith("#")&&!l.isBlank()).count();
-        require(count==88,"all entries present");
+        require(count==184,"all entries present");
         String sample=BookContextGlossary.forPage(data,"וְאִם תֹּאמַר: לכאורה יש להקשות אבל התשובה היא כך",12,2400);
         require(sample.contains("ואם תאמר"),"objection");
         require(sample.contains("לכאורה"),"apparent objection");
@@ -24,6 +24,14 @@ public final class BookContextMemoryChecks {
         require(Arrays.stream(chosen).anyMatch(i->i==1),"retrieve contrast");
         require(BookCorrectionMemory.select("אבל",from,to,2,5,true).length==0,"memory budget");
         require(BookCorrectionMemory.DIRECT_LIMIT==500,"increased retention");
-        System.out.println("15 context and correction-memory checks passed; 88 entries; no Gemini calls");
+        require(BookContextGlossary.flexibleKey("וְאִם תֹּאמַר"),"vowel points and prefixed expression");
+        require(BookContextGlossary.flexibleKey("כי"),"ambiguous connector");
+        require(!BookContextGlossary.flexibleKey("תשובה"),"technical term retained");
+        String fixed=BookContextGlossary.withoutFixedDiscourse("כי = porque\nאלא = sino\nתשובה = Teshubá\nמשה = Moshé\n");
+        require(!fixed.contains("porque") && !fixed.contains("sino"),"no fixed discourse");
+        require(fixed.contains("תשובה = Teshubá") && fixed.contains("משה = Moshé"),"keep technical terms and names");
+        String talmud=BookContextGlossary.forPage(data,"מאי טעמא פשיטא בדיעבד",12,2400);
+        require(talmud.contains("מאי טעמא") && talmud.contains("פשיטא") && talmud.contains("בדיעבד"),"rabbinic forms retrieved");
+        System.out.println("21 context and correction-memory checks passed; 184 entries; no Gemini calls");
     }
 }
