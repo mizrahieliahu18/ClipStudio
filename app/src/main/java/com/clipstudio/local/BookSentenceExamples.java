@@ -31,7 +31,7 @@ final class BookSentenceExamples {
             for(String key:p[2].split("\\|")) {
                 String n=normalize(key).trim();
                 if(n.isEmpty()) continue;
-                if(h.contains(" "+n+" ") || h.contains(" ו"+n+" ")) score=Math.max(score,n.split(" ").length*10+n.length());
+                if(BookContextGlossary.matchesForm(h,n)) score=Math.max(score,n.split(" ").length*10+n.length());
             }
             if(score<=0) continue;
             String demo="Hebreo ilustrativo: "+p[3]+"\nCalco ilustrativo: "+p[4]+
