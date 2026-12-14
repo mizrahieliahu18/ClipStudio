@@ -171,16 +171,22 @@ public class InlineBarChecks {
     }
 
     @Test public void stripShowsOnlyWhileTyping() {
-        View strip = null;
+        bar.start();
         ArrayList<View> found = new ArrayList<>();
         host.findViewsWithText(found, "Negrita", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
-        strip = (View) found.get(0).getParent();
-        bar.start();
-        assertEquals(View.GONE, strip.getVisibility());
+        assertTrue(found.isEmpty()); // not shown until a paragraph is open
         open("algo", 'j');
+        host.findViewsWithText(found, "Negrita", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        View strip = (View) found.get(0).getParent();
         assertEquals(View.VISIBLE, strip.getVisibility());
         bar.finish();
         assertEquals(View.GONE, strip.getVisibility());
+    }
+
+    @Test public void boldStaysOnItsWord() {
+        EditText e = open("a **b** c", 'j');
+        assertTrue(styled(e.getText(), 2, Typeface.BOLD));
+        assertFalse(styled(e.getText(), 4, Typeface.BOLD));
     }
 
     @Test public void marksRoundTrip() {

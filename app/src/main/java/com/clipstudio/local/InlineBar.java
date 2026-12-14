@@ -272,15 +272,18 @@ final class InlineBar {
         boolean bold = false, italic = false; int bs = 0, is = 0;
         for (int i = 0; i < t.length(); i++) {
             if (t.startsWith("**", i) && (bold || t.indexOf("**", i + 2) > i + 2)) {
-                if (bold) b.setSpan(new StyleSpan(Typeface.BOLD), bs, b.length(), Spanned.SPAN_EXCLUSIVE_INCLUSIVE); else bs = b.length();
+                if (bold) b.setSpan(new StyleSpan(Typeface.BOLD), bs, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); else bs = b.length();
                 bold = !bold; i++; continue;
             }
             if (t.charAt(i) == '*' && (italic || t.indexOf('*', i + 1) > i + 1)) {
-                if (italic) b.setSpan(new StyleSpan(Typeface.ITALIC), is, b.length(), Spanned.SPAN_EXCLUSIVE_INCLUSIVE); else is = b.length();
+                if (italic) b.setSpan(new StyleSpan(Typeface.ITALIC), is, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); else is = b.length();
                 italic = !italic; continue;
             }
             b.append(t.charAt(i));
         }
+        // Built closed (otherwise each one grew over all the text after it); now open at the end, like Word:
+        // typing right after a bold word goes on in bold.
+        for (StyleSpan sp : b.getSpans(0, b.length(), StyleSpan.class)) b.setSpan(sp, b.getSpanStart(sp), b.getSpanEnd(sp), Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
         return b;
     }
 
