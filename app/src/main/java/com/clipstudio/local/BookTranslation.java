@@ -125,9 +125,9 @@ final class BookTranslation {
     }
     static String styleFor(Context c, int block, String hebrew) {
         StringBuilder s = new StringBuilder(BookEditorialRules.referenceManual(asset(c, "manual_editorial.txt")));
-        String contextual = BookContextGlossary.forPage(asset(c, "contexto_editorial.tsv"), hebrew, 12, 2400);
+        String contextual = BookContextGlossary.forPage(asset(c, "contexto_editorial.tsv"), hebrew, BookLocalAudit.CONTEXT_COUNT, BookLocalAudit.CONTEXT_CHARS);
         if (!contextual.isEmpty()) s.append("\n\nORIENTACIONES CONTEXTUALES PARA ESTA PÁGINA (propuestas, no equivalencias fijas ni fuente de significado):\n").append(contextual);
-        String transformations = BookSentenceExamples.forPage(asset(c, "transformaciones_editoriales.tsv"), hebrew, 4, 2200);
+        String transformations = BookSentenceExamples.forPage(asset(c, "transformaciones_editoriales.tsv"), hebrew, BookLocalAudit.LESSON_COUNT, BookLocalAudit.LESSON_CHARS);
         if (!transformations.isEmpty()) s.append("\n\nEJERCICIOS SINTÉTICOS DE REDACCIÓN (no son citas del autor ni traducciones del texto actual; aprende la operación, no copies su contenido):\n").append(transformations);
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
         String own = p.getString("examples", "").trim();
@@ -149,7 +149,7 @@ final class BookTranslation {
                     org.json.JSONObject o = hp.getJSONObject(i);
                     hs.add(o.optString("he")); es.add(o.optString("es"));
                 }
-                int[] selected = BookExampleSelector.select(hebrew, hs, es, 3, 6000);
+                int[] selected = BookExampleSelector.select(hebrew, hs, es, 3, BookLocalAudit.PAIR_CHARS);
                 if (selected.length > 0) s.append("\n\nEJEMPLOS REALES HEBREO → ESPAÑOL DEL AUTOR (solo recursos de redacción; conserva el significado del original nuevo):\n");
                 for (int idx : selected) {
                     int common = BookExampleSelector.hebrewSignals(hebrew) & BookExampleSelector.hebrewSignals(hs.get(idx)) & BookExampleSelector.spanishSignals(es.get(idx));
@@ -161,7 +161,12 @@ final class BookTranslation {
         } catch (Exception ignored) { }
         s.append("\n\nPASAJES DEL AUTOR (imita su voz, no copies el contenido):\n");
         if (!own.isEmpty()) s.append(own).append("\n\n");
-        if (pool.length > 1) s.append("---\n").append(pool[block % pool.length].trim()).append("\n\n");
+        if (pool.length > 1) {
+            for (int k=0; k<pool.length; k++) {
+                String passage=BookLocalAudit.wholePassage(pool[(block+k)%pool.length]);
+                if (!passage.isEmpty()) { s.append("---\n").append(passage).append("\n\n"); break; }
+            }
+        }
         return s.toString();
     }
     private static void appendBookCorrections(StringBuilder s, org.json.JSONArray records, String hebrew, boolean direct) {
@@ -171,7 +176,7 @@ final class BookTranslation {
             from.add(o == null ? "" : o.optString("from"));
             to.add(o == null ? "" : o.optString("to"));
         }
-        int[] chosen = BookCorrectionMemory.select(hebrew, from, to, 2, 3000, direct);
+        int[] chosen = BookCorrectionMemory.select(hebrew, from, to, 2, BookLocalAudit.CORRECTION_CHARS, direct);
         if (chosen.length == 0) return;
         s.append(direct ? "\n\nCORRECCIONES DIRECTAS DEL AUTOR (prioridad de estilo):\n" :
             "\n\nPARES APP Y AUTOR (algunos emparejados automáticamente; solo observar redacción, no asumir identidad de significado):\n");
@@ -488,6 +493,7 @@ final class BookTranslation {
             mergeGlossary(glossary, split[1]);
             if (!page.isEmpty()) synchronized (this) { done.put(i, page); }
             String problem = check(pages.getString(i), page);
+            if (problem == null) problem = BookLocalAudit.warning(page);
             if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
             queue.remove(0); save();
         }
@@ -544,6 +550,7 @@ final class BookTranslation {
                 String page = replaced(polish(EditorialProtocol.typography(result[k].trim())));
                 if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
                 String problem = check(pages.getString(i), page);
+            if (problem == null) problem = BookLocalAudit.warning(page);
                 synchronized (this) {
                     if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
                     done.put(page);
