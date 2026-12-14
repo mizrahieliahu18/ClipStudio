@@ -58,4 +58,32 @@ final class BookContextGlossary {
         }
         return out.toString();
     }
+
+    /** Only explicit discourse markers, not religious terms or proper names. Do not modify the stored glossary. */
+    private static final Set<String> FLEXIBLE = new HashSet<>(Arrays.asList(
+        ("מהו|מהי|מה הכוונה|מה ענין|מה עניין|למה|מדוע|מנין|מניין|כיצד|איך|לכאורה|יש לשאול|יש להקשות|צריך להבין|יש להבין|" +
+         "ואם תאמר|ואם תאמרו|אם כן|ואם כן|התשובה היא|אבל|אולם|אך|אלא|לעומת זאת|ואילו|אף על פי|עם זאת|יחד עם זאת|אדרבה|" +
+         "לא זו בלבד|לא רק|בנוסף|נוסף על כך|גם כן|כמו כן|יתר על כן|יתרה מזו|מפני ש|משום ש|מכיון ש|מכיוון ש|כיון ש|שהרי|כי|" +
+         "לכן|לפיכך|על כן|משום כך|מכאן|מכאן למדנו|נמצא ש|יוצא ש|ממילא|לפי זה|לאור זאת|כדי|על מנת|אם|אילו|לולא|אלמלא|" +
+         "כלומר|דהיינו|זאת אומרת|הכוונה|היינו|במילים אחרות|במלים אחרות|וזהו|זהו|לדוגמה|למשל|פעם|פעם אחת|אחר כך|לאחר מכן|" +
+         "מכל מקום|בכל אופן|בעצם|בענין|בעניין|ישנה בחינה|יש בחינה|כשם ש|כמו ש|כך גם|כך הוא|דוקא|דווקא|אפילו|רק|בלבד|" +
+         "שוב|עדיין|כבר|סתם|מאי טעמא|פשיטא|בשלמא|לא קשיא|שמע מינה|קא משמע לן|קמשמע לן").split("\\|")
+    ));
+
+    static boolean flexibleKey(String key) {
+        String n=normalized(key).trim();
+        return FLEXIBLE.contains(n) || (n.startsWith("ו") && FLEXIBLE.contains(n.substring(1)));
+    }
+
+    /** Keep lexical consistency without forcing a discourse marker to use yesterday's syntax. */
+    static String withoutFixedDiscourse(String glossary) {
+        if(glossary==null || glossary.isEmpty()) return "";
+        StringBuilder out=new StringBuilder();
+        for(String line:glossary.split("\\R")) {
+            int eq=line.indexOf('=');
+            if(eq>0 && flexibleKey(line.substring(0,eq))) continue;
+            if(!line.isBlank()) out.append(line).append('\n');
+        }
+        return out.toString();
+    }
 }
