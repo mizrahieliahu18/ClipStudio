@@ -88,3 +88,99 @@
 מצד שני	Contraste estructurado	Enlaza la otra perspectiva que el original señala.	3
 כשם ש|כמו ש	Comparación	Conserva la relación de semejanza, no confundir con causa.	0
 כך גם|כך הוא	Analogía o identificación	Relaciona lo anterior con lo siguiente únicamente cuando el original lo hace.	25
+מאי טעמא|מ ט	Motivo talmúdico	Identifica la razón que solicita la Guemará; no traduzcas como fórmula vacía.	0
+מנא הני מילי|מנהני מילי	Fuente talmúdica	Pregunta de dónde procede la enseñanza o norma; conserva la diferencia entre fundamento y ejemplo.	0
+מאי קמשמע לן|מאי קמ ל	Novedad de una enseñanza	Identifica qué aporta la enseñanza que no se sabía antes.	0
+קא משמע לן|קמשמע לן|קמ ל	Conclusión didáctica	Expresa lo que viene a enseñarnos el texto, sin agregar una consecuencia.	0
+פשיטא	Objeción por evidencia	Indica que algo parece evidente; respeta la dificultad que plantea el argumento.	4
+לא צריכא|לא נצרכה	Delimitación del caso	Introduce el caso específico que hace necesaria la enseñanza; no significa siempre que algo sea innecesario.	0
+הוה אמינא|ה א	Hipótesis inicial	Presenta lo que se habría podido pensar antes de la aclaración, no una conclusión definitiva.	1
+סלקא דעתך|סלקא דעתין	Supuesto	Conserva el carácter hipotético de la interpretación que se plantea o descarta.	0
+תא שמע	Prueba propuesta	Introduce lo que se invita a examinar o escuchar como prueba, no una aceptación definitiva.	0
+מיתיבי	Objeción textual	Introduce una objeción basada en una fuente; conserva su atribución y carácter de objeción.	0
+ורמינהו|רמינהו	Contradicción entre fuentes	Presenta la aparente contradicción entre enseñanzas, no una disputa personal.	0
+קשיא	Dificultad	Conserva la dificultad como tal, especialmente si no queda resuelta.	0
+תיובתא	Refutación	Identifica qué posición queda refutada; no confundir con una dificultad abierta.	0
+תיקו	Cuestión pendiente	Indica que la cuestión queda sin resolver en el pasaje, sin inventar un fallo.	0
+איבעיא להו|בעי	Consulta talmúdica	Identifica la pregunta planteada y por quién, si se especifica; distingue el verbo de necesidad.	1
+איכא דאמרי|לישנא אחרינא	Versión alternativa	Conserva la existencia de versiones distintas sin fusionarlas.	0
+פליגי|נחלקו	Discrepancia	Identifica quiénes discrepan y sobre qué; no presentar la disputa como consenso.	0
+כולי עלמא|דכולי עלמא	Acuerdo en un punto	Delimita en qué punto están de acuerdo y no lo extiendas al resto de la discusión.	0
+מר סבר|מר אמר	Posiciones enfrentadas	Expresa qué sostiene cada sabio sin intercambiar las posturas.	0
+במאי עסקינן	Delimitación de caso	Identifica las circunstancias concretas de las que trata la enseñanza.	0
+הכא במאי עסקינן	Delimitación local	Expresa el caso específico que se examina aquí.	0
+היכי דמי	Descripción de caso	Pregunta en qué situación o de qué manera se presenta el supuesto.	0
+בשלמא	Concesión argumentativa	Introduce aquello que se entiende según una posición antes de plantear la dificultad restante.	0
+מאי שנא	Comparación problemática	Pregunta por la diferencia que justifica el trato distinto de dos casos.	0
+לא קשיא	Resolución de contradicción	Indica que no existe la contradicción aparente por la distinción expuesta después.	0
+הא והא	Comparación de casos	Distingue ambos casos; recupera sus referentes sin confundirlos.	0
+נפקא מינה	Diferencia práctica	Expresa la consecuencia práctica o diferencia entre interpretaciones.	0
+למאי נפקא מינה	Relevancia práctica	Pregunta qué diferencia concreta produce la distinción.	0
+שמע מינה	Inferencia	Expresa lo que se deduce en ese punto, sin atribuirle una fuerza mayor.	0
+מסתברא|מסתבר	Conclusión razonada	Indica que una interpretación resulta razonable, no necesariamente que sea un hecho cierto.	7
+גופא	Retorno al tema	Indica que se vuelve a examinar el asunto citado anteriormente.	1
+תנו רבנן	Introducción de enseñanza	Presenta la enseñanza rabínica citada; no inventes fuente ni nombres.	2
+תנן|דתנן	Cita de Mishná	Identifica la enseñanza de la Mishná sin añadir referencias no presentes.	0
+תניא|דתניא	Cita de Baraitá	Presenta la enseñanza citada y distingue una Baraitá de la Mishná cuando corresponda.	2
+אמר מר	Retorno a una enseñanza	Retoma las palabras citadas y evita asignarlas a un sabio no identificado.	0
+לכולי עלמא	Acuerdo delimitado	Conserva el punto específico aceptado por todas las posturas mencionadas.	0
+בדיעבד	Condición posterior al acto	Distingue la validez después de actuar de lo permitido inicialmente; no traducir como aprobación general.	0
+לכתחילה	Conducta inicial	Distingue la forma prescrita inicialmente de la validez posterior.	0
+אסור|מותר	Prohibición o permiso	No confundir lo permitido con lo obligatorio ni lo prohibido con lo desaconsejado.	16
+חייב|פטור	Obligación o exención	Identifica de qué se obliga o exime; no convertir la exención en permiso automático.	1
+יצא ידי חובה|יצא ידי חובתו	Cumplimiento	Expresa si cumplió su obligación, no si salió físicamente de algún lugar.	0
+אין יוצא ידי חובה	Incumplimiento	Conserva la negación y la obligación concreta a la que se refiere.	0
+שעת הדחק	Circunstancia apremiante	Distingue una situación de necesidad de una autorización general.	0
+מפני דרכי שלום	Finalidad normativa	Conserva la razón de mantener relaciones pacíficas si así lo indica la fuente.	0
+מראית העין	Apariencia de la acción	Conserva el sentido normativo de la apariencia ante los demás, sin inventar prohibiciones.	0
+חשש|חוששים	Preocupación o posibilidad	Indica qué riesgo o posibilidad se considera; no afirmar que ocurrió.	10
+גזירה|תקנה	Disposición rabínica	Distingue decreto y disposición según el contexto; no atribuyas un origen no especificado.	3
+ספק	Duda	Distingue duda jurídica, incertidumbre factual y pregunta; no resolverla por cuenta propia.	18
+היתר|איסור	Permiso o prohibición	Mantén el alcance exacto del permiso o la prohibición.	0
+חומרא|קולא	Rigor o lenidad	Distingue una postura más estricta de otra más flexible, no una valoración moral.	0
+מנהג	Costumbre	Distingue costumbre de obligación normativa, salvo que el original indique otra cosa.	2
+פסק הלכה|הלכה למעשה	Conclusión normativa	Identifica la resolución práctica citada sin convertir toda explicación en fallo definitivo.	0
+מסירות נפש	Entrega o sacrificio	Según el caso puede ser entrega, sacrificio o disposición a arriesgar la vida; no intensifiques indiscriminadamente.	13
+קבלת עול	Asunción de compromiso	Expresa la aceptación del yugo o responsabilidad espiritual, según el contexto.	0
+עבודת ה|עבודת השם	Servicio a Hashem	Conserva el sentido de servicio espiritual; no calcar como trabajo de Hashem.	3
+יראת שמים	Temor reverente	Respeta la dimensión religiosa de la expresión y la terminología del autor.	9
+דבקות בה|דבקות בקב ה|דבקות בהשם	Unión espiritual	Expresa cercanía o unión con Hashem según el pasaje, no adhesión física.	2
+לשם שמים	Intención espiritual	Conserva la intención de actuar por Hashem sin atribuir motivos no expresados.	7
+שלא לשמה	Intención no plena	Distingue la intención interesada o distinta del fin de la acción; conserva el referente.	0
+מידות טובות|מדות טובות	Cualidades personales	Traduce según el sentido ético; no calcar como buenas medidas.	3
+הכרת הטוב	Gratitud	Expresa reconocimiento o agradecimiento por el bien recibido; conserva a quién se agradece.	0
+ישוב הדעת|יישוב הדעת	Serenidad o claridad	Según el contexto expresa tranquilidad o claridad de juicio, no asentamiento de la mente.	0
+טרדת הדעת	Preocupación o distracción	Expresa aquello que ocupa o perturba la mente, sin añadir diagnóstico.	0
+חשבון הנפש	Reflexión personal	Expresa el examen de la propia conducta, no una cuenta material.	0
+בין אדם לחברו|בין אדם לחבירו	Relaciones interpersonales	Conserva la categoría de obligaciones hacia el prójimo cuando sea técnica.	3
+בין אדם למקום	Relación con Hashem	Distingue esta categoría de las obligaciones interpersonales; no traducir como relación con un lugar.	0
+בעל מידות|בעל מדות	Cualidades personales	Determina por contexto qué cualidades se atribuyen a la persona, sin agregar elogios.	2
+יצר הרע|יצר הטוב	Inclinación moral	Respeta los términos habituales del autor y el contraste entre ambos.	6
+ביטול תורה	Interrupción del estudio	Distingue desaprovechar el estudio de negar o abolir la Torá.	0
+עמל התורה|עמלה של תורה	Esfuerzo en el estudio	Expresa dedicación y esfuerzo según el original, sin inventar duración.	8
+קנין תורה|קניין תורה	Adquisición de la Torá	Conserva la metáfora espiritual de adquirir la Torá según el argumento.	0
+כתר תורה|כתרה של תורה	Corona de la Torá	Respeta la imagen y las comparaciones del texto.	3
+מתן תורה	Entrega de la Torá	Distingue el acontecimiento de recibir o estudiar la Torá en general.	21
+עולם הזה|העולם הזה	Este mundo	No calcar como el mundo este; conserva el contraste espiritual si existe.	22
+לעתיד לבוא|לעתיד לבא	Futuro referido por la fuente	Identifica el horizonte futuro que describe la enseñanza; no agregues detalles escatológicos.	8
+זכה ל|לזכות ל	Merecimiento o logro	Distingue merecer, alcanzar y tener el mérito de según la frase.	1
+נתן דעתו|שם לב	Atención	Expresa prestar atención o advertir algo, no dar la mente.	3
+עלה בדעתו|עלה על דעתו	Pensamiento	Expresa lo que se le ocurrió o consideró, no lo que subió a su mente.	0
+נתיישבה דעתו	Alivio o comprensión	Distingue tranquilidad, satisfacción y resolución de una duda según el contexto.	0
+כל ימי חייו	Duración vital	Expresa durante toda su vida sin duplicar la duración.	4
+יום אחד|חד יומא	Unidad narrativa o temporal	Distingue un día específico de la duración de un día.	11
+עד כדי כך	Grado	Recupera el antecedente del grado y el resultado expresado, sin exageración adicional.	3
+לא זו אף זו	Adición gradual	Conserva qué añade el segundo punto respecto al primero.	0
+דוקא|דווקא	Énfasis contextual	Expresa precisamente, solo o deliberadamente según el caso; no usar una opción fija.	43
+אפילו	Concesión o inclusión	Conserva el caso extremo o inesperado señalado, sin inventarlo.	1
+בלבד|רק	Límite	Identifica qué restringe la expresión; conserva su alcance.	220
+אין אלא	Restricción	Identifica si el texto restringe a un solo caso o establece otra relación sintáctica.	0
+כלום	Negación o interrogación	Según contexto puede significar nada, algo o formar una pregunta retórica.	41
+שוב	Repetición o secuencia	Puede significar de nuevo, después o ya no en una negación; decide por contexto.	23
+עדיין	Persistencia	Expresa todavía, aún o una dificultad pendiente sin inventar temporalidad.	1
+כבר	Aspecto temporal	Expresa que algo ya ocurrió o se estableció cuando sea relevante.	100
+סתם	Indeterminación o generalidad	Distingue sin especificar, en general y sin motivo, según el pasaje.	10
+כביכול	Reserva expresiva	Conserva la cautela de la expresión al hablar de Hashem; no convertir una metáfora en afirmación literal.	26
+חס ושלום|חלילה	Reserva o prevención	Respeta la expresión de rechazo o prevención sin atribuir un deseo contrario.	28
+בעזרת השם|בעזרת ה	Expresión de esperanza	Conserva el sentido de ayuda de Hashem según el uso del autor.	0
+יהי רצון|יתן ה|ייתן ה	Deseo o plegaria	Conserva el cierre de deseo si está en el original, sin añadir uno nuevo.	2
