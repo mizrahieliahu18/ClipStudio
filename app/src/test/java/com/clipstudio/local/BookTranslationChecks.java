@@ -27,4 +27,30 @@ public class BookTranslationChecks {
         String[] split = BookTranslation.splitGlossary("Texto traducido.\nGLOSARIO: תשובה = Teshubá");
         assertEquals("Texto traducido.\n", split[0]);
     }
+    @Test public void glossaryKeepsOldTermsOfThisPageAndWholeLines() throws Exception {
+        JSONObject g = new JSONObject();
+        g.put("תשובה", "Teshubá");
+        for (int i = 0; i < 400; i++) g.put("מילה" + i, "palabra número " + i);
+        String sent = BookTranslation.glossaryFor(g, "דף עם תשובה בתוכו");
+        assertTrue(sent.startsWith("תשובה = Teshubá\n"));
+        assertTrue(sent.length() <= 6100);
+        for (String line : sent.split("\n")) assertTrue(line, line.contains(" = "));
+    }
+    @Test public void contextIsTheLastParagraphs() {
+        String t = "Uno.\n\nDos.\n\nTres.\n\nCuatro.";
+        assertEquals("Dos.\n\nTres.\n\nCuatro.", BookTranslation.last(t));
+    }
+    @Test public void similarPairsComeFirst() throws Exception {
+        org.json.JSONArray hp = new org.json.JSONArray();
+        hp.put(new JSONObject().put("he", "שמש ירח כוכבים").put("es", "a"));
+        hp.put(new JSONObject().put("he", "תורה מדבר אש מים").put("es", "b"));
+        hp.put(new JSONObject().put("he", "בית ספר").put("es", "c"));
+        int[] p = BookTranslation.similarPairs(hp, "התורה ניתנה במדבר באש ובמים ובמדבר", 0, 2);
+        assertEquals(1, p[0]);
+        assertTrue(p[1] != 1);
+    }
+    @Test public void geminiComesBackAfterMidnightInCalifornia() {
+        long at = BookTranslation.nextGeminiDay(), now = System.currentTimeMillis();
+        assertTrue(at > now && at - now <= 24L * 3_600_000 + 6 * 60_000);
+    }
 }

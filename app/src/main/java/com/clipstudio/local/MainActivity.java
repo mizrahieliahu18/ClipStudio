@@ -148,6 +148,7 @@ public class MainActivity extends Activity {
     };
 
     @Override public void onCreate(Bundle state) {
+        Diag.install(this);
         new Thread(() -> { try { SoundAlike.load(getAssets().open("es_words.txt")); } catch (Exception ignored) { } }).start();
         // No Samsung Pass / autofill popups on our text boxes: they are not logins.
         setTheme(R.style.ClipStudioTheme);

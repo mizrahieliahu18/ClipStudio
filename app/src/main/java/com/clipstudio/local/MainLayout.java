@@ -286,6 +286,8 @@ final class MainLayout {
         haptics.setOnCheckedChangeListener((v,checked)->{StudioUi.setHaptics(act,checked);if(checked)StudioUi.haptic(v,true);});
         StudioUi.toggle(lookCard,"Vibración al tocar",null,haptics);
 
+        LinearLayout help=StudioUi.section(act.settingsPage,"Ayuda",null);
+        StudioUi.item(help,"Enviar diagnóstico","Si algo falló, mándalo: dice exactamente qué pasó y dónde.",()->Diag.share(act));
         LinearLayout subs=StudioUi.section(act.settingsPage,"Subtítulos","Cómo se escucha la clase.");
         StudioUi.item(subs,"Diccionario de palabras","Enséñale cómo se escriben tus palabras.",act::editDictionary);
         StudioUi.item(subs,"Aprender de un Word tuyo","Elige un Word que ya corregiste: la app toma de ahí cómo escribes tus términos.",act::learnFromWord);

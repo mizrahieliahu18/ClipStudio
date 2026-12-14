@@ -52,6 +52,7 @@ public final class ProcessingService extends Service {
     }
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
+        Diag.install(this);
         try { SoundAlike.load(getAssets().open("es_words.txt")); } catch (Exception ignored) { }
         super.onCreate();
         NotificationManager manager=getSystemService(NotificationManager.class);
@@ -344,7 +345,7 @@ public final class ProcessingService extends Service {
             }
             else if(kind.equals("word"))message=d.optBoolean("redact",true)?"Borrador editorial listo para revisión.":"Transcripción guardada.";
         }catch(CancellationException e){state="paused";message="Tarea pausada. Reanuda desde Inicio.";}
-        catch(Exception|LinkageError e){state=pause||timeout?"paused":"error";message=(state.equals("paused")?"Tarea pausada.":"Error: "+e.getMessage())+" · Puedes reanudar desde Inicio.";}
+        catch(Exception|LinkageError e){if(!pause&&!timeout)Diag.log("Falló la tarea "+job.data.optString("kind")+" ("+JobLabels.label(job.data)+")",e);state=pause||timeout?"paused":"error";message=(state.equals("paused")?"Tarea pausada.":"Error: "+e.getMessage())+" · Puedes reanudar desde Inicio.";}
         finally{
             if(cancelAfterStop&&state.equals("paused")){state="discarded";message="Tarea cancelada. Lo ya guardado en el proyecto se conserva.";}
             if(timeout){state="paused";message="Android limitó el tiempo de procesamiento. Abre Derashtudio para reanudar.";}

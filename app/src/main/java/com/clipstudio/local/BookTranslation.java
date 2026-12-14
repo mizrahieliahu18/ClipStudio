@@ -74,7 +74,56 @@ final class BookTranslation {
      * What goes with each block so Gemini writes like him: his editorial manual (voice, how a section moves,
      * his connectors, how he cites, his spellings) and two passages of his books, a different pair each block.
      */
-    static String styleFor(Context c, int block) {
+    static String styleFor(Context c, int block) { return styleFor(c, block, ""); }
+    /** When Google gives the free Gemini back: midnight in California (2:00 in Mexico), plus 5 minutes. */
+    static long nextGeminiDay() {
+        java.util.Calendar k = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Los_Angeles"));
+        k.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 5); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
+        return k.getTimeInMillis();
+    }
+    /** Hebrew words of 3+ letters, without vowel points (to compare a page with his translated paragraphs). */
+    static java.util.Set<String> hebrewWords(String t) {
+        java.util.Set<String> w = new java.util.HashSet<>();
+        for (String x : t.replaceAll("[\u0591-\u05C7]", "").split("[^\u05D0-\u05EA]+")) {
+            // Hebrew glues small words to the front (ו ה ב ל מ ש כ): "ובמדבר" is still "מדבר".
+            for (int k = 0; k <= 2 && x.length() - k >= 3; k++) {
+                if (k > 0 && "והבלמשכ".indexOf(x.charAt(k - 1)) < 0) break;
+                w.add(x.substring(k));
+            }
+        }
+        return w;
+    }
+    private static java.util.List<java.util.Set<String>> pairWords;
+    /**
+     * Which of his own Hebrew → Spanish paragraphs look most like these pages (shared words): those teach best,
+     * because they show how he rendered the same expressions. Falls back to a rotation when nothing matches.
+     */
+    static int[] similarPairs(org.json.JSONArray hp, String hebrew, int block, int n) {
+        int[] pick = new int[Math.min(n, hp.length())];
+        java.util.Set<String> here = hebrewWords(hebrew);
+        synchronized (BookTranslation.class) {
+            if (pairWords == null || pairWords.size() != hp.length()) {
+                pairWords = new java.util.ArrayList<>();
+                for (int i = 0; i < hp.length(); i++) pairWords.add(hebrewWords(hp.optJSONObject(i).optString("he")));
+            }
+        }
+        double[] score = new double[hp.length()];
+        for (int i = 0; i < hp.length(); i++) {
+            int shared = 0; for (String w : pairWords.get(i)) if (here.contains(w)) shared++;
+            score[i] = shared / Math.sqrt(1 + pairWords.get(i).size());
+        }
+        boolean[] used = new boolean[hp.length()];
+        for (int k = 0; k < pick.length; k++) {
+            int best = -1;
+            for (int i = 0; i < hp.length(); i++) if (!used[i] && score[i] > 0 && (best < 0 || score[i] > score[best])) best = i;
+            if (best < 0) best = (block * n + k) % hp.length();
+            while (used[best]) best = (best + 1) % hp.length();
+            used[best] = true; pick[k] = best;
+        }
+        return pick;
+    }
+    static String styleFor(Context c, int block, String hebrew) {
         StringBuilder s = new StringBuilder(asset(c, "manual_editorial.txt"));
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
         String own = p.getString("examples", "").trim();
@@ -108,9 +157,9 @@ final class BookTranslation {
         try {
             org.json.JSONArray hp = new org.json.JSONArray(asset(c, "pares_hebreo.json"));
             if (hp.length() > 0) {
-                s.append("\n\nASÍ TRADUJO EL AUTOR DEL HEBREO (pares reales de su libro; traduce así, con su libertad y su voz, sin copiar el contenido):\n");
-                for (int n = 0; n < 3; n++) {
-                    org.json.JSONObject o = hp.getJSONObject((block * 3 + n) % hp.length());
+                s.append("\n\nASÍ TRADUJO EL AUTOR DEL HEBREO (pares reales de su libro, los más parecidos a estas páginas; traduce así las mismas expresiones, con su libertad y su voz, sin copiar el contenido):\n");
+                for (int idx : similarPairs(hp, hebrew, block, 4)) {
+                    org.json.JSONObject o = hp.getJSONObject(idx);
                     s.append("HEBREO: ").append(o.optString("he")).append("\nEL AUTOR: ").append(o.optString("es")).append("\n\n");
                 }
             }
@@ -408,8 +457,8 @@ final class BookTranslation {
             status.set("Retraduciendo " + where);
             String answer = null;
             for (int wait = 0; answer == null; wait++) {
-                try { answer = GeminiWriter.translateBlock(key, java.util.Collections.singletonList(pages.getString(i)), glossaryText(glossary), rules, style,
-                        i == 0 ? "" : last(done.getString(i - 1)), instructions(c), styleFor(c, i)); }
+                try { answer = GeminiWriter.translateBlock(key, java.util.Collections.singletonList(pages.getString(i)), glossaryFor(glossary, pages.getString(i)), rules, style,
+                        i == 0 ? "" : last(done.getString(i - 1)), instructions(c), styleFor(c, i, pages.getString(i))); }
                 catch (java.io.InterruptedIOException e) { throw e; }
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
@@ -443,7 +492,7 @@ final class BookTranslation {
                     // On the second try (a Hebrew subtitle was left), a little freer and with another seed: the same request would give the same answer.
                     if (wait > 0) GeminiWriter.TEMP.set(0.5);
                     String answer;
-                    try { answer = GeminiWriter.translateBlock(key, block, glossaryText(glossary), rules, style, before, instructions(c), styleFor(c, from / BLOCK)); }
+                    try { answer = GeminiWriter.translateBlock(key, block, glossaryFor(glossary, String.join("\n", block)), rules, style, before, instructions(c), styleFor(c, from / BLOCK, String.join("\n", block))); }
                     finally { GeminiWriter.TEMP.remove(); }
                     String[] split = splitGlossary(answer);
                     // A subtitle left in Hebrew (Gemini copied it): one more try for the block.
@@ -455,7 +504,22 @@ final class BookTranslation {
                 } catch (java.io.InterruptedIOException e) { throw e; }
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
-                    if (wait >= 14 || !(m.contains("Límite") || m.contains("429") || m.contains("cuota") || m.contains("503") || m.contains("no respondió") || m.contains("ocupado"))) throw e;
+                    boolean quota = m.contains("Límite") || m.contains("429") || m.contains("cuota");
+                    if (!(quota || m.contains("503") || m.contains("no respondió") || m.contains("ocupado"))) throw e;
+                    if (wait >= 14 && !quota) throw e;
+                    if (wait >= 14) {
+                        // 15 minutes without quota: the day's free Gemini is used up. Wait for it to come back (midnight in
+                        // California, 2:00 in Mexico) and go on by itself; nothing is lost.
+                        Diag.note("Gemini sin cuota del día en " + where + "; espero a que se renueve.");
+                        long until = nextGeminiDay();
+                        while (System.currentTimeMillis() < until) {
+                            long left = until - System.currentTimeMillis();
+                            status.set("Se acabó Gemini gratis por hoy · sigo solo a las 2:05 (faltan " + (left / 3_600_000) + " h " + (left / 60_000 % 60) + " min) · " + where);
+                            try { Thread.sleep(60_000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
+                        }
+                        wait = 0;
+                        continue;
+                    }
                     for (int s = 60; s > 0; s--) {
                         status.set("Gemini pide una pausa · sigo en " + s + " s · " + where);
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
@@ -562,12 +626,22 @@ final class BookTranslation {
             if (!he.isEmpty() && !es.isEmpty() && he.length() < 60 && es.length() < 60 && !glossary.has(he)) glossary.put(he, es);
         }
     }
-    static String glossaryText(JSONObject glossary) {
-        StringBuilder b = new StringBuilder();
-        for (java.util.Iterator<String> k = glossary.keys(); k.hasNext(); ) { String he = k.next(); b.append(he).append(" = ").append(glossary.optString(he)).append('\n'); }
-        // The newest terms last; past about 6,000 letters only the newest are sent.
-        String s = b.toString();
-        return s.length() > 6000 ? s.substring(s.length() - 6000) : s;
+    static String glossaryText(JSONObject glossary) { return glossaryFor(glossary, ""); }
+    /**
+     * The glossary for one block: first EVERY term that appears in these Hebrew pages (however old: the book stays the
+     * same from the first page to the last), then the others, newest first, up to about 6,000 letters, always whole
+     * lines (before, the oldest terms were dropped and one could arrive cut in half).
+     */
+    static String glossaryFor(JSONObject glossary, String hebrew) {
+        StringBuilder here = new StringBuilder();
+        java.util.List<String> rest = new java.util.ArrayList<>();
+        for (java.util.Iterator<String> k = glossary.keys(); k.hasNext(); ) {
+            String he = k.next(), line = he + " = " + glossary.optString(he) + "\n";
+            if (!hebrew.isEmpty() && hebrew.contains(he)) here.append(line); else rest.add(line);
+        }
+        StringBuilder b = new StringBuilder(here);
+        for (int i = rest.size() - 1; i >= 0 && b.length() + rest.get(i).length() <= Math.max(6000, here.length()); i--) b.append(rest.get(i));
+        return b.toString();
     }
 
     private static final Pattern NUMBER = Pattern.compile("\\d+");
@@ -592,8 +666,15 @@ final class BookTranslation {
         return null;
     }
 
-    private static String last(String text) {
+    /** What came just before: the last paragraphs (up to ~1,500 letters), so the next pages go on from the same thread. */
+    static String last(String text) {
         String[] p = text.trim().split("\n+");
-        return p.length == 0 ? "" : p[p.length - 1].trim();
+        StringBuilder b = new StringBuilder();
+        for (int i = p.length - 1; i >= 0 && p.length - i <= 3; i--) {
+            String x = p[i].trim(); if (x.isEmpty()) continue;
+            if (b.length() > 0 && b.length() + x.length() > 1500) break;
+            b.insert(0, x + (b.length() > 0 ? "\n\n" : ""));
+        }
+        return b.toString();
     }
 }
