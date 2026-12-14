@@ -46,6 +46,8 @@ jobs:
           javac -cp /tmp/t -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/{BookContextGlossary,BookCorrectionMemory}.java tests/BookContextMemoryChecks.java
           java -cp /tmp/t com.clipstudio.local.BookContextMemoryChecks
           python3 tests/check_editorial_corpus.py
+          javac -cp /tmp/t -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/BookSentenceExamples.java tests/BookSentenceExamplesChecks.java
+          java -cp /tmp/t com.clipstudio.local.BookSentenceExamplesChecks
       - name: Compile the app (all errors at once)
         run: gradle --no-daemon :app:compileDebugJavaWithJavac -Pandroid.javaCompile.suppressSourceTargetDeprecationWarning=true
       - name: Android unit tests
