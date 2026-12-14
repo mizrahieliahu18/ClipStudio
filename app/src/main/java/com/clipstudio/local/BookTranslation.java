@@ -128,16 +128,14 @@ final class BookTranslation {
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
         String own = p.getString("examples", "").trim();
         String[] pool = asset(c, "estilo_muestras.txt").split("\n\\s*=====\\s*\n");
-        // His real editing: the app's draft of Bamidbar and his published version. Shows what to do, not just rules.
-        s.append("\n\nCÓMO EDITA EL AUTOR (ejemplo real). BORRADOR DE UNA TRADUCCIÓN:\n").append(asset(c, "par_antes.txt"))
-         .append("\n\nLO QUE ÉL PUBLICÓ:\n").append(asset(c, "par_despues.txt"))
-         .append("\n\nObserva cómo el autor reconstruye el orden interno de las frases y conecta ideas. Aprende su estilo, no importes contenido ni imites omisiones o interpretaciones ajenas al hebreo actual.");
+        // Do not attach the same chapter's published answer to every test. The book guide supplies compact examples.
+        s.append("\n\nUsa los ejemplos para aprender operaciones de redacción, no para copiar sus hechos ni reproducir posibles omisiones.");
         // His own corrections in the reader, the newest first: "Gemini wrote → he left it".
         try {
             org.json.JSONArray fx = new org.json.JSONArray(p.getString("corrections", "[]"));
             if (fx.length() > 0) {
                 s.append("\n\nCORRECCIONES RECIENTES DEL AUTOR a traducciones anteriores (aprende de ellas: así NO / así SÍ):\n");
-                for (int k = fx.length() - 1, n = 0; k >= 0 && n < 5; k--, n++) {
+                for (int k = fx.length() - 1, n = 0; k >= 0 && n < 2; k--, n++) {
                     org.json.JSONObject o = fx.getJSONObject(k);
                     s.append("ASÍ NO: ").append(o.optString("from")).append("\nASÍ SÍ: ").append(o.optString("to")).append("\n\n");
                 }
@@ -146,8 +144,8 @@ final class BookTranslation {
             org.json.JSONArray ln = new org.json.JSONArray(learnedRaw(c));
             if (ln.length() > 0) {
                 s.append("\n\nCÓMO TRADUJO LA APP → CÓMO LO PUBLICÓ EL AUTOR (de sus libros, aprende el cambio):\n");
-                for (int n = 0; n < Math.min(4, ln.length()); n++) {
-                    org.json.JSONObject o = ln.getJSONObject((block * 4 + n) % ln.length());
+                for (int n = 0; n < Math.min(2, ln.length()); n++) {
+                    org.json.JSONObject o = ln.getJSONObject((block * 2 + n) % ln.length());
                     s.append("APP: ").append(o.optString("from")).append("\nAUTOR: ").append(o.optString("to")).append("\n\n");
                 }
             }
@@ -157,16 +155,24 @@ final class BookTranslation {
         try {
             org.json.JSONArray hp = new org.json.JSONArray(asset(c, "pares_hebreo.json"));
             if (hp.length() > 0) {
-                s.append("\n\nASÍ TRADUJO EL AUTOR DEL HEBREO (pares reales de su libro, los más parecidos a estas páginas; traduce así las mismas expresiones, con su libertad y su voz, sin copiar el contenido):\n");
-                for (int idx : similarPairs(hp, hebrew, block, 4)) {
-                    org.json.JSONObject o = hp.getJSONObject(idx);
-                    s.append("HEBREO: ").append(o.optString("he")).append("\nEL AUTOR: ").append(o.optString("es")).append("\n\n");
+                java.util.List<String> hs = new java.util.ArrayList<>(), es = new java.util.ArrayList<>();
+                for (int i=0; i<hp.length(); i++) {
+                    org.json.JSONObject o = hp.getJSONObject(i);
+                    hs.add(o.optString("he")); es.add(o.optString("es"));
+                }
+                int[] selected = BookExampleSelector.select(hebrew, hs, es, 3, 6000);
+                if (selected.length > 0) s.append("\n\nEJEMPLOS REALES HEBREO → ESPAÑOL DEL AUTOR (solo recursos de redacción; conserva el significado del original nuevo):\n");
+                for (int idx : selected) {
+                    int common = BookExampleSelector.hebrewSignals(hebrew) & BookExampleSelector.hebrewSignals(hs.get(idx)) & BookExampleSelector.spanishSignals(es.get(idx));
+                    s.append("HEBREO: ").append(hs.get(idx)).append("\nAUTOR: ").append(es.get(idx)).append("\n");
+                    if (common != 0) s.append("Recursos a observar (orientativos): ").append(BookExampleSelector.labels(common)).append("\n");
+                    s.append("\n");
                 }
             }
         } catch (Exception ignored) { }
         s.append("\n\nPASAJES DEL AUTOR (imita su voz, no copies el contenido):\n");
         if (!own.isEmpty()) s.append(own).append("\n\n");
-        if (pool.length > 1) for (int k = 0; k < 2; k++) s.append("---\n").append(pool[(block * 2 + k) % pool.length].trim()).append("\n\n");
+        if (pool.length > 1) s.append("---\n").append(pool[block % pool.length].trim()).append("\n\n");
         return s.toString();
     }
     /**
