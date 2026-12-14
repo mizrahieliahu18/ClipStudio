@@ -19,6 +19,21 @@ CASES = [
  ("source", "במשנה [אבות 3, 4] נזכר ההולך בדרך יחידי. בדוגמה זו נדון רק באופן שבו מציג המחבר את דברי המשנה, ולא ננסה להוסיף פירוש שלא נכתב כאן.", ["Mishná Abot 3, 4", "quien camina solo", "solo se analiza cómo presenta el autor las palabras", "no añadir interpretación"]),
  ("paragraphs", "אדם אחד הקדיש בכל יום מעט זמן ללימוד התורה. אף על פי שמלאכתו היתה מרובה, לא ויתר על קביעותו.\n\nחברו שאל אותו כיצד הוא מצליח בכך. השיב לו שהדבר תלוי בהחלטה שקיבל בתחילת היום, ולא במספר השעות שנותרו לו בסופו.", ["cada día un poco de tiempo al estudio de Torá", "mucho trabajo pero no abandonó constancia", "dos párrafos", "pregunta cómo logra hacerlo", "decisión al comenzar día, no horas restantes al final"]),
 ]
+
+# New synthetic passages; no reference translations are included in the prompt.
+TRANSFER_CASES = [
+ ("transfer_halakha", "התלמיד שאל אם מי שפטור מן החיוב רשאי להורות כן גם למי שחייב. רבו השיב: אין הפטור של אדם אחד מוכיח שהדבר מותר לאחר.", ["pregunta si el exento puede instruir lo mismo al obligado", "respuesta: exención de uno no prueba permiso para otro", "no inventar impuestos"]),
+ ("transfer_aramaic", "לא שמיע ליה לתלמיד מה שאמר רבו. ואי תימא דשמיע ליה, מאי נפקא מינה אם שמע את תחילת הדברים או את סופם?", ["el discípulo no oyó lo que dijo su Rab", "objeción de que sí oyó", "diferencia práctica entre oír principio o final"]),
+ ("transfer_idiom", "עלה בדעתו של התלמיד לחזור אל רבו. הוא הכיר טובה למי שעזר לו להבין את הדברים, ולא ביקש לעצמו כבוד.", ["se le ocurrió regresar al Rab", "gratitud a quien ayudó a comprender", "no buscó honor"]),
+ ("transfer_source", "במשנה [אבות 3, 4] מדובר על ההולך בדרך יחידי. אין אנו עוסקים כאן בכל פרטי המשנה אלא בשאלה אחת בלבד: מה מלמדת אותנו הלשון שבחר התנא?", ["Mishná Abot 3, 4", "quien camina solo", "no todos los detalles", "una pregunta sobre la expresión elegida por el Taná"]),
+ ("transfer_concession", "לכתחילה ביקש ללמוד עם חברו, אך חברו לא הגיע. אף על פי כן לא הפסיק את לימודו. אין פירוש הדבר שלא היה זקוק לחבר, אלא שלא רצה לבטל את זמנו.", ["originalmente quiso estudiar con compañero", "no llegó", "aun así siguió estudiando", "no niega necesidad del compañero", "no quería perder tiempo"]),
+ ("transfer_dialogue", "בשעה שמונה שאל התלמיד את רבו: \"האם אוכל לחזור מחר?\" השיב לו הרב: \"כן, אבל לא לפני השעה עשר\". התלמיד הודה לו ויצא.", ["a las ocho preguntó si podía regresar mañana", "sí pero no antes de las diez", "agradeció y salió", "conservar diálogo"]),
+ ("transfer_normative", "יש להבחין בין לכתחילה ובין בדיעבד. אם נאמר שבדיעבד יצא ידי חובתו, אין זה אומר שלכתחילה היה מותר לו לעשות כך.", ["distinguir situación inicial y posterior", "cumplimiento posterior", "no implica permiso inicial"]),
+ ("transfer_scope", "לא כל מי ששמע את השיעור הבין את דברי הרב. חלק מן התלמידים ביקשו לשמוע שוב את ההסבר, ואילו שניים מהם לא שאלו דבר.", ["no todos comprendieron", "algunos pidieron repetir explicación", "dos no preguntaron nada"]),
+ ("transfer_paragraphs", "אדם אחד למד בכל יום 20 דקות. חברו שאל אותו מדוע אינו לומד יותר. השיב לו שאין לו פנאי בשעות אחרות.\n\nכעבור שבוע פינה לעצמו זמן נוסף, אך לא ביטל את הזמן שקבע בתחילה. מכאן למד חברו שיש להבחין בין תוספת ובין שינוי.", ["20 minutos diarios", "pregunta por qué no estudia más", "sin tiempo en otras horas", "una semana después liberó más tiempo", "no canceló horario original", "distinguir adición de cambio", "dos párrafos"]),
+ ("transfer_reserve", "רק לאחר ששמע את תשובת רבו נתיישבה דעתו. קודם לכן חשב שאולי טעה, אך לא היה בטוח בכך. גם לאחר השיחה לא אמר שהוא יודע את כל התשובות.", ["solo después de escuchar respuesta se tranquilizó", "antes pensaba quizá se equivocó, no seguro", "tampoco afirmó saber todas respuestas"]),
+]
+
 GUIDANCE = """Write natural, clear, warm Mexican/Latin American editorial Spanish, not literal Hebrew syntax. Connect related clauses within each paragraph without inventing links. Preserve every proposition, speaker, negation, condition, number, quote, source and paragraph. Do not add facts, citations, interpretations, embellishments or summaries. Avoid redundant connectors and inflated vocabulary. Use Hashem, Torá, Rab, Pasuk, Mishná, Halajá, Guemará, Jajamim and Abot as applicable. Render ordinary Hebrew/Aramaic words in Spanish. Use straight double quotes for speech and brackets for sources. Output only the translation."""
 def prompt(he, mode):
     if mode == "baseline":
@@ -70,12 +85,13 @@ def main():
     ap.add_argument("--model",required=True)
     ap.add_argument("--out",type=pathlib.Path,required=True)
     ap.add_argument("--modes",default="compact,targeted")
+    ap.add_argument("--suite",choices=("original","transfer"),default="original")
     a=ap.parse_args()
     modes=a.modes.split(",")
     assert all(m in ("baseline","editorial","compact","targeted") for m in modes)
     a.out.mkdir(parents=True,exist_ok=True)
     results=[]
-    for ident,he,criteria in CASES:
+    for ident,he,criteria in (TRANSFER_CASES if a.suite=="transfer" else CASES):
         for mode in modes:
             record={"id":ident,"mode":mode,"he":he,"review_criteria":criteria}
             try:
@@ -85,7 +101,7 @@ def main():
                 record["error"]=str(e)
             results.append(record)
             print(ident,mode,record.get("seconds"),record.get("checks"),record.get("error"),flush=True)
-            (a.out/"results.json").write_text(json.dumps({"model":a.model,"synthetic":True,"records":results},ensure_ascii=False,indent=2),encoding="utf-8")
+            (a.out/"results.json").write_text(json.dumps({"model":a.model,"synthetic":True,"suite":a.suite,"records":results},ensure_ascii=False,indent=2),encoding="utf-8")
     good=[r for r in results if "checks" in r]
     print("Completed responses:",len(good),"/",len(results),flush=True)
     if len(good)!=len(results): raise SystemExit(1)
