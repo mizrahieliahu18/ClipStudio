@@ -11,10 +11,10 @@ final class BookLexicalReview {
   final List<String> edits,warnings;
   Result(String t,List<String> e,List<String> w){text=t;edits=e;warnings=w;}
  }
- private static boolean match(String s,String p){return Pattern.compile(p,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE).matcher(s).find();}
+ private static boolean match(String s,String p){return Pattern.compile(p,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE|Pattern.UNICODE_CHARACTER_CLASS).matcher(s).find();}
  private static boolean heb(String s,String p){return match(s,"(?<![א-ת])(?:"+p+")(?![א-ת])");}
  private static String replace(String s,String pattern,String to,String label,List<String> edits){
-  Matcher m=Pattern.compile(pattern,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE).matcher(s);
+  Matcher m=Pattern.compile(pattern,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE|Pattern.UNICODE_CHARACTER_CLASS).matcher(s);
   if(!m.find())return s;
   String next=m.replaceAll(Matcher.quoteReplacement(to));if(!next.equals(s))edits.add(label);return next;
  }

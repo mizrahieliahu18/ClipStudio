@@ -77,6 +77,24 @@ public class StablePilotRuntimeChecks {
    c().getSharedPreferences("runtime-upgrade",Context.MODE_PRIVATE).edit().putString("sentinel","persist").commit();
   }finally{BookService.pause();shell("input keyevent KEYCODE_WAKEUP");shell("wm dismiss-keyguard");InstrumentationRegistry.getInstrumentation().runOnMainSync(a::finish);}
  }
+ @Test public void normalizedBookPreservesMarkedSource()throws Exception{
+  assertEquals("persist",c().getSharedPreferences("runtime-upgrade",Context.MODE_PRIVATE).getString("sentinel",""));
+  JSONObject old=read();
+  String src="הַתַּלְמִיד רָאָה בְּעֶזְרַת הַמַּרְאָה אֶת הַסֵּפֶר שֶׁהָיָה מֵאֲחוֹרָיו. הוּא לֹא רָאָה אֶת הַסֵּפֶר בְּמִישְׁרִין.";
+  assertNotEquals(src,BookInput.prepare(src,BookInput.NORMAL));
+  JSONObject p=new JSONObject().put("policy",BookPilotCore.POLICY).put("sha",BookEngine.SMALL).put("inputMode",BookInput.NORMAL).put("source",new JSONArray(Collections.singletonList(src))).put("translated",new JSONArray()).put("done",0).put("seconds",0);
+  write(p);Activity a=visible();
+  try{
+   start(a);shell("input keyevent KEYCODE_HOME");shell("input keyevent KEYCODE_SLEEP");waitInactive(15*60*1000L);
+   JSONObject result=read();assertEquals(src,result.getJSONArray("source").getString(0));assertFalse("Unexpected rejection "+result.optString("failure"),result.has("failure"));assertEquals(1,result.getInt("done"));
+   String out=result.getJSONArray("translated").getString(0);assertTrue(out.toLowerCase(Locale.ROOT).contains("espejo"));assertTrue(out.toLowerCase(Locale.ROOT).contains("libro"));
+   assertEquals(BookEngine.SMALL,result.getString("sha"));
+   assertEquals(1,BookEngine.validate(BookEngine.LARGE,BookInput.NORMAL));
+  }finally{BookService.pause();shell("input keyevent KEYCODE_WAKEUP");shell("wm dismiss-keyguard");InstrumentationRegistry.getInstrumentation().runOnMainSync(a::finish);write(old);}
+ }
+ private static void write(JSONObject p)throws Exception{
+  AtomicFile f=checkpoint();FileOutputStream out=f.startWrite();try{out.write(p.toString().getBytes(StandardCharsets.UTF_8));f.finishWrite(out);}catch(Exception e){f.failWrite(out);throw e;}
+ }
  @Test public void afterUpdateRetainsExternalModelAndProject()throws Exception{
   assertEquals("persist",c().getSharedPreferences("runtime-upgrade",Context.MODE_PRIVATE).getString("sentinel",""));
   assertEquals(1,read().getInt("done"));assertEquals(SRC.length,read().getJSONArray("translated").length());

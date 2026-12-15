@@ -18,3 +18,6 @@ grep -F 'OK (1 test)' lab-android/runtime-logs/background.txt
 adb install -r "$RUNNER_TEMP/pilot-new.apk"
 adb shell am instrument -w -e class "$cls#afterUpdateRetainsExternalModelAndProject" "$runner" | tee lab-android/runtime-logs/upgrade.txt
 grep -F 'OK (1 test)' lab-android/runtime-logs/upgrade.txt
+
+adb shell am instrument -w -e class "$cls#normalizedBookPreservesMarkedSource" "$runner" | tee lab-android/runtime-logs/normalized.txt
+grep -F 'OK (1 test)' lab-android/runtime-logs/normalized.txt

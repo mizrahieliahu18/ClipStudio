@@ -9,6 +9,8 @@ public final class BookLexicalChecks{
   ok(BookLexicalReview.inspect("הרבנים אמרו","Los rabinos dijeron").text.equals("Los rabinos dijeron"),"plural preserved");
   ok(BookLexicalReview.inspect("הפסוק","El versículo").text.equals("El Pasuk"),"Pasuk");
   ok(BookLexicalReview.inspect("מזיו שכינתו","del resplandor de su Shejiná").text.equals("del resplandor de su Presencia Divina"),"Presencia");
+  ok(BookLexicalReview.inspect("שכינה","Shejiná.").text.equals("Presencia Divina."),"accented final word");
+  ok(BookLexicalReview.inspect("שכינה","preShejiná").text.equals("preShejiná"),"do not match inside word");
   ok(BookLexicalReview.inspect("גוי אחד","Un gentilicio preguntó").warnings.size()==1,"false friend");
   ok(BookLexicalReview.inspect("גוי אחד","Un gentilhombre preguntó").warnings.size()==1,"gentilhombre false friend");
   ok(BookLexicalReview.inspect("גוי אחד","Un pueblo preguntó").warnings.size()==1,"individual");
