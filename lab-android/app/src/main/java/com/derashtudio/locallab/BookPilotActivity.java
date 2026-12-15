@@ -18,8 +18,8 @@ import org.json.*;
 public final class BookPilotActivity extends Activity {
  private static final String MODEL="Hy-MT3-1.8B-Q4_K_M.gguf";
  private static final String SHA="bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942";
- private static final AtomicBoolean ENGINE=new AtomicBoolean();
- private volatile boolean stop,busy;
+ 
+ private volatile boolean busy;
  private TextView status,preview;
  private Button pick,start,pause,export,review,edit,exportComparison;
  private AtomicFile state;
@@ -31,10 +31,10 @@ public final class BookPilotActivity extends Activity {
   super.onCreate(b);state=new AtomicFile(new File(getFilesDir(),"book-pilot-v1.json"));
   LinearLayout col=new LinearLayout(this);col.setOrientation(1);col.setPadding(24,42,24,24);
   TextView title=new TextView(this);title.setTextSize(24);title.setText("Dera · Prueba de libros");col.addView(title);
-  TextView note=new TextView(this);note.setText("Motor local 1.8B fijo · sin Gemini. DOCX de texto simple o TXT hebreo. Conserva los párrafos, no el formato original ni encabezados/pies de página. Borrador no aprobado. Al salir, se pausa.");col.addView(note);
+  TextView note=new TextView(this);note.setText("Motor local 1.8B fijo · sin Gemini. DOCX de texto simple o TXT hebreo. Conserva los párrafos, no el formato original ni encabezados/pies de página. Borrador no aprobado. La traducción puede seguir con pantalla apagada y notificación.");col.addView(note);
   pick=button(col,"Importar libro (DOCX o TXT)",()->new AlertDialog.Builder(this).setMessage("Se sustituirá únicamente el proyecto de ensayo actual después de validar el nuevo archivo. Exporta el avance anterior si lo necesitas.").setNegativeButton("Cancelar",null).setPositiveButton("Elegir archivo",(d,w)->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),PICK)).show());
   start=button(col,"Traducir / continuar",()->translate());
-  pause=button(col,"Pausar",()->{stop=true;status.setText("Pausando; se conserva el último grupo completo…");});
+  pause=button(col,"Pausar",()->{BookService.pause();status.setText("Pausando; se conserva el último grupo completo…");});
   export=button(col,"Exportar borrador Word",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document").putExtra(Intent.EXTRA_TITLE,"Dera-borrador.docx"),EXPORT));
   edit=button(col,"Revisar / corregir último grupo",()->editGroup());
   exportComparison=button(col,"Exportar comparación hebreo-español",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"Dera-revision-bilingue.txt"),COMPARE));
@@ -56,7 +56,7 @@ public final class BookPilotActivity extends Activity {
  private void load(){try{assign(new JSONObject(new String(state.readFully(),StandardCharsets.UTF_8)));}catch(FileNotFoundException e){}catch(Exception e){status.setText("No se pudo leer el avance: "+e.getMessage());}}
  private void refresh(){
   boolean has=project!=null;int done=has?project.optInt("done"):0;
-  pick.setEnabled(!busy);start.setEnabled(!busy&&has&&done<groups.size());pause.setEnabled(busy);export.setEnabled(!busy&&has&&done>0);review.setEnabled(!busy);edit.setEnabled(!busy&&has&&(done>0||project.has("failure")));exportComparison.setEnabled(!busy&&has&&done>0);
+  boolean locked=busy||BookService.active();pick.setEnabled(!locked);start.setEnabled(!locked&&has&&done<groups.size()&&!project.has("failure"));pause.setEnabled(BookService.active());export.setEnabled(!locked&&has&&done>0);review.setEnabled(!locked);edit.setEnabled(!locked&&has&&(done>0||project.has("failure")));exportComparison.setEnabled(!locked&&has&&done>0);
   if(!has){status.setText("Importa una copia del libro. El original no se modifica.");return;}
   status.setText("Grupos: "+done+"/"+groups.size()+" · párrafos: "+project.optJSONArray("translated").length()+"/"+source.size()+" · "+String.format(Locale.US,"%.1f s de inferencia",project.optDouble("seconds",0)));
   try{
@@ -67,7 +67,7 @@ public final class BookPilotActivity extends Activity {
   }catch(Exception e){preview.setText("Error de informe: "+e.getMessage());}
  }
  @Override protected void onActivityResult(int r,int result,Intent data){
-  super.onActivityResult(r,result,data);if(result!=RESULT_OK||data==null||data.getData()==null||busy)return;Uri uri=data.getData();
+  super.onActivityResult(r,result,data);if(result!=RESULT_OK||data==null||data.getData()==null||busy||BookService.active())return;Uri uri=data.getData();
   if(r==PICK){busy=true;refresh();status.setText("Leyendo y validando documento…");new Thread(()->{
    try(InputStream in=getContentResolver().openInputStream(uri)){
     List<String> src=BookPilotCore.read(in);BookPilotCore.groups(src);
@@ -92,7 +92,7 @@ public final class BookPilotActivity extends Activity {
   },"book-export").start();}
  }
  private void editGroup(){
-  if(busy||project==null)return;
+  if(busy||project==null||BookService.active())return;
   try{
    final JSONObject p=new JSONObject(project.toString());final int done=p.getInt("done");final JSONObject failure=p.optJSONObject("failure");
    final boolean rejected=failure!=null;final int k=rejected?done:done-1;if(k<0||k>=groups.size())return;
@@ -120,36 +120,26 @@ public final class BookPilotActivity extends Activity {
    }));dialog.show();
   }catch(Exception e){status.setText("No se pudo abrir la revisión: "+e.getMessage());}
  }
- private boolean allowed(){if(stop)return false;PowerManager p=getSystemService(PowerManager.class);int b=getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);if(p.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE||(b>=0&&b<15)){stop=true;return false;}return true;}
- private void check()throws IOException{if(!allowed())throw new InterruptedIOException("Pausado por usuario, batería o temperatura");}
- private String hash(File f)throws Exception{MessageDigest m=MessageDigest.getInstance("SHA-256");try(InputStream in=new BufferedInputStream(new FileInputStream(f))){byte[] a=new byte[262144];int n;while((n=in.read(a))!=-1){check();m.update(a,0,n);}}StringBuilder s=new StringBuilder();for(byte v:m.digest())s.append(String.format(Locale.ROOT,"%02x",v&255));return s.toString();}
- private void say(String s){runOnUiThread(()->status.setText(s));}
+ private final Handler ui=new Handler(Looper.getMainLooper());
+ private boolean observed=false;
+ private final Runnable observe=new Runnable(){public void run(){
+  boolean a=BookService.active();
+  if(!busy&&a){if(!observed){refresh();observed=true;}status.setText(BookService.message());}
+  else if(observed&&!a){observed=false;load();refresh();status.append("\n"+BookService.message());}
+  ui.postDelayed(this,1200);
+ }};
  private void translate(){
-  if(busy||project==null||!ENGINE.compareAndSet(false,true))return;
-  if(!ModelVault.ready(this,0)){ENGINE.set(false);status.setText("Falta seleccionar el modelo 1.8B. Vuelve al laboratorio y vincula el archivo existente; no se copia ni descarga aquí.");return;}
-  busy=true;stop=false;refresh();getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-  new Thread(()->{String end="Libro procesado; borrador pendiente de revisión";
-   try(ModelVault.Lease model=ModelVault.open(this,0)){
-    say("Verificando modelo 1.8B…");if(!SHA.equals(hash(new File(model.path))))throw new IOException("SHA-256 del modelo no coincide");
-    JSONObject p=new JSONObject(project.toString());int n=p.getInt("done");int threads=Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()));
-    for(int k=n;k<groups.size();k++){
-     check();BookPilotCore.Group g=groups.get(k);List<String> src=source.subList(g.first,g.last);String hebrew=String.join("\n\n",src);
-     final String prefix="Grupo "+(k+1)+"/"+groups.size();say(prefix+" · cargando / leyendo contexto…");long t=SystemClock.elapsedRealtime();
-     String raw;
-     try{
-      byte[] b=LabActivity.infer(model.path,(BookPilotCore.RULES+"\n\n"+hebrew).getBytes(StandardCharsets.UTF_8),threads,tokens->{say(prefix+" · "+LabActivity.phase(tokens));return allowed();});
-      check();raw=new String(b,StandardCharsets.UTF_8).trim();
-     }catch(Exception e){if(stop)throw e;p.put("failure",new JSONObject().put("reason",String.valueOf(e.getMessage())).put("source",hebrew).put("raw",""));save(p);project=p;throw e;}
-     double elapsed=(SystemClock.elapsedRealtime()-t)/1000.0;List<String> es=BookPilotCore.split(raw);String issue=BookPilotCore.issue(src,es);
-     if(!issue.isEmpty()){p.put("failure",new JSONObject().put("reason",issue).put("source",hebrew).put("raw",raw));save(p);project=p;throw new IOException(issue);}
-     JSONArray arr=p.getJSONArray("translated");for(String s:es)arr.put(s.trim());
-     p.put("done",k+1).put("seconds",p.optDouble("seconds",0)+elapsed);p.remove("failure");save(p);project=new JSONObject(p.toString());
-     final int done=k+1,pc=arr.length();say("Guardados "+done+"/"+groups.size()+" grupos · "+pc+"/"+source.size()+" párrafos");
-    }
-   }catch(Throwable e){end=stop?"Pausado; último grupo completo conservado":"Detenido: "+String.valueOf(e.getMessage());}
-   finally{try{LabActivity.release();}finally{ENGINE.set(false);String msg=end;runOnUiThread(()->{busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);load();refresh();status.append("\n"+msg);});}}
-  },"book-translate").start();
+  if(busy||project==null||BookService.active())return;
+  if(project.has("failure")){status.setText("Revisa / corrige el grupo detenido antes de continuar.");return;}
+  if(!ModelVault.ready(this,0)){status.setText("Selecciona el GGUF 1.8B existente en el laboratorio. No se copia ni descarga aquí.");return;}
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+   requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},61);return;
+  }
+  if(!BookService.launch(this)){status.setText("Motor ocupado o servicio no disponible. "+BookService.message());return;}
+  observed=true;refresh();status.setText(BookService.message());
  }
- @Override protected void onStop(){stop=true;super.onStop();}
- @Override public void onBackPressed(){if(busy){stop=true;status.setText("Pausando antes de salir. Cuando termine, vuelve atrás.");return;}super.onBackPressed();}
+ @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(request==61){if(grants.length>0&&grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)translate();else status.setText("Activa las notificaciones para controlar la traducción en segundo plano.");}}
+ @Override protected void onResume(){super.onResume();if(!busy&&!BookService.active()){load();refresh();}ui.removeCallbacks(observe);ui.post(observe);}
+ @Override protected void onStop(){ui.removeCallbacks(observe);super.onStop();}
+ @Override public void onBackPressed(){if(busy){status.setText("Hay una importación o exportación en curso.");return;}super.onBackPressed();}
 }

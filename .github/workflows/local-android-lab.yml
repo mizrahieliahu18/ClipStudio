@@ -39,7 +39,7 @@ jobs:
           DERA_PILOT_BUILD: ${{ github.run_number }}
         run: |
           export DERA_PILOT_BUILD=$((1000 + DERA_PILOT_BUILD))
-          gradle -p lab-android --no-daemon :app:assembleDebug
+          gradle -p lab-android --no-daemon :app:assembleDebug :app:assembleRelease
       - name: Verify package and signature
         run: |
           APK=lab-android/app/build/outputs/apk/debug/app-debug.apk
@@ -48,10 +48,10 @@ jobs:
           unzip -l "$APK" | grep lib/arm64-v8a/libderalab.so
           sha256sum "$APK"
       # Debug APKs must never be delivered to the user again.
-      # Only manual dispatch can use the established official signing secrets.
+      # Only explicit pilot marker or manual dispatch can use established signing secrets.
       # The application ID is independent; no release or main merge.
-      - name: Sign stable pilot (manual only)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Sign stable pilot (explicit authorization only)
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[piloto-estable]')
         shell: bash
         env:
           KS_B64: ${{ secrets.CLIPSTUDIO_KEYSTORE_B64 }}
@@ -67,13 +67,15 @@ jobs:
           KS="$RUNNER_TEMP/pilot-signing.jks"
           trap 'rm -f "$KS"' EXIT
           printf '%s' "$KS_B64" | base64 --decode > "$KS"
-          APK=lab-android/app/build/outputs/apk/debug/app-debug.apk
+          APK=lab-android/app/build/outputs/apk/release/app-release-unsigned.apk
           SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$SIGNER" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/Dera-Books-stable.apk" "$APK"
           "$SIGNER" verify --verbose --print-certs "$RUNNER_TEMP/Dera-Books-stable.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RUNNER_TEMP/Dera-Books-stable.apk" | grep "^package: name=\x27com.derashtudio.locallab.books\x27"
+          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RUNNER_TEMP/Dera-Books-stable.apk" | grep -q application-debuggable; then exit 1; fi
           sha256sum "$RUNNER_TEMP/Dera-Books-stable.apk"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[piloto-estable]')
         with:
           name: Dera-Books-stable
           path: ${{ runner.temp }}/Dera-Books-stable.apk

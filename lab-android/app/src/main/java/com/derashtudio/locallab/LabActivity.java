@@ -46,8 +46,8 @@ public final class LabActivity extends Activity {
   modelSelector=new Spinner(this);modelSelector.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,MODELS));col.addView(modelSelector);
   run=new Button(this);run.setText("Iniciar / reanudar prueba");col.addView(run);
   importWeights=new Button(this);importWeights.setText("Seleccionar GGUF existente (sin copiar)");col.addView(importWeights);
-  Button download=new Button(this);download.setText("Descargar una sola vez · segundo plano");download.setOnClickListener(v->{if(busy)return;int m=modelSelector.getSelectedItemPosition();new AlertDialog.Builder(this).setMessage("¿Descargar "+MODELS[m]+" por Wi-Fi? Si ya tienes el GGUF en Descargas, cancela y selecciónalo; no crees otra copia.").setNegativeButton("Cancelar",null).setPositiveButton("Descargar",(d,w)->{try{ModelVault.download(this,m);status.setText(ModelVault.status(this,m));}catch(Exception e){status.setText(e.getMessage());}}).show();});col.addView(download);
-  Button unlink=new Button(this);unlink.setText("Cambiar archivo seleccionado (sin borrarlo)");unlink.setOnClickListener(v->{if(!busy){ModelVault.forgetSelection(this,modelSelector.getSelectedItemPosition());status.setText("Selección desvinculada; archivo conservado");}});col.addView(unlink);
+  Button download=new Button(this);download.setText("Descargar una sola vez · segundo plano");download.setOnClickListener(v->{if(busy||EngineGate.busy())return;int m=modelSelector.getSelectedItemPosition();new AlertDialog.Builder(this).setMessage("¿Descargar "+MODELS[m]+" por Wi-Fi? Si ya tienes el GGUF en Descargas, cancela y selecciónalo; no crees otra copia.").setNegativeButton("Cancelar",null).setPositiveButton("Descargar",(d,w)->{try{ModelVault.download(this,m);status.setText(ModelVault.status(this,m));}catch(Exception e){status.setText(e.getMessage());}}).show();});col.addView(download);
+  Button unlink=new Button(this);unlink.setText("Cambiar archivo seleccionado (sin borrarlo)");unlink.setOnClickListener(v->{if(!busy&&!EngineGate.busy()){ModelVault.forgetSelection(this,modelSelector.getSelectedItemPosition());status.setText("Selección desvinculada; archivo conservado");}});col.addView(unlink);
   pause=new Button(this);pause.setText("Pausar");pause.setEnabled(false);col.addView(pause);
   reset=new Button(this);reset.setText("Borrar avance de la prueba");col.addView(reset);
   Button books=new Button(this);books.setText("Prueba de libros completos (1.8B)");books.setOnClickListener(v->{if(!busy)startActivity(new Intent(this,BookPilotActivity.class));else Toast.makeText(this,"Pausa la prueba primero",Toast.LENGTH_SHORT).show();});col.addView(books);
@@ -57,14 +57,14 @@ public final class LabActivity extends Activity {
   ScrollView scroll=new ScrollView(this);scroll.addView(col);setContentView(scroll);
   modelSelector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> a,android.view.View v,int p,long id){if(!busy)showSaved(p);}public void onNothingSelected(android.widget.AdapterView<?> a){}});
   run.setOnClickListener(v->{int m=modelSelector.getSelectedItemPosition();if(busy)return;new AlertDialog.Builder(this).setTitle(MODELS[m]).setMessage("No se descargan pesos durante la traducción. Se verifica el archivo seleccionado. El texto se procesa aquí, sin Gemini.").setNegativeButton("Cancelar",null).setPositiveButton("Iniciar",(d,w)->start(m)).show();});
-  importWeights.setOnClickListener(v->{if(busy)return;pendingImport=modelSelector.getSelectedItemPosition();startActivityForResult(ModelVault.picker(),71);});
+  importWeights.setOnClickListener(v->{if(busy||EngineGate.busy())return;pendingImport=modelSelector.getSelectedItemPosition();startActivityForResult(ModelVault.picker(),71);});
   pause.setOnClickListener(v->{stop=true;status.setText("Pausando; se conserva el último bloque completo…");});
   reset.setOnClickListener(v->{if(!busy)new AlertDialog.Builder(this).setMessage("¿Borrar únicamente el avance de este modelo? Los pesos se conservan.").setNegativeButton("Cancelar",null).setPositiveButton("Borrar",(d,w)->{checkpoint(modelSelector.getSelectedItemPosition()).delete();showSaved(modelSelector.getSelectedItemPosition());}).show();});
   copy.setOnClickListener(v->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Informe local",output.getText()));Toast.makeText(this,"Informe copiado",Toast.LENGTH_SHORT).show();});
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
-  if(request!=71||result!=RESULT_OK||data==null||data.getData()==null||pendingImport<0||busy)return;
+  if(request!=71||result!=RESULT_OK||data==null||data.getData()==null||pendingImport<0||busy||EngineGate.busy())return;
   int m=pendingImport;pendingImport=-1;try{ModelVault.select(this,m,data);status.setText("Archivo vinculado sin copiar. Se verificará antes de traducir.");}catch(Exception e){status.setText("Selección rechazada: "+e.getMessage());}
  }
  @Override protected void onResume(){super.onResume();if(!busy&&modelSelector!=null)showSaved(modelSelector.getSelectedItemPosition());}
@@ -94,7 +94,7 @@ public final class LabActivity extends Activity {
   return "Translate the Hebrew into natural editorial Spanish. Preserve every idea, actor, negation, number, dialogue and paragraph. Use Rab for the rabbinic teacher. Output only the translation.\n\n"+String.join("\n\n",SRC);
  }
  private void start(int m){
-  if(busy)return;busy=true;stop=false;modelSelector.setEnabled(false);run.setEnabled(false);reset.setEnabled(false);importWeights.setEnabled(false);pause.setEnabled(true);
+  if(busy||!EngineGate.acquire())return;busy=true;stop=false;modelSelector.setEnabled(false);run.setEnabled(false);reset.setEnabled(false);importWeights.setEnabled(false);pause.setEnabled(true);
   new Thread(()->{String end="Prueba terminada; falta revisión editorial";try(ModelVault.Lease weights=ModelVault.open(this,m)){
    JSONObject j=read(m);JSONArray blocks=j.getJSONArray("blocks");if(blocks.length()==SRC.length){end="Prueba ya completada";return;}
    say("Verificando SHA-256…");if(!SHA[m].equals(sha(new File(weights.path))))throw new IOException("SHA-256 incorrecto. Selecciona el GGUF correcto; no se borra el archivo.");int threads=Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()));
@@ -113,6 +113,6 @@ public final class LabActivity extends Activity {
    j.put("seconds",seconds).put("pssMiB",Debug.getPss()/1024).put("thermal",power.getCurrentThermalStatus()).put("battery",getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
    if(!issue.isEmpty()){j.put("rejected",new JSONObject().put("index",0).put("reason",issue).put("es",es));save(m,j);throw new IOException(issue+"; grupo no aceptado");}
    j.remove("rejected");j.put("blocks",accepted);save(m,j);String rendered=report(j);runOnUiThread(()->output.setText(rendered));
-  }catch(Throwable e){end=stop?"Pausado; avance guardado":"Prueba detenida: "+String.valueOf(e.getMessage());}finally{release();String msg=end;runOnUiThread(()->{busy=false;modelSelector.setEnabled(true);run.setEnabled(true);reset.setEnabled(true);importWeights.setEnabled(true);pause.setEnabled(false);showSaved(m);status.setText(msg+" · "+MODELS[m]);});}},"local-lab").start();
+  }catch(Throwable e){end=stop?"Pausado; avance guardado":"Prueba detenida: "+String.valueOf(e.getMessage());}finally{try{release();}finally{EngineGate.release();}String msg=end;runOnUiThread(()->{busy=false;modelSelector.setEnabled(true);run.setEnabled(true);reset.setEnabled(true);importWeights.setEnabled(true);pause.setEnabled(false);showSaved(m);status.setText(msg+" · "+MODELS[m]);});}},"local-lab").start();
  }
 }
