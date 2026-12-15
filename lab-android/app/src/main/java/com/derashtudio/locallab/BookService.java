@@ -86,6 +86,7 @@ public final class BookService extends Service {
   try(ModelVault.Lease model=ModelVault.open(this,0)){
    JSONObject p=new JSONObject(new String(file().readFully(),StandardCharsets.UTF_8));
    if(!BookPilotCore.POLICY.equals(p.getString("policy"))||!SHA.equals(p.getString("sha")))throw new IOException("Proyecto incompatible");
+   String mode=p.optString("inputMode",BookInput.RAW);if(!BookInput.RAW.equals(mode)&&!BookInput.NORMAL.equals(mode))throw new IOException("Modo de entrada incompatible");
    List<String> source=strings(p.getJSONArray("source"));List<BookPilotCore.Group> groups=BookPilotCore.groups(source);int n=p.getInt("done");
    if(n<0||n>groups.size()||p.getJSONArray("translated").length()!=(n==0?0:groups.get(n-1).last))throw new IOException("Punto de control inválido");
    if(p.has("failure"))throw new IOException("Revisa el grupo detenido antes de continuar");
@@ -98,10 +99,10 @@ public final class BookService extends Service {
     BookPilotCore.Group g=groups.get(k);List<String> src=source.subList(g.first,g.last);String hebrew=String.join("\n\n",src);
     final String prefix="Grupo "+(k+1)+"/"+groups.size();say(prefix+" · preparando contexto…");long t=SystemClock.elapsedRealtime();String raw;
     try{
-     byte[] b=LabActivity.infer(model.fd(),(BookPilotCore.RULES+"\n\n"+hebrew).getBytes(StandardCharsets.UTF_8),threads,tokens->{say(prefix+" · "+LabActivity.phase(tokens));return allowed();});
+     byte[] b=LabActivity.infer(model.fd(),(BookPilotCore.RULES+"\n\n"+String.join("\n\n",BookInput.prepareAll(src,mode))).getBytes(StandardCharsets.UTF_8),threads,tokens->{say(prefix+" · "+LabActivity.phase(tokens));return allowed();});
      check();raw=new String(b,StandardCharsets.UTF_8).trim();
     }catch(Exception e){if(stop)throw e;p.put("failure",new JSONObject().put("reason",String.valueOf(e.getMessage())).put("source",hebrew).put("raw",""));save(p);throw e;}
-    double elapsed=(SystemClock.elapsedRealtime()-t)/1000.0;List<String> es=BookPilotCore.split(raw);String issue=BookPilotCore.issue(src,es);
+    double elapsed=(SystemClock.elapsedRealtime()-t)/1000.0;List<String> es=BookPilotCore.split(raw);String issue=BookInput.issue(src,es,mode);
     if(!issue.isEmpty()){p.put("failure",new JSONObject().put("reason",issue).put("source",hebrew).put("raw",raw));save(p);throw new IOException(issue);}
     JSONArray arr=p.getJSONArray("translated");for(String s:es)arr.put(s.trim());
     p.put("done",k+1).put("seconds",p.optDouble("seconds",0)+elapsed);p.remove("failure");save(p);

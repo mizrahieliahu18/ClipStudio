@@ -21,7 +21,7 @@ public final class BookPilotActivity extends Activity {
  
  private volatile boolean busy;
  private TextView status,preview;
- private Button pick,start,pause,export,review,edit,exportComparison;
+ private Button pick,start,pause,export,review,edit,exportComparison,normalized,restore;
  private AtomicFile state;
  private JSONObject project;
  private List<String> source=Collections.emptyList();
@@ -34,6 +34,8 @@ public final class BookPilotActivity extends Activity {
   TextView note=new TextView(this);note.setText("Motor local 1.8B fijo · sin Gemini. DOCX de texto simple o TXT hebreo. Conserva los párrafos, no el formato original ni encabezados/pies de página. Borrador no aprobado. La traducción puede seguir con pantalla apagada y notificación.");col.addView(note);
   pick=button(col,"Importar libro (DOCX o TXT)",()->new AlertDialog.Builder(this).setMessage("Se sustituirá únicamente el proyecto de ensayo actual después de validar el nuevo archivo. Exporta el avance anterior si lo necesitas.").setNegativeButton("Cancelar",null).setPositiveButton("Elegir archivo",(d,w)->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),PICK)).show());
   start=button(col,"Traducir / continuar",()->translate());
+  normalized=button(col,"Probar hebreo sin Nikud (conservar prueba anterior)",()->restartNormalized());
+  restore=button(col,"Restaurar prueba anterior",()->restorePrevious());
   pause=button(col,"Pausar",()->{BookService.pause();status.setText("Pausando; se conserva el último grupo completo…");});
   export=button(col,"Exportar borrador Word",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document").putExtra(Intent.EXTRA_TITLE,"Dera-borrador.docx"),EXPORT));
   edit=button(col,"Revisar / corregir último grupo",()->editGroup());
@@ -56,9 +58,9 @@ public final class BookPilotActivity extends Activity {
  private void load(){try{assign(new JSONObject(new String(state.readFully(),StandardCharsets.UTF_8)));}catch(FileNotFoundException e){}catch(Exception e){status.setText("No se pudo leer el avance: "+e.getMessage());}}
  private void refresh(){
   boolean has=project!=null;int done=has?project.optInt("done"):0;
-  boolean locked=busy||BookService.active();pick.setEnabled(!locked);start.setEnabled(!locked&&has&&done<groups.size()&&!project.has("failure"));pause.setEnabled(BookService.active());export.setEnabled(!locked&&has&&done>0);review.setEnabled(!locked);edit.setEnabled(!locked&&has&&(done>0||project.has("failure")));exportComparison.setEnabled(!locked&&has&&done>0);
+  boolean locked=busy||BookService.active();normalized.setEnabled(!locked&&has&&BookInput.RAW.equals(project.optString("inputMode",BookInput.RAW)));restore.setEnabled(!locked&&backup().getBaseFile().isFile());pick.setEnabled(!locked);start.setEnabled(!locked&&has&&done<groups.size()&&!project.has("failure"));pause.setEnabled(BookService.active());export.setEnabled(!locked&&has&&done>0);review.setEnabled(!locked);edit.setEnabled(!locked&&has&&(done>0||project.has("failure")));exportComparison.setEnabled(!locked&&has&&done>0);
   if(!has){status.setText("Importa una copia del libro. El original no se modifica.");return;}
-  status.setText("Grupos: "+done+"/"+groups.size()+" · párrafos: "+project.optJSONArray("translated").length()+"/"+source.size()+" · "+String.format(Locale.US,"%.1f s de inferencia",project.optDouble("seconds",0)));
+  status.setText((BookInput.NORMAL.equals(project.optString("inputMode",BookInput.RAW))?"Sin Nikud · ":"Original · ")+"Grupos: "+done+"/"+groups.size()+" · párrafos: "+project.optJSONArray("translated").length()+"/"+source.size()+" · "+String.format(Locale.US,"%.1f s de inferencia",project.optDouble("seconds",0)));
   try{
    JSONObject failure=project.optJSONObject("failure");
    if(failure!=null){preview.setText("GRUPO DETENIDO · "+failure.optString("reason")+"\n\nHEBREO:\n"+failure.optString("source")+"\n\nRESPUESTA SIN ACEPTAR:\n"+failure.optString("raw"));return;}
@@ -91,6 +93,26 @@ public final class BookPilotActivity extends Activity {
    String m=msg;runOnUiThread(()->{busy=false;refresh();status.setText(m);});
   },"book-export").start();}
  }
+ private AtomicFile backup(){return new AtomicFile(new File(getFilesDir(),"book-pilot-before-normalized.json"));}
+ private void writeBackup(JSONObject p)throws Exception{
+  AtomicFile f=backup();FileOutputStream o=f.startWrite();try{o.write(p.toString().getBytes(StandardCharsets.UTF_8));f.finishWrite(o);}catch(Exception e){f.failWrite(o);throw e;}
+ }
+ private void restartNormalized(){
+  if(busy||BookService.active()||project==null||!BookInput.RAW.equals(project.optString("inputMode",BookInput.RAW)))return;
+  new AlertDialog.Builder(this).setTitle("Comparar traducción sin Nikud").setMessage("Se conserva la prueba anterior completa, incluidos sus errores, en una copia local restaurable. Se vuelve a traducir el mismo texto desde el inicio, sin tocar el Word ni descargar el modelo. Las referencias identificadas se convierten a cifras. Resultado experimental, no aprobado.").setNegativeButton("Cancelar",null).setPositiveButton("Preparar prueba",(d,w)->{
+   try{
+    JSONObject p=new JSONObject(project.toString());writeBackup(p);
+    p.put("inputMode",BookInput.NORMAL).put("translated",new JSONArray()).put("done",0).put("seconds",0);p.remove("failure");p.remove("reviews");
+    save(p);assign(p);refresh();status.append("\nPrueba preparada. Pulsa Traducir / continuar.");
+   }catch(Exception e){status.setText("No se pudo preparar: "+e.getMessage());}
+  }).show();
+ }
+ private void restorePrevious(){
+  if(busy||BookService.active())return;
+  new AlertDialog.Builder(this).setMessage("¿Restaurar la prueba original? Exporta antes el borrador actual si deseas conservar sus resultados. No se modifican los pesos.").setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
+   try{JSONObject p=new JSONObject(new String(backup().readFully(),StandardCharsets.UTF_8));assign(p);save(p);refresh();}catch(Exception e){load();refresh();status.setText("Restauración fallida: "+e.getMessage());}
+  }).show();
+ }
  private void editGroup(){
   if(busy||project==null||BookService.active())return;
   try{
@@ -106,7 +128,7 @@ public final class BookPilotActivity extends Activity {
    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Revisión humana del grupo "+(k+1)).setView(sc).setNegativeButton("Cancelar",null).setPositiveButton("Guardar revisión",null).create();
    dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
     String text=field.getText().toString().trim();List<String> es=BookPilotCore.split(text);
-    String issue=BookPilotCore.issue(src,es);
+    String issue=BookInput.issue(src,es,p.optString("inputMode",BookInput.RAW));
     Runnable commit=()->{try{
      JSONArray translations=p.getJSONArray("translated");for(int i=0;i<es.size();i++)translations.put(g.first+i,es.get(i).trim());
      JSONArray log=p.optJSONArray("reviews");if(log==null)log=new JSONArray();
