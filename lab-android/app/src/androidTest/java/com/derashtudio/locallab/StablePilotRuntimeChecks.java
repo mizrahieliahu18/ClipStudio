@@ -33,7 +33,7 @@ public class StablePilotRuntimeChecks {
   AtomicFile f=checkpoint();FileOutputStream out=f.startWrite();try{out.write(p.toString().getBytes(StandardCharsets.UTF_8));f.finishWrite(out);}catch(Exception e){f.failWrite(out);throw e;}
  }
  private static void shell(String s)throws Exception{
-  try(ParcelFileDescriptor p=InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(s);InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(p)){byte[] b=new byte[4096];while(in.read(b)!=-1){}}
+  try(InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(s))){byte[] b=new byte[4096];while(in.read(b)!=-1){}}
  }
  private static Uri sharedWeights()throws Exception{
   Context c=c();String existing=ModelVault.prefs(c).getString("uri.0",null);
@@ -54,7 +54,7 @@ public class StablePilotRuntimeChecks {
   assertFalse("Service did not stop: "+BookService.message(),BookService.active());
  }
  private static Activity visible(){
-  return InstrumentationRegistry.getInstrumentation().startActivitySync(new Intent(c(),LabActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity a=InstrumentationRegistry.getInstrumentation().startActivitySync(new Intent(c(),LabActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));InstrumentationRegistry.getInstrumentation().waitForIdleSync();return a;
  }
  private static void start(Activity a){
   InstrumentationRegistry.getInstrumentation().runOnMainSync(()->assertTrue("Service launch",BookService.launch(a)));
