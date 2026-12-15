@@ -17,8 +17,8 @@ import org.json.*;
 public final class LabActivity extends Activity {
  static { System.loadLibrary("deralab"); }
  interface Progress { boolean tick(int tokens); }
- private static native byte[] infer(String model,byte[] prompt,int threads,Progress progress);
- private static native void release();
+ static native byte[] infer(String model,byte[] prompt,int threads,Progress progress);
+ static native void release();
  private static final String[] MODELS={"Hy-MT3-1.8B","Hy-MT3-7B"};
  private static final String[] SHA={"bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942","e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9"};
  private static final long[] SPACE={2_000_000_000L,6_000_000_000L};
@@ -48,6 +48,7 @@ public final class LabActivity extends Activity {
   importWeights=new Button(this);importWeights.setText("Importar modelo GGUF desde Descargas");col.addView(importWeights);
   pause=new Button(this);pause.setText("Pausar");pause.setEnabled(false);col.addView(pause);
   reset=new Button(this);reset.setText("Borrar avance de la prueba");col.addView(reset);
+  Button books=new Button(this);books.setText("Prueba de libros completos (1.8B)");books.setOnClickListener(v->{if(!busy)startActivity(new Intent(this,BookPilotActivity.class));else Toast.makeText(this,"Pausa la prueba primero",Toast.LENGTH_SHORT).show();});col.addView(books);
   copy=new Button(this);copy.setText("Copiar informe y traducción");col.addView(copy);
   status=new TextView(this);status.setText("Selecciona el modelo.");col.addView(status);
   output=new TextView(this);output.setTextIsSelectable(true);output.setTextSize(16);col.addView(output);

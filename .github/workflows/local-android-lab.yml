@@ -28,6 +28,10 @@ jobs:
           mkdir -p /tmp/lab-check
           javac -encoding UTF-8 -d /tmp/lab-check lab-android/app/src/main/java/com/derashtudio/locallab/LabAlignment.java lab-android/tests/LabAlignmentChecks.java
           java -cp /tmp/lab-check com.derashtudio.locallab.LabAlignmentChecks
+      - name: Book pilot core checks
+        run: |
+          javac -encoding UTF-8 -d /tmp/lab-check lab-android/app/src/main/java/com/derashtudio/locallab/BookPilotCore.java lab-android/tests/BookPilotChecks.java
+          java -cp /tmp/lab-check com.derashtudio.locallab.BookPilotChecks
       - name: SDK and NDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Assemble independent lab
@@ -36,12 +40,12 @@ jobs:
         run: |
           APK=lab-android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "^package: name='com.derashtudio.locallab.v3'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "^package: name='com.derashtudio.locallab.books'"
           unzip -l "$APK" | grep lib/arm64-v8a/libderalab.so
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: Dera-Local-Lab-03-debug
+          name: Dera-Books-Pilot-04-debug
           path: lab-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
