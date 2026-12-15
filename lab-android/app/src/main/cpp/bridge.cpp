@@ -24,7 +24,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_derashtudio_locallab_LabActivit
  jmethodID tick=e->GetMethodID(e->GetObjectClass(progress),"tick","(I)Z");
  if(!tick||e->ExceptionCheck())return nullptr;
  auto active=[&](int n){return e->CallBooleanMethod(progress,tick,(jint)n)==JNI_TRUE&&!e->ExceptionCheck();};
- if(!active(0))return fail(e,"Pausado");
+ if(!active(-1))return fail(e,"Pausado");
  if(!initialized){llama_backend_init();initialized=true;}
  if(!model||model_path!=requested){unload();auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.load_mode=LLAMA_LOAD_MODE_MMAP;model=llama_model_load_from_file(requested.c_str(),mp);if(!model)return fail(e,"No se pudo cargar el modelo");model_path=requested;}
  std::string user(e->GetArrayLength(promptBytes),'\0');
@@ -44,10 +44,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_derashtudio_locallab_LabActivit
  if(count<=0||count+limit+8>4096)return fail(e,"Contexto excedido");
  std::vector<llama_token> tokens(count);
  if(llama_tokenize(vocab,formatted.data(),n,tokens.data(),count,true,true)!=count)return fail(e,"Tokenización inválida");
+ if(!active(-2))return fail(e,"Pausado");
  auto cp=llama_context_default_params();cp.n_ctx=4096;cp.n_batch=256;cp.n_ubatch=256;cp.n_threads=std::max(1,(int)threads);cp.n_threads_batch=cp.n_threads;
  std::unique_ptr<llama_context,decltype(&llama_free)> ctx(llama_init_from_model(model,cp),llama_free);
  if(!ctx)return fail(e,"Memoria insuficiente");
- for(int i=0;i<count;i+=256){if(!active(0))return fail(e,"Pausado");if(llama_decode(ctx.get(),llama_batch_get_one(tokens.data()+i,std::min(256,count-i)))!=0)return fail(e,"Error al leer el contexto");}
+ for(int i=0;i<count;i+=256){if(!active(-1000-i))return fail(e,"Pausado");if(llama_decode(ctx.get(),llama_batch_get_one(tokens.data()+i,std::min(256,count-i)))!=0)return fail(e,"Error al leer el contexto");}
  std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> smpl(llama_sampler_chain_init(llama_sampler_chain_default_params()),llama_sampler_free);
  llama_sampler_chain_add(smpl.get(),llama_sampler_init_penalties(llama_vocab_n_tokens(vocab),64,1.05f,0.0f,0.0f));
  llama_sampler_chain_add(smpl.get(),llama_sampler_init_top_k(20));

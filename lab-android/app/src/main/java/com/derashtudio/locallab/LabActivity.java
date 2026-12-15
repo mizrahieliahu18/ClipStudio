@@ -98,6 +98,7 @@ public final class LabActivity extends Activity {
   JSONObject rejected=j.optJSONObject("rejected");if(rejected!=null)t.append("\nGRUPO NO ACEPTADO ").append(": ").append(rejected.optString("reason")).append("\n").append(rejected.optString("es")).append("\n");
   return t.toString();
  }
+ static String phase(int n){if(n==-1)return "Cargando modelo…";if(n==-2)return "Preparando memoria y contexto…";if(n<=-1000)return "Leyendo contexto · "+(-n-1000)+" tokens de entrada procesados";if(n==0)return "Generando primera palabra…";return "Generando · "+n+" tokens";}
  private void say(String text){runOnUiThread(()->status.setText(text));}
  private boolean allowed(){if(stop)return false;if(power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE){stop=true;return false;}int battery=getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);if(battery>=0&&battery<15){stop=true;return false;}return true;}
  private void check()throws IOException{if(!allowed())throw new InterruptedIOException("Pausado por usuario, temperatura o batería baja");}
@@ -128,7 +129,7 @@ public final class LabActivity extends Activity {
    JSONObject j=read(m);JSONArray blocks=j.getJSONArray("blocks");if(blocks.length()==SRC.length){end="Prueba ya completada";return;}
    File f=weights(m);int threads=Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()));
    check();long begin=SystemClock.elapsedRealtime();say("Traduciendo los seis párrafos juntos…");
-   final long[] last={0};byte[] raw=infer(f.getAbsolutePath(),prompt().getBytes(StandardCharsets.UTF_8),threads,n->{long now=SystemClock.elapsedRealtime();if(now-last[0]>1500){last[0]=now;say("Texto completo · "+n+" tokens");}return allowed();});
+   final long[] last={0};byte[] raw=infer(f.getAbsolutePath(),prompt().getBytes(StandardCharsets.UTF_8),threads,n->{long now=SystemClock.elapsedRealtime();if(now-last[0]>1500){last[0]=now;say(phase(n));}return allowed();});
    check();String es=new String(raw,StandardCharsets.UTF_8).trim();
    double seconds=(SystemClock.elapsedRealtime()-begin)/1000.0;
    String[] translated=es.split("\\n\\s*\\n");String issue="";
