@@ -1,0 +1,70 @@
+name: Stable pilot Android runtime
+on:
+  push:
+    branches: [experimental/lab-android-local]
+    paths: ['.github/workflows/stable-pilot-runtime.yml','lab-android/app/src/androidTest/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    if: github.ref == 'refs/heads/experimental/lab-android-local'
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    env:
+      DERA_PILOT_TEST_ABI: x86_64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4.0.3
+        with:
+          packages: 'platform-tools'
+      - name: SDK and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Build two versions with the same test certificate
+        run: |
+          DERA_PILOT_BUILD=2001 gradle -p lab-android --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          cp lab-android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/pilot-old.apk"
+          cp lab-android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/pilot-tests.apk"
+          DERA_PILOT_BUILD=2002 gradle -p lab-android --no-daemon :app:assembleDebug
+          cp lab-android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/pilot-new.apk"
+          for n in old new; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/pilot-$n.apk" | grep 'certificate SHA-256 digest' > "$RUNNER_TEMP/$n.cert"
+          done
+          diff -u "$RUNNER_TEMP/old.cert" "$RUNNER_TEMP/new.cert"
+      - name: Download pinned public model for CI only
+        run: |
+          curl -fL --retry 2 --max-time 900 "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf" -o "$RUNNER_TEMP/model.gguf"
+          echo "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942  $RUNNER_TEMP/model.gguf" | sha256sum -c -
+      - name: Enable emulator hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android 15 direct GGUF, screen-off service and in-place update
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 8192 -memory 6144 -cores 4
+          script: bash lab-android/tests/run-stable-runtime.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stable-runtime-logs
+          path: lab-android/runtime-logs/
+          if-no-files-found: warn
+          retention-days: 7

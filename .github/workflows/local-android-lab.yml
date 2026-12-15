@@ -32,6 +32,10 @@ jobs:
         run: |
           javac -encoding UTF-8 -d /tmp/lab-check lab-android/app/src/main/java/com/derashtudio/locallab/BookPilotCore.java lab-android/tests/BookPilotChecks.java
           java -cp /tmp/lab-check com.derashtudio.locallab.BookPilotChecks
+      - name: Engine ownership checks
+        run: |
+          javac -encoding UTF-8 -d /tmp/lab-check lab-android/app/src/main/java/com/derashtudio/locallab/EngineGate.java lab-android/tests/EngineGateChecks.java
+          java -cp /tmp/lab-check com.derashtudio.locallab.EngineGateChecks
       - name: SDK and NDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Assemble independent lab (CI only)
