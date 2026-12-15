@@ -27,3 +27,8 @@ BookService: foreground service dataSync iniciado explícitamente por el usuario
 4. Confirmar transición única sin borrar datos anteriores; recuperar modelo existente cuando sea posible.
 5. Solo entonces entregar UNA versión piloto estable y pedir una prueba con un capítulo real. Continuar con pruebas de libro largo y auditoría editorial antes de producción.
 No afirmar completado lo pendiente. No pedir al usuario descargar nada durante esta fase. Main comprobado idéntico a 241f63fc6b47568946b63b8b6d349452524f5fa8.
+
+## Seguimiento de CI
+- 49483851631: compilación ARM64 y pruebas de código completas, éxito.
+- 49483497800: firma real de Derashtudio comprobada por apksigner, huella SHA-256 12645b3f947b1737595f1dd7730046f0f67b1bb32827bad35846154e203e40dc; el paso falló después por un filtro grep mal escapado. Se corrige y se fija la huella como condición de futuras firmas.
+- 49483851694: error de compilación de la prueba instrumental (c en vez de c()); corregido. Todavía no hay prueba Android ejecutada.

@@ -74,8 +74,9 @@ jobs:
           APK=lab-android/app/build/outputs/apk/release/app-release-unsigned.apk
           SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$SIGNER" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/Dera-Books-stable.apk" "$APK"
-          "$SIGNER" verify --verbose --print-certs "$RUNNER_TEMP/Dera-Books-stable.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RUNNER_TEMP/Dera-Books-stable.apk" | grep "^package: name=\x27com.derashtudio.locallab.books\x27"
+          "$SIGNER" verify --verbose --print-certs "$RUNNER_TEMP/Dera-Books-stable.apk" | tee "$RUNNER_TEMP/stable-cert.txt"
+          grep -F "Signer #1 certificate SHA-256 digest: 12645b3f947b1737595f1dd7730046f0f67b1bb32827bad35846154e203e40dc" "$RUNNER_TEMP/stable-cert.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RUNNER_TEMP/Dera-Books-stable.apk" | grep -F "package: name='com.derashtudio.locallab.books'"
           if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RUNNER_TEMP/Dera-Books-stable.apk" | grep -q application-debuggable; then exit 1; fi
           sha256sum "$RUNNER_TEMP/Dera-Books-stable.apk"
       - uses: actions/upload-artifact@v4

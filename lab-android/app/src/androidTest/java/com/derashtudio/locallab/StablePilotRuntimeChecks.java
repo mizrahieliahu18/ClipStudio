@@ -73,7 +73,7 @@ public class StablePilotRuntimeChecks {
    waitInactive(15*60*1000L);
    JSONObject p=read();assertFalse("Unexpected rejection: "+p.optString("failure"),p.has("failure"));assertEquals(1,p.getInt("done"));assertEquals(SRC.length,p.getJSONArray("translated").length());
    assertFalse("No private GGUF copy after inference",new File(c().getFilesDir(),ModelVault.filename(0)).exists());
-   assertEquals(u.toString(),ModelVault.prefs(c).getString("uri.0",null));
+   assertEquals(u.toString(),ModelVault.prefs(c()).getString("uri.0",null));
    c().getSharedPreferences("runtime-upgrade",Context.MODE_PRIVATE).edit().putString("sentinel","persist").commit();
   }finally{BookService.pause();shell("input keyevent KEYCODE_WAKEUP");shell("wm dismiss-keyguard");InstrumentationRegistry.getInstrumentation().runOnMainSync(a::finish);}
  }
