@@ -82,11 +82,14 @@ public class StablePilotRuntimeChecks {
   JSONObject old=read();
   String src="הַתַּלְמִיד רָאָה בְּעֶזְרַת הַמַּרְאָה אֶת הַסֵּפֶר שֶׁהָיָה מֵאֲחוֹרָיו. הוּא לֹא רָאָה אֶת הַסֵּפֶר בְּמִישְׁרִין.";
   assertNotEquals(src,BookInput.prepare(src,BookInput.NORMAL));
+  assertEquals("Presencia Divina.",BookLexicalReview.inspect("שכינה","Shejiná.").text);
+  assertEquals("preShejiná",BookLexicalReview.inspect("שכינה","preShejiná").text);
+  assertEquals("El Rab dijo",BookLexicalReview.inspect("הרב אמר","El rabino dijo").text);
   JSONObject p=new JSONObject().put("policy",BookPilotCore.POLICY).put("sha",BookEngine.SMALL).put("inputMode",BookInput.NORMAL).put("source",new JSONArray(Collections.singletonList(src))).put("translated",new JSONArray()).put("done",0).put("seconds",0);
   write(p);Activity a=visible();
   try{
    start(a);shell("input keyevent KEYCODE_HOME");shell("input keyevent KEYCODE_SLEEP");waitInactive(15*60*1000L);
-   JSONObject result=read();assertEquals(src,result.getJSONArray("source").getString(0));assertFalse("Unexpected rejection "+result.optString("failure"),result.has("failure"));assertEquals(1,result.getInt("done"));
+   JSONObject result=read();assertEquals(src,result.getJSONArray("source").getString(0));assertFalse("Unexpected rejection "+result.optString("failure"),result.has("failure"));assertEquals("Service result: "+BookService.message(),1,result.getInt("done"));
    String out=result.getJSONArray("translated").getString(0);assertTrue(out.toLowerCase(Locale.ROOT).contains("espejo"));assertTrue(out.toLowerCase(Locale.ROOT).contains("libro"));
    assertEquals(BookEngine.SMALL,result.getString("sha"));
    assertEquals(1,BookEngine.validate(BookEngine.LARGE,BookInput.NORMAL));

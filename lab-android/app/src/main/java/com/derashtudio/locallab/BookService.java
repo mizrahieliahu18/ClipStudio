@@ -103,12 +103,13 @@ public final class BookService extends Service {
      byte[] b=LabActivity.infer(model.fd(),(BookPilotCore.RULES+"\n\n"+String.join("\n\n",BookInput.prepareAll(src,mode))).getBytes(StandardCharsets.UTF_8),threads,tokens->{say(prefix+" · "+LabActivity.phase(tokens));return allowed();});
      check();raw=new String(b,StandardCharsets.UTF_8).trim();
     }catch(Exception e){if(stop)throw e;p.put("failure",new JSONObject().put("reason",String.valueOf(e.getMessage())).put("source",hebrew).put("raw",""));save(p);throw e;}
-    double elapsed=(SystemClock.elapsedRealtime()-t)/1000.0;List<String> es=BookPilotCore.split(raw);String issue=BookInput.issue(src,es,mode);
+    double elapsed=(SystemClock.elapsedRealtime()-t)/1000.0;List<String> es=BookPilotCore.split(raw);String issue;
+    try{issue=BookInput.issue(src,es,mode);}catch(RuntimeException ex){String why="Error técnico de validación: "+ex.getClass().getSimpleName();p.put("failure",new JSONObject().put("reason",why).put("source",hebrew).put("raw",raw));save(p);throw new IOException(why,ex);}
     if(!issue.isEmpty()){p.put("failure",new JSONObject().put("reason",issue).put("source",hebrew).put("raw",raw));save(p);throw new IOException(issue);}
-    JSONArray arr=p.getJSONArray("translated");
+    JSONArray arr=new JSONArray(p.getJSONArray("translated").toString());
     // Only the explicitly selected experimental normalized run applies these spelling rules.
-    JSONArray audit=p.optJSONArray("lexicalAudit");if(audit==null)audit=new JSONArray();
-    for(int i=0;i<es.size();i++){
+    JSONArray previousAudit=p.optJSONArray("lexicalAudit");JSONArray audit=previousAudit==null?new JSONArray():new JSONArray(previousAudit.toString());
+    try{for(int i=0;i<es.size();i++){
      String before=es.get(i).trim(),after=before;
      if(BookInput.NORMAL.equals(mode)){
       BookLexicalReview.Result r=BookLexicalReview.inspect(src.get(i),before);
@@ -116,8 +117,8 @@ public final class BookService extends Service {
       if(!r.edits.isEmpty()||!r.warnings.isEmpty())audit.put(new JSONObject().put("paragraph",g.first+i+1).put("before",before).put("after",after).put("edits",new JSONArray(r.edits)).put("warnings",new JSONArray(r.warnings)));
      }
      arr.put(after);
-    }
-    if(audit.length()>0)p.put("lexicalAudit",audit);
+    }}catch(RuntimeException ex){String why="Error técnico de auditoría léxica: "+ex.getClass().getSimpleName();p.put("failure",new JSONObject().put("reason",why).put("source",hebrew).put("raw",raw));save(p);throw new IOException(why,ex);}
+    p.put("translated",arr);if(audit.length()>0)p.put("lexicalAudit",audit);
     p.put("done",k+1).put("seconds",p.optDouble("seconds",0)+elapsed);p.remove("failure");save(p);
     say("Guardados "+(k+1)+"/"+groups.size()+" grupos · "+arr.length()+"/"+source.size()+" párrafos");
    }
