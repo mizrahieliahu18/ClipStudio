@@ -34,8 +34,12 @@ jobs:
           java -cp /tmp/lab-check com.derashtudio.locallab.BookPilotChecks
       - name: SDK and NDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
-      - name: Assemble independent lab
-        run: gradle -p lab-android --no-daemon :app:assembleDebug
+      - name: Assemble independent lab (CI only)
+        env:
+          DERA_PILOT_BUILD: ${{ github.run_number }}
+        run: |
+          export DERA_PILOT_BUILD=$((1000 + DERA_PILOT_BUILD))
+          gradle -p lab-android --no-daemon :app:assembleDebug
       - name: Verify package and signature
         run: |
           APK=lab-android/app/build/outputs/apk/debug/app-debug.apk
@@ -43,9 +47,35 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "^package: name='com.derashtudio.locallab.books'"
           unzip -l "$APK" | grep lib/arm64-v8a/libderalab.so
           sha256sum "$APK"
+      # Debug APKs must never be delivered to the user again.
+      # Only manual dispatch can use the established official signing secrets.
+      # The application ID is independent; no release or main merge.
+      - name: Sign stable pilot (manual only)
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.CLIPSTUDIO_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.CLIPSTUDIO_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CLIPSTUDIO_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.CLIPSTUDIO_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for k in KS_B64 KS_PASS KEY_ALIAS KEY_PASS; do
+            if [[ -z "${!k}" ]]; then echo "::error::Existing signing configuration unavailable; no APK delivered."; exit 1; fi
+          done
+          umask 077
+          KS="$RUNNER_TEMP/pilot-signing.jks"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KS_B64" | base64 --decode > "$KS"
+          APK=lab-android/app/build/outputs/apk/debug/app-debug.apk
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$SIGNER" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/Dera-Books-stable.apk" "$APK"
+          "$SIGNER" verify --verbose --print-certs "$RUNNER_TEMP/Dera-Books-stable.apk"
+          sha256sum "$RUNNER_TEMP/Dera-Books-stable.apk"
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
-          name: Dera-Books-Pilot-04-debug
-          path: lab-android/app/build/outputs/apk/debug/app-debug.apk
+          name: Dera-Books-stable
+          path: ${{ runner.temp }}/Dera-Books-stable.apk
           if-no-files-found: error
           retention-days: 7

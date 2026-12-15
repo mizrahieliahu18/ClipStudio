@@ -126,18 +126,18 @@ public final class BookPilotActivity extends Activity {
  private void say(String s){runOnUiThread(()->status.setText(s));}
  private void translate(){
   if(busy||project==null||!ENGINE.compareAndSet(false,true))return;
-  File model=new File(getFilesDir(),MODEL);if(!model.isFile()){ENGINE.set(false);status.setText("Falta el modelo 1.8B. Vuelve al laboratorio e impórtalo desde Descargas; no se descarga automáticamente aquí.");return;}
+  if(!ModelVault.ready(this,0)){ENGINE.set(false);status.setText("Falta seleccionar el modelo 1.8B. Vuelve al laboratorio y vincula el archivo existente; no se copia ni descarga aquí.");return;}
   busy=true;stop=false;refresh();getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   new Thread(()->{String end="Libro procesado; borrador pendiente de revisión";
-   try{
-    say("Verificando modelo 1.8B…");if(!SHA.equals(hash(model)))throw new IOException("SHA-256 del modelo no coincide");
+   try(ModelVault.Lease model=ModelVault.open(this,0)){
+    say("Verificando modelo 1.8B…");if(!SHA.equals(hash(new File(model.path))))throw new IOException("SHA-256 del modelo no coincide");
     JSONObject p=new JSONObject(project.toString());int n=p.getInt("done");int threads=Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()));
     for(int k=n;k<groups.size();k++){
      check();BookPilotCore.Group g=groups.get(k);List<String> src=source.subList(g.first,g.last);String hebrew=String.join("\n\n",src);
      final String prefix="Grupo "+(k+1)+"/"+groups.size();say(prefix+" · cargando / leyendo contexto…");long t=SystemClock.elapsedRealtime();
      String raw;
      try{
-      byte[] b=LabActivity.infer(model.getAbsolutePath(),(BookPilotCore.RULES+"\n\n"+hebrew).getBytes(StandardCharsets.UTF_8),threads,tokens->{say(prefix+" · "+LabActivity.phase(tokens));return allowed();});
+      byte[] b=LabActivity.infer(model.path,(BookPilotCore.RULES+"\n\n"+hebrew).getBytes(StandardCharsets.UTF_8),threads,tokens->{say(prefix+" · "+LabActivity.phase(tokens));return allowed();});
       check();raw=new String(b,StandardCharsets.UTF_8).trim();
      }catch(Exception e){if(stop)throw e;p.put("failure",new JSONObject().put("reason",String.valueOf(e.getMessage())).put("source",hebrew).put("raw",""));save(p);project=p;throw e;}
      double elapsed=(SystemClock.elapsedRealtime()-t)/1000.0;List<String> es=BookPilotCore.split(raw);String issue=BookPilotCore.issue(src,es);
