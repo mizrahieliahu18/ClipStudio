@@ -83,14 +83,15 @@ public final class BookService extends Service {
  private void work(){
   String end="Libro procesado; borrador pendiente de revisión";
   long started=SystemClock.elapsedRealtime();
-  try(ModelVault.Lease model=ModelVault.open(this,0)){
+  try{
    JSONObject p=new JSONObject(new String(file().readFully(),StandardCharsets.UTF_8));
-   if(!BookPilotCore.POLICY.equals(p.getString("policy"))||!SHA.equals(p.getString("sha")))throw new IOException("Proyecto incompatible");
-   String mode=p.optString("inputMode",BookInput.RAW);if(!BookInput.RAW.equals(mode)&&!BookInput.NORMAL.equals(mode))throw new IOException("Modo de entrada incompatible");
+   if(!BookPilotCore.POLICY.equals(p.getString("policy")))throw new IOException("Proyecto incompatible");
+   String mode=p.optString("inputMode",BookInput.RAW);int modelIndex=BookEngine.validate(p.getString("sha"),mode);
    List<String> source=strings(p.getJSONArray("source"));List<BookPilotCore.Group> groups=BookPilotCore.groups(source);int n=p.getInt("done");
    if(n<0||n>groups.size()||p.getJSONArray("translated").length()!=(n==0?0:groups.get(n-1).last))throw new IOException("Punto de control inválido");
    if(p.has("failure"))throw new IOException("Revisa el grupo detenido antes de continuar");
-   say("Verificando modelo 1.8B…");if(!SHA.equals(hash(model)))throw new IOException("SHA-256 del modelo no coincide");
+   try(ModelVault.Lease model=ModelVault.open(this,modelIndex)){
+   say("Verificando "+BookEngine.label(modelIndex)+"…");if(!BookEngine.sha(modelIndex).equals(hash(model)))throw new IOException("SHA-256 del modelo no coincide");
    int threads=Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()));
    for(int k=n;k<groups.size();k++){
     check();
@@ -119,6 +120,7 @@ public final class BookService extends Service {
     if(audit.length()>0)p.put("lexicalAudit",audit);
     p.put("done",k+1).put("seconds",p.optDouble("seconds",0)+elapsed);p.remove("failure");save(p);
     say("Guardados "+(k+1)+"/"+groups.size()+" grupos · "+arr.length()+"/"+source.size()+" párrafos");
+   }
    }
   }catch(Throwable e){end=stop?"Pausado; último grupo completo conservado":"Detenido: "+String.valueOf(e.getMessage());}
   finally{try{LabActivity.release();}finally{final String result=end;new Handler(Looper.getMainLooper()).post(()->finish(result));}}

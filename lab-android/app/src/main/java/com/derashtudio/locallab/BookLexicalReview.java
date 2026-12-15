@@ -28,8 +28,8 @@ final class BookLexicalReview {
   if(heb(h,"[ולבכמש]?(?:ה?שכינה|שכינתו|שכינתה)"))
    s=replace(s,"\\b(?:she[jc]in[aá]|shechin[aá]|shekin[aá]|shekhin[aá]|presencia divina)\\b","Presencia Divina","Terminología de Presencia Divina",e);
   // Flag rather than substitute a word with a different sense.
-  if(heb(h,"[ולבכמש]?(?:ה?גוי|גויים|הגויים)")&&match(s,"\\bgentilici[oa]s?\\b"))
-   w.add("Posible confusión de גוי con gentilicio; comprobar si se refiere a una persona o nación");
+  if(heb(h,"[ולבכמש]?(?:ה?גוי|גויים|הגויים)")&&match(s,"\\b(?:gentilici[oa]s?|gentilhombres?)\\b"))
+   w.add("Posible confusión de גוי con gentilicio o gentilhombre; comprobar si se refiere a una persona o nación");
   if(heb(h,"[ולבכמש]?ה?גוי")&&match(s,"\\b(?:un|el) pueblo\\b")&&match(h,"גוי\\s+אחד|כמו\\s+גוי"))
    w.add("Revisar si גוי designa a un gentil individual, no a un pueblo");
   if(heb(h,"[ולבכמש]?ה?גשמיות")&&match(s,"\\bhumedad\\b"))

@@ -30,10 +30,11 @@ jobs:
           java -cp /tmp/lab-check com.derashtudio.locallab.LabAlignmentChecks
       - name: Book pilot core checks
         run: |
-          javac -encoding UTF-8 -d /tmp/lab-check lab-android/app/src/main/java/com/derashtudio/locallab/BookPilotCore.java lab-android/app/src/main/java/com/derashtudio/locallab/BookInput.java lab-android/tests/BookPilotChecks.java lab-android/tests/BookInputChecks.java lab-android/app/src/main/java/com/derashtudio/locallab/BookLexicalReview.java lab-android/tests/BookLexicalChecks.java
+          javac -encoding UTF-8 -d /tmp/lab-check lab-android/app/src/main/java/com/derashtudio/locallab/BookPilotCore.java lab-android/app/src/main/java/com/derashtudio/locallab/BookInput.java lab-android/tests/BookPilotChecks.java lab-android/tests/BookInputChecks.java lab-android/app/src/main/java/com/derashtudio/locallab/BookLexicalReview.java lab-android/tests/BookLexicalChecks.java lab-android/app/src/main/java/com/derashtudio/locallab/BookEngine.java lab-android/tests/BookEngineChecks.java
           java -cp /tmp/lab-check com.derashtudio.locallab.BookPilotChecks
           java -cp /tmp/lab-check com.derashtudio.locallab.BookInputChecks
           java -cp /tmp/lab-check com.derashtudio.locallab.BookLexicalChecks
+          java -cp /tmp/lab-check com.derashtudio.locallab.BookEngineChecks
       - name: Engine ownership checks
         run: |
           javac -encoding UTF-8 -d /tmp/lab-check lab-android/app/src/main/java/com/derashtudio/locallab/EngineGate.java lab-android/tests/EngineGateChecks.java

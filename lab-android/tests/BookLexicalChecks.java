@@ -10,6 +10,7 @@ public final class BookLexicalChecks{
   ok(BookLexicalReview.inspect("הפסוק","El versículo").text.equals("El Pasuk"),"Pasuk");
   ok(BookLexicalReview.inspect("מזיו שכינתו","del resplandor de su Shejiná").text.equals("del resplandor de su Presencia Divina"),"Presencia");
   ok(BookLexicalReview.inspect("גוי אחד","Un gentilicio preguntó").warnings.size()==1,"false friend");
+  ok(BookLexicalReview.inspect("גוי אחד","Un gentilhombre preguntó").warnings.size()==1,"gentilhombre false friend");
   ok(BookLexicalReview.inspect("גוי אחד","Un pueblo preguntó").warnings.size()==1,"individual");
   ok(BookLexicalReview.inspect("גוי גדול","Un gran pueblo").warnings.isEmpty(),"nation legitimate");
   ok(BookLexicalReview.inspect("גשמיות ותאוות","humedad y calor").warnings.size()==2,"known errors");
