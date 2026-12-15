@@ -61,6 +61,7 @@ public final class BookPilotActivity extends Activity {
   boolean locked=busy||BookService.active();normalized.setEnabled(!locked&&has&&BookInput.RAW.equals(project.optString("inputMode",BookInput.RAW)));restore.setEnabled(!locked&&backup().getBaseFile().isFile());pick.setEnabled(!locked);start.setEnabled(!locked&&has&&done<groups.size()&&!project.has("failure"));pause.setEnabled(BookService.active());export.setEnabled(!locked&&has&&done>0);review.setEnabled(!locked);edit.setEnabled(!locked&&has&&(done>0||project.has("failure")));exportComparison.setEnabled(!locked&&has&&done>0);
   if(!has){status.setText("Importa una copia del libro. El original no se modifica.");return;}
   status.setText((BookInput.NORMAL.equals(project.optString("inputMode",BookInput.RAW))?"Sin Nikud · ":"Original · ")+"Grupos: "+done+"/"+groups.size()+" · párrafos: "+project.optJSONArray("translated").length()+"/"+source.size()+" · "+String.format(Locale.US,"%.1f s de inferencia",project.optDouble("seconds",0)));
+  JSONArray lexical=project.optJSONArray("lexicalAudit");int flagged=0;if(lexical!=null)for(int i=0;i<lexical.length();i++){JSONObject a=lexical.optJSONObject(i);if(a!=null&&a.optJSONArray("warnings")!=null&&a.optJSONArray("warnings").length()>0)flagged++;}if(flagged>0)status.append("\nPárrafos con alertas de vocabulario: "+flagged+" (borrador no aprobado)");
   try{
    JSONObject failure=project.optJSONObject("failure");
    if(failure!=null){preview.setText("GRUPO DETENIDO · "+failure.optString("reason")+"\n\nHEBREO:\n"+failure.optString("source")+"\n\nRESPUESTA SIN ACEPTAR:\n"+failure.optString("raw"));return;}
@@ -83,7 +84,14 @@ public final class BookPilotActivity extends Activity {
     List<String> es=strings(project.getJSONArray("translated"));
     try(Writer w=new OutputStreamWriter(out,StandardCharsets.UTF_8)){
      w.write("BORRADOR DE REVISIÓN · "+es.size()+"/"+source.size()+" párrafos\n");
-     for(int i=0;i<es.size();i++){w.write("\nPÁRRAFO "+(i+1)+"\nHEBREO:\n"+source.get(i)+"\nESPAÑOL:\n"+es.get(i)+"\n");}
+     JSONArray audit=project.optJSONArray("lexicalAudit");
+     Map<Integer,JSONObject> alerts=new HashMap<>();
+     if(audit!=null)for(int j=0;j<audit.length();j++){JSONObject a=audit.optJSONObject(j);if(a!=null)alerts.put(a.optInt("paragraph"),a);}
+     for(int i=0;i<es.size();i++){
+      w.write("\nPÁRRAFO "+(i+1)+"\nHEBREO:\n"+source.get(i)+"\nESPAÑOL:\n"+es.get(i)+"\n");
+      JSONObject a=alerts.get(i+1);
+      if(a!=null)w.write("AUDITORÍA LÉXICA INICIAL (puede requerir revisión aun si hubo corrección posterior):\n"+a.toString()+"\n");
+     }
     }
    }catch(Exception e){msg="Exportación fallida: "+e.getMessage();}
    String m=msg;runOnUiThread(()->{busy=false;refresh();status.setText(m);});
@@ -102,7 +110,7 @@ public final class BookPilotActivity extends Activity {
   new AlertDialog.Builder(this).setTitle("Comparar traducción sin Nikud").setMessage("Se conserva la prueba anterior completa, incluidos sus errores, en una copia local restaurable. Se vuelve a traducir el mismo texto desde el inicio, sin tocar el Word ni descargar el modelo. Las referencias identificadas se convierten a cifras. Resultado experimental, no aprobado.").setNegativeButton("Cancelar",null).setPositiveButton("Preparar prueba",(d,w)->{
    try{
     JSONObject p=new JSONObject(project.toString());writeBackup(p);
-    p.put("inputMode",BookInput.NORMAL).put("translated",new JSONArray()).put("done",0).put("seconds",0);p.remove("failure");p.remove("reviews");
+    p.put("inputMode",BookInput.NORMAL).put("translated",new JSONArray()).put("done",0).put("seconds",0);p.remove("failure");p.remove("reviews");p.remove("lexicalAudit");
     save(p);assign(p);refresh();status.append("\nPrueba preparada. Pulsa Traducir / continuar.");
    }catch(Exception e){status.setText("No se pudo preparar: "+e.getMessage());}
   }).show();
