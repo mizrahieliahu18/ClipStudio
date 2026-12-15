@@ -62,8 +62,8 @@ public class StablePilotRuntimeChecks {
  @Test public void sharedModelBackgroundPauseAndResume()throws Exception{
   Uri u=sharedWeights();assertNotNull(u);
   try(ModelVault.Lease lease=ModelVault.open(c(),0)){
-   assertTrue(lease.path.startsWith("/proc/self/fd/"));assertNotNull(lease.descriptor);
-   try(FileInputStream in=new FileInputStream(lease.path)){assertEquals('G',in.read());assertEquals('G',in.read());assertEquals('U',in.read());assertEquals('F',in.read());}
+   assertTrue(lease.fd()>=0);assertNotNull(lease.descriptor);
+   try(InputStream in=lease.stream()){assertEquals('G',in.read());assertEquals('G',in.read());assertEquals('U',in.read());assertEquals('F',in.read());}
   }
   assertFalse("No private GGUF copy",new File(c().getFilesDir(),ModelVault.filename(0)).exists());
   seed();Activity a=visible();
@@ -80,7 +80,7 @@ public class StablePilotRuntimeChecks {
  @Test public void afterUpdateRetainsExternalModelAndProject()throws Exception{
   assertEquals("persist",c().getSharedPreferences("runtime-upgrade",Context.MODE_PRIVATE).getString("sentinel",""));
   assertEquals(1,read().getInt("done"));assertEquals(SRC.length,read().getJSONArray("translated").length());
-  try(ModelVault.Lease lease=ModelVault.open(c(),0)){assertTrue(lease.path.startsWith("/proc/self/fd/"));try(FileInputStream in=new FileInputStream(lease.path)){assertEquals('G',in.read());}}
+  try(ModelVault.Lease lease=ModelVault.open(c(),0)){assertTrue(lease.fd()>=0);try(InputStream in=lease.stream()){assertEquals('G',in.read());}}
   assertFalse(new File(c().getFilesDir(),ModelVault.filename(0)).exists());
   ByteArrayOutputStream out=new ByteArrayOutputStream();JSONArray a=read().getJSONArray("translated");List<String> es=new ArrayList<>();for(int i=0;i<a.length();i++)es.add(a.getString(i));BookPilotCore.exportDocx(out,es,true);assertTrue(out.size()>100);
  }

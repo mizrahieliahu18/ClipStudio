@@ -73,25 +73,31 @@ final class ModelVault {
    return openUri(c,downloaded);
   }
   File old=new File(c.getFilesDir(),filename(m));
-  if(old.isFile())return new Lease(old.getAbsolutePath(),null);
+  if(old.isFile())return validate(ParcelFileDescriptor.open(old,ParcelFileDescriptor.MODE_READ_ONLY));
   throw new IOException("Selecciona el GGUF existente desde Descargas. No se copia ni descarga automáticamente.");
  }
  static Lease openUri(Context c,Uri u)throws Exception{
   ParcelFileDescriptor p=c.getContentResolver().openFileDescriptor(u,"r");
+  return validate(p);
+ }
+ private static Lease validate(ParcelFileDescriptor p)throws Exception{
   if(p==null)throw new IOException("No se pudo abrir el modelo");
   try{
    if(!OsConstants.S_ISREG(Os.fstat(p.getFileDescriptor()).st_mode))throw new IOException("El archivo debe estar guardado localmente y permitir lectura aleatoria; no se admite un flujo remoto");
-   Os.lseek(p.getFileDescriptor(),0,OsConstants.SEEK_SET);
-   String path="/proc/self/fd/"+p.getFd();
-   // The engine opens this same descriptor path with mmap; retain p for the whole session.
-   try(FileInputStream in=new FileInputStream(path)){if(in.read()!='G'||in.read()!='G'||in.read()!='U'||in.read()!='F')throw new IOException("El archivo seleccionado no es GGUF");}
-   return new Lease(path,p);
+   Lease l=new Lease(p);
+   try(InputStream in=l.stream()){if(in.read()!='G'||in.read()!='G'||in.read()!='U'||in.read()!='F')throw new IOException("El archivo seleccionado no es GGUF");}
+   return l;
   }catch(Exception e){p.close();throw e;}
  }
  static final class Lease implements AutoCloseable{
-  final String path;final ParcelFileDescriptor descriptor;
-  Lease(String path,ParcelFileDescriptor descriptor){this.path=path;this.descriptor=descriptor;}
-  public void close()throws IOException{if(descriptor!=null)descriptor.close();}
+  final ParcelFileDescriptor descriptor;
+  Lease(ParcelFileDescriptor descriptor){this.descriptor=descriptor;}
+  int fd(){return descriptor.getFd();}
+  InputStream stream()throws Exception{
+   Os.lseek(descriptor.getFileDescriptor(),0,OsConstants.SEEK_SET);
+   return new ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(descriptor.getFileDescriptor()));
+  }
+  public void close()throws IOException{descriptor.close();}
  }
  private ModelVault(){}
 }

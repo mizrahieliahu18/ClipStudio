@@ -5,28 +5,39 @@
 #include <memory>
 #include <mutex>
 #include <algorithm>
+#include <cstdio>
+#include <unistd.h>
+#include <sys/stat.h>
 namespace {
 std::mutex guard;
 llama_model *model=nullptr;
-std::string model_path;
+FILE *model_file=nullptr;
+int model_fd=-1;
 bool initialized=false;
-void unload(){if(model)llama_model_free(model);model=nullptr;model_path.clear();}
+void unload(){if(model)llama_model_free(model);model=nullptr;if(model_file)std::fclose(model_file);model_file=nullptr;model_fd=-1;}
 jbyteArray fail(JNIEnv *e,const char *s){e->ThrowNew(e->FindClass("java/lang/IllegalStateException"),s);return nullptr;}
 }
 extern "C" JNIEXPORT void JNICALL Java_com_derashtudio_locallab_LabActivity_release(JNIEnv*,jclass){
  std::lock_guard<std::mutex> l(guard);unload();
 }
-extern "C" JNIEXPORT jbyteArray JNICALL Java_com_derashtudio_locallab_LabActivity_infer(JNIEnv *e,jclass,jstring path,jbyteArray promptBytes,jint threads,jobject progress){
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_derashtudio_locallab_LabActivity_infer(JNIEnv *e,jclass,jint fd,jbyteArray promptBytes,jint threads,jobject progress){
  std::lock_guard<std::mutex> l(guard);
- if(!path||!promptBytes||!progress)return fail(e,"Datos inválidos");
- const char *p=e->GetStringUTFChars(path,nullptr);if(!p)return nullptr;
- std::string requested(p);e->ReleaseStringUTFChars(path,p);
+ if(fd<0||!promptBytes||!progress)return fail(e,"Datos inválidos");
  jmethodID tick=e->GetMethodID(e->GetObjectClass(progress),"tick","(I)Z");
  if(!tick||e->ExceptionCheck())return nullptr;
  auto active=[&](int n){return e->CallBooleanMethod(progress,tick,(jint)n)==JNI_TRUE&&!e->ExceptionCheck();};
  if(!active(-1))return fail(e,"Pausado");
  if(!initialized){llama_backend_init();initialized=true;}
- if(!model||model_path!=requested){unload();auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.load_mode=LLAMA_LOAD_MODE_MMAP;model=llama_model_load_from_file(requested.c_str(),mp);if(!model)return fail(e,"No se pudo cargar el modelo");model_path=requested;}
+ if(!model||model_fd!=fd){
+  unload();
+  int owned=dup(fd);if(owned<0)return fail(e,"No se pudo duplicar el descriptor de lectura");
+  if(lseek(owned,0,SEEK_SET)<0){close(owned);return fail(e,"El archivo no permite acceso aleatorio");}
+  model_file=fdopen(owned,"rb");if(!model_file){close(owned);return fail(e,"No se pudo abrir el descriptor");}
+  auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.load_mode=LLAMA_LOAD_MODE_MMAP;
+  model=llama_model_load_from_file_ptr(model_file,mp);
+  if(!model){unload();return fail(e,"No se pudo cargar el GGUF desde el descriptor");}
+  model_fd=fd;
+ }
  std::string user(e->GetArrayLength(promptBytes),'\0');
  e->GetByteArrayRegion(promptBytes,0,user.size(),reinterpret_cast<jbyte*>(user.data()));
  if(e->ExceptionCheck())return nullptr;

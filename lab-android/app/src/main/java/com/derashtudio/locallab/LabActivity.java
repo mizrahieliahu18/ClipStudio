@@ -17,7 +17,7 @@ import org.json.*;
 public final class LabActivity extends Activity {
  static { System.loadLibrary("deralab"); }
  interface Progress { boolean tick(int tokens); }
- static native byte[] infer(String model,byte[] prompt,int threads,Progress progress);
+ static native byte[] infer(int modelFd,byte[] prompt,int threads,Progress progress);
  static native void release();
  private static final String[] MODELS={"Hy-MT3-1.8B","Hy-MT3-7B"};
  private static final String[] SHA={"bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942","e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9"};
@@ -89,7 +89,7 @@ public final class LabActivity extends Activity {
  private void say(String text){runOnUiThread(()->status.setText(text));}
  private boolean allowed(){if(stop)return false;if(power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE){stop=true;return false;}int battery=getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);if(battery>=0&&battery<15){stop=true;return false;}return true;}
  private void check()throws IOException{if(!allowed())throw new InterruptedIOException("Pausado por usuario, temperatura o batería baja");}
- private String sha(File f)throws Exception{MessageDigest md=MessageDigest.getInstance("SHA-256");try(InputStream in=new BufferedInputStream(new FileInputStream(f))){byte[] b=new byte[262144];int n;while((n=in.read(b))!=-1){check();md.update(b,0,n);}}StringBuilder s=new StringBuilder();for(byte x:md.digest())s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
+ private String sha(ModelVault.Lease f)throws Exception{MessageDigest md=MessageDigest.getInstance("SHA-256");try(InputStream in=new BufferedInputStream(f.stream())){byte[] b=new byte[262144];int n;while((n=in.read(b))!=-1){check();md.update(b,0,n);}}StringBuilder s=new StringBuilder();for(byte x:md.digest())s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
  private String prompt(){
   return "Translate the Hebrew into natural editorial Spanish. Preserve every idea, actor, negation, number, dialogue and paragraph. Use Rab for the rabbinic teacher. Output only the translation.\n\n"+String.join("\n\n",SRC);
  }
@@ -97,9 +97,9 @@ public final class LabActivity extends Activity {
   if(busy||!EngineGate.acquire())return;busy=true;stop=false;modelSelector.setEnabled(false);run.setEnabled(false);reset.setEnabled(false);importWeights.setEnabled(false);pause.setEnabled(true);
   new Thread(()->{String end="Prueba terminada; falta revisión editorial";try(ModelVault.Lease weights=ModelVault.open(this,m)){
    JSONObject j=read(m);JSONArray blocks=j.getJSONArray("blocks");if(blocks.length()==SRC.length){end="Prueba ya completada";return;}
-   say("Verificando SHA-256…");if(!SHA[m].equals(sha(new File(weights.path))))throw new IOException("SHA-256 incorrecto. Selecciona el GGUF correcto; no se borra el archivo.");int threads=Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()));
+   say("Verificando SHA-256…");if(!SHA[m].equals(sha(weights)))throw new IOException("SHA-256 incorrecto. Selecciona el GGUF correcto; no se borra el archivo.");int threads=Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()));
    check();long begin=SystemClock.elapsedRealtime();say("Traduciendo los seis párrafos juntos…");
-   final long[] last={0};byte[] raw=infer(weights.path,prompt().getBytes(StandardCharsets.UTF_8),threads,n->{long now=SystemClock.elapsedRealtime();if(now-last[0]>1500){last[0]=now;say(phase(n));}return allowed();});
+   final long[] last={0};byte[] raw=infer(weights.fd(),prompt().getBytes(StandardCharsets.UTF_8),threads,n->{long now=SystemClock.elapsedRealtime();if(now-last[0]>1500){last[0]=now;say(phase(n));}return allowed();});
    check();String es=new String(raw,StandardCharsets.UTF_8).trim();
    double seconds=(SystemClock.elapsedRealtime()-begin)/1000.0;
    String[] translated=es.split("\\n\\s*\\n");String issue="";

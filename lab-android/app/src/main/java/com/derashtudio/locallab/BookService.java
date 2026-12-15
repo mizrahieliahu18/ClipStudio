@@ -66,9 +66,9 @@ public final class BookService extends Service {
   return true;
  }
  private void check()throws IOException{if(!allowed())throw new InterruptedIOException(message);}
- private String hash(File f)throws Exception{
+ private String hash(ModelVault.Lease f)throws Exception{
   MessageDigest m=MessageDigest.getInstance("SHA-256");
-  try(InputStream in=new BufferedInputStream(new FileInputStream(f))){byte[] a=new byte[262144];int n;while((n=in.read(a))!=-1){check();m.update(a,0,n);}}
+  try(InputStream in=new BufferedInputStream(f.stream())){byte[] a=new byte[262144];int n;while((n=in.read(a))!=-1){check();m.update(a,0,n);}}
   StringBuilder s=new StringBuilder();for(byte v:m.digest())s.append(String.format(Locale.ROOT,"%02x",v&255));return s.toString();
  }
  private void say(String s){
@@ -89,7 +89,7 @@ public final class BookService extends Service {
    List<String> source=strings(p.getJSONArray("source"));List<BookPilotCore.Group> groups=BookPilotCore.groups(source);int n=p.getInt("done");
    if(n<0||n>groups.size()||p.getJSONArray("translated").length()!=(n==0?0:groups.get(n-1).last))throw new IOException("Punto de control inválido");
    if(p.has("failure"))throw new IOException("Revisa el grupo detenido antes de continuar");
-   say("Verificando modelo 1.8B…");if(!SHA.equals(hash(new File(model.path))))throw new IOException("SHA-256 del modelo no coincide");
+   say("Verificando modelo 1.8B…");if(!SHA.equals(hash(model)))throw new IOException("SHA-256 del modelo no coincide");
    int threads=Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()));
    for(int k=n;k<groups.size();k++){
     check();
@@ -98,7 +98,7 @@ public final class BookService extends Service {
     BookPilotCore.Group g=groups.get(k);List<String> src=source.subList(g.first,g.last);String hebrew=String.join("\n\n",src);
     final String prefix="Grupo "+(k+1)+"/"+groups.size();say(prefix+" · preparando contexto…");long t=SystemClock.elapsedRealtime();String raw;
     try{
-     byte[] b=LabActivity.infer(model.path,(BookPilotCore.RULES+"\n\n"+hebrew).getBytes(StandardCharsets.UTF_8),threads,tokens->{say(prefix+" · "+LabActivity.phase(tokens));return allowed();});
+     byte[] b=LabActivity.infer(model.fd(),(BookPilotCore.RULES+"\n\n"+hebrew).getBytes(StandardCharsets.UTF_8),threads,tokens->{say(prefix+" · "+LabActivity.phase(tokens));return allowed();});
      check();raw=new String(b,StandardCharsets.UTF_8).trim();
     }catch(Exception e){if(stop)throw e;p.put("failure",new JSONObject().put("reason",String.valueOf(e.getMessage())).put("source",hebrew).put("raw",""));save(p);throw e;}
     double elapsed=(SystemClock.elapsedRealtime()-t)/1000.0;List<String> es=BookPilotCore.split(raw);String issue=BookPilotCore.issue(src,es);

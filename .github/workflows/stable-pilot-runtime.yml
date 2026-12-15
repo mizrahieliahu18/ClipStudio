@@ -2,7 +2,7 @@ name: Stable pilot Android runtime
 on:
   push:
     branches: [experimental/lab-android-local]
-    paths: ['.github/workflows/stable-pilot-runtime.yml','lab-android/app/src/androidTest/**']
+    paths: ['.github/workflows/stable-pilot-runtime.yml','lab-android/app/**','lab-android/tests/run-stable-runtime.sh','lab-android/gradle.properties']
   workflow_dispatch:
 permissions:
   contents: read
