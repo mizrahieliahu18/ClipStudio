@@ -1,0 +1,5 @@
+# Local editorial transfer, experimental
+
+Physical reports v0.3: 1.8B 28.8 seconds, 1800 MiB final PSS; 7B 186.2 seconds, 5093 MiB final PSS. Both six paragraphs; neither editorially approved. The smaller engine is the next evaluation target; no training or app integration is claimed.
+
+The benchmark compares the existing whole-passage baseline, compact sentence-reconstruction guidance, and compact guidance with at most three matched multiword hints from the existing contextual glossary. It also logs a separate reversible source-conditioned micro-edit variant (not a general post-editor). Three newly invented passages test transfer; the lab text is regression only. Each passage has independent meaning-review notes, rough anchors and completion checks. These checks cannot establish semantic fidelity, style or generalization alone. Inspect all raw/edited outputs for omissions, additions, negation, agency, names, numbers and natural syntax before selecting any strategy. A longer passage and physical thermal/background tests are still required. No real books or private user corrections are included in this benchmark. No APK changes, no Gemini usage, no releases.
