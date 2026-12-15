@@ -99,9 +99,9 @@ final class BookPilotCore {
    if(p.isEmpty())return "Párrafo vacío";
    if(Pattern.compile("[\\u0590-\\u05ff]").matcher(p).find())return "Hebreo residual; revisar párrafo "+(i+1);
    if(Pattern.compile("(?i)Translate the Hebrew|Output only the translation|Contextual meaning hints").matcher(p).find())return "Eco de instrucciones";
-   if(!numbers(source.get(i)).equals(numbers(p)))return "Números escritos con cifras diferentes en párrafo "+(i+1)+"; revisión necesaria";
    for(int j=0;j<i;j++)if(p.length()>35&&p.equals(out.get(j).trim())&&!source.get(i).equals(source.get(j)))return "Traducción repetida de párrafos diferentes";
   }
+  for(int i=0;i<source.size();i++)if(!numbers(source.get(i)).equals(numbers(out.get(i))))return "Números escritos con cifras diferentes en párrafo "+(i+1)+"; revisión necesaria";
   return "";
  }
  static String xml(String s){return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");}

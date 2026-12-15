@@ -19,6 +19,7 @@ public class BookPilotChecks{
   ok(!BookPilotCore.issue(p,List.of("Hola")).isEmpty(),"count");
   ok(!BookPilotCore.issue(p,List.of("Hola","Segundo libro 21")).isEmpty(),"numbers");
   ok(!BookPilotCore.issue(p,List.of("Hola","שלום 20")).isEmpty(),"hebrew");
+  ok(BookPilotCore.issue(List.of("שלום 20","ספר"),List.of("Hola veinte","ספר")).startsWith("Hebreo residual"),"structural failure takes priority over numeric override");
   ok(!BookPilotCore.issue(List.of("א","ב"),List.of("Este es un texto exactamente igual en ambos párrafos.","Este es un texto exactamente igual en ambos párrafos.")).isEmpty(),"duplicate");
   reject(()->{try{BookPilotCore.groups(List.of("א".repeat(2201)));}catch(IOException e){throw new RuntimeException(e);}});
   ByteArrayOutputStream out=new ByteArrayOutputStream();BookPilotCore.exportDocx(out,List.of("שלום & עולם","ספר 20"),false);
