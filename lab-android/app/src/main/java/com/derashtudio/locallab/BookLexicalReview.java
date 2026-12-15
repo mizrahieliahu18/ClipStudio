@@ -16,7 +16,7 @@ final class BookLexicalReview {
  private static String replace(String s,String pattern,String to,String label,List<String> edits){
   Matcher m=Pattern.compile(pattern,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE).matcher(s);
   if(!m.find())return s;
-  String next=m.replaceAll(Matcher.quoteReplacement(to));edits.add(label);return next;
+  String next=m.replaceAll(Matcher.quoteReplacement(to));if(!next.equals(s))edits.add(label);return next;
  }
  static Result inspect(String original,String raw){
   String h=BookInput.strip(original),s=raw;List<String> e=new ArrayList<>(),w=new ArrayList<>();
