@@ -85,7 +85,7 @@ final class BookTranslation {
     /** The model of a page, short: "Pro", "Flash", "Flash-Lite", or "" when not known (translated before this was kept). */
     synchronized String modelOf(int i) {
         JSONObject k = state.optJSONObject("models"); String m = k == null ? "" : k.optString(String.valueOf(i));
-        return m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
+        return m.contains("minimax") ? "MiniMax" : m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
     }
     /** The version page {@code i} (0-based) had before it was translated again, or "". */
     synchronized String previousOf(int i) { JSONObject pv = state.optJSONObject("previous"); return pv == null ? "" : pv.optString(String.valueOf(i)); }
@@ -95,6 +95,13 @@ final class BookTranslation {
         JSONArray done = state.optJSONArray("done");
         for (int i = 0; done != null && i < done.length(); i++) { String m = modelOf(i); if (m.isEmpty() || m.equals("Flash-Lite")) out.add(i + 1); }
         return out;
+    }
+    /** OpenRouter's free requests come back at midnight UTC (18:00 in Mexico), plus 5 minutes. */
+    static long nextUtcDay() {
+        java.util.Calendar k = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        k.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 5); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
+        return k.getTimeInMillis();
     }
     /** When Google gives the free Gemini back: midnight in California (2:00 in Mexico), plus 5 minutes. */
     static long nextGeminiDay() {
@@ -452,7 +459,10 @@ final class BookTranslation {
         // free Flash models translate; when they run out for the day the book waits (2:05) instead of going on worse.
         GeminiWriter.ONLY.set(new String[]{"gemini-3.8-flash", "gemini-flash-latest"});
         GeminiWriter.THINK_HIGH.set(true);
-        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); }
+        // MiniMax M3 (free, through OpenRouter) when chosen and its key is there.
+        String router = GeminiWriter.routerKey(c);
+        if ("minimax".equals(GeminiWriter.bookEngine(c)) && !router.isEmpty()) GeminiWriter.ROUTER.set(router);
+        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); }
     }
     private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(c);
@@ -531,10 +541,12 @@ final class BookTranslation {
                         // 15 minutes without quota: the day's free Gemini is used up. Wait for it to come back (midnight in
                         // California, 2:00 in Mexico) and go on by itself; nothing is lost.
                         Diag.note("Gemini sin cuota del día en " + where + "; espero a que se renueve.");
-                        long until = nextGeminiDay();
+                        boolean mm = GeminiWriter.ROUTER.get() != null;
+                        long until = mm ? nextUtcDay() : nextGeminiDay();
+                        String at = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until));
                         while (System.currentTimeMillis() < until) {
                             long left = until - System.currentTimeMillis();
-                            status.set("Se acabó Gemini gratis por hoy · sigo solo a las 2:05 (faltan " + (left / 3_600_000) + " h " + (left / 60_000 % 60) + " min) · " + where);
+                            status.set("Se acabó " + (mm ? "MiniMax" : "Gemini") + " gratis por hoy · sigo solo a las " + at + " (faltan " + (left / 3_600_000) + " h " + (left / 60_000 % 60) + " min) · " + where);
                             try { Thread.sleep(60_000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
                         }
                         wait = 0;
