@@ -249,10 +249,10 @@ final class TranslateSheet {
                     n.setText(lbl);
                     int pageNo = i + 1;
                     n.setOnClickListener(v -> {
-                        TextView old = new TextView(a); old.setText(before); old.setTextSize(15); old.setTextColor(StudioUi.TEXT);
-                        old.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4));
-                        old.setTextIsSelectable(true);
-                        android.widget.ScrollView sv = new android.widget.ScrollView(a); sv.addView(old);
+                        TextView prior = new TextView(a); prior.setText(before); prior.setTextSize(15); prior.setTextColor(StudioUi.TEXT);
+                        prior.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4));
+                        prior.setTextIsSelectable(true);
+                        android.widget.ScrollView sv = new android.widget.ScrollView(a); sv.addView(prior);
                         sv.setLayoutParams(new android.view.ViewGroup.LayoutParams(-1, (int) (a.getResources().getDisplayMetrics().heightPixels * 0.6f)));
                         Sheet sh = new Sheet(a); sh.setTitle("Página " + pageNo + " · versión anterior"); sh.setView(sv); sh.setPositiveButton("Cerrar", null); sh.show();
                     });
