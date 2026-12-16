@@ -1,0 +1,161 @@
+{
+  "model": "TranslateGemma-4B-Q4_K_M",
+  "mode": "translategemma",
+  "records": [
+    {
+      "id": "polysemy",
+      "source": [
+        "בְּשִׂמְחַת בְּנוֹ שֶׁל הַשָּׁכֵן פָּגַשְׁתִּי אֶת חֲבֵרִי. הוּא קָרָא סֵפֶר וְאַחַר כָּךְ קָרָא לִבְנוֹ.",
+        "אָבִיו קוֹרֵא לַמְּכוֹנִית שֶׁלּוֹ עֲגָלָה, כִּי הוּא לֹא רוֹצֶה לִהְיוֹת מְשֻׁעְבָּד לָרֶכֶב."
+      ],
+      "expected_claims": [
+        "En la celebración del hijo del vecino se encontró con su compañero; este leyó un libro y luego llamó a su hijo.",
+        "Su padre llama carreta a su carro porque no quiere estar esclavizado al vehículo."
+      ],
+      "output": "En la celebración del nacimiento del hijo del vecino, conocí a sus amigos. Él estaba leyendo un libro y luego leía a su hijo.\n\nSu padre le ha puesto el nombre de \"carro\" a su coche, porque no quiere depender de un vehículo.",
+      "seconds": 7.21,
+      "finish": "stop",
+      "usage": null,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 129,
+        "prompt_ms": 2771.502,
+        "prompt_per_token_ms": 21.484511627906976,
+        "prompt_per_second": 46.54515854579935,
+        "predicted_n": 55,
+        "predicted_ms": 4404.045,
+        "predicted_per_token_ms": 81.55638888888889,
+        "predicted_per_second": 12.261455094123697
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "spiritual",
+      "source": [
+        "דָּוִד בִּקֵּשׁ לְקַדֵּשׁ אֶת זְמַנּוֹ לַעֲבוֹדַת הַשֵּׁם, אֲבָל אָחִיו חַי כְּחִלּוֹנִי. אֵין זֶה אוֹמֵר שֶׁאָחִיו אֵינוֹ מְכַבֵּד אֶת אָבִיו.",
+        "הַרַב הִסְבִּיר שֶׁאֵין לְאָדָם לְצַפּוֹת לְגַן עֵדֶן בִּזְכוּת קַדִּישׁ בִּלְבַד. הוּא דִּבֵּר עַל קִיּוּם מִצְווֹת וְלֹא הוֹסִיף דָּבָר עַל הַשְׁכָּבָה."
+      ],
+      "expected_claims": [
+        "David quiso consagrar su tiempo al servicio de Hashem; su hermano vive como una persona secular; no significa que no respete a su padre.",
+        "El Rab explicó que no debe esperar Gan Edén solo por el mérito del Kadish; habló del cumplimiento de Mitzvot y no añadió nada sobre Hashkabá."
+      ],
+      "output": "David deseaba dedicar su tiempo al servicio de Dios, pero su hermano, Choni, vivía de manera diferente. Esto no significa que su hermano no respetara a su padre.\n\nEl rabino explicó que no se puede esperar entrar en el paraíso únicamente por el \"Kaddish\". Habló sobre el cumplimiento de los mandamientos, pero no añadió nada sobre la \"capa\".",
+      "seconds": 10.5,
+      "finish": "stop",
+      "usage": null,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 156,
+        "prompt_ms": 3532.469,
+        "prompt_per_token_ms": 22.64403205128205,
+        "prompt_per_second": 44.16174635927449,
+        "predicted_n": 81,
+        "predicted_ms": 6903.552,
+        "predicted_per_token_ms": 86.2944,
+        "predicted_per_second": 11.588237475432937
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "actors",
+      "source": [
+        "רְאוּבֵן לֹא שָׁמַע אֶת דִּבְרֵי שִׁמְעוֹן, אֲבָל שִׁמְעוֹן שָׁמַע אֶת דִּבְרֵי רְאוּבֵן. לְאַחַר מִכֵּן בִּקֵּשׁ רְאוּבֵן מִשִּׁמְעוֹן לַחֲזוֹר עַל דְּבָרָיו.",
+        "הָרַב שָׁאַל: \"הַאִם עָנִיתָ עַל 8 שְׁאֵלוֹת?\" הַתַּלְמִיד עָנָה: \"לֹא, עָנִיתִי עַל 3 בִּלְבַד\"."
+      ],
+      "expected_claims": [
+        "Reubén no oyó a Shimón; Shimón sí oyó a Reubén; Reubén pidió a Shimón repetir sus palabras.",
+        "El Rab preguntó si respondió 8 preguntas; el alumno respondió que solo 3."
+      ],
+      "output": "Раувен no escuchó lo que dijo Simón, pero Simón sí escuchó lo que dijo Раувен. Luego, Раувен le pidió a Simón que repitiera lo que había dicho.\n\nEl profesor preguntó: \"¿Has respondido a 8 preguntas?\". El estudiante respondió: \"No, solo respondí a 3\".",
+      "seconds": 8.53,
+      "finish": "stop",
+      "usage": null,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 154,
+        "prompt_ms": 2938.174,
+        "prompt_per_token_ms": 19.079051948051948,
+        "prompt_per_second": 52.4135058032642,
+        "predicted_n": 73,
+        "predicted_ms": 5539.791,
+        "predicted_per_token_ms": 76.94154166666667,
+        "predicted_per_second": 12.996880207213593
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "idiom",
+      "source": [
+        "הָאִישׁ הָיָה נָתוּן רֹאשׁוֹ וְרֻבּוֹ בְּתוֹךְ הַעֲבוֹדָה. רַק כַּאֲשֶׁר קִבֵּל אֶת מִכְתַּב חֲבֵרוֹ, עָלָה בְדַעְתּוֹ לָשׁוּב לְבֵיתוֹ.",
+        "לְאַחַר שֶׁהִקְשִׁיב לְחֲבֵרוֹ נִתְיַשְּׁבָה דַּעְתּוֹ. לֹא כָּל מִי שֶׁשָּׁמַע אֶת הַשִּׂיחָה הֵבִין אֶת כַּוָּנָתוֹ."
+      ],
+      "expected_claims": [
+        "Estaba sumergido de lleno en el trabajo; solo al recibir carta de su compañero se le ocurrió regresar a su casa.",
+        "Al escuchar al compañero se tranquilizó; no todos los que oyeron la conversación entendieron su intención."
+      ],
+      "output": "El hombre estaba absorto en su trabajo y no prestaba atención a nada más. Solo cuando recibió la carta de su amigo, se le ocurrió la idea de regresar a casa.\n\nDespués de escuchar al amigo, tomó una decisión. No todos los que escucharon la conversación entendieron su intención.",
+      "seconds": 8.19,
+      "finish": "stop",
+      "usage": null,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 146,
+        "prompt_ms": 2999.317,
+        "prompt_per_token_ms": 20.54326712328767,
+        "prompt_per_second": 48.67774896751494,
+        "predicted_n": 62,
+        "predicted_ms": 5155.967,
+        "predicted_per_token_ms": 84.52404918032786,
+        "predicted_per_second": 11.830952370331309
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "halakha",
+      "source": [
+        "מַאי טַעְמָא? מִשּׁוּם דְּלָא שָׁמִיעַ לֵיהּ לַתַּלְמִיד. וְאִי תֵימָא דְּשָׁמִיעַ לֵיהּ, מַאי נַפְקָא מִינָה?",
+        "בַּמִּשְׁנָה [אבות 3, 4] מוּבָא מִקְרֶה מְסֻיָּם. אֵין לִלְמֹד מִמֶּנּוּ שֶׁמִּי שֶׁפָּטוּר מִן הַחִיּוּב רַשַּׁאי לַעֲשׂוֹת כָּךְ לְכַתְּחִלָּה."
+      ],
+      "expected_claims": [
+        "¿Cuál es el motivo? porque el alumno no lo oyó; si objetas que sí lo oyó, ¿qué diferencia práctica hay?",
+        "Mishná [Abot 3, 4] presenta caso específico; no deducir que quien está exento de obligación puede actuar así inicialmente."
+      ],
+      "output": "¿Cuál es la razón? Porque no se debe informar al estudiante. Y si se informa, ¿qué diferencia hay?\n\nEn la Mishná [Avot 3, 4] se presenta un caso específico. No se debe interpretar que, si se informa a alguien, puede hacerlo sin consecuencias.",
+      "seconds": 10.36,
+      "finish": "stop",
+      "usage": null,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 160,
+        "prompt_ms": 3653.14,
+        "prompt_per_token_ms": 22.832124999999998,
+        "prompt_per_second": 43.79793821205867,
+        "predicted_n": 62,
+        "predicted_ms": 6650.101,
+        "predicted_per_token_ms": 109.01804918032786,
+        "predicted_per_second": 9.172793014722634
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    }
+  ]
+}

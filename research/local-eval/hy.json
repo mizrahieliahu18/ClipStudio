@@ -1,0 +1,196 @@
+{
+  "model": "Hy-MT3-1.8B-Q4_K_M",
+  "mode": "baseline",
+  "records": [
+    {
+      "id": "polysemy",
+      "source": [
+        "בְּשִׂמְחַת בְּנוֹ שֶׁל הַשָּׁכֵן פָּגַשְׁתִּי אֶת חֲבֵרִי. הוּא קָרָא סֵפֶר וְאַחַר כָּךְ קָרָא לִבְנוֹ.",
+        "אָבִיו קוֹרֵא לַמְּכוֹנִית שֶׁלּוֹ עֲגָלָה, כִּי הוּא לֹא רוֹצֶה לִהְיוֹת מְשֻׁעְבָּד לָרֶכֶב."
+      ],
+      "expected_claims": [
+        "En la celebración del hijo del vecino se encontró con su compañero; este leyó un libro y luego llamó a su hijo.",
+        "Su padre llama carreta a su carro porque no quiere estar esclavizado al vehículo."
+      ],
+      "output": "En la alegría de nuestro vecino conocí a mi amigo. Él leyó un libro y luego llamó a su hijo.\n\nSu padre llama a su coche carreta, porque no quiere estar sometido al vehículo.",
+      "seconds": 4.61,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 60,
+        "prompt_tokens": 110,
+        "total_tokens": 170,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 110,
+        "prompt_ms": 1550.52,
+        "prompt_per_token_ms": 14.095636363636363,
+        "prompt_per_second": 70.94394138740552,
+        "predicted_n": 60,
+        "predicted_ms": 3030.291,
+        "predicted_per_token_ms": 51.36086440677966,
+        "predicted_per_second": 19.470077296206867
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "spiritual",
+      "source": [
+        "דָּוִד בִּקֵּשׁ לְקַדֵּשׁ אֶת זְמַנּוֹ לַעֲבוֹדַת הַשֵּׁם, אֲבָל אָחִיו חַי כְּחִלּוֹנִי. אֵין זֶה אוֹמֵר שֶׁאָחִיו אֵינוֹ מְכַבֵּד אֶת אָבִיו.",
+        "הַרַב הִסְבִּיר שֶׁאֵין לְאָדָם לְצַפּוֹת לְגַן עֵדֶן בִּזְכוּת קַדִּישׁ בִּלְבַד. הוּא דִּבֵּר עַל קִיּוּם מִצְווֹת וְלֹא הוֹסִיף דָּבָר עַל הַשְׁכָּבָה."
+      ],
+      "expected_claims": [
+        "David quiso consagrar su tiempo al servicio de Hashem; su hermano vive como una persona secular; no significa que no respete a su padre.",
+        "El Rab explicó que no debe esperar Gan Edén solo por el mérito del Kadish; habló del cumplimiento de Mitzvot y no añadió nada sobre Hashkabá."
+      ],
+      "output": "David solicitó dedicar su tiempo al servicio del nombre, pero su hermano vive como una lámpara apagada. Esto no significa que su hermano no respete a su padre.  \nEl rabino explicó que una persona no debe esperar el paraíso únicamente por el kaddish. Habló sobre el cumplimiento de los mandamientos y no añadió nada sobre la esencia.",
+      "seconds": 7.12,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 99,
+        "prompt_tokens": 155,
+        "total_tokens": 254,
+        "prompt_tokens_details": {
+          "cached_tokens": 38
+        }
+      },
+      "timings": {
+        "cache_n": 38,
+        "prompt_n": 117,
+        "prompt_ms": 1328.012,
+        "prompt_per_token_ms": 11.350529914529915,
+        "prompt_per_second": 88.10161353963669,
+        "predicted_n": 99,
+        "predicted_ms": 5774.467,
+        "predicted_per_token_ms": 58.923132653061224,
+        "predicted_per_second": 16.971263321792296
+      },
+      "surface": {
+        "paragraphs": false,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "actors",
+      "source": [
+        "רְאוּבֵן לֹא שָׁמַע אֶת דִּבְרֵי שִׁמְעוֹן, אֲבָל שִׁמְעוֹן שָׁמַע אֶת דִּבְרֵי רְאוּבֵן. לְאַחַר מִכֵּן בִּקֵּשׁ רְאוּבֵן מִשִּׁמְעוֹן לַחֲזוֹר עַל דְּבָרָיו.",
+        "הָרַב שָׁאַל: \"הַאִם עָנִיתָ עַל 8 שְׁאֵלוֹת?\" הַתַּלְמִיד עָנָה: \"לֹא, עָנִיתִי עַל 3 בִּלְבַד\"."
+      ],
+      "expected_claims": [
+        "Reubén no oyó a Shimón; Shimón sí oyó a Reubén; Reubén pidió a Shimón repetir sus palabras.",
+        "El Rab preguntó si respondió 8 preguntas; el alumno respondió que solo 3."
+      ],
+      "output": "Ruvén no escuchó las palabras de Shimon, pero Shimon escuchó las palabras de Ruvén. Después, Ruvén pidió a Shimon que repitiera sus palabras.\n\nEl rabino preguntó: \"¿Respondiste a 8 preguntas?\" El estudiante respondió: \"No, solo respondí a 3\".",
+      "seconds": 5.72,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 86,
+        "prompt_tokens": 145,
+        "total_tokens": 231,
+        "prompt_tokens_details": {
+          "cached_tokens": 38
+        }
+      },
+      "timings": {
+        "cache_n": 38,
+        "prompt_n": 107,
+        "prompt_ms": 1057.339,
+        "prompt_per_token_ms": 9.88167289719626,
+        "prompt_per_second": 101.19743998849943,
+        "predicted_n": 86,
+        "predicted_ms": 4631.334,
+        "predicted_per_token_ms": 54.486282352941174,
+        "predicted_per_second": 18.35324336357516
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "idiom",
+      "source": [
+        "הָאִישׁ הָיָה נָתוּן רֹאשׁוֹ וְרֻבּוֹ בְּתוֹךְ הַעֲבוֹדָה. רַק כַּאֲשֶׁר קִבֵּל אֶת מִכְתַּב חֲבֵרוֹ, עָלָה בְדַעְתּוֹ לָשׁוּב לְבֵיתוֹ.",
+        "לְאַחַר שֶׁהִקְשִׁיב לְחֲבֵרוֹ נִתְיַשְּׁבָה דַּעְתּוֹ. לֹא כָּל מִי שֶׁשָּׁמַע אֶת הַשִּׂיחָה הֵבִין אֶת כַּוָּנָתוֹ."
+      ],
+      "expected_claims": [
+        "Estaba sumergido de lleno en el trabajo; solo al recibir carta de su compañero se le ocurrió regresar a su casa.",
+        "Al escuchar al compañero se tranquilizó; no todos los que oyeron la conversación entendieron su intención."
+      ],
+      "output": "El hombre estaba concentrado en el trabajo, con la cabeza y el corazón ocupados en él. Solo cuando recibió la carta de su amigo, se le ocurrió regresar a su casa.\n\nDespués de escuchar a su amigo, su mente se calmó. No todos los que oyeron la conversación entendieron su intención.",
+      "seconds": 5.67,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 84,
+        "prompt_tokens": 134,
+        "total_tokens": 218,
+        "prompt_tokens_details": {
+          "cached_tokens": 38
+        }
+      },
+      "timings": {
+        "cache_n": 38,
+        "prompt_n": 96,
+        "prompt_ms": 1201.225,
+        "prompt_per_token_ms": 12.512760416666666,
+        "prompt_per_second": 79.91841661637079,
+        "predicted_n": 84,
+        "predicted_ms": 4417.291,
+        "predicted_per_token_ms": 53.220373493975906,
+        "predicted_per_second": 18.789796732884476
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "halakha",
+      "source": [
+        "מַאי טַעְמָא? מִשּׁוּם דְּלָא שָׁמִיעַ לֵיהּ לַתַּלְמִיד. וְאִי תֵימָא דְּשָׁמִיעַ לֵיהּ, מַאי נַפְקָא מִינָה?",
+        "בַּמִּשְׁנָה [אבות 3, 4] מוּבָא מִקְרֶה מְסֻיָּם. אֵין לִלְמֹד מִמֶּנּוּ שֶׁמִּי שֶׁפָּטוּר מִן הַחִיּוּב רַשַּׁאי לַעֲשׂוֹת כָּךְ לְכַתְּחִלָּה."
+      ],
+      "expected_claims": [
+        "¿Cuál es el motivo? porque el alumno no lo oyó; si objetas que sí lo oyó, ¿qué diferencia práctica hay?",
+        "Mishná [Abot 3, 4] presenta caso específico; no deducir que quien está exento de obligación puede actuar así inicialmente."
+      ],
+      "output": "¿Cuál es la razón? Porque no le explicó a su alumno. Y si se dice que sí le explicó, ¿qué consecuencia se sigue de ello?\n\nEn la Mishná [Avot 3, 4] se narra un caso fiscal. No se debe enseñar a partir de él que quien está exento del impuesto puede hacerlo por ahora.",
+      "seconds": 5.46,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 89,
+        "prompt_tokens": 148,
+        "total_tokens": 237,
+        "prompt_tokens_details": {
+          "cached_tokens": 38
+        }
+      },
+      "timings": {
+        "cache_n": 38,
+        "prompt_n": 110,
+        "prompt_ms": 1300.538,
+        "prompt_per_token_ms": 11.823072727272727,
+        "prompt_per_second": 84.58038134987213,
+        "predicted_n": 89,
+        "predicted_ms": 4136.78,
+        "predicted_per_token_ms": 47.008863636363635,
+        "predicted_per_second": 21.272583990446677
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    }
+  ]
+}

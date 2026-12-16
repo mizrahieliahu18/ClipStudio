@@ -1,0 +1,196 @@
+{
+  "model": "Qwen3.5-4B-Q4_K_M",
+  "mode": "editorial",
+  "records": [
+    {
+      "id": "polysemy",
+      "source": [
+        "בְּשִׂמְחַת בְּנוֹ שֶׁל הַשָּׁכֵן פָּגַשְׁתִּי אֶת חֲבֵרִי. הוּא קָרָא סֵפֶר וְאַחַר כָּךְ קָרָא לִבְנוֹ.",
+        "אָבִיו קוֹרֵא לַמְּכוֹנִית שֶׁלּוֹ עֲגָלָה, כִּי הוּא לֹא רוֹצֶה לִהְיוֹת מְשֻׁעְבָּד לָרֶכֶב."
+      ],
+      "expected_claims": [
+        "En la celebración del hijo del vecino se encontró con su compañero; este leyó un libro y luego llamó a su hijo.",
+        "Su padre llama carreta a su carro porque no quiere estar esclavizado al vehículo."
+      ],
+      "output": "En la alegría de ver a mi hijo del vecino, conocí a mi amigo. Él leyó un libro y luego leyó a su hijo.\n\nSu padre llama a su vehículo carro, porque no quiere ser esclavo del automóvil.",
+      "seconds": 12.14,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 50,
+        "prompt_tokens": 260,
+        "total_tokens": 310,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 260,
+        "prompt_ms": 7137.797,
+        "prompt_per_token_ms": 27.453065384615382,
+        "prompt_per_second": 36.425804768614185,
+        "predicted_n": 50,
+        "predicted_ms": 4987.76,
+        "predicted_per_token_ms": 101.79102040816326,
+        "predicted_per_second": 9.824049272619371
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "spiritual",
+      "source": [
+        "דָּוִד בִּקֵּשׁ לְקַדֵּשׁ אֶת זְמַנּוֹ לַעֲבוֹדַת הַשֵּׁם, אֲבָל אָחִיו חַי כְּחִלּוֹנִי. אֵין זֶה אוֹמֵר שֶׁאָחִיו אֵינוֹ מְכַבֵּד אֶת אָבִיו.",
+        "הַרַב הִסְבִּיר שֶׁאֵין לְאָדָם לְצַפּוֹת לְגַן עֵדֶן בִּזְכוּת קַדִּישׁ בִּלְבַד. הוּא דִּבֵּר עַל קִיּוּם מִצְווֹת וְלֹא הוֹסִיף דָּבָר עַל הַשְׁכָּבָה."
+      ],
+      "expected_claims": [
+        "David quiso consagrar su tiempo al servicio de Hashem; su hermano vive como una persona secular; no significa que no respete a su padre.",
+        "El Rab explicó que no debe esperar Gan Edén solo por el mérito del Kadish; habló del cumplimiento de Mitzvot y no añadió nada sobre Hashkabá."
+      ],
+      "output": "Dud desearó santificar su tiempo para servir al Nombre, pero su hermano vivía como si no hubiera nada que hacer. Esto no significa que su hermano no respetara a su padre.\n\nEl Rab aclaró que no se puede esperar al Gan Edén solo por recitar un Kadish. Habló sobre el cumplimiento de las Mitzvot y no añadió nada sobre la Sheva Brachot.",
+      "seconds": 16.49,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 86,
+        "prompt_tokens": 290,
+        "total_tokens": 376,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 290,
+        "prompt_ms": 7833.586,
+        "prompt_per_token_ms": 27.01236551724138,
+        "prompt_per_second": 37.02008250116868,
+        "predicted_n": 86,
+        "predicted_ms": 8645.388,
+        "predicted_per_token_ms": 101.71044705882353,
+        "predicted_per_second": 9.83183172345764
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "actors",
+      "source": [
+        "רְאוּבֵן לֹא שָׁמַע אֶת דִּבְרֵי שִׁמְעוֹן, אֲבָל שִׁמְעוֹן שָׁמַע אֶת דִּבְרֵי רְאוּבֵן. לְאַחַר מִכֵּן בִּקֵּשׁ רְאוּבֵן מִשִּׁמְעוֹן לַחֲזוֹר עַל דְּבָרָיו.",
+        "הָרַב שָׁאַל: \"הַאִם עָנִיתָ עַל 8 שְׁאֵלוֹת?\" הַתַּלְמִיד עָנָה: \"לֹא, עָנִיתִי עַל 3 בִּלְבַד\"."
+      ],
+      "expected_claims": [
+        "Reubén no oyó a Shimón; Shimón sí oyó a Reubén; Reubén pidió a Shimón repetir sus palabras.",
+        "El Rab preguntó si respondió 8 preguntas; el alumno respondió que solo 3."
+      ],
+      "output": "Raúben no escuchó las palabras de Simón, pero Simón sí escuchó las palabras de Raúben. Luego, Raúben pidió a Simón que volviera sobre sus palabras.\n\nEl Rab preguntó: «¿Respondiste a ocho preguntas?». El estudiante respondió: «No, solo respondí a tres».",
+      "seconds": 13.57,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 70,
+        "prompt_tokens": 284,
+        "total_tokens": 354,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 284,
+        "prompt_ms": 6851.194,
+        "prompt_per_token_ms": 24.123922535211268,
+        "prompt_per_second": 41.45262854912589,
+        "predicted_n": 70,
+        "predicted_ms": 6711.401,
+        "predicted_per_token_ms": 97.26668115942029,
+        "predicted_per_second": 10.28101286154709
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": false
+      }
+    },
+    {
+      "id": "idiom",
+      "source": [
+        "הָאִישׁ הָיָה נָתוּן רֹאשׁוֹ וְרֻבּוֹ בְּתוֹךְ הַעֲבוֹדָה. רַק כַּאֲשֶׁר קִבֵּל אֶת מִכְתַּב חֲבֵרוֹ, עָלָה בְדַעְתּוֹ לָשׁוּב לְבֵיתוֹ.",
+        "לְאַחַר שֶׁהִקְשִׁיב לְחֲבֵרוֹ נִתְיַשְּׁבָה דַּעְתּוֹ. לֹא כָּל מִי שֶׁשָּׁמַע אֶת הַשִּׂיחָה הֵבִין אֶת כַּוָּנָתוֹ."
+      ],
+      "expected_claims": [
+        "Estaba sumergido de lleno en el trabajo; solo al recibir carta de su compañero se le ocurrió regresar a su casa.",
+        "Al escuchar al compañero se tranquilizó; no todos los que oyeron la conversación entendieron su intención."
+      ],
+      "output": "El hombre estaba ocupado con su cabeza y su jefe en el trabajo. Solo cuando recibió la carta de su amigo, le surgió la idea de volver a su hogar.\n\nDespués de escuchar a su amigo, cambió de opinión. No todos quienes escucharon la conversación entendieron su intención.",
+      "seconds": 13.89,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 62,
+        "prompt_tokens": 275,
+        "total_tokens": 337,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 275,
+        "prompt_ms": 7916.363,
+        "prompt_per_token_ms": 28.786774545454545,
+        "prompt_per_second": 34.73817458850737,
+        "predicted_n": 62,
+        "predicted_ms": 5964.932,
+        "predicted_per_token_ms": 97.78577049180328,
+        "predicted_per_second": 10.226436780838407
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    },
+    {
+      "id": "halakha",
+      "source": [
+        "מַאי טַעְמָא? מִשּׁוּם דְּלָא שָׁמִיעַ לֵיהּ לַתַּלְמִיד. וְאִי תֵימָא דְּשָׁמִיעַ לֵיהּ, מַאי נַפְקָא מִינָה?",
+        "בַּמִּשְׁנָה [אבות 3, 4] מוּבָא מִקְרֶה מְסֻיָּם. אֵין לִלְמֹד מִמֶּנּוּ שֶׁמִּי שֶׁפָּטוּר מִן הַחִיּוּב רַשַּׁאי לַעֲשׂוֹת כָּךְ לְכַתְּחִלָּה."
+      ],
+      "expected_claims": [
+        "¿Cuál es el motivo? porque el alumno no lo oyó; si objetas que sí lo oyó, ¿qué diferencia práctica hay?",
+        "Mishná [Abot 3, 4] presenta caso específico; no deducir que quien está exento de obligación puede actuar así inicialmente."
+      ],
+      "output": "¿Por qué? Porque no le fue escuchado al discípulo. Y si se dice que sí le fue escuchado, ¿de qué sirve?\n\nEn la Misná [Abot 3, 4] se relata un caso. No se debe aprender de él que quien está eximido de la obligación tiene permiso para hacerlo voluntariamente.",
+      "seconds": 17.81,
+      "finish": "stop",
+      "usage": {
+        "completion_tokens": 73,
+        "prompt_tokens": 289,
+        "total_tokens": 362,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 289,
+        "prompt_ms": 8873.081,
+        "prompt_per_token_ms": 30.70270242214533,
+        "prompt_per_second": 32.57042283283563,
+        "predicted_n": 73,
+        "predicted_ms": 8931.171,
+        "predicted_per_token_ms": 124.04404166666667,
+        "predicted_per_second": 8.061652833654176
+      },
+      "surface": {
+        "paragraphs": true,
+        "no_hebrew": true,
+        "digits": true
+      }
+    }
+  ]
+}
