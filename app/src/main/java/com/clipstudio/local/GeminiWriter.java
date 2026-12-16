@@ -48,6 +48,18 @@ final class GeminiWriter {
         cachedRouter = k;
     }
     static final String MINIMAX = "minimax/minimax-m3:free";
+    /** Free models on OpenRouter that the book can use (same key): id and the name shown. */
+    static final String[][] ROUTER_MODELS = {
+        {"z-ai/glm-5.3:free", "GLM 5.3"},
+        {"nvidia/nemotron-3-ultra-550b-a55b:free", "Nemotron 3 Ultra"},
+        {MINIMAX, "MiniMax M3"},
+    };
+    /** The OpenRouter model chosen for books. */
+    static String routerModel(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("routerModel", MINIMAX); }
+    static void setRouterModel(Context c, String id) { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("routerModel", id).apply(); }
+    static String routerName(String id) { for (String[] m : ROUTER_MODELS) if (m[0].equals(id)) return m[1]; return id; }
+    /** Set on the book thread with ROUTER: which OpenRouter model. */
+    static final ThreadLocal<String> ROUTER_MODEL = new ThreadLocal<>();
     /** "gemini" or "minimax": the engine that translates books. */
     static String bookEngine(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("bookEngine", "gemini"); }
     static void setBookEngine(Context c, String e) { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("bookEngine", e).apply(); }
@@ -59,7 +71,9 @@ final class GeminiWriter {
         JSONArray msgs = new JSONArray();
         if (SYSTEM.get() != null) msgs.put(new JSONObject().put("role", "system").put("content", SYSTEM.get()));
         msgs.put(new JSONObject().put("role", "user").put("content", prompt));
-        JSONObject body = new JSONObject().put("model", MINIMAX).put("messages", msgs)
+        String model = ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX;
+        String name = routerName(model);
+        JSONObject body = new JSONObject().put("model", model).put("messages", msgs)
                 .put("temperature", TEMP.get() != null ? TEMP.get() : 0.7).put("max_tokens", 32768);
         HttpURLConnection h = (HttpURLConnection) new URL("https://openrouter.ai/api/v1/chat/completions").openConnection();
         h.setRequestMethod("POST"); h.setDoOutput(true); h.setConnectTimeout(20000); h.setReadTimeout(900000);
@@ -75,22 +89,27 @@ final class GeminiWriter {
             if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
             String text = buf.toString("UTF-8");
             if (code == 401 || code == 403) throw new java.io.IOException("La clave de OpenRouter no es válida.");
-            if (code == 429) throw new Retry("Límite de solicitudes gratis de MiniMax (OpenRouter).");
-            if (code == 404) throw new java.io.IOException("MiniMax M3 gratis ya no está disponible en OpenRouter.");
-            if (code >= 500) throw new Retry("MiniMax ocupado");
+            if (code == 429) throw new Retry("Límite de solicitudes gratis de " + name + " (OpenRouter).");
+            // OpenRouter's own words, so the cause is clear (a model with no free server, a privacy setting…).
+            if (code == 404) throw new java.io.IOException("OpenRouter no encontró dónde correr " + name + " gratis: " + routerMessage(text));
+            if (code >= 500) throw new Retry(name + " ocupado");
             if (code >= 400) throw new java.io.IOException("OpenRouter respondió " + code + ": " + text.substring(0, Math.min(200, text.length())));
             JSONObject res = new JSONObject(text);
-            if (res.has("error")) throw new Retry("MiniMax ocupado: " + res.optJSONObject("error"));
+            if (res.has("error")) throw new Retry(name + " ocupado: " + routerMessage(text));
             JSONArray ch = res.optJSONArray("choices");
-            if (ch == null || ch.length() == 0) throw new Retry("MiniMax no devolvió texto");
+            if (ch == null || ch.length() == 0) throw new Retry(name + " no devolvió texto");
             JSONObject c0 = ch.getJSONObject(0);
             FINISH.set("length".equals(c0.optString("finish_reason")) ? "MAX_TOKENS" : "STOP");
             String out = c0.optJSONObject("message") == null ? "" : c0.getJSONObject("message").optString("content", "");
             // Some models put their thinking between <think> tags: only the answer stays.
             out = out.replaceAll("(?s)<think>.*?</think>", "").trim();
-            if (out.isEmpty()) throw new Retry("MiniMax no devolvió texto");
+            if (out.isEmpty()) throw new Retry(name + " no devolvió texto");
             return out;
         } finally { OPEN.remove(h); }
+    }
+    private static String routerMessage(String text) {
+        try { JSONObject e = new JSONObject(text).optJSONObject("error"); if (e != null) return e.optString("message", text); } catch (Exception ignored) { }
+        return text.length() > 300 ? text.substring(0, 300) : text;
     }
 
     static boolean online(Context c) {
@@ -306,7 +325,11 @@ final class GeminiWriter {
     /** The model that wrote the last answer on this thread (for the book: which model translated each page). */
     static final ThreadLocal<String> BEST_USED = new ThreadLocal<>();
     private static String generateBest(String key, String prompt) throws Exception {
-        if (ROUTER.get() != null) { String r = callRouter(ROUTER.get(), prompt); Usage.count("minimax"); BEST_USED.set("minimax"); return r; }
+        if (ROUTER.get() != null) {
+            String r = callRouter(ROUTER.get(), prompt);
+            String m = ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX;
+            Usage.count(m); BEST_USED.set(m); return r;
+        }
         Exception last = null;
         String[] models = ONLY.get() != null ? ONLY.get() : BEST;
         for (String model : models) {

@@ -85,7 +85,7 @@ final class BookTranslation {
     /** The model of a page, short: "Pro", "Flash", "Flash-Lite", or "" when not known (translated before this was kept). */
     synchronized String modelOf(int i) {
         JSONObject k = state.optJSONObject("models"); String m = k == null ? "" : k.optString(String.valueOf(i));
-        return m.contains("minimax") ? "MiniMax" : m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
+        return m.contains("glm") ? "GLM" : m.contains("nemotron") ? "Nemotron" : m.contains("minimax") ? "MiniMax" : m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
     }
     /** The version page {@code i} (0-based) had before it was translated again, or "". */
     synchronized String previousOf(int i) { JSONObject pv = state.optJSONObject("previous"); return pv == null ? "" : pv.optString(String.valueOf(i)); }
@@ -461,8 +461,8 @@ final class BookTranslation {
         GeminiWriter.THINK_HIGH.set(true);
         // MiniMax M3 (free, through OpenRouter) when chosen and its key is there.
         String router = GeminiWriter.routerKey(c);
-        if ("minimax".equals(GeminiWriter.bookEngine(c)) && !router.isEmpty()) GeminiWriter.ROUTER.set(router);
-        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); }
+        if (!"gemini".equals(GeminiWriter.bookEngine(c)) && !router.isEmpty()) { GeminiWriter.ROUTER.set(router); GeminiWriter.ROUTER_MODEL.set(GeminiWriter.routerModel(c)); }
+        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); }
     }
     private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(c);
@@ -546,7 +546,7 @@ final class BookTranslation {
                         String at = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until));
                         while (System.currentTimeMillis() < until) {
                             long left = until - System.currentTimeMillis();
-                            status.set("Se acabó " + (mm ? "MiniMax" : "Gemini") + " gratis por hoy · sigo solo a las " + at + " (faltan " + (left / 3_600_000) + " h " + (left / 60_000 % 60) + " min) · " + where);
+                            status.set("Se acabó " + (mm ? GeminiWriter.routerName(GeminiWriter.ROUTER_MODEL.get()) : "Gemini") + " gratis por hoy · sigo solo a las " + at + " (faltan " + (left / 3_600_000) + " h " + (left / 60_000 % 60) + " min) · " + where);
                             try { Thread.sleep(60_000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
                         }
                         wait = 0;

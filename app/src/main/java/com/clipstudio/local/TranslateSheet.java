@@ -27,8 +27,8 @@ final class TranslateSheet {
         TextView use = new TextView(a); use.setText(Usage.line(a)); use.setTextColor(StudioUi.MUTED); use.setTextSize(12);
         use.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 10), 0, StudioUi.dp(a, 14)); box.addView(use);
         // Which engine translates books: Gemini Flash (default) or MiniMax M3 (free, with an OpenRouter key).
-        boolean mm = "minimax".equals(GeminiWriter.bookEngine(a)) && !GeminiWriter.routerKey(a).isEmpty();
-        box.addView(row(a, "Motor de traducción", mm ? "MiniMax M3 (gratis, OpenRouter)" : "Gemini Flash" + (GeminiWriter.routerKey(a).isEmpty() ? " · toca para agregar MiniMax M3" : ""),
+        boolean mm = !"gemini".equals(GeminiWriter.bookEngine(a)) && !GeminiWriter.routerKey(a).isEmpty();
+        box.addView(row(a, "Motor de traducción", mm ? GeminiWriter.routerName(GeminiWriter.routerModel(a)) + " (gratis, OpenRouter)" : "Gemini Flash" + (GeminiWriter.routerKey(a).isEmpty() ? " · toca para probar otra IA gratis" : ""),
                 () -> { sheet[0].dismiss(); engine(a); }));
         String active = activePromptName(a);
         box.addView(row(a, "Mis prompts", active.isEmpty() ? "Ninguno en uso" : "En uso: " + active, () -> { sheet[0].dismiss(); instructions(a); }));
@@ -545,23 +545,36 @@ final class TranslateSheet {
     /** Choose the engine; MiniMax asks for the OpenRouter key the first time (it can be changed or removed later). */
     static void engine(MainActivity a) {
         boolean has = !GeminiWriter.routerKey(a).isEmpty();
-        CharSequence[] items = has ? new CharSequence[]{"Gemini Flash", "MiniMax M3 (gratis, OpenRouter)", "Cambiar o quitar la clave de OpenRouter"}
-                                   : new CharSequence[]{"Gemini Flash", "MiniMax M3 (gratis, OpenRouter)"};
-        new Sheet(a).setTitle("Motor de traducción").setItems(items, (d, w) -> {
+        String[][] rm = GeminiWriter.ROUTER_MODELS;
+        java.util.List<CharSequence> items = new java.util.ArrayList<>();
+        items.add("Gemini Flash");
+        for (String[] m : rm) items.add(m[1] + " (gratis, OpenRouter)");
+        if (has) items.add("Cambiar o quitar la clave de OpenRouter");
+        new Sheet(a).setTitle("Motor de traducción").setItems(items.toArray(new CharSequence[0]), (d, w) -> {
             if (w == 0) { GeminiWriter.setBookEngine(a, "gemini"); a.note("Los libros se traducen con Gemini Flash."); return; }
-            if (w == 1 && has) { GeminiWriter.setBookEngine(a, "minimax"); a.note("Los libros se traducen con MiniMax M3. Retraduce unas páginas para comparar."); return; }
-            android.widget.EditText k = StudioUi.edit(a); k.setHint("Pega aquí tu clave de OpenRouter (sk-or-…)"); k.setSingleLine(true);
-            k.setText(GeminiWriter.routerKey(a));
-            Sheet s = new Sheet(a); s.setTitle("Clave de OpenRouter"); s.setView(k);
-            s.setNegativeButton(has ? "Quitar clave" : "Cancelar", (x, y) -> { if (has) { GeminiWriter.setRouterKey(a, ""); GeminiWriter.setBookEngine(a, "gemini"); a.note("Clave quitada. Se usa Gemini Flash."); } });
-            s.setPositiveButton("Guardar", (x, y) -> {
-                String v = k.getText().toString().trim();
-                if (!v.startsWith("sk-or-")) { a.note("Esa no parece una clave de OpenRouter: empieza con sk-or-"); return; }
-                GeminiWriter.setRouterKey(a, v); GeminiWriter.setBookEngine(a, "minimax");
-                a.note("Listo: los libros se traducen con MiniMax M3. Retraduce unas páginas para comparar.");
-            });
-            s.show();
+            if (w <= rm.length) {
+                String id = rm[w - 1][0], name = rm[w - 1][1];
+                if (has) { GeminiWriter.setRouterModel(a, id); GeminiWriter.setBookEngine(a, "router"); a.note("Los libros se traducen con " + name + ". Retraduce unas páginas para comparar."); return; }
+                askRouterKey(a, id, name, false);
+                return;
+            }
+            askRouterKey(a, null, null, true);
         }).show();
+    }
+    /** The OpenRouter key (sk-or-…): saved, and then that model translates. */
+    private static void askRouterKey(MainActivity a, String id, String name, boolean has) {
+        android.widget.EditText k = StudioUi.edit(a); k.setHint("Pega aquí tu clave de OpenRouter (sk-or-…)"); k.setSingleLine(true);
+        k.setText(GeminiWriter.routerKey(a));
+        Sheet s = new Sheet(a); s.setTitle("Clave de OpenRouter"); s.setView(k);
+        s.setNegativeButton(has ? "Quitar clave" : "Cancelar", (x, y) -> { if (has) { GeminiWriter.setRouterKey(a, ""); GeminiWriter.setBookEngine(a, "gemini"); a.note("Clave quitada. Se usa Gemini Flash."); } });
+        s.setPositiveButton("Guardar", (x, y) -> {
+            String v = k.getText().toString().trim();
+            if (!v.startsWith("sk-or-")) { a.note("Esa no parece una clave de OpenRouter: empieza con sk-or-"); return; }
+            GeminiWriter.setRouterKey(a, v);
+            if (id != null) { GeminiWriter.setRouterModel(a, id); GeminiWriter.setBookEngine(a, "router"); a.note("Listo: los libros se traducen con " + name + ". Retraduce unas páginas para comparar."); }
+            else a.note("Clave guardada.");
+        });
+        s.show();
     }
 
     /** "Mis prompts": named instructions for translating; one is in use. Each can be renamed, edited or deleted. */
