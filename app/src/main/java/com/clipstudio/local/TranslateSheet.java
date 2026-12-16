@@ -240,7 +240,23 @@ final class TranslateSheet {
                     }
                 }
                 String model = b.modelOf(i);
-                TextView n = new TextView(a); n.setText((i + 1) + (model.isEmpty() ? "" : "  ·  " + model)); n.setTextColor(0xFF888888); n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
+                TextView n = new TextView(a); n.setText((i + 1) + (model.isEmpty() ? "" : "  ·  " + model));
+                String before = b.previousOf(i);
+                if (!before.isEmpty()) {
+                    // Retranslated page: "Ver la anterior" shows the version it had, to compare.
+                    android.text.SpannableString lbl = new android.text.SpannableString((i + 1) + (model.isEmpty() ? "" : "  ·  " + model) + "  ·  Ver la anterior");
+                    lbl.setSpan(new android.text.style.ForegroundColorSpan(StudioUi.ACCENT), lbl.length() - "Ver la anterior".length(), lbl.length(), 0);
+                    n.setText(lbl);
+                    int pageNo = i + 1;
+                    n.setOnClickListener(v -> {
+                        TextView old = new TextView(a); old.setText(before); old.setTextSize(15); old.setTextColor(StudioUi.TEXT);
+                        old.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4), StudioUi.dp(a, 4));
+                        old.setTextIsSelectable(true);
+                        android.widget.ScrollView sv = new android.widget.ScrollView(a); sv.addView(old);
+                        sv.setLayoutParams(new android.view.ViewGroup.LayoutParams(-1, (int) (a.getResources().getDisplayMetrics().heightPixels * 0.6f)));
+                        Sheet sh = new Sheet(a); sh.setTitle("Página " + pageNo + " · versión anterior"); sh.setView(sv); sh.setPositiveButton("Cerrar", null); sh.show();
+                    });
+                } n.setTextColor(0xFF888888); n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
                 n.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1)); n.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL); pg.addView(n);
                 android.widget.FrameLayout holder = new android.widget.FrameLayout(a);
                 android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, -2); lp.bottomMargin = StudioUi.dp(a, 14);

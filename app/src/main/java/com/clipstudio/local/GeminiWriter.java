@@ -243,6 +243,8 @@ final class GeminiWriter {
     private static final java.util.Map<String, Long> SPENT = new java.util.concurrent.ConcurrentHashMap<>();
     /** Books: only these models (set on the translating thread). Pro only: the smaller ones translate word for word. */
     static final ThreadLocal<String[]> ONLY = new ThreadLocal<>();
+    /** Set on the book thread: Gemini 3 Flash thinks at its highest level before translating. */
+    static final ThreadLocal<Boolean> THINK_HIGH = new ThreadLocal<>();
     /** The model that wrote the last answer on this thread (for the book: which model translated each page). */
     static final ThreadLocal<String> BEST_USED = new ThreadLocal<>();
     private static String generateBest(String key, String prompt) throws Exception {
@@ -787,6 +789,18 @@ final class GeminiWriter {
                         : new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.3));
         if (SYSTEM.get() != null && model.startsWith("gemini"))
             body.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", SYSTEM.get()))));
+        // Books: Flash thinks as much as it can before writing (free: still one request, only slower). Understanding
+        // the Hebrew and planning how the author would say it is what keeps it from translating word for word.
+        if (Boolean.TRUE.equals(THINK_HIGH.get()) && model.startsWith("gemini-3")) {
+            body.getJSONObject("generationConfig").put("thinkingConfig", new JSONObject().put("thinkingLevel", "high"));
+            try { return callBody(key, model, body); }
+            catch (Retry e) { throw e; }
+            catch (Exception e) {
+                // A model that does not take the setting: the same request without it.
+                if (String.valueOf(e.getMessage()).toLowerCase().contains("think")) { body.getJSONObject("generationConfig").remove("thinkingConfig"); return callBody(key, model, body); }
+                throw e;
+            }
+        }
         return callBody(key, model, body);
     }
 

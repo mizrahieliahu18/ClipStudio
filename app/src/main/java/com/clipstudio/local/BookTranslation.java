@@ -87,6 +87,8 @@ final class BookTranslation {
         JSONObject k = state.optJSONObject("models"); String m = k == null ? "" : k.optString(String.valueOf(i));
         return m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
     }
+    /** The version page {@code i} (0-based) had before it was translated again, or "". */
+    synchronized String previousOf(int i) { JSONObject pv = state.optJSONObject("previous"); return pv == null ? "" : pv.optString(String.valueOf(i)); }
     /** Pages translated by Flash-Lite (or not known): to translate them again. 1-based. */
     synchronized java.util.List<Integer> notPro() {
         java.util.List<Integer> out = new java.util.ArrayList<>();
@@ -146,11 +148,8 @@ final class BookTranslation {
         StringBuilder s = new StringBuilder(asset(c, "manual_editorial.txt"));
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
         String own = p.getString("examples", "").trim();
-        String[] pool = asset(c, "estilo_muestras.txt").split("\n\\s*=====\\s*\n");
-        // His real editing: the app's draft of Bamidbar and his published version. Shows what to do, not just rules.
-        s.append("\n\nCÓMO EDITA EL AUTOR (ejemplo real). BORRADOR DE UNA TRADUCCIÓN:\n").append(asset(c, "par_antes.txt"))
-         .append("\n\nLO QUE ÉL PUBLICÓ:\n").append(asset(c, "par_despues.txt"))
-         .append("\n\nEscribe directamente como en LO QUE ÉL PUBLICÓ: presenta cada fuente, explica lo que enseña, desarrolla y enlaza cada idea, sin inventar contenido.");
+        // Short on purpose: with tens of thousands of letters of rules and samples the model got lost and fell back
+        // on word for word. Kept: his manual, his latest corrections and his own Hebrew → Spanish closest to the page.
         // His own corrections in the reader, the newest first: "Gemini wrote → he left it".
         try {
             org.json.JSONArray fx = new org.json.JSONArray(p.getString("corrections", "[]"));
@@ -161,15 +160,6 @@ final class BookTranslation {
                     s.append("ASÍ NO: ").append(o.optString("from")).append("\nASÍ SÍ: ").append(o.optString("to")).append("\n\n");
                 }
             }
-            // From his published books: a different handful each block, so over the book it sees hundreds.
-            org.json.JSONArray ln = new org.json.JSONArray(learnedRaw(c));
-            if (ln.length() > 0) {
-                s.append("\n\nCÓMO TRADUJO LA APP → CÓMO LO PUBLICÓ EL AUTOR (de sus libros, aprende el cambio):\n");
-                for (int n = 0; n < Math.min(4, ln.length()); n++) {
-                    org.json.JSONObject o = ln.getJSONObject((block * 4 + n) % ln.length());
-                    s.append("APP: ").append(o.optString("from")).append("\nAUTOR: ").append(o.optString("to")).append("\n\n");
-                }
-            }
         } catch (Exception ignored) { }
         // The strongest lesson: his own Hebrew → Spanish, paragraph by paragraph (Netive Or tomo 3, Vida de Torá),
         // three different pairs each block.
@@ -177,15 +167,14 @@ final class BookTranslation {
             org.json.JSONArray hp = new org.json.JSONArray(asset(c, "pares_hebreo.json"));
             if (hp.length() > 0) {
                 s.append("\n\nASÍ TRADUJO EL AUTOR DEL HEBREO (pares reales de su libro, los más parecidos a estas páginas; traduce así las mismas expresiones, con su libertad y su voz, sin copiar el contenido):\n");
-                for (int idx : similarPairs(hp, hebrew, block, 4)) {
+                for (int idx : similarPairs(hp, hebrew, block, 5)) {
                     org.json.JSONObject o = hp.getJSONObject(idx);
                     s.append("HEBREO: ").append(o.optString("he")).append("\nEL AUTOR: ").append(o.optString("es")).append("\n\n");
                 }
             }
         } catch (Exception ignored) { }
-        s.append("\n\nPASAJES DEL AUTOR (imita su voz, no copies el contenido):\n");
-        if (!own.isEmpty()) s.append(own).append("\n\n");
-        if (pool.length > 1) for (int k = 0; k < 2; k++) s.append("---\n").append(pool[(block * 2 + k) % pool.length].trim()).append("\n\n");
+        if (!own.isEmpty()) s.append("\n\nEJEMPLOS QUE EL AUTOR ELIGIÓ (imita su voz, no copies el contenido):\n").append(own).append("\n\n");
+        s.append("\n\nCÓMO TRABAJAR CADA PÁRRAFO: primero entiende qué enseña y por qué; luego escríbelo como el autor se lo explicaría a sus lectores, con sus enlaces y su ritmo, sin quitar ni agregar contenido. No traduzcas palabra por palabra.");
         return s.toString();
     }
     /**
@@ -462,7 +451,8 @@ final class BookTranslation {
         // Books never use Flash-Lite (the smallest, it translates word for word). Pro is not in the free tier, so the
         // free Flash models translate; when they run out for the day the book waits (2:05) instead of going on worse.
         GeminiWriter.ONLY.set(new String[]{"gemini-3.8-flash", "gemini-flash-latest"});
-        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); }
+        GeminiWriter.THINK_HIGH.set(true);
+        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); }
     }
     private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(c);
@@ -498,7 +488,12 @@ final class BookTranslation {
             String[] one = GeminiWriter.pagesOf(split[0], 1);
             String page = replaced(polish(EditorialProtocol.typography((one == null ? split[0] : one[0]).trim())));
             mergeGlossary(glossary, split[1]);
-            if (!page.isEmpty()) synchronized (this) { done.put(i, page); markModel(i); }
+            if (!page.isEmpty()) synchronized (this) {
+                // The version it had stays, to compare old and new side by side.
+                String old = done.optString(i);
+                if (!old.isEmpty() && !old.equals(page)) { JSONObject pv = state.optJSONObject("previous"); if (pv == null) { pv = new JSONObject(); state.put("previous", pv); } pv.put(String.valueOf(i), old); }
+                done.put(i, page); markModel(i);
+            }
             String problem = check(pages.getString(i), page);
             if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
             queue.remove(0); save();
