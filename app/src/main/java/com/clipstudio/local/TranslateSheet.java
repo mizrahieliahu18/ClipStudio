@@ -348,10 +348,10 @@ final class TranslateSheet {
     /** "Rehacer": the whole book, or some pages: a range (10-30) or a list (5, 20, 54). */
     static void redoAsk(MainActivity a, BookTranslation b, android.app.Dialog reader, int total) {
         java.util.List<Integer> weak = b.notPro();
-        new Sheet(a).setTitle("Volver a traducir").setItems(new CharSequence[]{"Todo el libro", "Algunas páginas", "Las que no salieron con Pro o son de antes (" + weak.size() + ")"}, (x, w) -> {
+        new Sheet(a).setTitle("Volver a traducir").setItems(new CharSequence[]{"Todo el libro", "Algunas páginas", "Las que salieron con Flash-Lite o son de antes (" + weak.size() + ")"}, (x, w) -> {
             if (w == 2) {
-                if (weak.isEmpty()) { a.note("Todas las páginas salieron con Pro."); return; }
-                try { b.queueRedo(weak); reader.dismiss(); start(a, b); a.note("Retraduciendo " + weak.size() + " páginas con Pro."); }
+                if (weak.isEmpty()) { a.note("Ninguna página salió con Flash-Lite."); return; }
+                try { b.queueRedo(weak); reader.dismiss(); start(a, b); a.note("Retraduciendo " + weak.size() + " páginas."); }
                 catch (Exception x2) { a.note(x2.getMessage()); }
                 return;
             }

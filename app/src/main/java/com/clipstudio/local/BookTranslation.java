@@ -87,11 +87,11 @@ final class BookTranslation {
         JSONObject k = state.optJSONObject("models"); String m = k == null ? "" : k.optString(String.valueOf(i));
         return m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
     }
-    /** Pages not translated by Pro (or not known): to translate them again. 1-based. */
+    /** Pages translated by Flash-Lite (or not known): to translate them again. 1-based. */
     synchronized java.util.List<Integer> notPro() {
         java.util.List<Integer> out = new java.util.ArrayList<>();
         JSONArray done = state.optJSONArray("done");
-        for (int i = 0; done != null && i < done.length(); i++) if (!"Pro".equals(modelOf(i))) out.add(i + 1);
+        for (int i = 0; done != null && i < done.length(); i++) { String m = modelOf(i); if (m.isEmpty() || m.equals("Flash-Lite")) out.add(i + 1); }
         return out;
     }
     /** When Google gives the free Gemini back: midnight in California (2:00 in Mexico), plus 5 minutes. */
@@ -459,9 +459,9 @@ final class BookTranslation {
 
     /** Translates the pages still missing. Stops cleanly when paused; what was translated stays. */
     void run(Context c, String rules, YouTubeEngine.Status status) throws Exception {
-        // Only Gemini Pro translates books: Flash and Flash-Lite came out word for word. When Pro runs out for the
-        // day, the book waits for it (2:05) instead of going on worse.
-        GeminiWriter.ONLY.set(new String[]{GeminiWriter.BEST[0]});
+        // Books never use Flash-Lite (the smallest, it translates word for word). Pro is not in the free tier, so the
+        // free Flash models translate; when they run out for the day the book waits (2:05) instead of going on worse.
+        GeminiWriter.ONLY.set(new String[]{"gemini-3.8-flash", "gemini-flash-latest"});
         try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); }
     }
     private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
