@@ -181,8 +181,21 @@ final class BookTranslation {
                 try { out = GeminiWriter.lexiconFrom(key, pairs.toString()); }
                 catch (java.io.InterruptedIOException e) { throw e; }
                 catch (IOException e) {
+                    String m = String.valueOf(e.getMessage());
+                    Diag.note("Léxico, lote " + (from / per + 1) + ": " + m);
+                    if (wait >= 14 && (m.contains("Límite") || m.contains("429") || m.contains("cuota"))) {
+                        // The day's free Gemini is used up: wait for it (2:05) and go on with the same batch.
+                        long until = nextGeminiDay();
+                        String at = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until));
+                        while (System.currentTimeMillis() < until) {
+                            long left = until - System.currentTimeMillis();
+                            status.set("Se acabó Gemini gratis por hoy · sigo solo a las " + at + " (faltan " + (left / 3_600_000) + " h " + (left / 60_000 % 60) + " min) · armando tu léxico");
+                            try { Thread.sleep(60_000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Pausado."); }
+                        }
+                        wait = -1;
+                        continue;
+                    }
                     if (wait >= 14) throw e;
-                    Diag.note("Léxico, lote " + (from / per + 1) + ": " + e.getMessage());
                     for (int s = 60; s > 0; s--) {
                         status.set("Gemini pide una pausa · sigo en " + s + " s · armando tu léxico");
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Pausado."); }

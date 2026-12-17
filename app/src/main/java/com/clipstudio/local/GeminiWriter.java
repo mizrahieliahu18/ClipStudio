@@ -388,9 +388,12 @@ final class GeminiWriter {
         }
         Exception last = null;
         String[] models = ONLY.get() != null ? ONLY.get() : BEST;
+        // Books (a short list of their own) never skip a model: skipping every one of them for an hour after one
+        // "límite" made each try fail at once without even asking Gemini ("Gemini no respondió", again and again).
+        boolean skip = ONLY.get() == null;
         for (String model : models) {
             Long until = SPENT.get(model);
-            if (models.length > 1 && until != null && until > System.currentTimeMillis()) continue;
+            if (skip && models.length > 1 && until != null && until > System.currentTimeMillis()) continue;
             try { String r = call(key, model, prompt); Usage.count(model); BEST_USED.set(model); return r; }
             catch (Retry e) {
                 last = e;
@@ -398,8 +401,13 @@ final class GeminiWriter {
                 if (e.getMessage().startsWith("Límite") && !model.equals(BEST[BEST.length - 1])) SPENT.put(model, System.currentTimeMillis() + 60 * 60_000L);
             }
         }
+        if (last == null) {
+            // All of them were set aside for a while: ask the last one anyway rather than fail without asking.
+            String model = models[models.length - 1];
+            String r = call(key, model, prompt); Usage.count(model); BEST_USED.set(model); return r;
+        }
         Usage.limited();
-        throw last == null ? new java.io.IOException("Gemini no respondió") : last;
+        throw last;
     }
 
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
