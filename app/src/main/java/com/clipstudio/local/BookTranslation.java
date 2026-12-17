@@ -96,6 +96,8 @@ final class BookTranslation {
         for (int i = 0; done != null && i < done.length(); i++) { String m = modelOf(i); if (m.isEmpty() || m.equals("Flash-Lite")) out.add(i + 1); }
         return out;
     }
+    /** The engine translating on this thread, by name ("Gemini", "GLM 5.3"…), for the status line. */
+    static String engineName() { return GeminiWriter.ROUTER.get() != null ? GeminiWriter.routerName(GeminiWriter.ROUTER_MODEL.get()) : "Gemini"; }
     /** OpenRouter's free requests come back at midnight UTC (18:00 in Mexico), plus 5 minutes. */
     static long nextUtcDay() {
         java.util.Calendar k = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
@@ -302,7 +304,7 @@ final class BookTranslation {
             String m = String.valueOf(e.getMessage());
             if (wait >= 5 || !(m.contains("Límite") || m.contains("429") || m.contains("503") || m.contains("ocupado"))) return draft;
             for (int s = 60; s > 0; s--) {
-                status.set("Gemini pide una pausa · sigo en " + s + " s · editando " + where);
+                status.set(engineName() + " pide una pausa · sigo en " + s + " s · editando " + where);
                 try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
             }
         }
@@ -489,7 +491,7 @@ final class BookTranslation {
                     String m = String.valueOf(e.getMessage());
                     if (wait >= 14 || !(m.contains("Límite") || m.contains("429") || m.contains("503") || m.contains("ocupado") || m.contains("no respondió"))) throw e;
                     for (int s = 60; s > 0; s--) {
-                        status.set("Gemini pide una pausa · sigo en " + s + " s · " + where);
+                        status.set(engineName() + " pide una pausa · sigo en " + s + " s · " + where);
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
                     }
                 }
@@ -553,7 +555,7 @@ final class BookTranslation {
                         continue;
                     }
                     for (int s = 60; s > 0; s--) {
-                        status.set("Gemini pide una pausa · sigo en " + s + " s · " + where);
+                        status.set(engineName() + " pide una pausa · sigo en " + s + " s · " + where);
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
                     }
                 }
