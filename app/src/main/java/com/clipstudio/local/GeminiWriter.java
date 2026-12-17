@@ -294,6 +294,21 @@ final class GeminiWriter {
      * draft, check the draft against a list of the usual faults (word for word, lost logic, untranslated quotes,
      * wrong names) and hand over only the corrected version, page by page between markers.
      */
+    /**
+     * His lexicon, from his own Hebrew → Spanish paragraphs: the expressions he always renders the same way (connectors,
+     * formulas that open a quote or an idea, terms), each with his exact words. One line each: HEBREO => ESPAÑOL.
+     */
+    static String lexiconFrom(String key, String pairs) throws Exception {
+        String prompt = "Estos son párrafos reales de un libro de Torá: el original en hebreo y la traducción publicada por su autor, un traductor editorial.\n"
+                + "Saca su LÉXICO: las expresiones hebreas (de 1 a 8 palabras) que tienen una forma propia de él en español y que se repiten en libros de Torá: "
+                + "conectores y transiciones (וזו כונת, ונמצא, והנה, ולכאורה…), fórmulas que abren una cita, una pregunta o una explicación, giros, y términos con su grafía.\n"
+                + "REGLAS:\n- El español debe estar tal cual, palabra por palabra, en la traducción del autor (cópialo exacto, sin cambiar nada).\n"
+                + "- El hebreo, tal como aparece en el original (sin nikud).\n- Nada de nombres propios sueltos ni frases que solo sirven en ese párrafo.\n"
+                + "- Hasta 40 líneas. Una por línea, así: HEBREO => ESPAÑOL. Nada más: sin numerar, sin comentarios.\n\n" + pairs;
+        String mix = MIX.get(); MIX.remove(); // only Gemini builds it
+        try { return generateBest(key, prompt); } finally { if (mix != null) MIX.set(mix); }
+    }
+
     static String translateBlock(String key, java.util.List<String> pages, String glossary, String dictionary, String style,
                                  String before, String mine, String examples) throws Exception {
         StringBuilder he = new StringBuilder();

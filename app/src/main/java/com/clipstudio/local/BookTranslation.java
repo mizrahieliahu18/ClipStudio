@@ -113,6 +113,97 @@ final class BookTranslation {
         k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 5); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
         return k.getTimeInMillis();
     }
+    // ---- His lexicon ------------------------------------------------------------------------------------------------
+    /** His lexicon: Hebrew expression → his Spanish (built once from his own paragraphs, editable). */
+    static File lexiconFile(Context c) { return new File(c.getFilesDir(), "lexico.json"); }
+    static synchronized JSONObject lexicon(Context c) {
+        try { File f = lexiconFile(c); if (f.exists()) return new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); }
+        catch (Exception ignored) { }
+        return new JSONObject();
+    }
+    static synchronized void saveLexicon(Context c, JSONObject l) throws Exception {
+        AtomicFile f = new AtomicFile(lexiconFile(c)); java.io.FileOutputStream o = f.startWrite();
+        try { o.write(l.toString().getBytes(StandardCharsets.UTF_8)); f.finishWrite(o); } catch (Exception e) { f.failWrite(o); throw e; }
+    }
+    static int lexiconSize(Context c) { JSONObject e = lexicon(c).optJSONObject("entries"); return e == null ? 0 : e.length(); }
+    /** Hebrew without vowel points and with one kind of space, to find an expression in a page. */
+    static String plainHebrew(String t) { return t.replaceAll("[\u0591-\u05C7]", "").replaceAll("[\"'״׳]", "").replaceAll("\\s+", " ").trim(); }
+    /** The entries whose Hebrew is in these pages (and only those), at most ~4,000 letters. */
+    static String lexiconFor(Context c, String hebrew) {
+        JSONObject e = lexicon(c).optJSONObject("entries"); if (e == null || e.length() == 0) return "";
+        String page = " " + plainHebrew(hebrew) + " ";
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        for (java.util.Iterator<String> k = e.keys(); k.hasNext(); ) keys.add(k.next());
+        keys.sort((x, y) -> y.length() - x.length()); // longer expressions first
+        StringBuilder b = new StringBuilder();
+        for (String he : keys) {
+            String p = plainHebrew(he);
+            if (p.length() < 2 || !page.contains(p)) continue;
+            String line = he + " => " + e.optString(he) + "\n";
+            if (b.length() + line.length() > 4000) break;
+            b.append(line);
+        }
+        return b.toString();
+    }
+    /** Lines "HEBREO => ESPAÑOL" added to the lexicon (the first version of an expression stays, unless replace). */
+    static int addLexicon(JSONObject entries, String lines, boolean replace) throws Exception {
+        int n = 0;
+        for (String line : lines.split("\n")) {
+            int at = line.indexOf("=>"); if (at <= 0) continue;
+            String he = line.substring(0, at).replaceAll("^[\\s\\-*•\\d.)]+", "").trim(), es = line.substring(at + 2).trim();
+            if (he.isEmpty() || es.isEmpty() || !he.matches(".*[\u05D0-\u05EA].*")) continue;
+            if (replace || !entries.has(he)) { entries.put(he, es); n++; }
+        }
+        return n;
+    }
+    /**
+     * Builds his lexicon from his 1,259 Hebrew → Spanish paragraphs, 25 at a time (about 50 Gemini requests, once).
+     * It goes on where it stopped: the next translation finishes it before translating.
+     */
+    static void buildLexicon(Context c, String key, YouTubeEngine.Status status) throws Exception {
+        JSONObject l = lexicon(c);
+        int doneUpTo = l.optInt("built", 0);
+        org.json.JSONArray hp;
+        try { hp = new org.json.JSONArray(asset(c, "pares_hebreo.json")); } catch (Exception e) { return; }
+        if (doneUpTo >= hp.length()) return;
+        JSONObject entries = l.optJSONObject("entries"); if (entries == null) { entries = new JSONObject(); l.put("entries", entries); }
+        int per = 25, batches = (hp.length() + per - 1) / per;
+        for (int from = doneUpTo; from < hp.length(); from += per) {
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Pausado.");
+            StringBuilder pairs = new StringBuilder();
+            for (int i = from; i < Math.min(hp.length(), from + per); i++) {
+                JSONObject o = hp.getJSONObject(i);
+                pairs.append("HEBREO: ").append(o.optString("he")).append("\nAUTOR: ").append(o.optString("es")).append("\n\n");
+            }
+            String out = null;
+            for (int wait = 0; out == null; wait++) {
+                status.set("Armando tu léxico (lote " + (from / per + 1) + " de " + batches + ") · " + lexiconSize(c) + " expresiones");
+                try { out = GeminiWriter.lexiconFrom(key, pairs.toString()); }
+                catch (java.io.InterruptedIOException e) { throw e; }
+                catch (IOException e) {
+                    if (wait >= 14) throw e;
+                    Diag.note("Léxico, lote " + (from / per + 1) + ": " + e.getMessage());
+                    for (int s = 60; s > 0; s--) {
+                        status.set("Gemini pide una pausa · sigo en " + s + " s · armando tu léxico");
+                        try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Pausado."); }
+                    }
+                }
+            }
+            // Only what is truly his: the Spanish has to be in his paragraphs, word for word.
+            StringBuilder kept = new StringBuilder();
+            for (String line : out.split("\n")) {
+                int at = line.indexOf("=>"); if (at <= 0) continue;
+                String es = line.substring(at + 2).trim().replaceAll("^\"|\"$", "");
+                if (es.length() >= 2 && pairs.indexOf(es) >= 0) kept.append(line.substring(0, at).trim()).append(" => ").append(es).append('\n');
+            }
+            synchronized (BookTranslation.class) {
+                addLexicon(entries, kept.toString(), false);
+                l.put("built", Math.min(hp.length(), from + per));
+                saveLexicon(c, l);
+            }
+        }
+    }
+
     /** Hebrew words of 3+ letters, without vowel points (to compare a page with his translated paragraphs). */
     static java.util.Set<String> hebrewWords(String t) {
         java.util.Set<String> w = new java.util.HashSet<>();
@@ -183,6 +274,8 @@ final class BookTranslation {
                 }
             }
         } catch (Exception ignored) { }
+        String lex = lexiconFor(c, hebrew);
+        if (!lex.isEmpty()) s.append("\n\nLÉXICO DEL AUTOR (estas expresiones aparecen en estas páginas; él siempre las escribe así: úsalas tal cual, adaptando solo género y número):\n").append(lex);
         if (!own.isEmpty()) s.append("\n\nEJEMPLOS QUE EL AUTOR ELIGIÓ (imita su voz, no copies el contenido):\n").append(own).append("\n\n");
         s.append("\n\nCÓMO TRABAJAR CADA PÁRRAFO: primero entiende qué enseña y por qué; luego escríbelo como el autor se lo explicaría a sus lectores, con sus enlaces y su ritmo, sin quitar ni agregar contenido. No traduzcas palabra por palabra.");
         return s.toString();
@@ -473,7 +566,10 @@ final class BookTranslation {
         final String[] shown = {""};
         YouTubeEngine.Status st = x -> { shown[0] = x; status.set(x); };
         GeminiWriter.PHASE.set(what -> { String now = shown[0]; int dot = now.lastIndexOf(" · "); status.set(what + "…" + (dot >= 0 ? now.substring(dot) : "")); });
-        try { runPro(c, rules, st); } finally { GeminiWriter.PHASE.remove(); GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); GeminiWriter.MIX.remove(); }
+        try {
+            // His lexicon is built once (about 50 requests), before translating; it goes on where it stopped.
+            if (GeminiWriter.ROUTER.get() == null) { String k = GeminiWriter.key(c); if (!k.isEmpty()) buildLexicon(c, k, st); }
+            runPro(c, rules, st); } finally { GeminiWriter.PHASE.remove(); GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); GeminiWriter.MIX.remove(); }
     }
     private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(c);

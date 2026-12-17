@@ -31,6 +31,9 @@ final class TranslateSheet {
         boolean mix = mm && "mix".equals(GeminiWriter.bookEngine(a));
         box.addView(row(a, "Motor de traducción", mix ? "Mezcla: Gemini + " + GeminiWriter.routerName(GeminiWriter.routerModel(a)) : mm ? GeminiWriter.routerName(GeminiWriter.routerModel(a)) + " (gratis, OpenRouter)" : "Gemini Flash" + (GeminiWriter.routerKey(a).isEmpty() ? " · toca para probar otra IA gratis" : ""),
                 () -> { sheet[0].dismiss(); engine(a); }));
+        int lexN = BookTranslation.lexiconSize(a);
+        box.addView(row(a, "Mi léxico", lexN == 0 ? "Se arma solo de tus libros con la próxima traducción (una vez)" : lexN + " expresiones tuyas · toca para ver y corregir",
+                () -> { sheet[0].dismiss(); lexiconEditor(a); }));
         String active = activePromptName(a);
         box.addView(row(a, "Mis prompts", active.isEmpty() ? "Ninguno en uso" : "En uso: " + active, () -> { sheet[0].dismiss(); instructions(a); }));
         String ex = BookTranslation.examples(a).trim();
@@ -541,6 +544,35 @@ final class TranslateSheet {
         int flags = b.state.optJSONArray("flags").length();
         return (b.finished() ? "Lista · " + b.pages() + " páginas" : b.done() + " de " + b.pages() + " páginas (" + (100 * b.done() / Math.max(1, b.pages())) + "%)")
                 + (flags > 0 ? " · " + flags + " para revisar" : "");
+    }
+
+    /** His lexicon as text, one "HEBREO => ESPAÑOL" per line: he reads it, fixes it, adds or deletes lines. */
+    static void lexiconEditor(MainActivity a) {
+        org.json.JSONObject l = BookTranslation.lexicon(a);
+        org.json.JSONObject e = l.optJSONObject("entries");
+        StringBuilder text = new StringBuilder();
+        if (e != null) for (java.util.Iterator<String> k = e.keys(); k.hasNext(); ) { String he = k.next(); text.append(he).append(" => ").append(e.optString(he)).append('\n'); }
+        android.widget.EditText box = StudioUi.edit(a);
+        box.setSingleLine(false); box.setMinLines(10); box.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        box.setText(text); box.setHint("Una expresión por línea:\nוזו כונת הפסוק => A esto se refiere precisamente el Pasuk");
+        box.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);
+        android.widget.ScrollView sv = new android.widget.ScrollView(a); sv.addView(box);
+        sv.setLayoutParams(new android.view.ViewGroup.LayoutParams(-1, (int) (a.getResources().getDisplayMetrics().heightPixels * 0.55f)));
+        Sheet sh = new Sheet(a);
+        sh.setTitle("Mi léxico · " + (e == null ? 0 : e.length()) + " expresiones");
+        sh.setView(sv);
+        sh.setNegativeButton("Cancelar", null);
+        sh.setPositiveButton("Guardar", (d, w) -> {
+            try {
+                org.json.JSONObject fresh = new org.json.JSONObject();
+                BookTranslation.addLexicon(fresh, box.getText().toString(), true);
+                l.put("entries", fresh);
+                if (!l.has("built")) l.put("built", 0);
+                BookTranslation.saveLexicon(a, l);
+                a.note("Léxico guardado · " + fresh.length() + " expresiones. Se usa desde la siguiente página.");
+            } catch (Exception x) { a.note("No se pudo guardar: " + x.getMessage()); }
+        });
+        sh.show();
     }
 
     /** Choose the engine; MiniMax asks for the OpenRouter key the first time (it can be changed or removed later). */

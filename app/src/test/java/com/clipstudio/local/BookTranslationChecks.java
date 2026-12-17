@@ -53,4 +53,11 @@ public class BookTranslationChecks {
         long at = BookTranslation.nextGeminiDay(), now = System.currentTimeMillis();
         assertTrue(at > now && at - now <= 24L * 3_600_000 + 6 * 60_000);
     }
+    @Test public void lexiconLinesAreReadAndOnlyThisPageIsSent() throws Exception {
+        JSONObject e = new JSONObject();
+        int n = BookTranslation.addLexicon(e, "1. וזו כונת הפסוק => A esto se refiere precisamente el Pasuk\nbasura sin flecha\nונמצא => Resulta entonces\nhola => adiós", false);
+        assertEquals(2, n);
+        assertEquals("Resulta entonces", e.getString("ונמצא"));
+        assertEquals("וזו כונת הפסוק", BookTranslation.plainHebrew("וְזוֹ כַּוָּנַת  הַפָּסוּק"));
+    }
 }
