@@ -41,6 +41,8 @@ public final class ProcessingService extends Service {
     static volatile boolean stopping=false;
     /** "Cancelar": once stopped, the job is discarded instead of left paused. */
     static volatile boolean cancelAfterStop=false;
+    /** The retry waiting its minute (null when none): a pause or cancel then ends it at once. */
+    private Runnable retryRun;
     static void pause(Context c){
         if(running){stopping=true;c.startService(new Intent(c,ProcessingService.class).setAction(PAUSE));}
     }
@@ -105,6 +107,8 @@ public final class ProcessingService extends Service {
             // waking the work thread makes it stop at once (what was saved stays saved).
             Thread t=workThread;if(running&&t!=null)t.interrupt();
             GeminiWriter.cancelAll();
+            // Waiting the minute before a retry: stop now instead of at the end of the minute.
+            Runnable waiting=retryRun;if(waiting!=null){main.removeCallbacks(waiting);main.post(waiting);}
             // The notification says it at once: tapping Pausar used to look like nothing happened until the work stopped.
             if(running)try{getSystemService(NotificationManager.class).notify(NOTIFICATION,notification("En pausa · lo avanzado queda guardado",false));}catch(Exception ignored){}
             return START_NOT_STICKY;
@@ -363,12 +367,24 @@ public final class ProcessingService extends Service {
                     try{job.update("running","Hubo un problema; se vuelve a intentar en un minuto ("+retries+" de 3)…");}catch(Exception ignored){}
                     NotificationManager nm=getSystemService(NotificationManager.class);
                     nm.notify(NOTIFICATION,notification("Hubo un problema; se vuelve a intentar en un minuto…",true));
-                    main.postDelayed(()->{
-                        if(pause||timeout){running=false;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return;}
+                    retryRun=()->{
+                        retryRun=null;
+                        // Paused or cancelled while waiting to retry: it ends here (before, "Cancelando…" never ended).
+                        if(pause||timeout){
+                            boolean cancel=cancelAfterStop;
+                            try{if(cancel)ProcessingJob.discard(this);else job.update("paused",timeout?"Android limitó el tiempo de procesamiento. Abre Derashtudio para reanudar.":"Tarea pausada · Puedes reanudar desde Inicio.");}catch(Exception ignored){}
+                            stopping=false;cancelAfterStop=false;running=false;
+                            stopForeground(STOP_FOREGROUND_REMOVE);
+                            try{getSystemService(NotificationManager.class).cancel(NOTIFICATION);}catch(Exception ignored){}
+                            MainActivity.bellChanged();
+                            if(cancel)try{if(ProcessingJob.queue(this).length()>0){pause=false;start(this);return;}}catch(Exception ignored){}
+                            stopSelf();return;
+                        }
                         try{PowerManager pm=getSystemService(PowerManager.class);wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Derashtudio:processing");
                             wake.setReferenceCounted(false);wake.acquire(6*60*60*1000L);}catch(Exception ignored){}
                         worker.execute(this::execute);
-                    },60_000);
+                    };
+                    main.postDelayed(retryRun,60_000);
                     return;
                 }
                 retries=0;
