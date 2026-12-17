@@ -58,6 +58,8 @@ final class GeminiWriter {
     static String routerModel(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("routerModel", MINIMAX); }
     static void setRouterModel(Context c, String id) { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("routerModel", id).apply(); }
     static String routerName(String id) { for (String[] m : ROUTER_MODELS) if (m[0].equals(id)) return m[1]; return id; }
+    /** Set on the book thread for "Mezcla": the OpenRouter key; Gemini and that model each translate, then Gemini merges. */
+    static final ThreadLocal<String> MIX = new ThreadLocal<>();
     /** Set on the book thread with ROUTER: which OpenRouter model. */
     static final ThreadLocal<String> ROUTER_MODEL = new ThreadLocal<>();
     /** "gemini" or "minimax": the engine that translates books. */
@@ -106,6 +108,30 @@ final class GeminiWriter {
             if (out.isEmpty()) throw new Retry(name + " no devolvió texto");
             return out;
         } finally { OPEN.remove(h); }
+    }
+    /**
+     * "Mezcla": the same block translated by Gemini and by the OpenRouter model, then Gemini writes the final version
+     * taking, paragraph by paragraph, what each did best. Same instructions and output format as a normal block.
+     */
+    private static String mixed(String key, String prompt) throws Exception {
+        String routerKey = MIX.get();
+        MIX.remove();
+        try {
+            String a = generateBest(key, prompt);
+            String b;
+            ROUTER.set(routerKey);
+            try { b = callRouter(routerKey, prompt); } finally { ROUTER.remove(); }
+            String name = routerName(ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX);
+            String merge = prompt + "\n\n=====\nYA HAY DOS TRADUCCIONES DE ESTAS MISMAS PÁGINAS, hechas por dos traductores distintos. Cada una acierta en partes distintas: "
+                    + "a veces una entendió mejor la idea del hebreo y la otra no; a veces una suena más natural y fluida, como escribe el autor.\n"
+                    + "Tu trabajo: escribe la versión FINAL, párrafo por párrafo. En cada párrafo toma el sentido de la que entendió bien el hebreo (compruébalo contra el hebreo de arriba) "
+                    + "y la redacción de la que suena más como el autor (su manual, sus correcciones y sus ejemplos de arriba). Puedes combinar frases de las dos y pulir, pero sin agregar ni quitar contenido. "
+                    + "Respeta EXACTAMENTE el formato de salida que se pidió arriba (marcadores de página, subtítulos, línea de glosario).\n\n"
+                    + "TRADUCCIÓN A:\n" + a + "\n\nTRADUCCIÓN B:\n" + b;
+            String out = generateBest(key, merge);
+            BEST_USED.set("mezcla:" + name);
+            return out;
+        } finally { MIX.set(routerKey); }
     }
     private static String routerMessage(String text) {
         try { JSONObject e = new JSONObject(text).optJSONObject("error"); if (e != null) return e.optString("message", text); } catch (Exception ignored) { }
@@ -325,6 +351,7 @@ final class GeminiWriter {
     /** The model that wrote the last answer on this thread (for the book: which model translated each page). */
     static final ThreadLocal<String> BEST_USED = new ThreadLocal<>();
     private static String generateBest(String key, String prompt) throws Exception {
+        if (MIX.get() != null) return mixed(key, prompt);
         if (ROUTER.get() != null) {
             String r = callRouter(ROUTER.get(), prompt);
             String m = ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX;

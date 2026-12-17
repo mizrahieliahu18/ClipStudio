@@ -28,7 +28,8 @@ final class TranslateSheet {
         use.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 10), 0, StudioUi.dp(a, 14)); box.addView(use);
         // Which engine translates books: Gemini Flash (default) or MiniMax M3 (free, with an OpenRouter key).
         boolean mm = !"gemini".equals(GeminiWriter.bookEngine(a)) && !GeminiWriter.routerKey(a).isEmpty();
-        box.addView(row(a, "Motor de traducción", mm ? GeminiWriter.routerName(GeminiWriter.routerModel(a)) + " (gratis, OpenRouter)" : "Gemini Flash" + (GeminiWriter.routerKey(a).isEmpty() ? " · toca para probar otra IA gratis" : ""),
+        boolean mix = mm && "mix".equals(GeminiWriter.bookEngine(a));
+        box.addView(row(a, "Motor de traducción", mix ? "Mezcla: Gemini + " + GeminiWriter.routerName(GeminiWriter.routerModel(a)) : mm ? GeminiWriter.routerName(GeminiWriter.routerModel(a)) + " (gratis, OpenRouter)" : "Gemini Flash" + (GeminiWriter.routerKey(a).isEmpty() ? " · toca para probar otra IA gratis" : ""),
                 () -> { sheet[0].dismiss(); engine(a); }));
         String active = activePromptName(a);
         box.addView(row(a, "Mis prompts", active.isEmpty() ? "Ninguno en uso" : "En uso: " + active, () -> { sheet[0].dismiss(); instructions(a); }));
@@ -549,9 +550,16 @@ final class TranslateSheet {
         java.util.List<CharSequence> items = new java.util.ArrayList<>();
         items.add("Gemini Flash");
         for (String[] m : rm) items.add(m[1] + " (gratis, OpenRouter)");
+        items.add("Mezcla: Gemini + " + GeminiWriter.routerName(GeminiWriter.routerModel(a)) + " (toma lo mejor de cada uno)");
         if (has) items.add("Cambiar o quitar la clave de OpenRouter");
         new Sheet(a).setTitle("Motor de traducción").setItems(items.toArray(new CharSequence[0]), (d, w) -> {
             if (w == 0) { GeminiWriter.setBookEngine(a, "gemini"); a.note("Los libros se traducen con Gemini Flash."); return; }
+            if (w == rm.length + 1) {
+                if (!has) { askRouterKey(a, null, null, false); return; }
+                GeminiWriter.setBookEngine(a, "mix");
+                a.note("Mezcla: Gemini y " + GeminiWriter.routerName(GeminiWriter.routerModel(a)) + " traducen cada tanda y se queda lo mejor de cada uno. Retraduce unas páginas para comparar.");
+                return;
+            }
             if (w <= rm.length) {
                 String id = rm[w - 1][0], name = rm[w - 1][1];
                 if (has) { GeminiWriter.setRouterModel(a, id); GeminiWriter.setBookEngine(a, "router"); a.note("Los libros se traducen con " + name + ". Retraduce unas páginas para comparar."); return; }

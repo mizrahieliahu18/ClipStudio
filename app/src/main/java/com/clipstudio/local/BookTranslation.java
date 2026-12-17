@@ -85,6 +85,7 @@ final class BookTranslation {
     /** The model of a page, short: "Pro", "Flash", "Flash-Lite", or "" when not known (translated before this was kept). */
     synchronized String modelOf(int i) {
         JSONObject k = state.optJSONObject("models"); String m = k == null ? "" : k.optString(String.valueOf(i));
+        if (m.startsWith("mezcla")) return "Mezcla";
         return m.contains("glm") ? "GLM" : m.contains("nemotron") ? "Nemotron" : m.contains("minimax") ? "MiniMax" : m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
     }
     /** The version page {@code i} (0-based) had before it was translated again, or "". */
@@ -97,7 +98,7 @@ final class BookTranslation {
         return out;
     }
     /** The engine translating on this thread, by name ("Gemini", "GLM 5.3"…), for the status line. */
-    static String engineName() { return GeminiWriter.ROUTER.get() != null ? GeminiWriter.routerName(GeminiWriter.ROUTER_MODEL.get()) : "Gemini"; }
+    static String engineName() { if (GeminiWriter.MIX.get() != null) return "La mezcla"; return GeminiWriter.ROUTER.get() != null ? GeminiWriter.routerName(GeminiWriter.ROUTER_MODEL.get()) : "Gemini"; }
     /** OpenRouter's free requests come back at midnight UTC (18:00 in Mexico), plus 5 minutes. */
     static long nextUtcDay() {
         java.util.Calendar k = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
@@ -465,8 +466,10 @@ final class BookTranslation {
         GeminiWriter.THINK_HIGH.set(true);
         // MiniMax M3 (free, through OpenRouter) when chosen and its key is there.
         String router = GeminiWriter.routerKey(c);
-        if (!"gemini".equals(GeminiWriter.bookEngine(c)) && !router.isEmpty()) { GeminiWriter.ROUTER.set(router); GeminiWriter.ROUTER_MODEL.set(GeminiWriter.routerModel(c)); }
-        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); }
+        String engine = GeminiWriter.bookEngine(c);
+        if (!router.isEmpty() && "mix".equals(engine)) { GeminiWriter.MIX.set(router); GeminiWriter.ROUTER_MODEL.set(GeminiWriter.routerModel(c)); }
+        else if (!router.isEmpty() && !"gemini".equals(engine)) { GeminiWriter.ROUTER.set(router); GeminiWriter.ROUTER_MODEL.set(GeminiWriter.routerModel(c)); }
+        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); GeminiWriter.MIX.remove(); }
     }
     private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(c);
@@ -545,7 +548,7 @@ final class BookTranslation {
                         // 15 minutes without quota: the day's free Gemini is used up. Wait for it to come back (midnight in
                         // California, 2:00 in Mexico) and go on by itself; nothing is lost.
                         Diag.note("Gemini sin cuota del día en " + where + "; espero a que se renueve.");
-                        boolean mm = GeminiWriter.ROUTER.get() != null;
+                        boolean mm = GeminiWriter.ROUTER.get() != null || (GeminiWriter.MIX.get() != null && m.contains("OpenRouter"));
                         long until = mm ? nextUtcDay() : nextGeminiDay();
                         String at = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until));
                         while (System.currentTimeMillis() < until) {
