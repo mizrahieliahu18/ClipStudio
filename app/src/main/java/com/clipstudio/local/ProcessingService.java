@@ -351,7 +351,7 @@ public final class ProcessingService extends Service {
         }catch(CancellationException e){state="paused";message="Tarea pausada. Reanuda desde Inicio.";}
         catch(Exception|LinkageError e){if(!pause&&!timeout)Diag.log("Falló la tarea "+job.data.optString("kind")+" ("+JobLabels.label(job.data)+")",e);state=pause||timeout?"paused":"error";message=(state.equals("paused")?"Tarea pausada.":"Error: "+e.getMessage())+" · Puedes reanudar desde Inicio.";}
         finally{
-            if(cancelAfterStop&&state.equals("paused")){state="discarded";message="Tarea cancelada. Lo ya guardado en el proyecto se conserva.";}
+            if(cancelAfterStop&&state.equals("paused")){state="discarded";message="Tarea cancelada. Lo ya guardado en el proyecto se conserva.";ProcessingJob.forgetRedo(job.data);}
             if(timeout){state="paused";message="Android limitó el tiempo de procesamiento. Abre Derashtudio para reanudar.";}
             final String elapsed=finishTiming();
             try{job.update(state,message);}catch(Exception ignored){}
@@ -372,6 +372,7 @@ public final class ProcessingService extends Service {
                         // Paused or cancelled while waiting to retry: it ends here (before, "Cancelando…" never ended).
                         if(pause||timeout){
                             boolean cancel=cancelAfterStop;
+                            running=false; // discard refuses while running
                             try{if(cancel)ProcessingJob.discard(this);else job.update("paused",timeout?"Android limitó el tiempo de procesamiento. Abre Derashtudio para reanudar.":"Tarea pausada · Puedes reanudar desde Inicio.");}catch(Exception ignored){}
                             stopping=false;cancelAfterStop=false;running=false;
                             stopForeground(STOP_FOREGROUND_REMOVE);

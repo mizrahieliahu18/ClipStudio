@@ -332,6 +332,7 @@ final class BookTranslation {
     }
 
     /** These pages (1-based) are translated again first, the rest of the book stays as it is. */
+    synchronized void clearRedo() throws Exception { state.put("redo", new JSONArray()); save(); }
     synchronized void queueRedo(List<Integer> pages) throws Exception {
         JSONArray q = state.optJSONArray("redo"); if (q == null) q = new JSONArray();
         java.util.Set<Integer> have = new java.util.HashSet<>(); for (int i = 0; i < q.length(); i++) have.add(q.getInt(i));

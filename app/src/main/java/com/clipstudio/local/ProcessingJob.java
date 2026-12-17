@@ -85,7 +85,11 @@ final class ProcessingJob {
     }
     static synchronized void discard(Context c)throws Exception{
         if(ProcessingService.running)throw new IllegalStateException("Pausa primero la tarea.");
-        ProcessingJob j=read(c);if(j!=null)j.update("discarded","Tarea descartada. Los proyectos guardados se conservan.");
+        ProcessingJob j=read(c);if(j!=null){j.update("discarded","Tarea descartada. Los proyectos guardados se conservan.");forgetRedo(j.data);}
+    }
+    /** A cancelled book translation also drops the pages it had waiting to translate again (they piled up with the next request). */
+    static void forgetRedo(JSONObject data){
+        try{if("translate".equals(data.optString("kind"))&&!data.optString("book").isEmpty())BookTranslation.open(new java.io.File(data.optString("book"))).clearRedo();}catch(Exception ignored){}
     }
     List<String> clips(){
         List<String> names=new ArrayList<>();JSONArray a=data.optJSONArray("clips");
