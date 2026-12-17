@@ -60,6 +60,9 @@ final class GeminiWriter {
     static String routerName(String id) { for (String[] m : ROUTER_MODELS) if (m[0].equals(id)) return m[1]; return id; }
     /** Set on the book thread for "Mezcla": the OpenRouter key; Gemini and that model each translate, then Gemini merges. */
     static final ThreadLocal<String> MIX = new ThreadLocal<>();
+    /** Set on the book thread: says on screen what is being waited for ("Nemotron está traduciendo…"). */
+    static final ThreadLocal<java.util.function.Consumer<String>> PHASE = new ThreadLocal<>();
+    private static void phase(String what) { java.util.function.Consumer<String> p = PHASE.get(); if (p != null) p.accept(what); }
     /** Set on the book thread with ROUTER: which OpenRouter model. */
     static final ThreadLocal<String> ROUTER_MODEL = new ThreadLocal<>();
     /** "gemini" or "minimax": the engine that translates books. */
@@ -78,7 +81,8 @@ final class GeminiWriter {
         JSONObject body = new JSONObject().put("model", model).put("messages", msgs)
                 .put("temperature", TEMP.get() != null ? TEMP.get() : 0.7).put("max_tokens", 32768);
         HttpURLConnection h = (HttpURLConnection) new URL("https://openrouter.ai/api/v1/chat/completions").openConnection();
-        h.setRequestMethod("POST"); h.setDoOutput(true); h.setConnectTimeout(20000); h.setReadTimeout(900000);
+        // 5 minutes at most: a saturated free server used to hold the book for a quarter of an hour per try.
+        h.setRequestMethod("POST"); h.setDoOutput(true); h.setConnectTimeout(20000); h.setReadTimeout(300000);
         h.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
         h.setRequestProperty("Authorization", "Bearer " + key);
         h.setRequestProperty("X-Title", "Derashtudio");
@@ -117,11 +121,21 @@ final class GeminiWriter {
         String routerKey = MIX.get();
         MIX.remove();
         try {
+            String name = routerName(ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX);
+            phase("Gemini está traduciendo (1 de 3)");
             String a = generateBest(key, prompt);
             String b;
+            phase(name + " está traduciendo (2 de 3)");
             ROUTER.set(routerKey);
-            try { b = callRouter(routerKey, prompt); } finally { ROUTER.remove(); }
-            String name = routerName(ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX);
+            try { b = callRouter(routerKey, prompt); }
+            catch (java.io.InterruptedIOException e) { throw e; }
+            catch (Exception e) {
+                // The free server is full or does not answer: this block stays with Gemini's version (nothing stops).
+                Diag.note(name + " no respondió en la mezcla; se queda la versión de Gemini. " + e.getMessage());
+                BEST_USED.set(BEST_USED.get());
+                return a;
+            } finally { ROUTER.remove(); }
+            phase("Mezclando lo mejor de los dos (3 de 3)");
             String merge = prompt + "\n\n=====\nYA HAY DOS TRADUCCIONES DE ESTAS MISMAS PÁGINAS, hechas por dos traductores distintos. Cada una acierta en partes distintas: "
                     + "a veces una entendió mejor la idea del hebreo y la otra no; a veces una suena más natural y fluida, como escribe el autor.\n"
                     + "Tu trabajo: escribe la versión FINAL, párrafo por párrafo. En cada párrafo toma el sentido de la que entendió bien el hebreo (compruébalo contra el hebreo de arriba) "

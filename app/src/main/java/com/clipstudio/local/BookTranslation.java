@@ -469,7 +469,8 @@ final class BookTranslation {
         String engine = GeminiWriter.bookEngine(c);
         if (!router.isEmpty() && "mix".equals(engine)) { GeminiWriter.MIX.set(router); GeminiWriter.ROUTER_MODEL.set(GeminiWriter.routerModel(c)); }
         else if (!router.isEmpty() && !"gemini".equals(engine)) { GeminiWriter.ROUTER.set(router); GeminiWriter.ROUTER_MODEL.set(GeminiWriter.routerModel(c)); }
-        try { runPro(c, rules, status); } finally { GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); GeminiWriter.MIX.remove(); }
+        GeminiWriter.PHASE.set(what -> { String now = status.get(); int dot = now == null ? -1 : now.lastIndexOf(" · "); status.set(what + "…" + (dot >= 0 ? now.substring(dot) : "")); });
+        try { runPro(c, rules, status); } finally { GeminiWriter.PHASE.remove(); GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); GeminiWriter.MIX.remove(); }
     }
     private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(c);
@@ -495,10 +496,12 @@ final class BookTranslation {
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
                     if (wait >= 14 || !(m.contains("Límite") || m.contains("429") || m.contains("503") || m.contains("ocupado") || m.contains("no respondió"))) throw e;
+                    Diag.note("Reintento en " + where + ": " + m);
                     for (int s = 60; s > 0; s--) {
                         status.set(engineName() + " pide una pausa · sigo en " + s + " s · " + where);
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
                     }
+                    status.set(engineName() + " está traduciendo… · " + where);
                 }
             }
             String[] split = splitGlossary(answer);
@@ -559,10 +562,12 @@ final class BookTranslation {
                         wait = 0;
                         continue;
                     }
+                    Diag.note("Reintento en " + where + ": " + m);
                     for (int s = 60; s > 0; s--) {
                         status.set(engineName() + " pide una pausa · sigo en " + s + " s · " + where);
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
                     }
+                    status.set(engineName() + " está traduciendo… · " + where);
                 }
             }
             for (int k = 0; k < result.length; k++) {
