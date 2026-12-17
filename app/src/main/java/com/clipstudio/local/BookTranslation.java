@@ -469,8 +469,11 @@ final class BookTranslation {
         String engine = GeminiWriter.bookEngine(c);
         if (!router.isEmpty() && "mix".equals(engine)) { GeminiWriter.MIX.set(router); GeminiWriter.ROUTER_MODEL.set(GeminiWriter.routerModel(c)); }
         else if (!router.isEmpty() && !"gemini".equals(engine)) { GeminiWriter.ROUTER.set(router); GeminiWriter.ROUTER_MODEL.set(GeminiWriter.routerModel(c)); }
-        GeminiWriter.PHASE.set(what -> { String now = status.get(); int dot = now == null ? -1 : now.lastIndexOf(" · "); status.set(what + "…" + (dot >= 0 ? now.substring(dot) : "")); });
-        try { runPro(c, rules, status); } finally { GeminiWriter.PHASE.remove(); GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); GeminiWriter.MIX.remove(); }
+        // The status line remembers its page ("página 11 otra vez…") so each step can say what it waits for.
+        final String[] shown = {""};
+        YouTubeEngine.Status st = x -> { shown[0] = x; status.set(x); };
+        GeminiWriter.PHASE.set(what -> { String now = shown[0]; int dot = now.lastIndexOf(" · "); status.set(what + "…" + (dot >= 0 ? now.substring(dot) : "")); });
+        try { runPro(c, rules, st); } finally { GeminiWriter.PHASE.remove(); GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); GeminiWriter.MIX.remove(); }
     }
     private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(c);
