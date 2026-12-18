@@ -129,6 +129,7 @@ public final class ProcessingService extends Service {
             PowerManager pm=getSystemService(PowerManager.class);
             wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Derashtudio:processing");
             wake.setReferenceCounted(false);wake.acquire(6*60*60*1000L);
+            job.data.remove("wakeAt");WakeUp.cancel(this);
             job.update("running","Preparando conferencia…");
             worker.execute(this::execute);
             return START_STICKY;
@@ -349,6 +350,10 @@ public final class ProcessingService extends Service {
             }
             else if(kind.equals("word"))message=d.optBoolean("redact",true)?"Borrador editorial listo para revisión.":"Transcripción guardada.";
         }catch(CancellationException e){state="paused";message="Tarea pausada. Reanuda desde Inicio.";}
+        // Today's free quota is used up: the job stops (no battery, no 6-hour Android limit) and an alarm starts it
+        // again on its own when the quota is back. Reanudar before that works too.
+        catch(WakeUp.Tomorrow e){state="paused";message=e.getMessage();
+            if(!pause&&!timeout)try{job.data.put("wakeAt",e.at);WakeUp.schedule(this,e.at);}catch(Exception x){Diag.log("No se pudo programar la alarma",x);}}
         catch(Exception|LinkageError e){if(!pause&&!timeout)Diag.log("Falló la tarea "+job.data.optString("kind")+" ("+JobLabels.label(job.data)+")",e);state=pause||timeout?"paused":"error";message=(state.equals("paused")?"Tarea pausada.":"Error: "+e.getMessage())+" · Puedes reanudar desde Inicio.";}
         finally{
             if(cancelAfterStop&&state.equals("paused")){state="discarded";message="Tarea cancelada. Lo ya guardado en el proyecto se conserva.";ProcessingJob.forgetRedo(job.data);}
