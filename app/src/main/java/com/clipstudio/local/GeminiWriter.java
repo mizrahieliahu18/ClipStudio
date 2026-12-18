@@ -73,6 +73,15 @@ final class GeminiWriter {
 
     /** One request to MiniMax M3 through OpenRouter (same prompt and instructions as Gemini). */
     private static String callRouter(String key, String prompt) throws Exception {
+        try { return callRouterOnce(key, prompt); } catch (java.net.SocketTimeoutException e) { throw slow(e); }
+    }
+    /** A server that never answered is not a pause: it becomes an ordinary "try again" (a timeout is an
+     *  InterruptedIOException, which every loop treats as the user pausing, so the whole job used to fail). */
+    private static java.io.IOException slow(java.net.SocketTimeoutException e) throws java.io.InterruptedIOException {
+        if (Thread.currentThread().isInterrupted()) throw e;
+        return new Retry("El servidor tardó demasiado en contestar.");
+    }
+    private static String callRouterOnce(String key, String prompt) throws Exception {
         JSONArray msgs = new JSONArray();
         if (SYSTEM.get() != null) msgs.put(new JSONObject().put("role", "system").put("content", SYSTEM.get()));
         msgs.put(new JSONObject().put("role", "user").put("content", prompt));
@@ -306,7 +315,8 @@ final class GeminiWriter {
                 + "- El hebreo, tal como aparece en el original (sin nikud).\n- Nada de nombres propios sueltos ni frases que solo sirven en ese párrafo.\n"
                 + "- Hasta 40 líneas. Una por línea, así: HEBREO => ESPAÑOL. Nada más: sin numerar, sin comentarios.\n\n" + pairs;
         String mix = MIX.get(); MIX.remove(); // only Gemini builds it
-        try { return generateBest(key, prompt); } finally { if (mix != null) MIX.set(mix); }
+        Boolean think = THINK_HIGH.get(); THINK_HIGH.remove(); // copying expressions needs no long thinking
+        try { return generateBest(key, prompt); } finally { if (mix != null) MIX.set(mix); if (think != null) THINK_HIGH.set(think); }
     }
 
     static String translateBlock(String key, java.util.List<String> pages, String glossary, String dictionary, String style,
@@ -960,6 +970,9 @@ final class GeminiWriter {
     /** The answer came back cut (too long, or blocked): the text is kept, but whoever uses it is told. */
     static boolean cutShort() { String f = FINISH.get(); return f != null && !f.isEmpty() && !f.equals("STOP"); }
     private static String callBody(String key, String model, JSONObject body) throws Exception {
+        try { return callBodyOnce(key, model, body); } catch (java.net.SocketTimeoutException e) { throw slow(e); }
+    }
+    private static String callBodyOnce(String key, String model, JSONObject body) throws Exception {
         FINISH.remove();
         java.util.function.IntConsumer progress = PROGRESS.get();
         if (progress != null) return stream(key, model, body, progress);
