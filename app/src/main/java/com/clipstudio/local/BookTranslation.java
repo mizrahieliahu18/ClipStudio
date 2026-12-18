@@ -187,13 +187,7 @@ final class BookTranslation {
                         // The day's free Gemini is used up: wait for it (2:05) and go on with the same batch.
                         long until = nextGeminiDay();
                         String at = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until));
-                        while (System.currentTimeMillis() < until) {
-                            long left = until - System.currentTimeMillis();
-                            status.set("Se acabó Gemini gratis por hoy · sigo solo a las " + at + " (faltan " + (left / 3_600_000) + " h " + (left / 60_000 % 60) + " min) · armando tu léxico");
-                            try { Thread.sleep(60_000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Pausado."); }
-                        }
-                        wait = -1;
-                        continue;
+                        throw new WakeUp.Tomorrow(until, "Se acabó Gemini gratis por hoy · sigo solo a las " + at + " · armando tu léxico");
                     }
                     if (wait >= 14) throw e;
                     for (int s = 60; s > 0; s--) {
@@ -607,7 +601,15 @@ final class BookTranslation {
                 catch (java.io.InterruptedIOException e) { throw e; }
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
-                    if (wait >= 14 || !(m.contains("Límite") || m.contains("429") || m.contains("503") || m.contains("ocupado") || m.contains("no respondió"))) throw e;
+                    if (!(m.contains("Límite") || m.contains("429") || m.contains("503") || m.contains("ocupado") || m.contains("no respondió"))) throw e;
+                    if (wait >= 14 && (m.contains("Límite") || m.contains("429") || m.contains("cuota"))) {
+                        // Today's quota is gone: stop and go on by itself when it is back (same as the rest of the book).
+                        boolean mm = GeminiWriter.ROUTER.get() != null || (GeminiWriter.MIX.get() != null && m.contains("OpenRouter"));
+                        long until = mm ? nextUtcDay() : nextGeminiDay();
+                        String at = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until));
+                        throw new WakeUp.Tomorrow(until, "Se acabó " + (mm ? GeminiWriter.routerName(GeminiWriter.ROUTER_MODEL.get()) : "Gemini") + " gratis por hoy · sigo solo a las " + at + " · " + where);
+                    }
+                    if (wait >= 14) throw e;
                     Diag.note("Reintento en " + where + ": " + m);
                     for (int s = 60; s > 0; s--) {
                         status.set(engineName() + " pide una pausa · sigo en " + s + " s · " + where);
@@ -666,13 +668,7 @@ final class BookTranslation {
                         boolean mm = GeminiWriter.ROUTER.get() != null || (GeminiWriter.MIX.get() != null && m.contains("OpenRouter"));
                         long until = mm ? nextUtcDay() : nextGeminiDay();
                         String at = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until));
-                        while (System.currentTimeMillis() < until) {
-                            long left = until - System.currentTimeMillis();
-                            status.set("Se acabó " + (mm ? GeminiWriter.routerName(GeminiWriter.ROUTER_MODEL.get()) : "Gemini") + " gratis por hoy · sigo solo a las " + at + " (faltan " + (left / 3_600_000) + " h " + (left / 60_000 % 60) + " min) · " + where);
-                            try { Thread.sleep(60_000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
-                        }
-                        wait = 0;
-                        continue;
+                        throw new WakeUp.Tomorrow(until, "Se acabó " + (mm ? GeminiWriter.routerName(GeminiWriter.ROUTER_MODEL.get()) : "Gemini") + " gratis por hoy · sigo solo a las " + at + " · " + where);
                     }
                     Diag.note("Reintento en " + where + ": " + m);
                     for (int s = 60; s > 0; s--) {

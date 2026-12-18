@@ -55,6 +55,10 @@ final class JobsScreen {
             // A job stopped by an error also stays on screen with its way back (it used to vanish after an update).
             int pct=j.data.optInt("overallPercent",-1);
             act.progressPanel.cancelVisible(true);
+            // Waiting for tomorrow's free quota: it goes on by itself, nothing to tap.
+            long wake=state.equals("paused")?j.data.optLong("wakeAt"):0;
+            if(wake>0)act.progressPanel.paused("Esperando a que vuelva la IA gratis · sigo solo a las "+new java.text.SimpleDateFormat("H:mm",java.util.Locale.US).format(new java.util.Date(wake))+(pct>=0?" · "+pct+"%":"")+" · o toca para seguir ya"+queueNote(),Math.max(0,pct));
+            else
             act.progressPanel.paused((state.equals("error")?"Se detuvo por un error":state.equals("paused")?"En pausa":"Se interrumpió")+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar"+queueNote(),Math.max(0,pct));}
         else if(!act.working){act.progressPanel.busy(false);act.progressPanel.clearStopped();act.progressPanel.cancelVisible(false);}
         if(state.equals("error")&&!act.working&&!("err"+j.id+j.data.optString("message")).equals(act.lastErrorShown)){
