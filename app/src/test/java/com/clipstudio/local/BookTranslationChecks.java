@@ -61,7 +61,7 @@ public class BookTranslationChecks {
         assertEquals("וזו כונת הפסוק", BookTranslation.plainHebrew("וְזוֹ כַּוָּנַת  הַפָּסוּק"));
     }
     @Test public void closestShortEditsComeFirstAndSemicolonsBecomeCommas() throws Exception {
-        String pad = " con palabras suficientes para que el párrafo tenga el largo de un párrafo de verdad en el libro del autor";
+        String pad = " con palabras suficientes para que el párrafo tenga el largo de un párrafo de verdad en el libro del autor, como los que él publica";
         org.json.JSONArray p = new org.json.JSONArray();
         p.put(new JSONObject().put("from", "El plomero contestó que el trabajo era malo" + pad).put("to", "El plomero respondió con fastidio que el trabajo era pésimo" + pad));
         p.put(new JSONObject().put("from", "Moshé subió al monte Sinai para recibir la Torá" + pad).put("to", "Moshé ascendió al monte Sinai para recibir la Torá" + pad));
