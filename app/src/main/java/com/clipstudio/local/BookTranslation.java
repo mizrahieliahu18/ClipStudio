@@ -32,7 +32,9 @@ final class BookTranslation {
     }
 
     /** His own instructions for translating (Traducir › Instrucciones), sent first with every page. */
-    static String instructions(Context c) { return Prompts.activeText(c); }
+    static String instructions(Context c) { return BookEliStyle.instructions(Prompts.activeId(c), Prompts.activeText(c)); }
+    /** Prueba "estilo de Eli" encendida: su prompt es el que está en uso en "Mis prompts". */
+    static boolean eliStyle(Context c) { Prompts.activeText(c); return BookEliStyle.enabled(Prompts.activeId(c)); }
     static void setInstructions(Context c, String text) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("instructions", text).apply(); }
 
     static File root(Context c) { File r = new File(c.getFilesDir(), "translations"); r.mkdirs(); return r; }
@@ -506,13 +508,17 @@ final class BookTranslation {
      * The author's editing pass over translated pages. Kept only page by page when it keeps the content (about as long,
      * every number and [source]); if Gemini has no room left or the answer does not split back, the draft stays.
      */
-    String[] edited(Context c, String key, String[] draft, String before, YouTubeEngine.Status status, String where) throws java.io.InterruptedIOException {
+    String[] edited(Context c, String key, String[] draft, String before, YouTubeEngine.Status status, String where, String hebrew) throws java.io.InterruptedIOException {
         StringBuilder w = new StringBuilder();
         for (int k = 0; k < draft.length; k++) w.append("=== PÁGINA ").append(k + 1).append(" ===\n").append(draft[k].trim()).append("\n\n");
+        // Prueba "estilo de Eli": la edición también ve el hebreo, para saber qué puente es fiel y cuál sería invento.
+        String examples = authorEdits(c, String.join("\n", draft));
+        if (eliStyle(c) && hebrew != null && !hebrew.trim().isEmpty())
+            examples += "\nORIGINAL EN HEBREO DE ESTAS PÁGINAS (para verificar qué puente es fiel; no copies su orden ni su longitud):\n" + hebrew.trim() + "\n";
         for (int wait = 0; ; wait++) {
         status.set("Editando como el autor " + where);
         try {
-            String answer = GeminiWriter.editAsAuthor(key, w.toString(), draft.length, before, authorEdits(c, String.join("\n", draft)), asset(c, "manual_editorial.txt"), instructions(c));
+            String answer = GeminiWriter.editAsAuthor(key, w.toString(), draft.length, before, examples, asset(c, "manual_editorial.txt"), instructions(c));
             String[] out = GeminiWriter.pagesOf(splitGlossary(answer)[0], draft.length);
             if (out == null) return draft;
             String[] keep = draft.clone();
@@ -714,7 +720,7 @@ final class BookTranslation {
             String where = "página " + (i + 1) + " otra vez (faltan " + queue.length() + ")";
             status.set("Retraduciendo " + where);
             String answer = null;
-            Retold rt = null; boolean retelling = true;
+            Retold rt = null; boolean retelling = BookEliStyle.retellingAllowed(Prompts.activeId(c)); // prueba Eli: con el hebreo delante, no desde notas
             for (int wait = 0; answer == null && rt == null; wait++) {
                 try {
                     // New path first: notes, then his own text from them. If it does not split back, the old way.
@@ -751,8 +757,9 @@ final class BookTranslation {
                 String[] one = GeminiWriter.pagesOf(split[0], 1);
                 String draft1 = (one == null ? split[0] : one[0]).trim();
                 // Second pass: edited the way he edits the app's drafts (the draft stays if the edit loses anything).
-                String[] ed1 = edited(c, key, new String[]{draft1}, i == 0 ? "" : last(done.getString(i - 1)), status, where);
+                String[] ed1 = edited(c, key, new String[]{draft1}, i == 0 ? "" : last(done.getString(i - 1)), status, where, pages.getString(i));
                 page = replaced(polish(EditorialProtocol.typography(commas(ed1[0].trim()))));
+                if (eliStyle(c)) page = BookEliStyle.polishEli(page);
                 how = ed1[0].equals(draft1) ? "Borrador" : "Editada";
                 mergeGlossary(glossary, split[1]);
             }
@@ -776,7 +783,7 @@ final class BookTranslation {
             java.util.List<String> block = new java.util.ArrayList<>();
             for (int k = from; k < to; k++) block.add(pages.getString(k));
             String[] result = null, how = null, missing = null;
-            boolean retelling = true;
+            boolean retelling = BookEliStyle.retellingAllowed(Prompts.activeId(c)); // prueba Eli: con el hebreo delante, no desde notas
             for (int wait = 0; result == null; wait++) {
                 try {
                     // New path first: notes, then his own text from them. If it does not split back, the old way.
@@ -826,13 +833,14 @@ final class BookTranslation {
             if (how == null) {
                 // Old way: second pass, edited the way he edits the app's drafts (each page keeps its draft if the edit loses anything).
                 String[] draft = result;
-                result = edited(c, key, result, before, status, where);
+                result = edited(c, key, result, before, status, where, String.join("\n\n", block));
                 how = new String[result.length];
                 for (int k = 0; k < how.length; k++) how[k] = result[k].equals(draft[k]) ? "Borrador" : "Editada";
             }
             for (int k = 0; k < result.length; k++) {
                 int i = from + k;
                 String page = replaced(polish(EditorialProtocol.typography(commas(result[k].trim()))));
+                if (eliStyle(c)) page = BookEliStyle.polishEli(page);
                 if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
                 String problem = check(pages.getString(i), page);
                 synchronized (this) {
