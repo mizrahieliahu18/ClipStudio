@@ -82,6 +82,18 @@ final class BookTranslation {
         JSONObject k = state.optJSONObject("models"); if (k == null) { k = new JSONObject(); state.put("models", k); }
         k.put(String.valueOf(i), m);
     }
+    /** How page {@code i} (0-based) was made: "Contada de nuevo", "Editada", "Borrador", shown in the reader. */
+    private void markHow(int i, String how) throws Exception {
+        if (how == null) return;
+        JSONObject k = state.optJSONObject("how"); if (k == null) { k = new JSONObject(); state.put("how", k); }
+        k.put(String.valueOf(i), how);
+    }
+    synchronized String howOf(int i) { JSONObject k = state.optJSONObject("how"); return k == null ? "" : k.optString(String.valueOf(i)); }
+    /** The reader's line over a page: number · model · how it was made. */
+    String labelOf(int i) {
+        String m = modelOf(i), h = howOf(i);
+        return (i + 1) + (m.isEmpty() ? "" : "  ·  " + m) + (h.isEmpty() ? "" : "  ·  " + h);
+    }
     /** The model of a page, short: "Pro", "Flash", "Flash-Lite", or "" when not known (translated before this was kept). */
     synchronized String modelOf(int i) {
         JSONObject k = state.optJSONObject("models"); String m = k == null ? "" : k.optString(String.valueOf(i));
@@ -408,6 +420,76 @@ final class BookTranslation {
     /** Books: a semicolon becomes a comma, so the sentence stays whole (his rule is no semicolons, not short sentences). */
     static String commas(String t) { return t.replaceAll("[ \\t]*;[ \\t]*", ", "); }
 
+    // ---- Retelling: notes, then his own text from the notes ----------------------------------------------------------
+    /** A block retold: its pages, how each was made, and what the notes check found missing (null = nothing). */
+    static final class Retold { String[] pages, missing; String glossary; }
+    /** The reader's word for a retold page: checked and complete, checked with something missing, or not checked. */
+    static String howRetold(String missing) { return missing == null ? "Contada de nuevo" : missing.isEmpty() ? "Contada de nuevo, sin revisar" : "Contada de nuevo, revisar"; }
+    static String lostNotes(String numbers) { return "La revisión no encontró algunas ideas del original en esta página (notas " + numbers + "). Compárala con el hebreo."; }
+
+    /** Only his Spanish side of the lexicon lines for these pages (the writer never sees Hebrew). */
+    static String expressions(String lexiconLines) {
+        StringBuilder b = new StringBuilder();
+        for (String l : lexiconLines.split("\n")) { int at = l.indexOf("=>"); if (at > 0) { String es = l.substring(at + 2).trim(); if (!es.isEmpty()) b.append("- ").append(es).append("\n"); } }
+        return b.toString();
+    }
+    /** Two of his own passages (his books, written in Spanish) closest to these notes, each up to ~3,500 letters. */
+    static String passagesFor(Context c, String notes) {
+        String[] pool = asset(c, "estilo_muestras.txt").split("\n\\s*=====\\s*\n");
+        if (pool.length == 0) return "";
+        java.util.Set<String> here = words(notes);
+        Integer[] order = new Integer[pool.length]; double[] score = new double[pool.length];
+        for (int i = 0; i < pool.length; i++) {
+            order[i] = i;
+            java.util.Set<String> w = words(pool[i]); int shared = 0; for (String x : w) if (here.contains(x)) shared++;
+            score[i] = w.isEmpty() ? 0 : shared / Math.sqrt(w.size());
+        }
+        java.util.Arrays.sort(order, (a, b) -> Double.compare(score[b], score[a]));
+        StringBuilder s = new StringBuilder();
+        for (int k = 0; k < Math.min(2, order.length); k++) {
+            String t = pool[order[k]].trim(); if (t.length() > 3500) t = t.substring(0, t.lastIndexOf("\n", 3500) > 1000 ? t.lastIndexOf("\n", 3500) : 3500);
+            s.append("---\n").append(t).append("\n\n");
+        }
+        return s.toString();
+    }
+    /** His latest corrections in the reader, as "así NO / así SÍ". */
+    static String recentCorrections(Context c) {
+        try {
+            JSONArray fx = new JSONArray(c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("corrections", "[]"));
+            if (fx.length() == 0) return "";
+            StringBuilder s = new StringBuilder("TUS CORRECCIONES RECIENTES (así NO / así SÍ):\n");
+            for (int k = fx.length() - 1, n = 0; k >= 0 && n < 5; k--, n++)
+                s.append("ASÍ NO: ").append(fx.getJSONObject(k).optString("from")).append("\nASÍ SÍ: ").append(fx.getJSONObject(k).optString("to")).append("\n\n");
+            return s.toString().trim();
+        } catch (Exception e) { return ""; }
+    }
+    /**
+     * A block through the new path: Gemini notes what each page says, then writes each page from those notes in his
+     * voice (without the Hebrew in front), then Gemma checks that no note was lost. Null when an answer does not split
+     * back into its pages (the block then goes the old way: translation and edit).
+     */
+    static Retold retell(Context c, String key, java.util.List<String> block, JSONObject glossary, String dictionary, String before,
+                         YouTubeEngine.Status status, String where) throws Exception {
+        String joined = String.join("\n", block);
+        status.set("Leyendo y anotando " + where);
+        String[] n1 = splitGlossary(GeminiWriter.notesBlock(key, block, glossaryFor(glossary, joined), dictionary));
+        String[] notes = GeminiWriter.pagesOf(n1[0], block.size());
+        if (notes == null) { Diag.note("Notas sin separar en páginas en " + where + "; va por traducción y edición."); return null; }
+        StringBuilder marked = new StringBuilder();
+        for (int k = 0; k < notes.length; k++) marked.append("=== PÁGINA ").append(k + 1).append(" ===\n").append(notes[k].trim()).append("\n\n");
+        status.set("Escribiendo como el autor " + where);
+        String text = GeminiWriter.writeFromNotes(key, marked.toString(), block.size(), before, passagesFor(c, marked.toString()),
+                expressions(lexiconFor(c, joined)), asset(c, "manual_editorial.txt"), recentCorrections(c), dictionary, instructions(c));
+        String[] pages = GeminiWriter.pagesOf(splitGlossary(text)[0], block.size());
+        if (pages == null) { Diag.note("Texto sin separar en páginas en " + where + "; va por traducción y edición."); return null; }
+        Retold r = new Retold(); r.pages = pages; r.glossary = n1[1]; r.missing = new String[pages.length];
+        for (int k = 0; k < pages.length; k++) {
+            status.set("Revisando que no falte nada " + where);
+            r.missing[k] = GeminiWriter.notesCheck(key, notes[k], pages[k]);
+        }
+        return r;
+    }
+
     static int learnedCount(Context c) {
         try { return new JSONArray(learnedRaw(c)).length(); }
         catch (Exception e) { return 0; }
@@ -632,8 +714,12 @@ final class BookTranslation {
             String where = "página " + (i + 1) + " otra vez (faltan " + queue.length() + ")";
             status.set("Retraduciendo " + where);
             String answer = null;
-            for (int wait = 0; answer == null; wait++) {
-                try { answer = GeminiWriter.translateBlock(key, java.util.Collections.singletonList(pages.getString(i)), glossaryFor(glossary, pages.getString(i)), rules, style,
+            Retold rt = null; boolean retelling = true;
+            for (int wait = 0; answer == null && rt == null; wait++) {
+                try {
+                    // New path first: notes, then his own text from them. If it does not split back, the old way.
+                    if (retelling) { rt = retell(c, key, java.util.Collections.singletonList(pages.getString(i)), glossary, rules, i == 0 ? "" : last(done.getString(i - 1)), status, where); if (rt == null) retelling = false; continue; }
+                    answer = GeminiWriter.translateBlock(key, java.util.Collections.singletonList(pages.getString(i)), glossaryFor(glossary, pages.getString(i)), rules, style,
                         i == 0 ? "" : last(done.getString(i - 1)), instructions(c), styleFor(c, i, pages.getString(i))); }
                 catch (java.io.InterruptedIOException e) { throw e; }
                 catch (IOException e) {
@@ -655,20 +741,30 @@ final class BookTranslation {
                     status.set(engineName() + " está traduciendo… · " + where);
                 }
             }
-            String[] split = splitGlossary(answer);
-            String[] one = GeminiWriter.pagesOf(split[0], 1);
-            // Second pass: edited the way he edits the app's drafts (the draft stays if the edit loses anything).
-            String[] ed1 = edited(c, key, new String[]{(one == null ? split[0] : one[0]).trim()}, i == 0 ? "" : last(done.getString(i - 1)), status, where);
-            String page = replaced(polish(EditorialProtocol.typography(commas(ed1[0].trim()))));
-            mergeGlossary(glossary, split[1]);
+            String page, how, missing = null;
+            if (rt != null) {
+                page = replaced(polish(EditorialProtocol.typography(commas(rt.pages[0].trim()))));
+                mergeGlossary(glossary, rt.glossary);
+                missing = rt.missing[0]; how = howRetold(missing);
+            } else {
+                String[] split = splitGlossary(answer);
+                String[] one = GeminiWriter.pagesOf(split[0], 1);
+                String draft1 = (one == null ? split[0] : one[0]).trim();
+                // Second pass: edited the way he edits the app's drafts (the draft stays if the edit loses anything).
+                String[] ed1 = edited(c, key, new String[]{draft1}, i == 0 ? "" : last(done.getString(i - 1)), status, where);
+                page = replaced(polish(EditorialProtocol.typography(commas(ed1[0].trim()))));
+                how = ed1[0].equals(draft1) ? "Borrador" : "Editada";
+                mergeGlossary(glossary, split[1]);
+            }
             if (!page.isEmpty()) synchronized (this) {
                 // The version it had stays, to compare old and new side by side.
                 String old = done.optString(i);
                 if (!old.isEmpty() && !old.equals(page)) { JSONObject pv = state.optJSONObject("previous"); if (pv == null) { pv = new JSONObject(); state.put("previous", pv); } pv.put(String.valueOf(i), old); }
-                done.put(i, page); markModel(i);
+                done.put(i, page); markModel(i); markHow(i, how);
             }
             String problem = check(pages.getString(i), page);
             if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
+            if (missing != null && !missing.isEmpty()) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", lostNotes(missing)));
             queue.remove(0); save();
         }
         while (done.length() < pages.length()) {
@@ -679,9 +775,18 @@ final class BookTranslation {
             String before = from == 0 ? "" : last(done.getString(from - 1));
             java.util.List<String> block = new java.util.ArrayList<>();
             for (int k = from; k < to; k++) block.add(pages.getString(k));
-            String[] result = null;
+            String[] result = null, how = null, missing = null;
+            boolean retelling = true;
             for (int wait = 0; result == null; wait++) {
                 try {
+                    // New path first: notes, then his own text from them. If it does not split back, the old way.
+                    if (retelling) {
+                        Retold rt = retell(c, key, block, glossary, rules, before, status, where);
+                        if (rt == null) { retelling = false; continue; }
+                        result = rt.pages; missing = rt.missing; mergeGlossary(glossary, rt.glossary);
+                        how = new String[result.length]; for (int k = 0; k < how.length; k++) how[k] = howRetold(missing[k]);
+                        continue;
+                    }
                     // On the second try (a Hebrew subtitle was left), a little freer and with another seed: the same request would give the same answer.
                     if (wait > 0) GeminiWriter.TEMP.set(0.5);
                     String answer;
@@ -718,7 +823,13 @@ final class BookTranslation {
                 }
             }
             // Second pass: edited the way he edits the app's drafts (each page keeps its draft if the edit loses anything).
-            result = edited(c, key, result, before, status, where);
+            if (how == null) {
+                // Old way: second pass, edited the way he edits the app's drafts (each page keeps its draft if the edit loses anything).
+                String[] draft = result;
+                result = edited(c, key, result, before, status, where);
+                how = new String[result.length];
+                for (int k = 0; k < how.length; k++) how[k] = result[k].equals(draft[k]) ? "Borrador" : "Editada";
+            }
             for (int k = 0; k < result.length; k++) {
                 int i = from + k;
                 String page = replaced(polish(EditorialProtocol.typography(commas(result[k].trim()))));
@@ -726,8 +837,10 @@ final class BookTranslation {
                 String problem = check(pages.getString(i), page);
                 synchronized (this) {
                     if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
+                    if (missing != null && missing[k] != null && !missing[k].isEmpty()) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", lostNotes(missing[k])));
                     done.put(page);
                     markModel(i);
+                    markHow(i, how[k]);
                 }
             }
             save();

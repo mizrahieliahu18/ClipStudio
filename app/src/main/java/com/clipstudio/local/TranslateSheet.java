@@ -247,12 +247,11 @@ final class TranslateSheet {
                         if (at >= 0) { hitView[0] = (TextView) c; hitOff[0] = at; }
                     }
                 }
-                String model = b.modelOf(i);
-                TextView n = new TextView(a); n.setText((i + 1) + (model.isEmpty() ? "" : "  ·  " + model));
+                TextView n = new TextView(a); n.setText(b.labelOf(i));
                 String before = b.previousOf(i);
                 if (!before.isEmpty()) {
                     // Retranslated page: "Ver la anterior" shows the version it had, to compare.
-                    android.text.SpannableString lbl = new android.text.SpannableString((i + 1) + (model.isEmpty() ? "" : "  ·  " + model) + "  ·  Ver la anterior");
+                    android.text.SpannableString lbl = new android.text.SpannableString(b.labelOf(i) + "  ·  Ver la anterior");
                     lbl.setSpan(new android.text.style.ForegroundColorSpan(StudioUi.ACCENT), lbl.length() - "Ver la anterior".length(), lbl.length(), 0);
                     n.setText(lbl);
                     int pageNo = i + 1;

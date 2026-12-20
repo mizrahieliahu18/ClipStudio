@@ -375,6 +375,100 @@ final class GeminiWriter {
         finally { SYSTEM.remove(); TEMP.remove(); if (mix != null) MIX.set(mix); }
     }
 
+    // ---- Retelling (books): notes first, then his own text from the notes, never from the Hebrew -------------------
+    /** The fixed word rules both steps share (names, terms, punctuation). */
+    static final String BOOK_TERMS = "Pesukim, Midrashim y frases del Talmud citados se TRADUCEN al español (nunca transliterados), con su fuente entre corchetes en fonética ([Bamidbar 20, 12], [Taanit 24B], folios sin coma: [Zohar, Bamidbar 219B]). "
+            + "Palabras hebreas comunes en español (adam = la persona, ger = extranjero, kohen = sacerdote, salvo como título). Solo quedan en hebreo los términos que el lector usa así (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá, Mitzvot, Tzadik, Guemará, Midrash, Perashá). "
+            + "Nombres en fonética: Moshé, Aharón, Yaakob, Itzjak, Rabí Israel Salanter, el Netziv, el Jatam Sofer, Raba. Lugares: Yerushalaim, Yam Suf, Mitzráyim. Nunca \"Dios\": Hashem (salvo dentro de un Pasuk que dice \"Hashem tu Dios\"). ";
+
+    /**
+     * Step 1 of a retold block: what each page says, as numbered notes in Spanish (no prose). The writer gets only
+     * these, so the Hebrew sentence order has nothing to pull on. Quotes come already translated, to be kept word
+     * for word; subtitles as ## lines; a GLOSARIO line at the end.
+     */
+    static String notesBlock(String key, java.util.List<String> pages, String glossary, String dictionary) throws Exception {
+        StringBuilder he = new StringBuilder();
+        for (int k = 0; k < pages.size(); k++) he.append("=== PÁGINA ").append(k + 1).append(" ===\n").append(pages.get(k)).append("\n\n");
+        String prompt = "Lee estas " + pages.size() + (pages.size() == 1 ? " página" : " páginas") + " de un libro de Torá en hebreo y escribe, en español, las NOTAS DE CONTENIDO de cada página, "
+                + "para que un escritor pueda contarla de nuevo sin ver el hebreo. NO redactes prosa ni traduzcas frase por frase: anota lo que se dice.\n"
+                + "- Una nota por línea, numeradas desde 1 en cada página (1. 2. 3.), en el orden del original.\n"
+                + "- Cada nota dice UNA cosa: una idea, un argumento, una pregunta, su respuesta, un paso de un relato (quién, qué hizo, qué dijo), un ejemplo, una comparación, una conclusión, una exhortación.\n"
+                + "- Anota TODO, también los detalles pequeños, números, nombres, matices y el tono (\"lo dice con asombro\", \"lo compara con\", \"lo cuenta en primera persona\"). Nada puede faltar ni sobrar.\n"
+                + "- Subtítulos del original: una línea que empiece con ## y el subtítulo traducido al español.\n"
+                + "- Citas (Pasuk, Mishná, Guemará, Midrash, Zohar, comentaristas): una línea CITA: \"la cita completa traducida al español\" [Fuente]. Si el original no da la fuente, sin corchetes.\n"
+                + "TÉRMINOS: " + BOOK_TERMS + "\n"
+                + "Glosario del libro (para traducir igual los mismos términos):\n" + (glossary == null ? "" : glossary)
+                + "\nDiccionario del lector (grafías):\n" + (dictionary == null ? "" : dictionary)
+                + "\n\nFORMATO DE RESPUESTA: cada página empieza con su marca exacta (=== PÁGINA 1 ===, === PÁGINA 2 ===...). "
+                + "Al final, una línea que empiece con GLOSARIO: con los términos importantes y cómo los tradujiste, así: término hebreo = traducción; término hebreo = traducción"
+                + "\n\nPÁGINAS EN HEBREO:\n" + he;
+        String mix = MIX.get(); MIX.remove(); // one engine (the mix would spend three requests)
+        try { return EditorialProtocol.checked(generateBest(key, prompt), FINISH.get()); }
+        finally { if (mix != null) MIX.set(mix); }
+    }
+
+    /**
+     * Step 2: each page written by him from its notes, in his voice (his own passages as the model), not translated.
+     * Every note stays and in its order, quotes word for word, subtitles as they are; nothing that is not in the notes.
+     */
+    static String writeFromNotes(String key, String notesWithMarkers, int pages, String previous, String passages,
+                                 String expressions, String manual, String corrections, String dictionary, String mine) throws Exception {
+        String prompt = "Eres el autor de este libro de Torá en español. Abajo están las NOTAS de " + pages + (pages == 1 ? " página" : " páginas")
+                + ": todo lo que dice cada página, en orden. Escribe cada página como tú se la contarías a tus lectores, con tu voz, como en TUS PASAJES de abajo. "
+                + "No es una traducción: es tu propio texto de libro, escrito a partir de las notas.\n"
+                + "CÓMO ESCRIBES (míralo en tus pasajes):\n"
+                + "- presentas cada idea antes de decirla y anuncias las preguntas antes de hacerlas;\n"
+                + "- unes varias notas en un mismo párrafo con hilo, y después de cada cita explicas con tus palabras qué enseña;\n"
+                + "- frases completas y fluidas, conectores naturales, vocabulario rico y ritmo de libro; los relatos con escena y tono;\n"
+                + "- cada párrafo retoma algo del anterior; nada suena a lista ni a traducción.\n"
+                + "LO QUE NO CAMBIA:\n"
+                + "- Todas las notas tienen que estar, en su orden. Puedes unir dos notas en una frase, nunca saltarte una.\n"
+                + "- No agregues enseñanzas, relatos, fuentes, datos ni ejemplos que no estén en las notas.\n"
+                + "- Cada CITA va con sus palabras exactas entre comillas y su fuente entre corchetes.\n"
+                + "- Cada línea ## sale igual, sola en su línea con ## delante.\n"
+                + "- Nunca menciones las notas ni que esto es un texto reescrito.\n"
+                + "TÉRMINOS: " + BOOK_TERMS + "Toda pregunta con ¿ y toda exclamación con ¡ al inicio. Comillas dobles rectas. Sin punto y coma, guiones ni rayas.\n\n"
+                + (passages == null || passages.trim().isEmpty() ? "" : "TUS PASAJES (imita su voz y su manera de desarrollar; NO tomes de aquí ninguna idea, relato ni fuente):\n" + passages.trim() + "\n\n")
+                + (expressions == null || expressions.trim().isEmpty() ? "" : "EXPRESIONES TUYAS que corresponden a estas páginas (úsalas donde encajen):\n" + expressions.trim() + "\n\n")
+                + (manual == null || manual.isEmpty() ? "" : "Tu manual editorial:\n" + manual + "\n\n")
+                + (corrections == null || corrections.isEmpty() ? "" : corrections + "\n\n")
+                + (dictionary == null || dictionary.isEmpty() ? "" : "Diccionario del lector (grafías):\n" + dictionary + "\n\n")
+                + (previous == null || previous.isEmpty() ? "" : "CÓMO TERMINA LA PÁGINA ANTERIOR (para enlazar, no la repitas):\n" + previous + "\n\n")
+                + "FORMATO DE RESPUESTA: cada página empieza con su marca exacta (=== PÁGINA 1 ===, === PÁGINA 2 ===...) y tiene solo lo de sus notas. Responde solo con el texto.\n\n"
+                + "NOTAS:\n" + notesWithMarkers;
+        if (mine != null && !mine.trim().isEmpty()) SYSTEM.set(mine.trim());
+        TEMP.set(0.7);
+        String mix = MIX.get(); MIX.remove();
+        try { return EditorialProtocol.checked(generateBest(key, prompt), FINISH.get()); }
+        finally { SYSTEM.remove(); TEMP.remove(); if (mix != null) MIX.set(mix); }
+    }
+
+    /**
+     * Step 3, on Gemma (same key, its own and much larger free allowance): is every note of the page in the text?
+     * null = all there; "" = could not check; otherwise the numbers of the notes it did not find ("3, 7").
+     */
+    static String notesCheck(String key, String notes, String text) throws java.io.InterruptedIOException {
+        String prompt = "Abajo están las NOTAS numeradas de una página y el TEXTO que se escribió a partir de ellas. Revisa nota por nota si su contenido está en el TEXTO "
+                + "(con otras palabras está bien; unida a otra nota también). Responde SOLO \"OK\" si están todas, o \"FALTAN: \" y los números de las que no están (por ejemplo FALTAN: 3, 7). Nada más.\n\n"
+                + "NOTAS:\n" + notes + "\n\nTEXTO:\n" + text;
+        if (prompt.length() > GEMMA_MAX_CHARS) return "";
+        try { return missingNotes(call(key, GEMMA, prompt, 200)); }
+        catch (java.io.InterruptedIOException e) { throw e; }
+        catch (Exception e) { return ""; }
+    }
+    /** Gemma's answer read: null when OK, the note numbers when some are missing, "" when it said neither. */
+    static String missingNotes(String answer) {
+        String a = answer == null ? "" : answer.trim();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)FALTAN\\s*:?\\s*([\\d ,y]+)").matcher(a);
+        if (m.find()) {
+            java.util.List<String> n = new java.util.ArrayList<>();
+            java.util.regex.Matcher d = java.util.regex.Pattern.compile("\\d+").matcher(m.group(1));
+            while (d.find()) n.add(d.group());
+            if (!n.isEmpty()) return String.join(", ", n);
+        }
+        return a.replaceAll("[^A-Za-z]", "").equalsIgnoreCase("OK") ? null : "";
+    }
+
     /** The answer split back into its pages by the markers; null when the count does not match. */
     static String[] pagesOf(String answer, int count) {
         String[] parts = answer.split("(?m)^\\s*=+\\s*P[ÁA]GINA\\s*\\d+\\s*=+\\s*$");
