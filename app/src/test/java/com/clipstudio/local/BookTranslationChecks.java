@@ -60,4 +60,15 @@ public class BookTranslationChecks {
         assertEquals("Resulta entonces", e.getString("ונמצא"));
         assertEquals("וזו כונת הפסוק", BookTranslation.plainHebrew("וְזוֹ כַּוָּנַת  הַפָּסוּק"));
     }
+    @Test public void closestShortEditsComeFirstAndSemicolonsBecomeCommas() throws Exception {
+        String pad = " con palabras suficientes para que el párrafo tenga el largo de un párrafo de verdad en el libro del autor";
+        org.json.JSONArray p = new org.json.JSONArray();
+        p.put(new JSONObject().put("from", "El plomero contestó que el trabajo era malo" + pad).put("to", "El plomero respondió con fastidio que el trabajo era pésimo" + pad));
+        p.put(new JSONObject().put("from", "Moshé subió al monte Sinai para recibir la Torá" + pad).put("to", "Moshé ascendió al monte Sinai para recibir la Torá" + pad));
+        p.put(new JSONObject().put("from", "corto").put("to", "corto"));
+        int[] k = BookTranslation.similarEdits(p, "Entonces Moshé subió otra vez al monte Sinai", 2);
+        assertEquals(2, k.length);
+        assertEquals(1, k[0]);
+        assertEquals("Dijo esto, y luego aquello.", BookTranslation.commas("Dijo esto ; y luego aquello."));
+    }
 }

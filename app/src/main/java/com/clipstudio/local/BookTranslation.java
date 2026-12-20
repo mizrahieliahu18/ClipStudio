@@ -371,6 +371,43 @@ final class BookTranslation {
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
         return p.contains("learned") ? p.getString("learned", "[]") : asset(c, "pares_autor.json");
     }
+    /**
+     * Which of his "app draft → his published version" pairs look most like this draft (shared Spanish words), short
+     * ones only (a paragraph, not a page): several small real edits teach his moves better than one long example.
+     */
+    static int[] similarEdits(JSONArray pairs, String draft, int n) {
+        java.util.Set<String> here = words(draft);
+        java.util.List<double[]> scored = new java.util.ArrayList<>();
+        for (int i = 0; i < pairs.length(); i++) {
+            JSONObject o = pairs.optJSONObject(i); if (o == null) continue;
+            String from = o.optString("from"), to = o.optString("to");
+            if (from.length() < 150 || to.length() < 150 || to.length() > 1200) continue;
+            java.util.Set<String> w = words(from); if (w.isEmpty()) continue;
+            int shared = 0; for (String x : w) if (here.contains(x)) shared++;
+            scored.add(new double[]{shared / Math.sqrt(w.size()), i});
+        }
+        scored.sort((a, b) -> Double.compare(b[0], a[0]));
+        int[] out = new int[Math.min(n, scored.size())];
+        for (int k = 0; k < out.length; k++) out[k] = (int) scored.get(k)[1];
+        return out;
+    }
+    /** His real edits closest to this draft, written out as ANTES / DESPUÉS for the editing pass. */
+    static String authorEdits(Context c, String draft) {
+        try {
+            JSONArray pairs = new JSONArray(learnedRaw(c));
+            StringBuilder s = new StringBuilder();
+            int n = 0;
+            for (int i : similarEdits(pairs, draft, 7)) {
+                JSONObject o = pairs.getJSONObject(i);
+                s.append("EJEMPLO ").append(++n).append(", BORRADOR DE LA APP:\n").append(o.optString("from").trim())
+                 .append("\nEJEMPLO ").append(n).append(", COMO LO DEJÓ EL AUTOR:\n").append(o.optString("to").trim()).append("\n\n");
+            }
+            return s.toString();
+        } catch (Exception e) { return ""; }
+    }
+    /** Books: a semicolon becomes a comma, so the sentence stays whole (his rule is no semicolons, not short sentences). */
+    static String commas(String t) { return t.replaceAll("[ \\t]*;[ \\t]*", ", "); }
+
     static int learnedCount(Context c) {
         try { return new JSONArray(learnedRaw(c)).length(); }
         catch (Exception e) { return 0; }
@@ -393,7 +430,7 @@ final class BookTranslation {
         for (int wait = 0; ; wait++) {
         status.set("Editando como el autor " + where);
         try {
-            String answer = GeminiWriter.editAsAuthor(key, w.toString(), draft.length, asset(c, "par_antes.txt"), asset(c, "par_despues.txt"), asset(c, "manual_editorial.txt"), instructions(c));
+            String answer = GeminiWriter.editAsAuthor(key, w.toString(), draft.length, before, authorEdits(c, String.join("\n", draft)), asset(c, "manual_editorial.txt"), instructions(c));
             String[] out = GeminiWriter.pagesOf(splitGlossary(answer)[0], draft.length);
             if (out == null) return draft;
             String[] keep = draft.clone();
@@ -620,7 +657,9 @@ final class BookTranslation {
             }
             String[] split = splitGlossary(answer);
             String[] one = GeminiWriter.pagesOf(split[0], 1);
-            String page = replaced(polish(EditorialProtocol.typography((one == null ? split[0] : one[0]).trim())));
+            // Second pass: edited the way he edits the app's drafts (the draft stays if the edit loses anything).
+            String[] ed1 = edited(c, key, new String[]{(one == null ? split[0] : one[0]).trim()}, i == 0 ? "" : last(done.getString(i - 1)), status, where);
+            String page = replaced(polish(EditorialProtocol.typography(commas(ed1[0].trim()))));
             mergeGlossary(glossary, split[1]);
             if (!page.isEmpty()) synchronized (this) {
                 // The version it had stays, to compare old and new side by side.
@@ -678,9 +717,11 @@ final class BookTranslation {
                     status.set(engineName() + " está traduciendo… · " + where);
                 }
             }
+            // Second pass: edited the way he edits the app's drafts (each page keeps its draft if the edit loses anything).
+            result = edited(c, key, result, before, status, where);
             for (int k = 0; k < result.length; k++) {
                 int i = from + k;
-                String page = replaced(polish(EditorialProtocol.typography(result[k].trim())));
+                String page = replaced(polish(EditorialProtocol.typography(commas(result[k].trim()))));
                 if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
                 String problem = check(pages.getString(i), page);
                 synchronized (this) {
