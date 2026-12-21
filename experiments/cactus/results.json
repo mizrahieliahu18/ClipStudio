@@ -1,0 +1,948 @@
+{
+  "scope": "synthetic desktop functional probe; no Android, human audio, or baseline speed comparison",
+  "package_version": "4.4.0",
+  "engine_version": "4.2.2",
+  "engine_revision": "7a7cdaecce37d83bea9060a1b8be81daba02c00c",
+  "platform": "Linux x86_64",
+  "whistle_languages": [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "nl",
+    "pl"
+  ],
+  "model_revisions": {
+    "3": "d6c7d6a2e9655505e0f8e23339356dd1705900eb",
+    "whistle": "88cb00eeb8928ddbcd410b491584f938ba030b07",
+    "mirage": "76c1e9e53381aca8fc3843c636216c96ff220122"
+  },
+  "voice": [
+    {
+      "case": "spanish",
+      "trial": 1,
+      "keywords": null,
+      "audio_s": 5.0495,
+      "wall_s": 0.597669250000024,
+      "real_time_factor": 0.11836206555104942,
+      "response": {
+        "text": "Este es un enseñanza importante. Debemos ayudar a los demás sin esperar a cambio.",
+        "language": "es",
+        "words": [
+          {
+            "word": "Este",
+            "start": 0.08,
+            "end": 0.4,
+            "probability": 0.957
+          },
+          {
+            "word": "es",
+            "start": 0.4,
+            "end": 0.56,
+            "probability": 0.99
+          },
+          {
+            "word": "un",
+            "start": 0.56,
+            "end": 0.64,
+            "probability": 0.999
+          },
+          {
+            "word": "enseñanza",
+            "start": 0.64,
+            "end": 1.28,
+            "probability": 0.889
+          },
+          {
+            "word": "importante.",
+            "start": 1.28,
+            "end": 2.24,
+            "probability": 1.0
+          },
+          {
+            "word": "Debemos",
+            "start": 2.32,
+            "end": 2.72,
+            "probability": 0.865
+          },
+          {
+            "word": "ayudar",
+            "start": 2.72,
+            "end": 3.2,
+            "probability": 0.871
+          },
+          {
+            "word": "a",
+            "start": 3.2,
+            "end": 3.28,
+            "probability": 0.971
+          },
+          {
+            "word": "los",
+            "start": 3.28,
+            "end": 3.36,
+            "probability": 0.998
+          },
+          {
+            "word": "demás",
+            "start": 3.36,
+            "end": 3.84,
+            "probability": 0.994
+          },
+          {
+            "word": "sin",
+            "start": 3.84,
+            "end": 3.92,
+            "probability": 0.931
+          },
+          {
+            "word": "esperar",
+            "start": 3.92,
+            "end": 4.32,
+            "probability": 0.914
+          },
+          {
+            "word": "a",
+            "start": 4.32,
+            "end": 4.4,
+            "probability": 0.383
+          },
+          {
+            "word": "cambio.",
+            "start": 4.4,
+            "end": 4.96,
+            "probability": 0.779
+          }
+        ],
+        "ttft_ms": 111.6,
+        "decode_tps": 115.8
+      },
+      "word_error": {
+        "errors": 3,
+        "reference_words": 15,
+        "wer": 0.2
+      }
+    },
+    {
+      "case": "spanish",
+      "trial": 2,
+      "keywords": null,
+      "audio_s": 5.0495,
+      "wall_s": 0.2461668749999717,
+      "real_time_factor": 0.0487507426477813,
+      "response": {
+        "text": "Este es un enseñanza importante. Debemos ayudar a los demás sin esperar a cambio.",
+        "language": "es",
+        "words": [
+          {
+            "word": "Este",
+            "start": 0.08,
+            "end": 0.4,
+            "probability": 0.957
+          },
+          {
+            "word": "es",
+            "start": 0.4,
+            "end": 0.56,
+            "probability": 0.99
+          },
+          {
+            "word": "un",
+            "start": 0.56,
+            "end": 0.64,
+            "probability": 0.999
+          },
+          {
+            "word": "enseñanza",
+            "start": 0.64,
+            "end": 1.28,
+            "probability": 0.889
+          },
+          {
+            "word": "importante.",
+            "start": 1.28,
+            "end": 2.24,
+            "probability": 1.0
+          },
+          {
+            "word": "Debemos",
+            "start": 2.32,
+            "end": 2.72,
+            "probability": 0.865
+          },
+          {
+            "word": "ayudar",
+            "start": 2.72,
+            "end": 3.2,
+            "probability": 0.871
+          },
+          {
+            "word": "a",
+            "start": 3.2,
+            "end": 3.28,
+            "probability": 0.971
+          },
+          {
+            "word": "los",
+            "start": 3.28,
+            "end": 3.36,
+            "probability": 0.998
+          },
+          {
+            "word": "demás",
+            "start": 3.36,
+            "end": 3.84,
+            "probability": 0.994
+          },
+          {
+            "word": "sin",
+            "start": 3.84,
+            "end": 3.92,
+            "probability": 0.931
+          },
+          {
+            "word": "esperar",
+            "start": 3.92,
+            "end": 4.32,
+            "probability": 0.914
+          },
+          {
+            "word": "a",
+            "start": 4.32,
+            "end": 4.4,
+            "probability": 0.383
+          },
+          {
+            "word": "cambio.",
+            "start": 4.4,
+            "end": 4.96,
+            "probability": 0.779
+          }
+        ],
+        "ttft_ms": 77.3,
+        "decode_tps": 287.9
+      },
+      "word_error": {
+        "errors": 3,
+        "reference_words": 15,
+        "wer": 0.2
+      }
+    },
+    {
+      "case": "terms",
+      "trial": 1,
+      "keywords": null,
+      "audio_s": 7.5709375,
+      "wall_s": 0.9802217540000129,
+      "real_time_factor": 0.12947164786395512,
+      "response": {
+        "text": "Hoy estuviéramos todos en el Beth Mimrash, el Raman Loneshabat, la semín de Moshe, después leímos un pasuje y un capítulo netherín.",
+        "language": "es",
+        "words": [
+          {
+            "word": "Hoy",
+            "start": 0.0,
+            "end": 0.24,
+            "probability": 0.869
+          },
+          {
+            "word": "estuviéramos",
+            "start": 0.24,
+            "end": 0.8,
+            "probability": 0.861
+          },
+          {
+            "word": "todos",
+            "start": 0.8,
+            "end": 1.12,
+            "probability": 0.835
+          },
+          {
+            "word": "en",
+            "start": 1.12,
+            "end": 1.2,
+            "probability": 0.997
+          },
+          {
+            "word": "el",
+            "start": 1.2,
+            "end": 1.28,
+            "probability": 0.998
+          },
+          {
+            "word": "Beth",
+            "start": 1.28,
+            "end": 1.6,
+            "probability": 0.337
+          },
+          {
+            "word": "Mimrash,",
+            "start": 1.6,
+            "end": 2.24,
+            "probability": 0.718
+          },
+          {
+            "word": "el",
+            "start": 2.32,
+            "end": 2.48,
+            "probability": 0.879
+          },
+          {
+            "word": "Raman",
+            "start": 2.48,
+            "end": 2.8,
+            "probability": 0.432
+          },
+          {
+            "word": "Loneshabat,",
+            "start": 2.8,
+            "end": 3.52,
+            "probability": 0.525
+          },
+          {
+            "word": "la",
+            "start": 3.76,
+            "end": 3.84,
+            "probability": 0.081
+          },
+          {
+            "word": "semín",
+            "start": 3.84,
+            "end": 4.16,
+            "probability": 0.482
+          },
+          {
+            "word": "de",
+            "start": 4.16,
+            "end": 4.32,
+            "probability": 0.807
+          },
+          {
+            "word": "Moshe,",
+            "start": 4.32,
+            "end": 4.64,
+            "probability": 0.527
+          },
+          {
+            "word": "después",
+            "start": 4.96,
+            "end": 5.36,
+            "probability": 0.867
+          },
+          {
+            "word": "leímos",
+            "start": 5.36,
+            "end": 5.68,
+            "probability": 0.721
+          },
+          {
+            "word": "un",
+            "start": 5.68,
+            "end": 5.84,
+            "probability": 0.999
+          },
+          {
+            "word": "pasuje",
+            "start": 5.84,
+            "end": 6.32,
+            "probability": 0.568
+          },
+          {
+            "word": "y",
+            "start": 6.32,
+            "end": 6.4,
+            "probability": 0.968
+          },
+          {
+            "word": "un",
+            "start": 6.4,
+            "end": 6.48,
+            "probability": 0.999
+          },
+          {
+            "word": "capítulo",
+            "start": 6.48,
+            "end": 7.12,
+            "probability": 0.995
+          },
+          {
+            "word": "netherín.",
+            "start": 7.12,
+            "end": 7.52,
+            "probability": 0.522
+          }
+        ],
+        "ttft_ms": 603.7,
+        "decode_tps": 237.8
+      },
+      "word_error": {
+        "errors": 14,
+        "reference_words": 26,
+        "wer": 0.5384615384615384
+      }
+    },
+    {
+      "case": "terms",
+      "trial": 2,
+      "keywords": null,
+      "audio_s": 7.5709375,
+      "wall_s": 0.9143259179999745,
+      "real_time_factor": 0.12076785972674778,
+      "response": {
+        "text": "Hoy estuviéramos todos en el Beth Mimrash, el Raman Loneshabat, la semín de Moshe, después leímos un pasuje y un capítulo netherín.",
+        "language": "es",
+        "words": [
+          {
+            "word": "Hoy",
+            "start": 0.0,
+            "end": 0.24,
+            "probability": 0.869
+          },
+          {
+            "word": "estuviéramos",
+            "start": 0.24,
+            "end": 0.8,
+            "probability": 0.861
+          },
+          {
+            "word": "todos",
+            "start": 0.8,
+            "end": 1.12,
+            "probability": 0.835
+          },
+          {
+            "word": "en",
+            "start": 1.12,
+            "end": 1.2,
+            "probability": 0.997
+          },
+          {
+            "word": "el",
+            "start": 1.2,
+            "end": 1.28,
+            "probability": 0.998
+          },
+          {
+            "word": "Beth",
+            "start": 1.28,
+            "end": 1.6,
+            "probability": 0.337
+          },
+          {
+            "word": "Mimrash,",
+            "start": 1.6,
+            "end": 2.24,
+            "probability": 0.718
+          },
+          {
+            "word": "el",
+            "start": 2.32,
+            "end": 2.48,
+            "probability": 0.879
+          },
+          {
+            "word": "Raman",
+            "start": 2.48,
+            "end": 2.8,
+            "probability": 0.432
+          },
+          {
+            "word": "Loneshabat,",
+            "start": 2.8,
+            "end": 3.52,
+            "probability": 0.525
+          },
+          {
+            "word": "la",
+            "start": 3.76,
+            "end": 3.84,
+            "probability": 0.081
+          },
+          {
+            "word": "semín",
+            "start": 3.84,
+            "end": 4.16,
+            "probability": 0.482
+          },
+          {
+            "word": "de",
+            "start": 4.16,
+            "end": 4.32,
+            "probability": 0.807
+          },
+          {
+            "word": "Moshe,",
+            "start": 4.32,
+            "end": 4.64,
+            "probability": 0.527
+          },
+          {
+            "word": "después",
+            "start": 4.96,
+            "end": 5.36,
+            "probability": 0.867
+          },
+          {
+            "word": "leímos",
+            "start": 5.36,
+            "end": 5.68,
+            "probability": 0.721
+          },
+          {
+            "word": "un",
+            "start": 5.68,
+            "end": 5.84,
+            "probability": 0.999
+          },
+          {
+            "word": "pasuje",
+            "start": 5.84,
+            "end": 6.32,
+            "probability": 0.568
+          },
+          {
+            "word": "y",
+            "start": 6.32,
+            "end": 6.4,
+            "probability": 0.968
+          },
+          {
+            "word": "un",
+            "start": 6.4,
+            "end": 6.48,
+            "probability": 0.999
+          },
+          {
+            "word": "capítulo",
+            "start": 6.48,
+            "end": 7.12,
+            "probability": 0.995
+          },
+          {
+            "word": "netherín.",
+            "start": 7.12,
+            "end": 7.52,
+            "probability": 0.522
+          }
+        ],
+        "ttft_ms": 654.7,
+        "decode_tps": 333.7
+      },
+      "word_error": {
+        "errors": 14,
+        "reference_words": 26,
+        "wer": 0.5384615384615384
+      }
+    },
+    {
+      "case": "terms",
+      "trial": 1,
+      "keywords": [
+        "Torá",
+        "Bet Midrash",
+        "Rab",
+        "Shabat",
+        "Hashem",
+        "Moshé",
+        "Pasuk",
+        "Tehilim"
+      ],
+      "audio_s": 7.5709375,
+      "wall_s": 0.9834334829999989,
+      "real_time_factor": 0.12989586600074282,
+      "response": {
+        "text": "Hoy estudiamos Torán el Bet Midrash, el Rabat Lone Shabat, Base Mínimo C, Besués Leimos un Pasuki, un capítulo Netherimo.",
+        "language": "es",
+        "words": [
+          {
+            "word": "Hoy",
+            "start": 0.0,
+            "end": 0.24,
+            "probability": 0.869
+          },
+          {
+            "word": "estudiamos",
+            "start": 0.24,
+            "end": 0.8,
+            "probability": 0.871
+          },
+          {
+            "word": "Torán",
+            "start": 0.8,
+            "end": 1.2,
+            "probability": 0.366
+          },
+          {
+            "word": "el",
+            "start": 1.2,
+            "end": 1.28,
+            "probability": 0.723
+          },
+          {
+            "word": "Bet",
+            "start": 1.28,
+            "end": 1.6,
+            "probability": 0.15
+          },
+          {
+            "word": "Midrash,",
+            "start": 1.6,
+            "end": 2.0,
+            "probability": 0.6
+          },
+          {
+            "word": "el",
+            "start": 2.32,
+            "end": 2.48,
+            "probability": 0.913
+          },
+          {
+            "word": "Rabat",
+            "start": 2.48,
+            "end": 2.8,
+            "probability": 0.461
+          },
+          {
+            "word": "Lone",
+            "start": 2.8,
+            "end": 3.12,
+            "probability": 0.482
+          },
+          {
+            "word": "Shabat,",
+            "start": 3.12,
+            "end": 3.52,
+            "probability": 0.463
+          },
+          {
+            "word": "Base",
+            "start": 3.76,
+            "end": 4.0,
+            "probability": 0.241
+          },
+          {
+            "word": "Mínimo",
+            "start": 4.0,
+            "end": 4.48,
+            "probability": 0.571
+          },
+          {
+            "word": "C,",
+            "start": 4.48,
+            "end": 4.56,
+            "probability": 0.525
+          },
+          {
+            "word": "Besués",
+            "start": 4.88,
+            "end": 5.36,
+            "probability": 0.606
+          },
+          {
+            "word": "Leimos",
+            "start": 5.36,
+            "end": 5.68,
+            "probability": 0.619
+          },
+          {
+            "word": "un",
+            "start": 5.68,
+            "end": 5.84,
+            "probability": 0.498
+          },
+          {
+            "word": "Pasuki,",
+            "start": 5.84,
+            "end": 6.4,
+            "probability": 0.507
+          },
+          {
+            "word": "un",
+            "start": 6.4,
+            "end": 6.48,
+            "probability": 0.981
+          },
+          {
+            "word": "capítulo",
+            "start": 6.48,
+            "end": 7.12,
+            "probability": 0.971
+          },
+          {
+            "word": "Netherimo.",
+            "start": 7.12,
+            "end": 7.52,
+            "probability": 0.401
+          }
+        ],
+        "ttft_ms": 594.2,
+        "decode_tps": 249.0
+      },
+      "word_error": {
+        "errors": 15,
+        "reference_words": 26,
+        "wer": 0.5769230769230769
+      }
+    },
+    {
+      "case": "terms",
+      "trial": 2,
+      "keywords": [
+        "Torá",
+        "Bet Midrash",
+        "Rab",
+        "Shabat",
+        "Hashem",
+        "Moshé",
+        "Pasuk",
+        "Tehilim"
+      ],
+      "audio_s": 7.5709375,
+      "wall_s": 0.9887072319999675,
+      "real_time_factor": 0.13059244406653303,
+      "response": {
+        "text": "Hoy estudiamos Torán el Bet Midrash, el Rabat Lone Shabat, Base Mínimo C, Besués Leimos un Pasuki, un capítulo Netherimo.",
+        "language": "es",
+        "words": [
+          {
+            "word": "Hoy",
+            "start": 0.0,
+            "end": 0.24,
+            "probability": 0.869
+          },
+          {
+            "word": "estudiamos",
+            "start": 0.24,
+            "end": 0.8,
+            "probability": 0.871
+          },
+          {
+            "word": "Torán",
+            "start": 0.8,
+            "end": 1.2,
+            "probability": 0.366
+          },
+          {
+            "word": "el",
+            "start": 1.2,
+            "end": 1.28,
+            "probability": 0.723
+          },
+          {
+            "word": "Bet",
+            "start": 1.28,
+            "end": 1.6,
+            "probability": 0.15
+          },
+          {
+            "word": "Midrash,",
+            "start": 1.6,
+            "end": 2.0,
+            "probability": 0.6
+          },
+          {
+            "word": "el",
+            "start": 2.32,
+            "end": 2.48,
+            "probability": 0.913
+          },
+          {
+            "word": "Rabat",
+            "start": 2.48,
+            "end": 2.8,
+            "probability": 0.461
+          },
+          {
+            "word": "Lone",
+            "start": 2.8,
+            "end": 3.12,
+            "probability": 0.482
+          },
+          {
+            "word": "Shabat,",
+            "start": 3.12,
+            "end": 3.52,
+            "probability": 0.463
+          },
+          {
+            "word": "Base",
+            "start": 3.76,
+            "end": 4.0,
+            "probability": 0.241
+          },
+          {
+            "word": "Mínimo",
+            "start": 4.0,
+            "end": 4.48,
+            "probability": 0.571
+          },
+          {
+            "word": "C,",
+            "start": 4.48,
+            "end": 4.56,
+            "probability": 0.525
+          },
+          {
+            "word": "Besués",
+            "start": 4.88,
+            "end": 5.36,
+            "probability": 0.606
+          },
+          {
+            "word": "Leimos",
+            "start": 5.36,
+            "end": 5.68,
+            "probability": 0.619
+          },
+          {
+            "word": "un",
+            "start": 5.68,
+            "end": 5.84,
+            "probability": 0.498
+          },
+          {
+            "word": "Pasuki,",
+            "start": 5.84,
+            "end": 6.4,
+            "probability": 0.507
+          },
+          {
+            "word": "un",
+            "start": 6.4,
+            "end": 6.48,
+            "probability": 0.981
+          },
+          {
+            "word": "capítulo",
+            "start": 6.48,
+            "end": 7.12,
+            "probability": 0.971
+          },
+          {
+            "word": "Netherimo.",
+            "start": 7.12,
+            "end": 7.52,
+            "probability": 0.401
+          }
+        ],
+        "ttft_ms": 646.7,
+        "decode_tps": 233.1
+      },
+      "word_error": {
+        "errors": 15,
+        "reference_words": 26,
+        "wer": 0.5769230769230769
+      }
+    },
+    {
+      "case": "silence",
+      "trial": 1,
+      "keywords": null,
+      "audio_s": 3.0,
+      "wall_s": 0.006406024999989768,
+      "real_time_factor": 0.002135341666663256,
+      "response": {
+        "text": "",
+        "language": "",
+        "words": [],
+        "ttft_ms": 0.0,
+        "decode_tps": 0.0
+      },
+      "silence_empty": true
+    },
+    {
+      "case": "silence",
+      "trial": 2,
+      "keywords": null,
+      "audio_s": 3.0,
+      "wall_s": 0.0061917619999576345,
+      "real_time_factor": 0.0020639206666525447,
+      "response": {
+        "text": "",
+        "language": "",
+        "words": [],
+        "ttft_ms": 0.0,
+        "decode_tps": 0.0
+      },
+      "silence_empty": true
+    }
+  ],
+  "text": [
+    {
+      "case": "action_control",
+      "prompt": "Open the document named Clase de Shabat.",
+      "wall_s": 0.2003404019999948,
+      "response": {
+        "type": "call",
+        "success": true,
+        "error": null,
+        "error_code": null,
+        "reason": null,
+        "function_calls": [
+          {
+            "name": "open_document",
+            "arguments": {
+              "title": "Clase de Shabat"
+            }
+          }
+        ],
+        "suppressed_calls": [],
+        "reasoning": "title 'Clase de Shabat' from query; required parameter required.",
+        "confidence": 0.8109,
+        "prefill_tps": 509.9,
+        "decode_tps": 253.7,
+        "peak_ram_mb": 118.0,
+        "validation": {
+          "ungrounded": [],
+          "negation": false,
+          "rules": []
+        }
+      }
+    },
+    {
+      "case": "editorial",
+      "prompt": "Reescribe en español natural sin agregar ideas: Debemos ayudar a los demás sin esperar nada a cambio.",
+      "wall_s": 0.16400880399999096,
+      "response": {
+        "type": "call",
+        "success": true,
+        "error": null,
+        "error_code": null,
+        "reason": null,
+        "function_calls": [],
+        "suppressed_calls": [],
+        "reasoning": "No hay herramienta de español ni de escritorio. Ninguna herramienta disponible puede reescribir o escribir.",
+        "confidence": 0.5798,
+        "prefill_tps": 949.6,
+        "decode_tps": 489.8,
+        "peak_ram_mb": 118.4
+      }
+    },
+    {
+      "case": "translation",
+      "prompt": "Traduce íntegramente al español: אדם צריך לעזור לחברו בלי לצפות לתמורה.",
+      "wall_s": 0.16405986099999836,
+      "response": {
+        "type": "call",
+        "success": true,
+        "error": null,
+        "error_code": null,
+        "reason": null,
+        "function_calls": [],
+        "suppressed_calls": [],
+        "reasoning": "No translation tool available.",
+        "confidence": 0.8625,
+        "prefill_tps": 798.9,
+        "decode_tps": 318.0,
+        "peak_ram_mb": 118.5
+      }
+    }
+  ],
+  "voice_load_s": 0.12135675299998638,
+  "process_peak_rss_kib_linux": 73652,
+  "model_sha256": {
+    "whistle": "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+    "needle3": "c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38"
+  }
+}

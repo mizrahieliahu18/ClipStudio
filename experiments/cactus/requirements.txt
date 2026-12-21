@@ -1,0 +1,4 @@
+cactus-compute==4.4.0
+espeakng-loader==0.2.4
+socksio==1.0.0
+cmake==3.31.6

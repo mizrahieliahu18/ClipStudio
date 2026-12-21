@@ -1,0 +1,52 @@
+{
+  "scope": "desktop synthetic quality comparison; no Android performance conclusion",
+  "runtime": "whisper.cpp v1.7.6",
+  "runtime_commit": "a8d002cfd879315632a579e73f0148d06959de36",
+  "model": "ggml-large-v3-turbo-q5_0.bin",
+  "model_sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+  "threads": 4,
+  "hints_source": "ClassLanguage.whisperPrompt(es), no personal dictionary",
+  "voice": [
+    {
+      "case": "spanish",
+      "hint": false,
+      "transcript": "Esta es una enseñanza importante.\n Debemos ayudar a los demás sin esperar nada a cambio.",
+      "wall_s_including_model_load": 37.112549745000024,
+      "word_error": {
+        "errors": 0,
+        "reference_words": 15,
+        "wer": 0.0
+      }
+    },
+    {
+      "case": "terms",
+      "hint": false,
+      "transcript": "Hoy estudiamos Torah en el Red Minrash.\n El rabablo de Shabbat, de As-Eminemose.\n Después leímos un pazuki y un capítulo de Teirim.",
+      "wall_s_including_model_load": 35.045875679000005,
+      "word_error": {
+        "errors": 12,
+        "reference_words": 26,
+        "wer": 0.46153846153846156
+      }
+    },
+    {
+      "case": "terms",
+      "hint": true,
+      "transcript": "Hoy estudiamos Torah en el Red Minrash, el Rávalo de Shabbat, de Asemí de Mosé. Después leímos un Pazuki y un capítulo de Teirim.",
+      "wall_s_including_model_load": 37.776638284,
+      "word_error": {
+        "errors": 11,
+        "reference_words": 26,
+        "wer": 0.4230769230769231
+      }
+    },
+    {
+      "case": "silence",
+      "hint": false,
+      "transcript": "Gracias.",
+      "wall_s_including_model_load": 34.60976210499996,
+      "silence_empty": false
+    }
+  ],
+  "hint_used": "Clase de Torá en español, con términos y citas en hebreo. Hashem, Moray Verabotay, Minián, Berajá, Kavaná, Amidá, Guemará, Babá Kamá, Berajot, Torá, Pasuk, Perashá, Jajamim, Rabí, Midrash, Mishná, Tehilim, Mitzvá, Mitzvot, Tefilá, Berajá, Teshubá, Tzedaká, Emuná, Mashíaj, Tzadik, Tzadikim, Shabat, Pésaj, Bet Hamikdash, Bet Hakenéset, Yeshibá, Abrej, Gan Eden, Lashón Hará, Yetzer Hará, Rashi, Rambam, Zóhar, Bereshit, Abraham, Sará, Itzjak, Ribká, Yaakob, Esav, Rajel, Leá, Labán, Yosef, Moshé, Aharón, Kóraj, Nóaj, Eliahu, Shemuel, Shaul, Yehudá, Shelomó, Yehoshúa, Akibá, Yojanán, Sedom, Kenaan, Mitzráim, Yerushaláim, Pelishtim, Abimélej, Yehudim, Steipler, Jazón Ish, Gaón de Vilna."
+}
