@@ -238,7 +238,7 @@ public final class ProcessingService extends Service {
                 BookTranslation book=BookTranslation.open(new java.io.File(d.getString("book")));
                 String dictionary=getSharedPreferences("MainActivity",MODE_PRIVATE).getString("dictionary","");
                 book.run(this,dictionary,this::status);
-                message="Traducción lista: "+book.title()+" ("+book.pages()+" páginas)";
+                message=book.trialReady()?"Ya están las tres versiones de la página "+book.trialPage()+" de «"+book.title()+"». Abre el libro y elige la tuya.":"Traducción lista: "+book.title()+" ("+book.pages()+" páginas)";
                 kind="__done";
             }
             // Spotify / Apple Podcasts: find the episode's original audio and keep it as a local file.

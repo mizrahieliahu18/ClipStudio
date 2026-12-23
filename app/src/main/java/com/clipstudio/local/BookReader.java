@@ -119,7 +119,8 @@ final class BookReader {
         });
         measure(); classes(); int left = Math.min(done.length(), ReaderKit.place(a, b.folder.getName())); at(Math.max(1, left)); redraw();
         d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); d.setContentView(frame); ReaderKit.bars(d); d.show();
-        if (left > 1) say("Sigues en la página " + left + ".", "Ir al principio", () -> go(1));
+        if (b.trialReady()) list.post(this::three);
+        else if (left > 1) say("Sigues en la página " + left + ".", "Ir al principio", () -> go(1));
     }
     private void index() { unpick(); ReaderKit.index(a, classes, page, "Este libro todavía no tiene títulos de clase. Toca el renglón que sea un título y elige \"Es un título\".", k -> go(classes.get(k).page)); }
     private int foot() { return dp(76) + bottomInset + dp(20); }
@@ -262,15 +263,22 @@ final class BookReader {
     }
 
     // ---- Mejorar ----------------------------------------------------------------------------------------------------
+    private void three() { ThreeWays.open(a, b, () -> { classes(); redraw(); }); }
     private void improve() {
-        if (done.length() == 0) return;
+        if (done.length() == 0) return; if (b.trialReady()) { three(); return; }
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); int[] what = {0}, scope = {0}; Sheet[] sheet = {null}; TextView[] go = {null};
         EditText some = StudioUi.edit(a); some.setHint("Ej.: 5, 20, 54  o  10-30"); some.setSingleLine(true); some.setInputType(android.text.InputType.TYPE_CLASS_PHONE); some.setVisibility(View.GONE);
-        Runnable paint = () -> { some.setVisibility(scope[0] == 1 ? View.VISIBLE : View.GONE); go[0].setText((what[0] == 0 ? "Pulir " : "Traducir de nuevo ") + (scope[0] == 0 ? "la página " + page : scope[0] == 1 ? "esas páginas" : "todo el libro")); };
-        box.addView(ReaderKit.answers(a, new String[][]{{"Suena mal", "Dice lo correcto, pero está seco o cortado. Se reescribe con tu estilo."}, {"Está mal traducido", "Se vuelve a leer el hebreo y se traduce de nuevo."}}, 0, k -> { what[0] = k; paint.run(); }));
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = dp(14); box.addView(ReaderKit.segments(a, new String[]{"Esta página", "Algunas", "Todo"}, 0, k -> { scope[0] = k; paint.run(); }), sp);
+        LinearLayout[] where = {null};
+        Runnable paint = () -> {
+            boolean three = what[0] == 2; where[0].setVisibility(three ? View.GONE : View.VISIBLE); some.setVisibility(!three && scope[0] == 1 ? View.VISIBLE : View.GONE);
+            go[0].setText(three ? "Escribir tres versiones de la página " + page : (what[0] == 0 ? "Pulir " : "Traducir de nuevo ") + (scope[0] == 0 ? "la página " + page : scope[0] == 1 ? "esas páginas" : "todo el libro"));
+        };
+        box.addView(ReaderKit.answers(a, new String[][]{{"Suena mal", "Dice lo correcto, pero está seco o cortado. Se reescribe con tu estilo."}, {"Está mal traducido", "Se vuelve a leer el hebreo y se traduce de nuevo."},
+                {"No suena a mí", "Escribe esta página de tres maneras. Tú eliges una y todo el libro sigue así."}}, 0, k -> { what[0] = k; paint.run(); }));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = dp(14); where[0] = ReaderKit.segments(a, new String[]{"Esta página", "Algunas", "Todo"}, 0, k -> { scope[0] = k; paint.run(); }); box.addView(where[0], sp);
         LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, dp(52)); ep.topMargin = dp(12); box.addView(some, ep);
         go[0] = ReaderKit.pill(a, "", true, () -> {
+            if (what[0] == 2) { sheet[0].dismiss(); try { b.queueTrial(page); d.dismiss(); TranslateSheet.start(a, b); } catch (Exception e) { say(e.getMessage()); } return; }
             List<Integer> ps = scope[0] == 0 ? java.util.Collections.singletonList(page) : BookTranslation.parsePages(scope[0] == 2 ? "1-" + done.length() : some.getText().toString(), done.length());
             if (ps.isEmpty()) { some.setError("Escribe páginas como 5, 20, 54 o 10-30."); return; }
             sheet[0].dismiss(); Runnable start = () -> { try { if (what[0] == 0) b.queuePolish(ps); else b.queueRedo(ps); d.dismiss(); TranslateSheet.start(a, b); } catch (Exception e) { say(e.getMessage()); } };

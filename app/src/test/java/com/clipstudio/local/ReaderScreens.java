@@ -77,6 +77,19 @@ public class ReaderScreens {
         BooksScreen.open(a); Thread.sleep(1500); shot(top(), "traducir-1"); assertNotNull(text(top(), "Traducir un libro nuevo")); assertNotNull(text(top(), "Faltan 3 páginas"));
         BooksScreen.writing(a); shot(top(), "traducir-2-mi-redaccion"); assertNotNull(text(top(), "Mis instrucciones"));
     }
+    /** One page in three ways: asked for, read, chosen; the book goes on in the chosen way and what it had can come back. */
+    @Test public void threeWays() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).get(); BookTranslation b = book(a); b.queuePolish(java.util.Arrays.asList(1, 2, 3)); assertEquals(BookWays.HANDS, b.way());
+        BookReader.open(a, b); View root = top(); tap(root, "Mejorar"); tap(top(), "No suena a mí"); shot(top(), "tres-1-pedir"); assertNotNull(text(top(), "Escribir tres versiones de la página 1")); assertNull("solo esta página", text(top(), "Algunas")); ShadowDialog.getLatestDialog().dismiss(); idle();
+        b.queueTrial(2); assertTrue(b.trialWaiting()); assertFalse(b.finished()); assertEquals("Escribiendo tres versiones de la página 2", b.pendingWork());
+        org.json.JSONObject t = b.state.getJSONObject("trial"); int n = 0; for (String w : BookWays.ALL) t.getJSONObject("texts").put(w, "## Subtítulo 2\n\nEscrita " + w + ". " + PROSE + "\n\n" + PROSE + (n++ == 1 ? "\n\n" + PROSE : "")); t.put("model", "gemini-4-hydrogen"); b.save();
+        assertTrue(b.trialReady()); BookReader.open(a, b); idle(); View three = top(); shot(three, "tres-2-leer"); assertNotNull(text(three, "Página 2 · ¿cuál suena a ti?"));
+        String second = t.getJSONArray("order").getString(1); tap(three, "Segunda"); assertNotNull("se lee la segunda", text(three, "Escrita " + second)); assertNull("no dice cuál es", text(three, BookWays.name(second)));
+        shot(three, "tres-3-segunda"); tap(three, "Esta suena a mí"); shot(top(), "tres-4-elegida"); assertNotNull("ahora sí", text(top(), BookWays.name(second)));
+        assertEquals(second, b.way()); assertTrue(b.state.getJSONArray("done").getString(1).contains("Escrita " + second)); assertEquals("2  ·  Gemini 4  ·  La que elegiste", b.labelOf(1)); assertFalse("la de antes se guarda", b.previousOf(1).isEmpty());
+        assertEquals("esa página ya no se pule", 2, b.state.getJSONArray("polish").length()); assertFalse(b.trialReady());
+        b.queueTrial(3); b.clearRedo(); assertFalse("cancelar la tarea también quita la prueba", b.trialWaiting());
+    }
     @Test public void theWordOfAClass() throws Exception {
         android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
         EditorialProject p = new EditorialProject(c, "https://youtu.be/abc", true, "whisper", WhisperEngine.Model.BASE, "");

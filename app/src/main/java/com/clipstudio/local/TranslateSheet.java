@@ -347,6 +347,12 @@ final class TranslateSheet {
 
     static void start(MainActivity a, BookTranslation b) {
         try {
+            // Three versions asked while this same book is stopped or being worked on: that job writes them first, no second one in line.
+            ProcessingJob now = ProcessingJob.occupied(a) ? ProcessingJob.read(a) : null;
+            if (now != null && b.trialWaiting() && b.folder.getPath().equals(now.data.optString("book"))) {
+                if (!ProcessingService.running) a.home.startProcessing();
+                a.note(ProcessingService.running ? "Escribo las tres versiones en cuanto termine lo que está haciendo." : "Escribiendo las tres versiones."); a.refreshJob(); return;
+            }
             org.json.JSONObject options = new org.json.JSONObject().put("kind", "translate").put("book", b.folder.getPath()).put("title", b.title());
             a.home.submit(options);
             a.note("Trabajando en «" + b.title() + "».");

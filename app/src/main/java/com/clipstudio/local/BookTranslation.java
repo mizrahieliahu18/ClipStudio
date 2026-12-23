@@ -106,6 +106,7 @@ final class BookTranslation {
     synchronized String modelOf(int i) {
         JSONObject k = state.optJSONObject("models"); String m = k == null ? "" : k.optString(String.valueOf(i));
         if (m.startsWith("mezcla")) return "Mezcla";
+        if (m.contains("hydrogen")) return "Gemini 4";
         return m.contains("glm") ? "GLM" : m.contains("nemotron") ? "Nemotron" : m.contains("minimax") ? "MiniMax" : m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
     }
     /** The version page {@code i} (0-based) had before it was translated again, or "". */
@@ -274,6 +275,15 @@ final class BookTranslation {
         }
         return pick;
     }
+    /** His own Hebrew → Spanish closest to these pages, written out. */
+    static String pairsFor(Context c, String hebrew, int block, int n) {
+        StringBuilder s = new StringBuilder();
+        try {
+            org.json.JSONArray hp = new org.json.JSONArray(asset(c, "pares_hebreo.json"));
+            if (hp.length() > 0) for (int idx : similarPairs(hp, hebrew, block, n)) { org.json.JSONObject o = hp.getJSONObject(idx); s.append("HEBREO: ").append(o.optString("he")).append("\nEL AUTOR: ").append(o.optString("es")).append("\n\n"); }
+        } catch (Exception ignored) { }
+        return s.toString();
+    }
     static String styleFor(Context c, int block, String hebrew) {
         StringBuilder s = new StringBuilder(asset(c, "manual_editorial.txt"));
         android.content.SharedPreferences p = c.getSharedPreferences("translation", Context.MODE_PRIVATE);
@@ -291,18 +301,9 @@ final class BookTranslation {
                 }
             }
         } catch (Exception ignored) { }
-        // The strongest lesson: his own Hebrew → Spanish, paragraph by paragraph (Netive Or tomo 3, Vida de Torá),
-        // three different pairs each block.
-        try {
-            org.json.JSONArray hp = new org.json.JSONArray(asset(c, "pares_hebreo.json"));
-            if (hp.length() > 0) {
-                s.append("\n\nASÍ TRADUJO EL AUTOR DEL HEBREO (pares reales de su libro, los más parecidos a estas páginas; traduce así las mismas expresiones, con su libertad y su voz, sin copiar el contenido):\n");
-                for (int idx : similarPairs(hp, hebrew, block, 5)) {
-                    org.json.JSONObject o = hp.getJSONObject(idx);
-                    s.append("HEBREO: ").append(o.optString("he")).append("\nEL AUTOR: ").append(o.optString("es")).append("\n\n");
-                }
-            }
-        } catch (Exception ignored) { }
+        // The strongest lesson: his own Hebrew → Spanish, paragraph by paragraph (Netive Or tomo 3, Vida de Torá).
+        String pairs = pairsFor(c, hebrew, block, 5);
+        if (!pairs.isEmpty()) s.append("\n\nASÍ TRADUJO EL AUTOR DEL HEBREO (pares reales de su libro, los más parecidos a estas páginas; traduce así las mismas expresiones, con su libertad y su voz, sin copiar el contenido):\n").append(pairs);
         String lex = lexiconFor(c, hebrew);
         if (!lex.isEmpty()) s.append("\n\nLÉXICO DEL AUTOR (estas expresiones aparecen en estas páginas; él siempre las escribe así: úsalas tal cual, adaptando solo género y número):\n").append(lex);
         if (!own.isEmpty()) s.append("\n\nEJEMPLOS QUE EL AUTOR ELIGIÓ (imita su voz, no copies el contenido):\n").append(own).append("\n\n");
@@ -453,8 +454,8 @@ final class BookTranslation {
 
     static void setExamples(Context c, String t) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("examples", t).apply(); }
 
-    /** Letters of prose per request of the last hand: enough to be quick, short enough to keep care in each paragraph. */
-    static final int HAND = 12000;
+    /** Letters of prose per request of the last hand, about two pages: in small pieces each paragraph gets more care (it was 12,000). */
+    static final int HAND = 7000;
     /**
      * The last hand over pages already in Spanish (a book, a class, a folleto): his flow, his real edits as examples,
      * his expressions and spellings. Changes {@code pages} in place, paragraph by paragraph: one that loses or adds
@@ -462,35 +463,42 @@ final class BookTranslation {
      */
     static int lastHand(Context c, String key, String[] pages, String previous, String known, String dictionary, String mine,
                         boolean keepLength, YouTubeEngine.Status status, String where) throws Exception {
-        return lastHand(c, key, pages, null, previous, known, dictionary, mine, keepLength, status, where);
+        return lastHand(c, key, pages, null, previous, known, dictionary, mine, keepLength, status, where, null, false);
     }
-    /** {@code source}: the Hebrew of each page, or null when there is none (a class). */
+    /**
+     * {@code source}: the Hebrew of each page, or null when there is none (a class). {@code lost}: the ideas of the Hebrew that page k does
+     * not say, to be put back where they belong. {@code onlyLost}: just those paragraphs, the rest is not touched.
+     */
     static int lastHand(Context c, String key, String[] pages, String[] source, String previous, String heard, String dictionary, String mine,
-                        boolean keepLength, YouTubeEngine.Status status, String where) throws Exception {
+                        boolean keepLength, YouTubeEngine.Status status, String where, java.util.Map<Integer, java.util.List<Judge.Lost>> lost, boolean onlyLost) throws Exception {
         // A paragraph may name somebody from the ones around it ("Moshé", where it only said "él"): linking needs it, and it is not invented.
         String known = heard + "\n" + (previous == null ? "" : previous) + "\n" + String.join("\n", pages);
-        java.util.List<java.util.List<AuthorVoice.Spot>> groups = AuthorVoice.batches(AuthorVoice.spots(pages), HAND);
+        java.util.List<AuthorVoice.Spot> all = AuthorVoice.spots(pages), marked = new java.util.ArrayList<>();
+        if (lost != null) for (java.util.Map.Entry<Integer, java.util.List<Judge.Lost>> e : lost.entrySet()) marked.addAll(AuthorVoice.point(all, e.getKey(), pages, e.getValue()));
+        java.util.List<java.util.List<AuthorVoice.Spot>> groups = AuthorVoice.batches(onlyLost ? marked : all, HAND);
+        Judge judge = new Judge((text, q) -> { status.set("Revisando que no falte ni sobre nada " + where); return GeminiWriter.decide(key, text, q, false); }, source);
         int changed = 0, total = 0; java.util.List<String> pool = voicePool(c); java.util.List<AuthorVoice.Spot> again = new java.util.ArrayList<>();
         for (int g = 0; g < groups.size(); g++) {
             java.util.List<AuthorVoice.Spot> group = groups.get(g);
             StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
             String answer = waiting(status, "Puliendo la redacción " + where, key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), linkingFor(c), dictionary == null ? "" : dictionary,
                     recentCorrections(c), g == 0 && previous != null ? previous : "", AuthorVoice.model(pool, text.toString(), 3), keepLength, AuthorVoice.originalOf(group, source)), mine);
-            int n = AuthorVoice.place(pages, group, answer, known);
+            int n = AuthorVoice.place(pages, group, answer, known, judge);
             changed += n; total += group.size();
-            for (AuthorVoice.Spot s : group) if (s.fault != null) { s.why = "tu versión anterior no sirvió porque " + s.fault; again.add(s); }
+            int told = 0; for (AuthorVoice.Spot s : group) if (s.fault != null && told++ < 3) Diag.note("Regresado: " + (s.fault.length() > 260 ? s.fault.substring(0, 260) + "…" : s.fault));
+            for (AuthorVoice.Spot s : group) if (s.fault != null) { s.why = (s.grows ? s.why + ". Además, " : "") + "tu versión anterior no sirvió porque " + s.fault; s.told = true; again.add(s); }
             again.addAll(AuthorVoice.stillDry(pages, group));
         }
         // The ones that came back with something lost, or still dry, get one more chance, all together, told what went wrong.
-        if (again.size() >= 3) try {
+        if (again.size() >= 2 || !again.isEmpty() && onlyLost) try {
             java.util.List<AuthorVoice.Spot> group = AuthorVoice.batches(again, HAND).get(0);
             StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
             String answer = waiting(status, "Repasando lo que quedó seco " + where, key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), "", dictionary == null ? "" : dictionary, "", "", "", keepLength, AuthorVoice.originalOf(group, source))
                     .replace("Estos párrafos van seguidos", "Estos párrafos van sueltos"), mine);
-            changed = Math.min(total, changed + AuthorVoice.place(pages, group, answer, known));
+            changed = Math.min(total, changed + AuthorVoice.place(pages, group, answer, known, judge));
         } catch (java.io.InterruptedIOException e) { throw e; }
         catch (Exception e) { Diag.note("Segundo intento del pulido " + where + ": " + e.getMessage()); }
-        if (total > 0) Diag.note("Pulido " + where + ": " + changed + " de " + total + " párrafos.");
+        if (total > 0) Diag.note("Pulido " + where + ": " + changed + " de " + total + " párrafos" + (judge.read > 0 ? "; el juez leyó " + judge.read + " y regresó " + judge.refused : "; sin juez") + ".");
         return changed;
     }
     /** Asks for the last hand and says meanwhile how long Gemini has been at it: it thinks for minutes, and a line that never moved looked stuck. */
@@ -619,7 +627,7 @@ final class BookTranslation {
     private void polishQueue(Context c, String key, String rules, YouTubeEngine.Status status) throws Exception {
         JSONArray done = state.getJSONArray("done");
         boolean[] single = {false};
-        next: for (int[] take = nextPolish(single[0]); take.length > 0; take = nextPolish(single[0])) {
+        next: for (int[] take = nextPolish(single[0]); take.length > 0 && !trialWaiting(); take = nextPolish(single[0])) {
             int left = state.getJSONArray("polish").length();
             String where = (take.length == 1 ? "página " + take[0] : "páginas " + take[0] + " a " + take[take.length - 1]) + " (faltan " + left + ")"
                     + " (" + percentPolished(left, state.optInt("polishTotal")) + "%)";
@@ -627,7 +635,7 @@ final class BookTranslation {
             for (int k = 0; k < take.length; k++) { was[k] = now[k] = done.optString(take[k] - 1); he[k] = original(take[k] - 1); }
             for (int wait = 0; ; wait++) {
                 if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
-                try { lastHand(c, key, now, he, take[0] < 2 ? "" : last(done.optString(take[0] - 2)), "", rules, instructions(c), false, status, where); break; }
+                try { lastHand(c, key, now, he, take[0] < 2 ? "" : last(done.optString(take[0] - 2)), "", rules, instructions(c), false, status, where, null, false); break; }
                 catch (java.io.InterruptedIOException e) { throw e; }
                 catch (EditorialProtocol.IncompleteException e) { Diag.note("Pulido " + where + ": " + e.getMessage()); break; } // these pages stay as they are
                 catch (IOException e) {
@@ -672,12 +680,133 @@ final class BookTranslation {
             try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
         }
     }
-    /** The last hand right after translating. No room in Gemini now: the page is kept as translated and polished later by itself. */
-    private boolean polishNew(Context c, String key, String[] pages, String[] source, String before, String rules, YouTubeEngine.Status status, String where) throws java.io.InterruptedIOException {
-        String[] now = pages.clone();
-        try { lastHand(c, key, now, source, before, "", rules, instructions(c), false, status, where); System.arraycopy(now, 0, pages, 0, pages.length); return true; }
-        catch (java.io.InterruptedIOException e) { throw e; }
-        catch (Exception e) { Diag.note("Sin pulir " + where + ": " + e.getMessage()); return false; }
+    /**
+     * What comes right after writing a block: the ideas of the Hebrew that did not make it are put back, and in the way of the two
+     * hands every paragraph is written again. No room in Gemini now: the page is kept and polished later by itself.
+     */
+    private boolean polishNew(Context c, String key, String way, String[] pages, String[] source, String before, String rules, YouTubeEngine.Status status, String where) throws java.io.InterruptedIOException {
+        doubts.clear(); boolean hands = BookWays.HANDS.equals(way), ok = true;
+        java.util.Map<Integer, java.util.List<Judge.Lost>> lost = lostIdeas(key, pages, source, null, status, where);
+        if (hands || !lost.isEmpty()) {
+            String[] now = pages.clone();
+            try { lastHand(c, key, now, source, before, "", rules, instructions(c), false, status, where, lost, !hands); System.arraycopy(now, 0, pages, 0, pages.length); }
+            catch (java.io.InterruptedIOException e) { throw e; }
+            catch (Exception e) { Diag.note("Sin pulir " + where + ": " + e.getMessage()); ok = !hands; }
+        }
+        // Still not there after asking for it: he is told which one, to look at it himself.
+        if (!lost.isEmpty()) for (java.util.Map.Entry<Integer, java.util.List<Judge.Lost>> e : lostIdeas(key, pages, source, lost, status, where).entrySet())
+            doubts.put(e.getKey(), "Puede faltar esta idea del hebreo: «" + e.getValue().get(0).idea + "»");
+        return ok;
+    }
+    /** For the last block written: page of the block → what he should look at. */
+    private final java.util.Map<Integer, String> doubts = new java.util.HashMap<>();
+    /** Page of the block → ideas of its Hebrew that the Spanish does not say. {@code only}: just the pages and ideas that were missing before. */
+    private static java.util.Map<Integer, java.util.List<Judge.Lost>> lostIdeas(String key, String[] pages, String[] source, java.util.Map<Integer, java.util.List<Judge.Lost>> only, YouTubeEngine.Status status, String where) throws java.io.InterruptedIOException {
+        java.util.Map<Integer, java.util.List<Judge.Lost>> out = new java.util.TreeMap<>(); Judge judge = new Judge((text, q) -> GeminiWriter.decide(key, text, q, true), null);
+        for (int k = 0; k < pages.length; k++) {
+            if (only != null && !only.containsKey(k)) continue;
+            status.set("Buscando si falta alguna idea del hebreo · " + where);
+            try {
+                java.util.List<Judge.Lost> l = judge.missing(source[k], pages[k]);
+                if (only != null) { java.util.Set<String> was = new java.util.HashSet<>(); for (Judge.Lost x : only.get(k)) was.add(x.idea); l.removeIf(x -> !was.contains(x.idea)); }
+                if (!l.isEmpty()) { out.put(k, l); Diag.note((only == null ? "Faltaban " : "Siguen faltando ") + l.size() + " ideas en " + where + ", hoja " + (k + 1) + ": " + l.get(0).idea); }
+            } catch (java.io.InterruptedIOException e) { throw e; }
+            catch (Exception e) { if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada."); Diag.note("Ideas de " + where + ": " + e.getMessage()); }
+        }
+        return out;
+    }
+
+    // ---- The way of writing this book ----------------------------------------------------------------------------------
+    /** Which of the {@link BookWays} writes this book: the one he picked, or the two hands until he does. */
+    synchronized String way() { String w = state.optString("way"); return java.util.Arrays.asList(BookWays.ALL).contains(w) ? w : BookWays.HANDS; }
+    private static String howName(String way, boolean polished) { return BookWays.DIRECT.equals(way) ? "Directa" : BookWays.IDEAS.equals(way) ? "Por ideas" : polished ? "Pulida" : "Sin pulir"; }
+    private String outlineOf = "", outline = "";
+    /** Pages {@code from}… written from the Hebrew in one of the three ways. Returns the answer with its page marks and the glossary line. */
+    private String write(Context c, String key, String way, int from, java.util.List<String> block, JSONObject glossary, String rules, String style, String before, YouTubeEngine.Status status, String where) throws Exception {
+        String he = String.join("\n", block), terms = glossaryFor(glossary, he), mine = instructions(c), lex = lexiconFor(c, he); boolean own = !mine.trim().isEmpty();
+        String[] rest = restOfClass(from, block.size());
+        if (BookWays.DIRECT.equals(way)) return GeminiWriter.write(key, BookWays.direct(block, rest[0], rest[1], pairsFor(c, he, from / BLOCK, 8) + recentCorrections(c), AuthorVoice.model(voicePool(c), he, 3),
+                (lex.isEmpty() ? "" : lex.replace(" => ", " = ")) + terms, rules, style, before, own), mine);
+        if (BookWays.IDEAS.equals(way)) {
+            String id = from + ":" + block.size() + ":" + he.hashCode();
+            if (!id.equals(outlineOf)) { status.set("Sacando las ideas del hebreo · " + where); outline = GeminiWriter.write(key, BookWays.outline(block, rest[0], rest[1], (lex.isEmpty() ? "" : lex.replace(" => ", " = ")) + terms), ""); outlineOf = id; }
+            String[] parts = splitGlossary(outline); status.set("Escribiendo con tu estilo · " + where);
+            String text = GeminiWriter.write(key, BookWays.fromIdeas(parts[0], block.size(), recentCorrections(c), AuthorVoice.model(voicePool(c), he, 4), linkingFor(c), rules, style, before), mine);
+            return splitGlossary(text)[0] + "\n" + MARK + parts[1];
+        }
+        return GeminiWriter.write(key, BookWays.translate(block, rest[0], rest[1], styleFor(c, from / BLOCK, he), terms, rules, style, before, own), mine);
+    }
+    /** The rest of the class these pages belong to, in Hebrew: what comes before and what follows (at most 12 and 8 pages). */
+    private String[] restOfClass(int from, int n) {
+        int total = pages(), start = from, end = from + n;
+        while (start > 0 && from - start < 12 && !opens(start, true)) { start--; if (opens(start, false)) break; }
+        while (end < total && end - from - n < 8 && !opens(end, true)) { boolean last = opens(end, false); end++; if (last) break; }
+        StringBuilder a = new StringBuilder(), b = new StringBuilder();
+        for (int k = start; k < from; k++) a.append(original(k)).append("\n\n"); for (int k = from + n; k < end; k++) b.append(original(k)).append("\n\n");
+        return new String[]{a.toString().trim(), b.toString().trim()};
+    }
+    /** A class begins on this page ({@code first}: right at its top). */
+    private boolean opens(int page, boolean first) {
+        int[] l = levelsOf(page); if (first) return l.length > 0 && l[0] == DocStructure.TITLE;
+        for (int x : l) if (x == DocStructure.TITLE) return true; return false;
+    }
+
+    // ---- One page in three ways, for him to choose ---------------------------------------------------------------------
+    /** Asks for page {@code page} (1-based) written in the three ways. The next run of the book does only that. */
+    synchronized void queueTrial(int page) throws Exception {
+        java.util.List<String> order = new java.util.ArrayList<>(java.util.Arrays.asList(BookWays.ALL)); java.util.Collections.shuffle(order);
+        state.put("trial", new JSONObject().put("page", page).put("order", new JSONArray(order)).put("texts", new JSONObject())); save();
+    }
+    private synchronized JSONObject trial() { return state.optJSONObject("trial"); }
+    synchronized int trialPage() { JSONObject t = trial(); return t == null ? 0 : t.optInt("page"); }
+    synchronized boolean trialReady() { JSONObject t = trial(); return t != null && t.optJSONObject("texts").length() == BookWays.ALL.length; }
+    synchronized boolean trialWaiting() { return trial() != null && !trialReady(); }
+    /** The three texts, in the order he sees them (nothing says which is which). */
+    synchronized String[] trialTexts() {
+        JSONObject t = trial(); if (!trialReady()) return new String[0]; JSONArray o = t.optJSONArray("order"); String[] out = new String[o.length()];
+        for (int k = 0; k < out.length; k++) out[k] = t.optJSONObject("texts").optString(o.optString(k)); return out;
+    }
+    synchronized void dropTrial() throws Exception { state.remove("trial"); save(); }
+    /** The {@code k}-th one he saw is his: it takes the page's place and that way writes the book from now on. Returns the way. */
+    synchronized String choose(int k) throws Exception {
+        JSONObject t = trial(); String way = t.getJSONArray("order").getString(k), text = t.getJSONObject("texts").getString(way); int i = t.getInt("page") - 1; JSONArray done = state.getJSONArray("done");
+        if (i < done.length()) {
+            String was = done.optString(i); if (!was.isEmpty() && !was.equals(text)) keepPrevious(i, was);
+            done.put(i, text); GeminiWriter.BEST_USED.set(t.optString("model")); markModel(i); GeminiWriter.BEST_USED.remove(); markHow(i, "La que elegiste");
+            JSONArray q = state.optJSONArray("polish"), keep = new JSONArray(); for (int n = 0; q != null && n < q.length(); n++) if (q.optInt(n) != i + 1) keep.put(q.optInt(n)); if (q != null) state.put("polish", keep);
+        }
+        state.put("way", way); state.remove("trial"); save(); return way;
+    }
+    /** Runs {@code go} until Gemini has room, or stops the job until it does. */
+    private static <T> T patiently(Context c, YouTubeEngine.Status status, String where, java.util.concurrent.Callable<T> go) throws Exception {
+        for (int wait = 0; ; wait++) {
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
+            try { T r = go.call(); answered(c); return r; }
+            catch (java.io.InterruptedIOException e) { throw e; }
+            catch (IOException e) { if (!busy(e)) throw e; String m = String.valueOf(e.getMessage()); restIfFull(c, m, wait, where); pauseOrTomorrow(m, wait, status, where); }
+        }
+    }
+    private void runTrial(Context c, String key, String rules, String style, YouTubeEngine.Status status) throws Exception {
+        JSONObject t = trial(), texts = t.getJSONObject("texts"); int i = t.getInt("page") - 1; JSONArray done = state.getJSONArray("done"); String[] he = {original(i)}, only = GeminiWriter.ONLY.get();
+        String before = i == 0 ? "" : last(done.optString(i - 1));
+        try {
+            for (int n = 0; n < BookWays.ALL.length; n++) {
+                String way = BookWays.ALL[n]; if (texts.has(way)) continue;
+                String where = "página " + (i + 1) + ", versión " + (n + 1) + " de " + BookWays.ALL.length + " (" + 100 * n / BookWays.ALL.length + "%)";
+                // The same Gemini writes the three: what he compares is the way, not the engine.
+                if (!t.optString("model").isEmpty()) GeminiWriter.ONLY.set(new String[]{t.optString("model")});
+                status.set("Escribiendo la " + where);
+                String answer = patiently(c, status, where, () -> write(c, key, way, i, java.util.Collections.singletonList(he[0]), state.getJSONObject("glossary"), rules, style, before, status, where));
+                String used = GeminiWriter.BEST_USED.get(); if (t.optString("model").isEmpty() && used != null && used.startsWith("gemini")) { synchronized (this) { t.put("model", used); } GeminiWriter.ONLY.set(new String[]{used}); }
+                String[] split = splitGlossary(answer), one = GeminiWriter.pagesOf(split[0], 1), made = {(one == null ? split[0] : one[0]).trim()};
+                java.util.Map<Integer, java.util.List<Judge.Lost>> lost = lostIdeas(key, made, he, null, status, where); boolean hands = BookWays.HANDS.equals(way);
+                if (hands || !lost.isEmpty()) patiently(c, status, where, () -> { String[] now = made.clone(); int k = lastHand(c, key, now, he, before, "", rules, instructions(c), false, status, where, lost, !hands); made[0] = now[0]; return k; });
+                String page = finish(c, i, made[0]); if (page.isEmpty()) throw new IOException("Una de las versiones quedó vacía. Inténtalo otra vez.");
+                synchronized (this) { if (state.optJSONObject("trial") != t) return; texts.put(way, page); }
+                save();
+            }
+        } finally { GeminiWriter.ONLY.set(only); }
+        status.set("Las tres versiones están listas (100%)");
     }
 
     /** A whole line in Hebrew letters left in the Spanish (a heading Gemini did not translate). */
@@ -701,7 +830,7 @@ final class BookTranslation {
     }
 
     /** These pages (1-based) are translated again first, the rest of the book stays as it is. */
-    synchronized void clearRedo() throws Exception { state.put("redo", new JSONArray()); state.put("polish", new JSONArray()); save(); }
+    synchronized void clearRedo() throws Exception { state.put("redo", new JSONArray()); state.put("polish", new JSONArray()); if (trialWaiting()) state.remove("trial"); save(); }
     synchronized void queueRedo(List<Integer> pages) throws Exception {
         // Exactly the pages asked now: whatever was still waiting from an earlier request is replaced, not added.
         JSONArray q = new JSONArray();
@@ -798,14 +927,14 @@ final class BookTranslation {
         int here = around.indexOf(raw.trim()); String before = here > 0 ? last(around.substring(0, here)) : "";
         String key = GeminiWriter.key(c); if (key.isEmpty()) throw new IOException("Pon tu clave de Gemini en Ajustes.");
         AuthorVoice.Spot s = new AuthorVoice.Spot(); s.text = ParaFormat.of(raw).text.trim(); String mark = raw.trim().substring(0, raw.trim().length() - s.text.length());
-        s.why = "al autor no le gustó cómo suena; escribe otra versión que se note distinta y mejor";
+        s.why = "al autor no le gustó cómo suena; escribe otra versión que se note distinta y mejor"; s.told = true; Judge judge = new Judge((text, q) -> GeminiWriter.decide(key, text, q, false), new String[]{hebrew});
         java.util.List<AuthorVoice.Spot> one = java.util.Collections.singletonList(s); String dictionary = c.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getString("dictionary", "");
         for (int go = 0; ; go++) {
             String answer;
             try { answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(one, authorEdits(c, s.text), linkingFor(c), dictionary, recentCorrections(c), before, AuthorVoice.model(voicePool(c), s.text, 3), false, hebrew), instructions(c)); }
             catch (IOException e) { String m = String.valueOf(e.getMessage()); throw new IOException(m.startsWith(GeminiWriter.DAILY) ? "Se acabó el Gemini gratis de hoy. Vuelve a las 2:05." : busy(e) ? GeminiWriter.reason(m, "Gemini") + ". Intenta otra vez en un minuto." : m); }
             String[] pages = {s.text};
-            if (AuthorVoice.place(pages, one, answer, around) == 1) return mark + polish(EditorialProtocol.typography(commas(pages[0])));
+            if (AuthorVoice.place(pages, one, answer, around, judge) == 1) return mark + polish(EditorialProtocol.typography(commas(pages[0])));
             if (go >= 1) throw new IOException(s.fault == null ? "Gemini no encontró una versión distinta." : "La versión nueva no servía: " + s.fault + ".");
             if (s.fault != null) s.why = "tu versión anterior no sirvió porque " + s.fault;
         }
@@ -845,10 +974,11 @@ final class BookTranslation {
 
     int pages() { return state.optJSONArray("pages").length(); }
     int done() { return state.optJSONArray("done").length(); }
-    boolean finished() { return done() >= pages() && waiting("redo") == 0 && waiting("polish") == 0; }
+    boolean finished() { return !trialWaiting() && done() >= pages() && waiting("redo") == 0 && waiting("polish") == 0; }
     /** What is left to do, in his words ("Faltan 3 páginas por pulir"), or "". */
     synchronized String pendingWork() {
         int p = waiting("polish"), r = waiting("redo");
+        if (trialReady()) return "Elige entre tres versiones de la página " + trialPage(); if (trialWaiting()) return "Escribiendo tres versiones de la página " + trialPage();
         return p > 0 ? (p == 1 ? "Falta 1 página" : "Faltan " + p + " páginas") + " por pulir" : r > 0 ? (r == 1 ? "Falta 1 página" : "Faltan " + r + " páginas") + " por traducir otra vez" : "";
     }
     private int waiting(String list) { JSONArray q = state.optJSONArray(list); return q == null ? 0 : q.length(); }
@@ -871,7 +1001,7 @@ final class BookTranslation {
         GeminiWriter.PHASE.set(what -> { String now = shown[0]; int dot = now.lastIndexOf(" · "); status.set(what + "…" + (dot >= 0 ? now.substring(dot) : "")); });
         try {
             // His lexicon is built once (about 50 requests), before translating; it goes on where it stopped.
-            boolean translating = done() < pages() || waiting("redo") > 0; // polishing alone does not need it
+            boolean translating = !trialWaiting() && (done() < pages() || waiting("redo") > 0); // polishing alone does not need it
             if (translating && GeminiWriter.ROUTER.get() == null) { String k = GeminiWriter.key(c); if (!k.isEmpty()) buildLexicon(c, k, st); }
             runPro(c, rules, st); } finally { GeminiWriter.PHASE.remove(); GeminiWriter.ONLY.remove(); GeminiWriter.THINK_HIGH.remove(); GeminiWriter.ROUTER.remove(); GeminiWriter.ROUTER_MODEL.remove(); GeminiWriter.MIX.remove(); }
     }
@@ -882,13 +1012,16 @@ final class BookTranslation {
         JSONArray pages = state.getJSONArray("pages"), done = state.getJSONArray("done");
         JSONObject glossary = state.getJSONObject("glossary");
         fixTitles();
+        String way = way();
         polishQueue(c, key, rules, status);
+        if (trialWaiting()) { runTrial(c, key, rules, style, status); return; } // he chooses before the book goes on
         // Blocks of up to BLOCK pages in one request: Gemini sees the whole argument (not a loose sheet), and
         // the book spends a quarter of the requests. Each page still comes back on its own and is saved.
         // Pages asked again ("5, 20, 54"): one by one, with the page before as context, each replacing the old one.
         JSONArray queue = state.optJSONArray("redo");
         while (queue != null && queue.length() > 0) {
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
+            if (trialWaiting()) { runTrial(c, key, rules, style, status); return; }
             int i = queue.getInt(0) - 1;
             if (i < 0 || i >= done.length()) { queue.remove(0); save(); continue; }
             String where = "página " + (i + 1) + " otra vez (faltan " + queue.length() + ")";
@@ -896,8 +1029,7 @@ final class BookTranslation {
             String answer = null;
             for (int wait = 0; answer == null; wait++) {
                 try {
-                    answer = GeminiWriter.translateBlock(key, java.util.Collections.singletonList(original(i)), glossaryFor(glossary, pages.getString(i)), rules, style,
-                        i == 0 ? "" : last(done.getString(i - 1)), instructions(c), styleFor(c, i, pages.getString(i))); }
+                    answer = write(c, key, way, i, java.util.Collections.singletonList(original(i)), glossary, rules, style, i == 0 ? "" : last(done.getString(i - 1)), status, where); }
                 catch (java.io.InterruptedIOException e) { throw e; }
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
@@ -923,20 +1055,21 @@ final class BookTranslation {
             String[] one = GeminiWriter.pagesOf(split[0], 1);
             String[] made = {(one == null ? split[0] : one[0]).trim()};
             mergeGlossary(glossary, split[1]);
-            boolean polished = polishNew(c, key, made, new String[]{original(i)}, i == 0 ? "" : last(done.getString(i - 1)), rules, status, where);
+            boolean polished = polishNew(c, key, way, made, new String[]{original(i)}, i == 0 ? "" : last(done.getString(i - 1)), rules, status, where);
             String page = finish(c, i, made[0]);
             if (!page.isEmpty()) synchronized (this) {
                 // The version it had stays, to compare old and new side by side.
                 String old = done.optString(i);
                 if (!old.isEmpty() && !old.equals(page)) keepPrevious(i, old);
-                done.put(i, page); markModel(i); markHow(i, polished ? "Pulida" : "Sin pulir"); if (!polished) addPolish(i + 1);
+                done.put(i, page); markModel(i); markHow(i, howName(way, polished)); if (!polished) addPolish(i + 1);
             }
-            String problem = check(original(i), page);
+            String problem = check(original(i), page); if (problem == null) problem = doubts.get(0);
             if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
             queue.remove(0); save();
         }
         while (done.length() < pages.length()) {
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
+            if (trialWaiting()) { runTrial(c, key, rules, style, status); return; }
             int from = done.length(), to = Math.min(pages.length(), from + BLOCK);
             String where = (to - from == 1 ? "página " + (from + 1) : "páginas " + (from + 1) + " a " + to) + " de " + pages.length() + " (" + (100 * from / pages.length()) + "%)";
             status.set("Traduciendo " + where);
@@ -949,7 +1082,7 @@ final class BookTranslation {
                     // On the second try (a Hebrew subtitle was left), a little freer and with another seed: the same request would give the same answer.
                     if (wait > 0) GeminiWriter.TEMP.set(0.5);
                     String answer;
-                    try { answer = GeminiWriter.translateBlock(key, block, glossaryFor(glossary, String.join("\n", block)), rules, style, before, instructions(c), styleFor(c, from / BLOCK, String.join("\n", block))); }
+                    try { answer = write(c, key, way, from, block, glossary, rules, style, before, status, where); }
                     finally { GeminiWriter.TEMP.remove(); }
                     String[] split = splitGlossary(answer);
                     // A subtitle left in Hebrew (Gemini copied it): one more try for the block.
@@ -983,22 +1116,23 @@ final class BookTranslation {
                 }
             }
             String[] he = new String[result.length]; for (int k = 0; k < he.length; k++) he[k] = original(from + k);
-            boolean polished = polishNew(c, key, result, he, before, rules, status, where);
+            boolean polished = polishNew(c, key, way, result, he, before, rules, status, where);
             for (int k = 0; k < result.length; k++) {
                 int i = from + k;
                 String page = finish(c, i, result[k]);
                 if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
-                String problem = check(original(i), page);
+                String problem = check(original(i), page); if (problem == null) problem = doubts.get(k);
                 synchronized (this) {
                     if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
                     done.put(page);
                     markModel(i);
-                    markHow(i, polished ? "Pulida" : "Sin pulir"); if (!polished) addPolish(i + 1);
+                    markHow(i, howName(way, polished)); if (!polished) addPolish(i + 1);
                 }
             }
             save();
         }
         polishQueue(c, key, rules, status); // pages Gemini had no room to polish on the way
+        if (trialWaiting()) { runTrial(c, key, rules, style, status); return; }
         status.set("Traducción terminada (100%)");
     }
 

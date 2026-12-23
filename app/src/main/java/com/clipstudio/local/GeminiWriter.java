@@ -319,31 +319,9 @@ final class GeminiWriter {
         try { return generateBest(key, prompt); } finally { if (mix != null) MIX.set(mix); if (think != null) THINK_HIGH.set(think); }
     }
 
-    static String translateBlock(String key, java.util.List<String> pages, String glossary, String dictionary, String style,
-                                 String before, String mine, String examples) throws Exception {
-        StringBuilder he = new StringBuilder();
-        for (int k = 0; k < pages.size(); k++) he.append("=== PÁGINA ").append(k + 1).append(" ===\n").append(pages.get(k)).append("\n\n");
-        boolean own = mine != null && !mine.trim().isEmpty();
-        String prompt = "Escribe en español estas " + pages.size() + " páginas de un libro de Torá en hebreo, como un autor que escribe directamente en español para lectores de México y Latinoamérica.\n"
-                + "TRABAJA ASÍ (en tu cabeza, no lo escribas):\n"
-                + "1. Lee todas las páginas y entiende el argumento: qué pregunta se plantea, qué responde, cómo se conecta cada idea con la siguiente.\n"
-                + "2. Redacta cada idea en español natural, con frases completas y conectores (porque, por eso, sin embargo, es decir, así), nunca palabra por palabra ni con el orden del hebreo.\n"
-                + "3. Revisa tu borrador y corrige: frases que suenan a traducción; ideas sueltas sin lógica; citas en hebreo o arameo sin traducir; palabras hebreas comunes que debían ir en español; nombres mal escritos; algo omitido o agregado.\n"
-                + "4. Entrega SOLO la versión corregida.\n"
-                + "REGLAS: completo y en orden, sin omitir ni inventar nada. Los Pesukim, Midrashim y frases del Talmud citados se TRADUCEN al español entre comillas, con su fuente entre corchetes en fonética ([Bamidbar 20, 12], [Taanit 24B]). "
-                + "Palabras hebreas comunes en español (adam = la persona, ger = extranjero, kohen = sacerdote, salvo como título). Solo quedan en hebreo los términos que el lector usa así (Hashem, Rab, Pasuk, Shabat, Bet Hamidrash, Jajamim, Teshubá, Mitzvot, Tzadik, Guemará, Midrash, Perashá), en *cursiva* si son transliteración. "
-                + "Nombres en fonética: Moshé, Aharón, Yaakob, Itzjak, Rabí Israel Salanter, el Netziv, el Jatam Sofer, Raba. Nunca \"Dios\": Hashem. Toda pregunta con ¿ y toda exclamación con ¡ al inicio. "
-                + "Los corchetes [ ] son SOLO para fuentes; una aclaración o relato entre paréntesis del original va entre paréntesis o integrada en la frase. Folios sin coma: [Zohar, Bamidbar 219B]. Lugares: Yerushalaim, Yam Suf, Mitzráyim. \"Dios\" solo dentro de un Pasuk que dice \"Hashem tu Dios\"; expresiones como \"Dios nos libre\" van como \"Hashem nos libre\". TONO: claro, cálido y con vocabulario rico de libro; palabras expresivas como \"impera\", \"abrasador\" o \"paraje\" son bienvenidas cuando suenan naturales; evita solo el relleno vacío que no presenta nada. ENLACES: el texto debe fluir como un libro. En cada cambio de idea, antes de una cita, de una pregunta, de su respuesta, de un relato y de la conclusión, escribe una frase de enlace propia que nazca del contenido de ESE momento (qué se va a citar, qué se pregunta, qué se responde). Nunca copies frases hechas ni fórmulas de ejemplo, y nunca pongas una frase de enlace que no corresponda a lo que sigue. Cada párrafo retoma algo del anterior. LÉXICO: no repitas la misma palabra en oraciones seguidas; alterna sinónimos naturales (enseñar, explicar, mostrar; decir, afirmar), sin tocar Hashem, Torá, Pasuk, Mitzvá. Verbos precisos. Ningún párrafo empieza igual que el anterior. CONSERVA LA ESTRUCTURA: en el original cada línea que empieza con # es el TÍTULO de una clase nueva, con ## es un SUBTÍTULO de esa clase y con + es el Pasuk que la abre. Traduce cada una al español, sola en su línea y con su MISMA marca delante (#, ## o +), nunca la conviertas en una oración del texto ni dejes una línea en hebreo. No pongas esas marcas en ninguna otra línea. Mismos párrafos y mismo orden. Las citas de Pesukim dentro del Midrash llevan su fuente si el original la da. Comillas dobles rectas. Sin punto y coma, guiones ni rayas.\n"
-                + (examples == null || examples.trim().isEmpty() ? "" : "\n" + examples.trim() + "\n")
-                + "\n" + AuthorVoice.FLOW + "\nGlosario del libro (para traducir igual los mismos términos; si una entrada es transliteración literal, tradúcela mejor):\n" + (glossary == null ? "" : glossary)
-                + "\nDiccionario del lector (grafías):\n" + (dictionary == null ? "" : dictionary)
-                + "\nPreferencias de estilo: " + (style == null ? "" : style)
-                + (before == null || before.isEmpty() ? "" : "\nCómo termina la página anterior (para enlazar, no lo repitas):\n" + before)
-                + "\n\nFORMATO DE RESPUESTA: cada página empieza con su marca exacta (=== PÁGINA 1 ===, === PÁGINA 2 ===...) y respeta dónde termina cada página del original. "
-                + "Al final, una línea que empiece con GLOSARIO: con los términos importantes y cómo los tradujiste, así: término hebreo = traducción; término hebreo = traducción"
-                + (own ? "\nSigue además tus instrucciones de sistema; la marca de página y la línea GLOSARIO: son la única excepción a \"solo el texto final\"." : "")
-                + "\n\nPÁGINAS EN HEBREO:\n" + he;
-        if (own) SYSTEM.set(mine.trim());
+    /** A request of a book ({@link BookWays}); {@code mine}: his own instructions, sent first ("" = none). */
+    static String write(String key, String prompt, String mine) throws Exception {
+        if (mine != null && !mine.trim().isEmpty()) SYSTEM.set(mine.trim());
         try { return EditorialProtocol.checked(generateBest(key, prompt), FINISH.get()); }
         finally { SYSTEM.remove(); }
     }
@@ -363,7 +341,8 @@ final class GeminiWriter {
         }
     }
     /** Good prose needs these: Flash-Lite writes word for word, and Pro is not in the free tier. */
-    static final String[] BOOK_MODELS = {"gemini-3.8-flash", "gemini-flash-latest"};
+    // Each one has its own free requests a day (20 on 22 Dec 2026), and when one is full the next answers. A key without one of them goes on to the next.
+    static final String[] BOOK_MODELS = {"gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"};
 
 
     /** The answer split back into its pages by the markers; null when the count does not match. */
@@ -391,7 +370,7 @@ final class GeminiWriter {
             String m = ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX;
             Usage.count(m); BEST_USED.set(m); return r;
         }
-        Exception last = null; boolean anotherWay = false; // a model with only its minute limit is worth waiting for
+        Exception last = null, daily = null, soon = null; // a model with only its minute limit, or full for a moment, is worth waiting for
         String[] models = ONLY.get() != null ? ONLY.get() : BEST;
         // Books (a short list of their own) never skip a model: skipping every one of them for an hour after one
         // "límite" made each try fail at once without even asking Gemini ("Gemini no respondió", again and again).
@@ -401,7 +380,7 @@ final class GeminiWriter {
             if (skip && models.length > 1 && until != null && until > System.currentTimeMillis()) continue;
             try { String r = call(key, model, prompt); Usage.count(model); BEST_USED.set(model); return r; }
             catch (Retry e) {
-                last = e; if (!e.getMessage().startsWith(DAILY)) anotherWay = true;
+                last = e; if (e.getMessage().startsWith(DAILY)) daily = e; else if (!e.getMessage().startsWith(GONE)) soon = e;
                 // The stronger model out of use for a while: skip it for an hour instead of asking each block.
                 if (e.getMessage().startsWith("Límite") && !model.equals(BEST[BEST.length - 1])) SPENT.put(model, System.currentTimeMillis() + 60 * 60_000L);
             }
@@ -412,8 +391,9 @@ final class GeminiWriter {
             String r = call(key, model, prompt); Usage.count(model); BEST_USED.set(model); return r;
         }
         Usage.limited();
-        if (anotherWay && last.getMessage().startsWith(DAILY)) throw new Retry("Límite de solicitudes por minuto de Gemini.");
-        throw last;
+        // One used up for the day and another only busy: what counts is the one that can still answer today.
+        if (soon != null) throw soon;
+        throw daily != null ? daily : last;
     }
 
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
@@ -947,21 +927,92 @@ final class GeminiWriter {
             body.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", SYSTEM.get()))));
         // Books: Flash thinks as much as it can before writing (free: still one request, only slower). Understanding
         // the Hebrew and planning how the author would say it is what keeps it from translating word for word.
-        if (Boolean.TRUE.equals(THINK_HIGH.get()) && model.startsWith("gemini-3")) {
-            body.getJSONObject("generationConfig").put("thinkingConfig", new JSONObject().put("thinkingLevel", "high"));
+        if (Boolean.TRUE.equals(THINK_HIGH.get()) && model.matches("gemini-[3-9].*")) {
+            JSONObject how = body.getJSONObject("generationConfig");
+            // What it thinks counts as written too: with room for 32,768 a long page could come back cut.
+            how.put("thinkingConfig", new JSONObject().put("thinkingLevel", "high")).put("maxOutputTokens", 65536);
+            if (!model.startsWith("gemini-3")) how.remove("temperature"); // from Gemini 4 on it chooses its own
             try { return callBody(key, model, body); }
             catch (Retry e) { throw e; }
             catch (Exception e) {
-                // A model that does not take the setting: the same request without it.
+                // A model that does not take one of the settings: the same request without them.
                 String m = String.valueOf(e.getMessage()).toLowerCase();
-                if (m.contains("think") || m.contains("400")) { body.getJSONObject("generationConfig").remove("thinkingConfig"); return callBody(key, model, body); }
-                throw e;
+                if (!m.contains("think") && !m.contains("400")) throw e;
+                body.put("generationConfig", new JSONObject().put("maxOutputTokens", maxTokens));
+                try { return callBody(key, model, body); }
+                catch (Retry x) { throw x; }
+                catch (java.io.IOException x) { if (!String.valueOf(x.getMessage()).contains("400")) throw x; Diag.note(model + " no aceptó la petición."); throw new Retry(GONE); }
             }
         }
         return callBody(key, model, body);
     }
 
-    static final String DAILY = "Límite diario";
+    // ---- Yes or no about a text ({@link Judge}): Google's own service for that (10,000 free a day), or the small Gemini --------
+    private static final String[] JUDGES = {"gemini-decision-2", "gemini-decision-1", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"};
+    private static final java.util.Map<String, Long> JUDGE_OFF = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> PROVEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** How sure "yes" is for each question, from the first judge that passed its test; null when none can answer now. */
+    static double[] decide(String key, String text, java.util.List<String> questions, boolean hebrew) throws Exception {
+        for (String model : JUDGES) {
+            String id = hebrew ? model + "·he" : model; Long off = JUDGE_OFF.get(id);
+            if (off != null && off > System.currentTimeMillis()) continue;
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Pausado.");
+            try {
+                if (!PROVEN.contains(id)) {
+                    Judge.Ask one = (t, q) -> answers(key, model, t, q);
+                    if (!(hebrew ? Judge.provesHebrew(one) : Judge.proves(one))) { Diag.note("Juez " + id + ": no pasó su prueba."); JUDGE_OFF.put(id, System.currentTimeMillis() + 24 * 60 * 60_000L); continue; }
+                    PROVEN.add(id); Diag.note("Juez " + id + ": pasó su prueba.");
+                }
+                return answers(key, model, text, questions);
+            } catch (Exception e) {
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Pausado.");
+                String m = String.valueOf(e.getMessage()); boolean blocked = m.contains("no lo leyó");
+                Diag.note("Juez " + id + ": " + m);
+                if (!blocked) JUDGE_OFF.put(id, System.currentTimeMillis() + (m.startsWith(GONE) || m.startsWith(DAILY) ? 6 * 60 : 10) * 60_000L);
+            }
+        }
+        return null;
+    }
+    private static double[] answers(String key, String model, String text, java.util.List<String> questions) throws Exception {
+        if (!model.contains("decision")) return small(key, model, text, questions);
+        JSONObject ask = new JSONObject();
+        for (int i = 0; i < questions.size(); i++) ask.put("q" + i, new JSONObject().put("type", "noul").put("instructions", questions.get(i)));
+        String body = new JSONObject().put("model", model).put("input", text).put("questions", ask).toString();
+        for (int go = 0; ; go++) {
+            HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/decisions").openConnection();
+            h.setRequestMethod("POST"); h.setDoOutput(true); h.setConnectTimeout(20000); h.setReadTimeout(60000);
+            h.setRequestProperty("Content-Type", "application/json; charset=UTF-8"); h.setRequestProperty("x-goog-api-key", key);
+            OPEN.add(h);
+            try {
+                try (OutputStream o = h.getOutputStream()) { o.write(body.getBytes(StandardCharsets.UTF_8)); }
+                int code = h.getResponseCode(); InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream(); ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
+                String said = buf.toString("UTF-8");
+                if ((code == 429 && !said.contains("PerDay") || code >= 500) && go < 2) { Thread.sleep(code == 429 ? 20000 : 4000); continue; }
+                if (code == 404) throw new java.io.IOException(GONE);
+                if (code == 429) throw new java.io.IOException(limit(said));
+                if (code == 400 && (said.contains("safety") || said.contains("blocklist") || said.contains("prohibited") || said.contains("content_blocked"))) throw new java.io.IOException("no lo leyó");
+                if (code >= 400) throw new java.io.IOException("respondió " + code + " " + (said.length() > 160 ? said.substring(0, 160) : said).replaceAll("\\s+", " "));
+                JSONObject a = new JSONObject(said).getJSONObject("answers"); double[] y = new double[questions.size()];
+                for (int i = 0; i < y.length; i++) y[i] = a.getJSONObject("q" + i).getDouble("noul");
+                return y;
+            } finally { OPEN.remove(h); }
+        }
+    }
+    /** The same questions to the small Gemini, which answers 1 or 0. */
+    private static double[] small(String key, String model, String text, java.util.List<String> questions) throws Exception {
+        StringBuilder q = new StringBuilder("Lee los textos y contesta cada pregunta con 1 (sí) o 0 (no). Sé exigente: si falta un detalle o hay algo inventado, es 0. Responde SOLO con un arreglo JSON de ").append(questions.size()).append(" números, en orden.\n\n").append(text).append("\n\nPREGUNTAS:\n");
+        for (int i = 0; i < questions.size(); i++) q.append(i + 1).append(". ").append(questions.get(i)).append('\n');
+        Boolean think = THINK_HIGH.get(); String mine = SYSTEM.get(); Double temp = TEMP.get(); java.util.function.IntConsumer shown = PROGRESS.get(); THINK_HIGH.remove(); SYSTEM.remove(); TEMP.remove(); PROGRESS.remove();
+        try {
+            String r = call(key, model, q.toString(), 16384); int a = r.indexOf('['), b = r.lastIndexOf(']'); if (a < 0 || b <= a) throw new java.io.IOException("no contestó con números");
+            JSONArray n = new JSONArray(r.substring(a, b + 1)); if (n.length() != questions.size()) throw new java.io.IOException("contestó " + n.length() + " de " + questions.size());
+            double[] y = new double[n.length()]; for (int i = 0; i < y.length; i++) y[i] = n.getDouble(i); return y;
+        } finally { FINISH.remove(); if (think != null) THINK_HIGH.set(think); if (mine != null) SYSTEM.set(mine); if (temp != null) TEMP.set(temp); if (shown != null) PROGRESS.set(shown); }
+    }
+
+    static final String DAILY = "Límite diario", GONE = "modelo no disponible";
     /** Gemini says which limit it was: the one of the whole day, or the one of a minute (then trying again helps). */
     static String limit(String body) { return body != null && body.contains("PerDay") ? DAILY + " de Gemini alcanzado." : "Límite de solicitudes por minuto de Gemini."; }
     /** The same, for the status line. */
@@ -999,7 +1050,7 @@ final class GeminiWriter {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
         String text = buf.toString("UTF-8");
-        if (code == 404) throw new Retry("modelo no disponible");
+        if (code == 404) throw new Retry(GONE);
         if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
         if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
         if (code == 429) throw new Retry(limit(text));
@@ -1041,7 +1092,7 @@ final class GeminiWriter {
             InputStream in = h.getErrorStream();
             if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
             String text = buf.toString("UTF-8");
-            if (code == 404) throw new Retry("modelo no disponible");
+            if (code == 404) throw new Retry(GONE);
             if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
             if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
             if (code == 429) throw new Retry(limit(text));
