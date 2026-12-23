@@ -57,8 +57,9 @@ final class DocStructure {
             else if (raw.startsWith("## ")) out[i] = !titles && opens ? TITLE : SUB;
             else if (next < n && !quoted && shortLine(p)) {
                 if (opens && !titles) out[i] = TITLE;
-                // The Word already told which lines are headings: nothing is guessed on top of it.
-                else if (marks < 5 && p.length() <= 75 && !p.matches("(?s).*[!\"”]$") && (!p.endsWith("?") || plain(bare(lines.get(next))).length() > 90)) out[i] = SUB;
+                // The Word already told which lines are headings: nothing is guessed on top of it. A question alone on its line is how he
+                // speaks ("מהו מדבר?"), not a subtitle: in a whole book of his, 29 of the 30 taken for one were wrong. One marked in the Word stays.
+                else if (marks < 5 && p.length() <= 75 && !p.matches("(?s).*[!?\"”]$")) out[i] = SUB;
             }
             before = i;
         }
@@ -88,9 +89,9 @@ final class DocStructure {
     static String apply(String hebrew, int[] lv, String spanish) {
         List<String> he = lines(hebrew), es = lines(spanish); int n = he.size(), m = es.size();
         if (n == 0 || m == 0 || n > 400 || m > 400) return spanish;
-        double[] hl = new double[n], el = new double[m]; double hs = 0, ss = 0; boolean[] head = new boolean[m];
-        for (int i = 0; i < n; i++) hs += hl[i] = plain(bare(he.get(i))).length() + 4;
-        for (int j = 0; j < m; j++) { String b = bare(es.get(j)); ss += el[j] = b.length() + 4; head[j] = ParaFormat.of(es.get(j)).text.trim().startsWith("#") || (b.length() <= 120 && !b.matches("(?s).*[.:;,]$")); }
+        double[] hl = new double[n], el = new double[m]; double hs = 0, ss = 0; boolean[] head = new boolean[m], asks = new boolean[n], asked = new boolean[m];
+        for (int i = 0; i < n; i++) { String b = plain(bare(he.get(i))); hs += hl[i] = b.length() + 4; asks[i] = b.endsWith("?"); }
+        for (int j = 0; j < m; j++) { String b = bare(es.get(j)); ss += el[j] = b.length() + 4; asked[j] = b.endsWith("?"); head[j] = ParaFormat.of(es.get(j)).text.trim().startsWith("#") || (b.length() <= 120 && !b.matches("(?s).*[.:;,?]$")); }
         double r = ss / hs; double[][] c = new double[n + 1][m + 1]; int[][] from = new int[n + 1][m + 1];
         for (double[] x : c) Arrays.fill(x, 1e9); c[0][0] = 0;
         int[][] steps = {{1, 1}, {1, 0}, {0, 1}, {1, 2}, {2, 1}};
@@ -103,7 +104,8 @@ final class DocStructure {
                 else {
                     double x = 0, y = 0; boolean h = false; for (int k = i; k < a; k++) { x += hl[k]; h |= lv[k] == TITLE || lv[k] == SUB; } for (int k = j; k < b; k++) y += el[k];
                     cost = Math.abs(Math.log((y + 12) / (x * r + 12))) + (s == 0 ? 0 : h ? 2 : .7);
-                    if (s == 0 && h != head[j]) cost += 1.2;
+                    // A question is the question of the original, whatever mark the AI gave it.
+                    if (s == 0 && asks[i] != asked[j]) cost += 1; if (s == 0 && h != head[j] && !(asks[i] && asked[j])) cost += 1.2;
                 }
                 if (c[i][j] + cost < c[a][b]) { c[a][b] = c[i][j] + cost; from[a][b] = s; }
             }
@@ -116,11 +118,19 @@ final class DocStructure {
             String made;
             if ((level[j] == TITLE || level[j] == SUB) && b.length() <= 160) made = mark(level[j]) + b;
             else if (level[j] == OPEN && b.length() <= 400) made = ParaFormat.mark('c', false) + b;
+            else if (was && b.endsWith("?")) made = b; // the original has no question for a heading here
             else if (was) made = b.length() <= 120 && level[j] != PROSE ? "## " + b : b.length() <= 120 ? line : b;
             else made = line;
             out.append(j == 0 ? "" : "\n\n").append(made);
         }
         return out.toString();
+    }
+
+    /** A page kept from when a question alone on its line was taken for a subtitle: those become prose again, nothing else is touched. */
+    static String questions(String hebrew, int[] lv, String spanish) {
+        List<String> he = lines(hebrew);
+        for (int i = 0; i < he.size() && i < lv.length; i++) if ((lv[i] == TITLE || lv[i] == SUB) && plain(bare(he.get(i))).endsWith("?")) return spanish; // he does have one
+        return spanish.replaceAll("(?m)^#{1,6}\\s+(?=\\S.*\\?\\s*$)", "");
     }
 
     // ---- The Word -----------------------------------------------------------------------------------------------------

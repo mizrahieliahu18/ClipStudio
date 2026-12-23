@@ -83,10 +83,12 @@ public class ReaderScreens {
         BookReader.open(a, b); View root = top(); tap(root, "Mejorar"); tap(top(), "No suena a mí"); shot(top(), "tres-1-pedir"); assertNotNull(text(top(), "Escribir tres versiones de la página 1")); assertNull("solo esta página", text(top(), "Algunas")); ShadowDialog.getLatestDialog().dismiss(); idle();
         b.queueTrial(2); assertTrue(b.trialWaiting()); assertFalse(b.finished()); assertEquals("Escribiendo tres versiones de la página 2", b.pendingWork());
         org.json.JSONObject t = b.state.getJSONObject("trial"); int n = 0; for (String w : BookWays.ALL) t.getJSONObject("texts").put(w, "## Subtítulo 2\n\nEscrita " + w + ". " + PROSE + "\n\n" + PROSE + (n++ == 1 ? "\n\n" + PROSE : "")); t.put("model", "gemini-4-hydrogen"); b.save();
+        b.state.getJSONArray("flags").put(new org.json.JSONObject().put("page", 2).put("why", "Faltan subtítulos: el original tiene 4 y la traducción 3.")); b.save();
         assertTrue(b.trialReady()); BookReader.open(a, b); idle(); View three = top(); shot(three, "tres-2-leer"); assertNotNull(text(three, "Página 2 · ¿cuál suena a ti?"));
         String second = t.getJSONArray("order").getString(1); tap(three, "Segunda"); assertNotNull("se lee la segunda", text(three, "Escrita " + second)); assertNull("no dice cuál es", text(three, BookWays.name(second)));
         shot(three, "tres-3-segunda"); tap(three, "Esta suena a mí"); shot(top(), "tres-4-elegida"); assertNotNull("ahora sí", text(top(), BookWays.name(second)));
         assertEquals(second, b.way()); assertTrue(b.state.getJSONArray("done").getString(1).contains("Escrita " + second)); assertEquals("2  ·  Gemini 4  ·  La que elegiste", b.labelOf(1)); assertFalse("la de antes se guarda", b.previousOf(1).isEmpty());
+        for (int k = 0; k < b.state.getJSONArray("flags").length(); k++) assertFalse("el aviso rojo era de la otra versión", b.state.getJSONArray("flags").getJSONObject(k).getString("why").startsWith("Faltan subtítulos: el original tiene 4"));
         assertEquals("esa página ya no se pule", 2, b.state.getJSONArray("polish").length()); assertFalse(b.trialReady());
         b.queueTrial(3); b.clearRedo(); assertFalse("cancelar la tarea también quita la prueba", b.trialWaiting());
     }

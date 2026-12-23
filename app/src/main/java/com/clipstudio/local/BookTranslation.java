@@ -60,7 +60,7 @@ final class BookTranslation {
         if (page.length() > 0) pages.put(page.toString().trim());
         if (pages.length() == 0) throw new IOException("El Word está vacío.");
         JSONObject s = new JSONObject().put("title", title).put("created", System.currentTimeMillis())
-                .put("pages", pages).put("done", new JSONArray()).put("glossary", new JSONObject()).put("flags", new JSONArray()).put("titles", 1);
+                .put("pages", pages).put("done", new JSONArray()).put("glossary", new JSONObject()).put("flags", new JSONArray()).put("titles", 2);
         BookTranslation b = new BookTranslation(folder, s);
         synchronized (OPEN) { OPEN.put(folder.getAbsolutePath(), b); }
         b.save();
@@ -597,16 +597,17 @@ final class BookTranslation {
     private String titled(int i, String page) { return DocStructure.apply(state.optJSONArray("pages").optString(i), levelsOf(i), page); }
     /** Once per book: the pages translated before the app told titles from subtitles get their marks (no request spent). */
     synchronized void fixTitles() {
-        if (state.optInt("titles") >= 1) return;
+        int was = state.optInt("titles"); if (was >= 2) return;
         try {
             JSONArray done = state.getJSONArray("done"), flags = state.getJSONArray("flags"), keep = new JSONArray();
-            for (int i = 0; i < done.length(); i++) done.put(i, titled(i, signs(done.getString(i))));
+            JSONArray he = state.getJSONArray("pages");
+            for (int i = 0; i < done.length(); i++) done.put(i, was < 1 ? titled(i, signs(done.getString(i))) : DocStructure.questions(he.optString(i), levelsOf(i), done.getString(i)));
             for (int k = 0; k < flags.length(); k++) {
                 JSONObject f = flags.getJSONObject(k); int i = f.optInt("page") - 1;
                 if (f.optString("why").startsWith("Faltan subtítulos") && i >= 0 && i < done.length()) { String why = check(original(i), done.getString(i)); if (why == null) continue; f.put("why", why); }
                 keep.put(f);
             }
-            state.put("flags", keep); state.put("titles", 1); save();
+            state.put("flags", keep); state.put("titles", 2); save();
         } catch (Exception e) { Diag.log("Títulos del libro", e); }
     }
 
@@ -773,6 +774,9 @@ final class BookTranslation {
         if (i < done.length()) {
             String was = done.optString(i); if (!was.isEmpty() && !was.equals(text)) keepPrevious(i, was);
             done.put(i, text); GeminiWriter.BEST_USED.set(t.optString("model")); markModel(i); GeminiWriter.BEST_USED.remove(); markHow(i, "La que elegiste");
+            // The notice in red was about the version it had: this one is looked at on its own.
+            JSONArray flags = state.getJSONArray("flags"), kept = new JSONArray(); for (int n = 0; n < flags.length(); n++) if (flags.optJSONObject(n).optInt("page") != i + 1) kept.put(flags.get(n));
+            String why = check(original(i), text); if (why != null) kept.put(new JSONObject().put("page", i + 1).put("why", why)); state.put("flags", kept);
             JSONArray q = state.optJSONArray("polish"), keep = new JSONArray(); for (int n = 0; q != null && n < q.length(); n++) if (q.optInt(n) != i + 1) keep.put(q.optInt(n)); if (q != null) state.put("polish", keep);
         }
         state.put("way", way); state.remove("trial"); save(); return way;

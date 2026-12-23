@@ -32,6 +32,13 @@ public final class DocStructureChecks {
         check(l.get(4).startsWith("## El desierto"), l.get(4));
         check(l.get(3).equals(prose) && l.get(7).equals("\"Mi alma tiene sed de Ti\""), "la prosa y las citas quedan igual");
         check(DocStructure.apply(he, lv, done).equals(done), "aplicarlo dos veces no cambia nada");
+        // A question alone on its line opens the paragraph, it is not a subtitle (page 1 of Bamidbar, 23 Dec 2026)…
+        String ask = "הַתּוֹרָה נִתְּנָה בַּמִּדְבָּר\nוַיְדַבֵּר ה' אֶל מֹשֶׁה בְּמִדְבַּר סִינַי (א, א)\nמדבר: ניתוק מהחומריות\nהתורה ניתנה במדבר. מהו מדבר?\n" + LONG; int[] al = DocStructure.levels(DocStructure.lines(ask));
+        check(Arrays.equals(al, new int[]{1, 3, 2, 0, 0}), "la pregunta es prosa " + Arrays.toString(al));
+        String wrong = "# La Torá fue entregada en el desierto\n\n⟦c⟧ \"Y habló Hashem a Moshé en el desierto de Sinai\" [Bamidbar 1, 1]\n\n## El desierto: el desapego de lo material\n\n## La Torá fue entregada en el desierto. ¿Qué es un desierto?\n\n" + prose, right = wrong.replace("## La Torá fue", "La Torá fue");
+        check(DocStructure.apply(ask, al, wrong).equals(right), DocStructure.apply(ask, al, wrong)); check(DocStructure.questions(ask, al, wrong).equals(right), "una página guardada se arregla"); check(DocStructure.questions(ask, al, right).equals(right), "y no toca más");
+        // …unless the Word says it is one.
+        String real = "# כותרת\n## מהו מדבר?\n" + LONG; al = DocStructure.levels(DocStructure.lines(real)); check(al[1] == 2, "marcada en el Word"); check(DocStructure.questions(real, al, "# Título\n\n## ¿Qué es un desierto?\n\n" + prose).contains("## ¿Qué"), "esa se queda");
         // The AI split a paragraph in two: the headings still land in their place.
         String split = es.replaceFirst("y de noche", "\n\nY de noche");
         check(DocStructure.apply(he, lv, split).contains("\n\n## El desierto"), "párrafo partido");
