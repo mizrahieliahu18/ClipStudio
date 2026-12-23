@@ -496,7 +496,8 @@ public final class EditorialActivity extends Activity {
             redCard.setVisibility(View.VISIBLE);
         } else if (!brief && project != null && project.state.optJSONObject("reviewWord") != null
                 && project.state.optJSONObject("reviewWord").has("verified")
-                && (!project.state.optJSONObject("reviewWord").optBoolean("verified") || project.state.optJSONObject("reviewWord").optInt("unpolished") > 0)) {
+                && (!project.state.optJSONObject("reviewWord").optBoolean("verified") || project.state.optJSONObject("reviewWord").optInt("unpolished") > 0
+                || project.state.optJSONObject("reviewWord").optJSONArray("quotes") != null && project.state.optJSONObject("reviewWord").optJSONArray("quotes").length() > 0)) {
             redCard.getChildAt(1).setVisibility(View.GONE);
             redText.setText(pending(project.state.optJSONObject("reviewWord")));
             redCard.setVisibility(View.VISIBLE);
@@ -511,7 +512,9 @@ public final class EditorialActivity extends Activity {
         if (when.length() > 0) b.append("En el minuto ").append(when).append(" se oye algo que no se pudo escribir: escúchalo. ");
         if (lost > 0) b.append(lost == 1 ? "Puede faltar 1 idea que se dijo en la clase. " : "Pueden faltar " + lost + " ideas que se dijeron en la clase. ");
         if (unread > 0) b.append(unread == 1 ? "1 sección no se pudo revisar. " : unread + " secciones no se pudieron revisar. ");
-        if (lost + unread > 0) b.append("Míralo en Comprobar fidelidad. ");
+        org.json.JSONArray quotes = rv.optJSONArray("quotes"); int off = quotes == null ? 0 : quotes.length();
+        if (off > 0) b.append(off == 1 ? "1 cita no parece decir lo que dice el Pasuk. " : off + " citas no parecen decir lo que dice el Pasuk. ");
+        if (lost + unread + off > 0) b.append("Míralo en Comprobar fidelidad. ");
         if (rough > 0) b.append(rough == 1 ? "1 sección quedó sin pulir" : rough + " secciones quedaron sin pulir").append(" porque Gemini estaba lleno: más tarde toca Mejorar, Suena mal.");
         return b.length() == 0 ? "Word pendiente de revisión. Consulta las posibles omisiones en Comprobar fidelidad." : b.toString().trim();
     }
@@ -1015,6 +1018,11 @@ public final class EditorialActivity extends Activity {
                             .append("\n").append(item.optString("source")).append("\n");
                 }
             }
+            org.json.JSONArray quotes = rv.optJSONArray("quotes");
+            if (quotes != null && quotes.length() > 0) {
+                say.append("\nCitas que no parecen decir lo que dice el Pasuk (compáralas):\n");
+                for (int k = 0; k < quotes.length(); k++) { org.json.JSONObject q = quotes.optJSONObject(k); if (q != null) say.append(q.optString("place")).append(": \"").append(q.optString("quote")).append("\"\n").append(q.optString("pasuk")).append("\n"); }
+            }
             if (doubts != null && doubts.length() > 0) {
                 say.append("\nDudas editoriales:\n");
                 for (int k = 0; k < doubts.length(); k++) {
@@ -1444,7 +1452,8 @@ public final class EditorialActivity extends Activity {
             if (!History.keep(this, getFilesDir(), "editorial/" + project.folder.getName() + "/project.json", "rehacer"))
                 throw new java.io.IOException("No se pudo respaldar el documento anterior. No se modificó.");
             // The class is listened to again: the old transcription (with its repeated stretches) goes.
-            if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); project.state.remove("phoneHeard"); project.state.remove("unheard"); }
+            if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); project.state.remove("phoneHeard"); project.state.remove("secondEar"); project.state.remove("ear2"); project.state.remove("patched"); project.state.remove("crossChecked"); project.state.remove("unheard"); }
+            else if (project.state.optString("secondEar").startsWith("no")) project.state.remove("secondEar"); // it could not be heard twice that day: now it may
             boolean brief = both || briefShown();
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {

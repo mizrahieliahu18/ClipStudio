@@ -103,6 +103,15 @@ final class Judge implements AuthorVoice.Reader {
         return all.size() >= 5 && out.size() > all.size() * .5 ? null : out;
     }
 
+    /** Does the Spanish quote say what the Pasuk says? True also when it can't be told: only a sure "no" counts. */
+    boolean quotes(String pasuk, String quote) throws Exception {
+        double[] y = ask.yes("PASUK, EN HEBREO:\n" + pasuk, Arrays.asList(
+                "¿Esta cita dice lo que dice el PASUK, completo o solo una parte, aunque la traducción sea libre o esté en fonética? Cita: " + quoted(quote),
+                "¿Esta cita dice lo que dice el PASUK, completo o solo una parte, aunque la traducción sea libre? Cita: «El comerciante cerró su tienda temprano y pagó los impuestos de la ciudad»"));
+        // The second one is never in a Pasuk: a judge that says yes to it is not reading.
+        return y == null || y.length != 2 || y[1] >= SURE || y[0] >= LOOSE;
+    }
+
     // ---- Is this judge any good? Three known cases before trusting it with a book ------------------------------------
     private static final String WAS = "¿Acaso conserva el monte alguna clase de santidad? La respuesta es no. No queda en él ninguna santidad. Está permitido subir, dormir e incluso hacer fuego sobre él.",
             SHORT = "Cabría pensar que un monte que fue testigo de semejante revelación conservaría algo de su santidad. Sin embargo, no es así: una vez que la revelación concluyó, no quedó en él santidad alguna",

@@ -55,7 +55,7 @@ public final class ProcessingService extends Service {
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
         Diag.install(this);
-        try { SoundAlike.load(getAssets().open("es_words.txt")); } catch (Exception ignored) { }
+        try { SoundAlike.load(getAssets().open("es_words.txt"));SoundAlike.loadNames(BookTranslation.asset(this,"nombres_clases.txt")+"\n"+BookTranslation.asset(this,"terminos_vistos.txt")); } catch (Exception ignored) { }
         super.onCreate();
         NotificationManager manager=getSystemService(NotificationManager.class);
         manager.deleteNotificationChannel("derashtudio_processing");
@@ -295,7 +295,7 @@ public final class ProcessingService extends Service {
                 project.state.put("date",d.optString("date"));project.state.put("writerChoice",d.optString("writer","gemini"));
                 if(!d.optString("design").isEmpty())project.state.put("design",d.optString("design"));project.save();
                 timingStage("Transcripción");
-                project.transcribe(this::status);
+                project.hear(this::status,d.optBoolean("redact",true));
                 check();
                 if(d.optBoolean("redact",true)){
                     timingStage("Redacción");

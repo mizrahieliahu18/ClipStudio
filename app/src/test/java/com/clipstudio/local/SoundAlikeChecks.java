@@ -17,6 +17,14 @@ public class SoundAlikeChecks {
         assertEquals("el Rab Obadiá Yosef", SoundAlike.apply("el Rab Ovadia Yosef", "Ovadia=Obadiá"));
     }
 
+    /** Right as they are: before, each of these came out as another term that sounds close. */
+    @Test public void termsWellHeardStayAsTheyAre() throws Exception {
+        SoundAlike.loadNames(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/main/assets/nombres_clases.txt")), "UTF-8"));
+        for (String s : new String[]{"Cuando estaba el Bet Hamikdash, entraba el Kohén Gadol", "Un Talmid Jajam estudia Kabalá", "El Metzorá salía del campamento", "Llegó Eliyahu Hanabí al Séder",
+                "En el Hesped dijeron que era un Jajam", "Simjat Torá, Sinat Jinam y los Malajim", "En Motzaé Shabat, el mes de Siván"})
+            assertEquals(s, SoundAlike.apply(s, ""));
+    }
+
     @Test public void spanishStaysAsItIs() {
         for (String s : new String[]{"toda la Torá dice que el sábado descansamos", "se quedó sin minián y fue a la cabaña",
                 "Vuelven a surgir messías falsos", "Asesinos, ladrones, delincuentes, drogaditos, todo", "En la Guemara de Berajot"})

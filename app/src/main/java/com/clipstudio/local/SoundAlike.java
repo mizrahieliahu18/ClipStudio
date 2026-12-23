@@ -34,6 +34,29 @@ final class SoundAlike {
         spanish = words;
     }
 
+    /**
+     * Words that are right as they are. A term well heard must never become another that sounds close: "Bet Hamikdash" came out
+     * as "Bet Hamidrash", "Metzorá" as "Menorá" and "Talmid Jajam" as "Talmud Jatam" in every class.
+     */
+    private static volatile Set<String> right = new HashSet<>();
+    /** The names of the classes ("subject: a, b, c") and the terms seen in the author's books (one per line). */
+    static void loadNames(String text) {
+        Set<String> all = new HashSet<>(right);
+        for (String line : text.split("\\r?\\n")) words(line.substring(line.indexOf(':') + 1), all);
+        right = all;
+    }
+    private static void words(String text, Set<String> to) { for (String w : text.split("[^\\p{L}]+")) if (w.length() >= 4) to.add(FuzzyTerms.strip(w.toLowerCase(java.util.Locale.ROOT))); }
+    private static Set<String> built(String rules) {
+        Set<String> all = new HashSet<>();
+        for (String t : FoneticTerms.ALL) words(t, all); for (String t : FuzzyTerms.canonicals()) words(t, all); for (String t : EXTRA) words(t, all); for (String t : CaptionDictionary.extraTerms()) words(t, all);
+        for (String line : (rules == null ? "" : rules).split("\\r?\\n")) { int i = line.indexOf('='); if (i > 0) words(line.substring(i + 1), all); }
+        return all;
+    }
+    private static volatile Set<String> builtIn = new HashSet<>();
+    private static boolean isRight(String word) { String w = FuzzyTerms.strip(word.toLowerCase(java.util.Locale.ROOT)); return right.contains(w) || builtIn.contains(w); }
+    /** Ordinary Spanish that slipped into the list of terms: never the "term" that something sounded like. */
+    private static final Set<String> NOT_TERMS = new HashSet<>(java.util.Arrays.asList("Derramaré", "Irrumpirás", "Júramelo", "Caminaré", "Clamaron", "Conócelo", "Reprensión", "Recitamos"));
+
     /** Known terms that are commonly misheard, beyond the built-in and dictionary ones. */
     private static final String[] EXTRA = {"Jutz Laaretz", "Herzl", "Eretz Israel", "Moray Verabotay", "Bet Hamidrash", "Kal Vajomer",
             "Gzerá Shavá", "Sheker", "Naví Sheker", "Yimaj Shemó", "Shemó", "Moshé Rabenu", "Goyim", "Jajamim", "Yeshu", "Mitzvot", "Mitzvá", "Tzadik", "Tzadikim", "Rashá", "Reshaim", "Am Israel", "Klal Israel", "Yeshivot", "Yeshivá"};
@@ -47,7 +70,7 @@ final class SoundAlike {
         String r = rules == null ? "" : rules;
         Map<Character, List<Term>> m = indexed;
         if (m != null && r.equals(indexedFor)) return m;
-        m = build(r); indexed = m; indexedFor = r; return m;
+        m = build(r); builtIn = built(r); indexed = m; indexedFor = r; return m;
     }
     /** The known term these words are (same sound), or null. */
     static String known(String words, String rules) {
@@ -62,6 +85,7 @@ final class SoundAlike {
         Set<String> all = new HashSet<>();
         for (String t : EXTRA) all.add(t);
         all.addAll(FuzzyTerms.canonicals());
+        all.removeAll(NOT_TERMS);
         all.addAll(CaptionDictionary.extraTerms());
         if (rules != null) for (String line : rules.split("\\r?\\n")) {
             int i = line.indexOf('=');
@@ -128,12 +152,12 @@ final class SoundAlike {
                 boolean joined = true;
                 for (int k = i; k < i + n - 1; k++) if (!text.substring(spans.get(k)[1], spans.get(k + 1)[0]).trim().isEmpty()) joined = false;
                 if (!joined) continue;
-                boolean foreign = false, allLong = true;
+                boolean foreign = false, allLong = true, wrong = false;
                 StringBuilder window = new StringBuilder();
                 for (int k = i; k < i + n; k++) {
                     String w = text.substring(spans.get(k)[0], spans.get(k)[1]);
                     window.append(w).append(' ');
-                    if (w.length() >= 4 && !isSpanish(w)) foreign = true;
+                    if (w.length() >= 4 && !isSpanish(w)) { foreign = true; if (!isRight(w)) wrong = true; }
                     // A short word inside the window is fine ("Mosher a Venus" → "Moshé Rabenu"); at its ends it is
                     // a neighbour being swallowed ("minián y").
                     if (w.length() < 4 && (k == i || k == i + n - 1)) allLong = false;
@@ -144,7 +168,8 @@ final class SoundAlike {
                 if (wk.length() < 5) continue;
                 List<Term> pool = terms.get(wk.charAt(0));
                 if (pool == null) continue;
-                int allowed = wk.length() >= 9 ? 2 : 1, best = allowed + 1, hitLen = 0;
+                // All its words are terms already well written: only another spelling of the same sound counts.
+                int allowed = !wrong ? 0 : wk.length() >= 9 ? 2 : 1, best = allowed + 1, hitLen = 0;
                 for (Term t : pool) {
                     // One word heard as two ("Jutz Laaretz" → "Jutslares") is fine; swallowing a short word next to the
                     // term ("minián y", "Guemara de") is not.

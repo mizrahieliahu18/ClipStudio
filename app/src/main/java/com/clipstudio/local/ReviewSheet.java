@@ -25,8 +25,8 @@ final class ReviewSheet {
     static void show(Activity a, EditorialProject project, Runnable changed) {
         JSONArray doubts = project.state.optJSONArray("doubts");
         if (doubts == null || doubts.length() == 0) {
-            String why = project.state.optString("crossChecked", "");
-            Snack.show(a, why.isEmpty() ? "Las dudas salen al comparar con los subtítulos de YouTube (clases de YouTube)."
+            String why = project.state.optString("secondEar", project.state.optString("crossChecked", ""));
+            Snack.show(a, why.isEmpty() ? "Las dudas salen al oír la clase dos veces. Esta es de antes: rehazla para tenerlas."
                     : why.equals("ok") ? "No quedan dudas por revisar." : "No se pudo comparar: " + why, null, null);
             return;
         }

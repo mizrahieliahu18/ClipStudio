@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         Diag.install(this);
-        new Thread(() -> { try { SoundAlike.load(getAssets().open("es_words.txt")); } catch (Exception ignored) { } }).start();
+        new Thread(() -> { try { SoundAlike.load(getAssets().open("es_words.txt"));SoundAlike.loadNames(BookTranslation.asset(this,"nombres_clases.txt")+"\n"+BookTranslation.asset(this,"terminos_vistos.txt")); } catch (Exception ignored) { } }).start();
         // No Samsung Pass / autofill popups on our text boxes: they are not logins.
         setTheme(R.style.ClipStudioTheme);
         super.onCreate(state);
@@ -784,7 +784,7 @@ public class MainActivity extends Activity {
     private void learnFrom(Uri uri){
         new Thread(()->{
             try{
-                SoundAlike.load(getAssets().open("es_words.txt"));
+                SoundAlike.load(getAssets().open("es_words.txt"));SoundAlike.loadNames(BookTranslation.asset(this,"nombres_clases.txt")+"\n"+BookTranslation.asset(this,"terminos_vistos.txt"));
                 LearnFromWord.loadCommon(getAssets().open("es_common.txt"));
                 String text;try(java.io.InputStream in=getContentResolver().openInputStream(uri)){text=LearnFromWord.text(in);}
                 java.util.List<String> terms=LearnFromWord.terms(text);

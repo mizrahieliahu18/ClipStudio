@@ -72,6 +72,35 @@ final class Sources {
         } catch (Exception e) { return null; }
     }
 
+    /** What a paragraph quotes of the Tanaj, with its place: {quote, the place as written, Sefaria's form}. */
+    static java.util.List<String[]> quotes(String doc) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        Matcher m = QUOTED.matcher(doc.replace('“', '"').replace('”', '"'));
+        while (m.find()) {
+            // A Pasuk has chapter and verse ([Bereshit 5, 7]); a page of Guemará is too long to compare a sentence with.
+            String ref = m.group(4) == null || m.group(3).matches(".*[abAB]") ? null : sefaria(m.group(2), m.group(3), m.group(4));
+            if (ref != null && !ref.startsWith("Pirkei")) out.add(new String[]{m.group(1).trim(), "[" + m.group(2).trim() + " " + m.group(3).trim() + ", " + m.group(4) + "]", ref});
+        }
+        return out;
+    }
+    private static final Pattern QUOTED = Pattern.compile("\"([^\"\\n]{18,500})\"[.,;]?\\s*\\[([\\p{L}' ]{3,40}?)\\s+(\\d{1,3}\\s*[abAB]?)(?:\\s*[,:]\\s*(\\d{1,3}))?(?:\\s*[-–]\\s*\\d{1,3})?\\]");
+
+    /** The Pasuk in Hebrew, without vowels or marks; null when Sefaria did not answer. */
+    static String pasuk(String ref) {
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL("https://www.sefaria.org/api/v3/texts/" + URLEncoder.encode(ref.replace(' ', '_').replace(':', '.'), "UTF-8") + "?version=hebrew").openConnection();
+            h.setConnectTimeout(8000); h.setReadTimeout(15000);
+            if (h.getResponseCode() != 200) return null;
+            java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = h.getInputStream()) { byte[] buf = new byte[8192]; for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n); }
+            return bare(new JSONObject(body.toString("UTF-8")).getJSONArray("versions").getJSONObject(0).opt("text"));
+        } catch (Exception e) { return null; }
+    }
+    static String bare(Object text) {
+        String t = text == null ? "" : String.valueOf(text).replaceAll("<[^>]*>", " ").replaceAll("&[a-z]+;", " ").replace('\u05BE', ' ').replaceAll("[\u0591-\u05C7]", "").replaceAll("[^\u05D0-\u05EA ]", " ").replaceAll("\\s+", " ").trim();
+        return t.length() < 4 ? null : t;
+    }
+
     /** Marks red (!!) the paragraphs that quote a place that does not exist; returns how many sources were wrong. */
     static int check(StringBuilder doc, java.util.List<String> wrong) {
         String[] lines = doc.toString().split("\n", -1);

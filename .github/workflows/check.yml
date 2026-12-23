@@ -45,6 +45,9 @@ jobs:
           java -cp /tmp/t com.clipstudio.local.Mp3CutChecks
           javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/Seam.java tests/SeamChecks.java
           java -cp /tmp/t com.clipstudio.local.SeamChecks
+          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/{Seam,TwoEars,ClassNames,ClassWays}.java tests/TwoEarsChecks.java tests/ClassWaysChecks.java
+          java -cp /tmp/t com.clipstudio.local.TwoEarsChecks
+          java -cp /tmp/t com.clipstudio.local.ClassWaysChecks
           javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/BookEliStyle.java tests/BookEliStyleChecks.java
           java -cp /tmp/t com.clipstudio.local.BookEliStyleChecks
       - name: Compile the app (all errors at once)

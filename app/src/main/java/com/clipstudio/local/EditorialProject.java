@@ -195,8 +195,23 @@ final class EditorialProject {
                              : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 
-    void transcribe(YouTubeEngine.Status status) throws Exception {
+    /** For clips: heard once. The Word asks for more ({@link #hear}). */
+    void transcribe(YouTubeEngine.Status status) throws Exception { hear(status, false); }
+    /** {@code twice}: a second ear goes over it, for what is going to be written and published. */
+    void hear(YouTubeEngine.Status status, boolean twice) throws Exception {
         if (!state.optBoolean("transcribed")) listen(status);
+        boolean es = language().equals("es") && !state.optString("method").equals("captions");
+        // Up to 1.9.71 the corrector by sound changed terms that were right ("Bet Hamikdash" into "Bet Hamidrash"). What Gemini
+        // wrote is still kept in its parts: the class is taken from there again, before the second ear goes over it.
+        if (twice && state.optBoolean("transcribed") && es && !state.has("secondEar") && !corrected() && "gemini".equals(state.optString("transcriber")) && !state.optBoolean("patched") && state.optJSONObject("parts") != null && state.optDouble("duration", 0) > 0) {
+            JSONArray again = new JSONArray(); double duration = state.optDouble("duration"); write(sewn(state.getJSONObject("parts"), GeminiWriter.parts(duration)), again, duration);
+            if (again.length() > 0) { state.put("blocks", again); state.remove("crossChecked"); state.remove("doubts"); save(); }
+        }
+        if (twice && state.optBoolean("transcribed") && es && !state.has("secondEar") && !corrected()) {
+            try { secondEar(status); }
+            catch (java.util.concurrent.CancellationException | InterruptedIOException e) { throw e; }
+            catch (Exception e) { state.put("secondEar", "no: " + e.getMessage()); Diag.note("Segundo oído: " + e.getMessage()); save(); }
+        }
         // A class from YouTube gets a second ear (also classes heard before this existed, on their next redo): YouTube's own subtitles, compared line by line.
         if (state.optBoolean("transcribed") && state.optBoolean("youtube") && !state.optString("method").equals("captions")
                 && language().equals("es") && !state.has("crossChecked")) {
@@ -208,7 +223,7 @@ final class EditorialProject {
 
     /** Compares the transcript with YouTube's subtitles: sure fixes go in, the rest are kept as doubts to review. */
     private void crossCheck(YouTubeEngine.Status status) throws Exception {
-        try { SoundAlike.load(context.getAssets().open("es_words.txt")); } catch (Exception ignored) { }
+        try { SoundAlike.load(context.getAssets().open("es_words.txt")); SoundAlike.loadNames(BookTranslation.asset(context, "nombres_clases.txt") + "\n" + BookTranslation.asset(context, "terminos_vistos.txt")); } catch (Exception ignored) { }
         List<YouTubeEngine.Suggestion> cues = YouTubeEngine.editorialCaptions(context, key, status);
         if (cues.isEmpty()) { state.put("crossChecked", "sin subtítulos"); save(); return; }
         status.set("Comparando con los subtítulos de YouTube…");
@@ -234,7 +249,14 @@ final class EditorialProject {
             }
             block.put("raw", raw.toString().trim());
         }
-        state.put("doubts", doubts);
+        // Those the second and third hearing left open stay; the same moment is not asked twice.
+        JSONArray open = state.optJSONArray("doubts");
+        if (open != null) for (int i = 0; i < doubts.length(); i++) {
+            JSONObject d = doubts.getJSONObject(i); boolean there = false;
+            for (int k = 0; k < open.length(); k++) if (Math.abs(open.getJSONObject(k).optDouble("t") - d.optDouble("t")) < .01 && open.getJSONObject(k).optString("ours").contains(d.optString("ours"))) there = true;
+            if (!there) open.put(d);
+        }
+        state.put("doubts", open == null ? doubts : open);
         state.put("crossChecked", "ok");
         state.put("crossFixed", fixed);
         save();
@@ -271,7 +293,7 @@ final class EditorialProject {
                     double x0 = next, x1 = pause(uri, x0, y); next = x1;
                     for (Captions.Cue cue : Captions.parse(WhisperEngine.transcribe(context, uri, x0, x1, model, language(), s -> { }), x1 - x0)) more.add(new GeminiWriter.Line(x0 + cue.start, cue.text));
                 }
-                if (Seam.believable(more, y - x)) lines = Seam.patch(lines, more, from, to, 5, GeminiWriter.Line::new);
+                if (Seam.believable(more, y - x)) { lines = Seam.patch(lines, more, from, to, 5, GeminiWriter.Line::new); state.put("patched", true); } // not in the parts
             } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; } catch (Exception e) { Diag.log("El teléfono no pudo oír un hueco", e); }
             boolean open = false;
             for (double[] g : Seam.holes(lines, 0, duration)) if (Math.min(g[1], to) - Math.max(g[0], from) > 15) open = true;
@@ -280,6 +302,23 @@ final class EditorialProject {
         }
         state.put("unheard", left);
         return lines;
+    }
+    /** The lines as the class's blocks, in his spelling. */
+    private void write(java.util.List<GeminiWriter.Line> lines, JSONArray blocks, double duration) throws JSONException {
+        double a0 = -1, last = 0;
+        StringBuilder text = new StringBuilder();
+        JSONArray timed = new JSONArray();
+        for (int i = 0; i < lines.size(); i++) {
+            GeminiWriter.Line l = lines.get(i);
+            double end = i + 1 < lines.size() ? Math.max(l.start + 0.5, lines.get(i + 1).start) : Math.min(duration, l.start + 6);
+            String clean = CaptionDictionary.applyText(l.text, state.optString("dictionary"), language());
+            if (a0 < 0) a0 = l.start;
+            if (l.start - a0 >= 90 || text.length() > 2000) { appendBlock(blocks, a0, last, text.toString(), timed); timed = new JSONArray(); text.setLength(0); a0 = l.start; }
+            text.append("[").append(time(l.start)).append("] ").append(clean).append('\n');
+            timed.put(timedCue(l.start, end, clean));
+            last = end;
+        }
+        if (text.length() > 0) appendBlock(blocks, a0, last, text.toString(), timed);
     }
     /** Seconds with a voice that nobody could write: kept to be told with the Word. */
     private void unheard(double from, double to) throws JSONException {
@@ -307,6 +346,137 @@ final class EditorialProject {
             }
         }
         return out;
+    }
+
+    /** The names this class is likely to have, in his spelling. {@code heard}: what is already written of it, or "". */
+    private java.util.List<String> names(String heard, int max) {
+        java.util.List<String> own = new java.util.ArrayList<>(), out = new java.util.ArrayList<>(); String rules = state.optString("dictionary");
+        for (String line : rules.split("\\r?\\n")) { int i = line.indexOf('='); if (i > 0 && !line.substring(i + 1).trim().isEmpty()) own.add(line.substring(i + 1).trim()); }
+        String who = state.optString("author").trim(); if (!who.isEmpty()) own.add(0, who);
+        for (String n : ClassNames.pick(BookTranslation.asset(context, "nombres_clases.txt"), state.optString("title"), heard, own, max)) { String x = CaptionDictionary.applyText(n, rules, "es"); if (!out.contains(x)) out.add(x); }
+        return out;
+    }
+    /** Where the audio of this class is (downloaded again from YouTube if it was cleaned up). */
+    private Uri audio(YouTubeEngine.Status status) throws Exception {
+        if (state.optBoolean("youtube")) return Uri.fromFile(YouTubeEngine.editorialAudio(context, key, folder, status));
+        File saved = new File(folder, "local.media");
+        return saved.isFile() ? Uri.fromFile(saved) : Uri.parse(key);
+    }
+
+    /**
+     * The whole class is heard again by another model, and only where the two disagree in something that matters a third
+     * hearing decides, with those seconds alone. What it can't tell either is kept for "Revisar dudas". Podcasts are poor
+     * recordings: one ear alone writes a wrong word as sure as a right one.
+     */
+    private void secondEar(YouTubeEngine.Status status) throws Exception {
+        String key = GeminiWriter.key(context); double duration = state.optDouble("duration", 0);
+        if (key.isEmpty() || "phone".equals(state.optString("writerChoice")) || !GeminiWriter.online(context) || duration <= 0) return;
+        JSONArray blocks = state.getJSONArray("blocks"); StringBuilder all = new StringBuilder();
+        for (int i = 0; i < blocks.length(); i++) { if (blocks.getJSONObject(i).optJSONArray("timed") == null) return; all.append(STAMP.matcher(blocks.getJSONObject(i).optString("raw")).replaceAll("")).append(' '); } // null: a class of an older version
+        if (all.toString().trim().isEmpty()) return;
+        Uri uri = audio(status); int count = GeminiWriter.parts(duration); java.util.List<String> names = names(all.toString(), 100);
+        JSONObject saved = state.optJSONObject("ear2"); if (saved == null) state.put("ear2", saved = new JSONObject()); final JSONObject heard = saved;
+        File dir = new File(context.getCacheDir(), "second-ear"); dir.mkdirs();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3); int bad = 0; String why = "";
+        try {
+            java.util.concurrent.ExecutorCompletionService<Integer> done = new java.util.concurrent.ExecutorCompletionService<>(pool); int todo = 0;
+            for (int p0 = 0; p0 < count; p0++) {
+                if (heard.has(String.valueOf(p0))) continue;
+                final int p = p0; todo++;
+                done.submit(() -> {
+                    File f = new File(dir, "part" + p);
+                    try {
+                        String type = AudioCut.cut(context, uri, Math.max(0, GeminiWriter.partStart(p) - 5), Math.min(duration, GeminiWriter.partEnd(p, duration) + 5), f);
+                        if (type == null) throw new IOException("no se pudo cortar el audio");
+                        String t = GeminiWriter.hearAgain(key, f, type, names, language());
+                        synchronized (EditorialProject.this) { heard.put(String.valueOf(p), t); save(); }
+                    } finally { f.delete(); }
+                    return p;
+                });
+            }
+            for (int n = 0; n < todo; ) {
+                status.set("Escuchando la clase otra vez para comparar · " + (count - todo + n) + " de " + count + " partes (99%)");
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
+                java.util.concurrent.Future<Integer> f; try { f = done.poll(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { throw new InterruptedIOException("Transcripción pausada."); }
+                if (f == null) continue;
+                n++; try { f.get(); } catch (java.util.concurrent.ExecutionException e) { bad++; why = String.valueOf(e.getCause() == null ? e : e.getCause().getMessage()); if (bad >= 4 && heard.length() == 0) break; }
+            }
+        } finally { pool.shutdownNow(); }
+        if (heard.length() == 0) throw new IOException(why.isEmpty() ? "no respondió" : why);
+        File piece = new File(dir, "trozo");
+        settle(heard, count, duration, status, some -> {
+            java.util.List<TwoEars.Spot> asked = new java.util.ArrayList<>(); java.util.List<byte[]> clips = new java.util.ArrayList<>(); String type = null;
+            for (TwoEars.Spot s : some) {
+                // The minutes are not exact: some seconds more on each side.
+                String t = AudioCut.cut(context, uri, Math.max(0, s.from - 7), Math.min(duration, Math.min(s.to, s.from + 20) + 7), piece);
+                if (t != null) { type = t; asked.add(s); clips.add(java.nio.file.Files.readAllBytes(piece.toPath())); }
+            }
+            piece.delete(); String[] out = new String[some.size()]; if (asked.isEmpty()) return out;
+            String[] said = GeminiWriter.hearSpots(key, clips, type, asked, names, language());
+            for (int k = 0; k < said.length; k++) out[some.indexOf(asked.get(k))] = said[k] != null && k % 2 == 1 && said[k].matches("(?i)[AB]([^\\p{L}\\s].*)?") ? Character.toUpperCase(said[k].charAt(0)) == 'A' ? "B" : "A" : said[k];
+            return out;
+        });
+        state.put("secondEar", "ok"); state.remove("ear2"); if (bad > 0) Diag.note("Segundo oído: " + bad + " de " + count + " partes sin oír (" + why + ")");
+        save();
+    }
+    /** He already settled doubts of this class by ear: nobody goes over what he heard. */
+    private boolean corrected() { JSONArray d = state.optJSONArray("doubts"); for (int i = 0; d != null && i < d.length(); i++) if (d.optJSONObject(i) != null && d.optJSONObject(i).optBoolean("done")) return true; return false; }
+    /** Hears each spot again: "A" ours, "B" the other ear's, "= words", "?" or null. */
+    interface Third { String[] hear(java.util.List<TwoEars.Spot> spots) throws Exception; }
+    /** Compares the class with what the second ear heard ({@code heard}: part number to text), and puts in what the third one settles. */
+    void settle(JSONObject heard, int count, double duration, YouTubeEngine.Status status, Third third) throws Exception {
+        JSONArray blocks = state.getJSONArray("blocks"); java.util.List<GeminiWriter.Line> lines = new java.util.ArrayList<>(); java.util.List<int[]> place = new java.util.ArrayList<>();
+        for (int i = 0; i < blocks.length(); i++) {
+            JSONArray timed = blocks.getJSONObject(i).getJSONArray("timed");
+            for (int k = 0; k < timed.length(); k++) { String t = timed.getJSONObject(k).optString("text"); if (t.trim().isEmpty()) continue; lines.add(new GeminiWriter.Line(timed.getJSONObject(k).optDouble("a"), t)); place.add(new int[]{i, k}); }
+        }
+        // Where they disagree, part by part.
+        java.util.List<java.util.List<TwoEars.Word>> words = new java.util.ArrayList<>(); java.util.List<java.util.List<TwoEars.Spot>> spots = new java.util.ArrayList<>(); java.util.List<int[]> span = new java.util.ArrayList<>(); java.util.List<TwoEars.Spot> ask = new java.util.ArrayList<>(); int lost = 0;
+        for (int p = 0; p < count; p++) {
+            if (!heard.has(String.valueOf(p))) continue;
+            int from = 0, to; double a = GeminiWriter.partStart(p), b = GeminiWriter.partEnd(p, duration);
+            while (from < lines.size() && lines.get(from).start < a) from++; to = from; while (to < lines.size() && (lines.get(to).start < b || p == count - 1)) to++;
+            if (to == from) continue;
+            java.util.List<TwoEars.Word> w = TwoEars.words(lines.subList(from, to), to < lines.size() ? lines.get(to).start : duration);
+            java.util.List<TwoEars.Spot> s = TwoEars.differ(w, heard.getString(String.valueOf(p)));
+            if (s == null) { lost++; continue; }
+            words.add(w); spots.add(s); span.add(new int[]{from, to}); ask.addAll(s);
+        }
+        // Names and numbers first: that is where a mistake hurts. The rest, as far as the free allowance reasonably goes.
+        java.util.List<TwoEars.Spot> first = new java.util.ArrayList<>(ask); first.sort((x, y) -> Boolean.compare(y.name, x.name)); if (first.size() > 60) first = new java.util.ArrayList<>(first.subList(0, 60));
+        first.sort((x, y) -> Double.compare(x.from, y.from));
+        java.util.Set<TwoEars.Spot> settled = new java.util.HashSet<>(); int changed = 0;
+        for (int at = 0; at < first.size(); at += 10) {
+            status.set("Oyendo de nuevo " + first.size() + " lugares donde los dos oídos no coinciden · van " + at + " (99%)");
+            java.util.List<TwoEars.Spot> some = first.subList(at, Math.min(first.size(), at + 10));
+            try {
+                String[] said = third.hear(some);
+                for (int k = 0; k < said.length; k++) if (said[k] != null && TwoEars.settle(some.get(k), said[k], false)) { settled.add(some.get(k)); if (some.get(k).now != null) changed++; }
+            } catch (InterruptedIOException e) { throw e; } catch (InterruptedException e) { throw new InterruptedIOException("Transcripción pausada."); }
+            catch (Exception e) { Diag.note("Tercera escucha: " + e.getMessage()); if (String.valueOf(e.getMessage()).startsWith(GeminiWriter.DAILY)) break; }
+        }
+        // What was settled goes into the class; what was not, into the doubts (only names, numbers and whole phrases).
+        JSONArray doubts = new JSONArray(); String rules = state.optString("dictionary"); java.util.Set<Integer> touched = new java.util.TreeSet<>();
+        for (int g = 0; g < spots.size(); g++) {
+            int from = span.get(g)[0], to = span.get(g)[1]; java.util.List<TwoEars.Word> w = words.get(g); String[] now = TwoEars.apply(w, spots.get(g), to - from);
+            for (int k = 0; k < now.length; k++) {
+                if (now[k].equals(String.join(" ", lines.get(from + k).text.trim().split("\\s+")))) continue;
+                int[] x = place.get(from + k); blocks.getJSONObject(x[0]).getJSONArray("timed").getJSONObject(x[1]).put("text", now[k].isEmpty() ? "" : CaptionDictionary.applyText(now[k], rules, language())); touched.add(x[0]);
+            }
+            for (TwoEars.Spot s : spots.get(g)) {
+                if (settled.contains(s) || !s.name && s.i2 > s.i) continue;
+                // The review screen looks for our words in one line: a phrase we don't have hangs from the word before it.
+                int line = w.get(s.i2 > s.i ? s.i : Math.max(0, s.i - 1)).line; StringBuilder ours = new StringBuilder();
+                if (s.i2 > s.i) { for (int k = s.i; k < s.i2 && w.get(k).line == line; k++) ours.append(ours.length() > 0 ? " " : "").append(w.get(k).text); } else if (s.i > 0) ours.append(w.get(s.i - 1).text);
+                String mine = ours.toString().replaceAll("[,;:.]+$", ""), theirs = s.i2 > s.i ? s.theirs : mine + " " + s.theirs; int[] x = place.get(from + line);
+                if (!mine.isEmpty() && blocks.getJSONObject(x[0]).getJSONArray("timed").getJSONObject(x[1]).optString("text").contains(mine))
+                    doubts.put(new JSONObject().put("t", lines.get(from + line).start).put("ours", mine).put("theirs", theirs).put("block", x[0]));
+            }
+        }
+        // A line whose words all went to the one before it is gone.
+        for (int i : touched) { JSONArray timed = blocks.getJSONObject(i).getJSONArray("timed"); for (int k = timed.length() - 1; k >= 0; k--) if (timed.getJSONObject(k).optString("text").trim().isEmpty()) timed.remove(k); StringBuilder raw = new StringBuilder(); for (int k = 0; k < timed.length(); k++) raw.append("[").append(time(timed.getJSONObject(k).optDouble("a"))).append("] ").append(timed.getJSONObject(k).optString("text")).append('\n'); blocks.getJSONObject(i).put("raw", raw.toString().trim()); }
+        state.put("doubts", doubts);
+        Diag.note("Segundo oído: " + heard.length() + " de " + count + " partes" + (lost > 0 ? " (" + lost + " no servían)" : "") + "; " + ask.size() + " diferencias, " + first.size() + " vueltas a oír, " + settled.size() + " resueltas, " + changed + " corregidas, " + doubts.length() + " dudas");
     }
 
     private void listen(YouTubeEngine.Status status) throws Exception {
@@ -337,13 +507,7 @@ final class EditorialProject {
             save();
             return;
         }
-        Uri uri;
-        if (state.optBoolean("youtube")) {
-            uri=Uri.fromFile(YouTubeEngine.editorialAudio(context,key,folder,status));
-        } else {
-            File saved=new File(folder,"local.media");
-            uri=saved.isFile()?Uri.fromFile(saved):Uri.parse(key);
-        }
+        Uri uri = audio(status);
         double measured;
         try (MediaMetadataRetriever meta = new MediaMetadataRetriever()) {
             meta.setDataSource(context, uri);
@@ -373,6 +537,8 @@ final class EditorialProject {
                 && !ear.getBoolean("phoneOnce", false)) {
             state.put("phoneHeard", blocks); blocks = new JSONArray(); state.put("blocks", blocks); state.remove("geminiFailed"); save();
         }
+        // What it is told to expect: the names of this class's subject, instead of the same list for every class.
+        final String expected = language().equals("es") ? String.join(", ", names("", 150)) : glossary();
         org.json.JSONObject saved = state.optJSONObject("parts");
         if (blocks.length() == 0 && (geminiOk || saved != null)) {
             if (saved == null) { saved = new org.json.JSONObject(); state.put("parts", saved); }
@@ -383,7 +549,7 @@ final class EditorialProject {
             boolean cuttable = !have.isEmpty();
             if (geminiOk) {
                 try {
-                    missing = GeminiWriter.listenParts(context, geminiKey, uri, duration, glossary(), language(), status, have, new GeminiWriter.PartSink() {
+                    missing = GeminiWriter.listenParts(context, geminiKey, uri, duration, expected, language(), status, have, new GeminiWriter.PartSink() {
                         @Override public void done(int p, java.util.List<GeminiWriter.Line> lines) throws Exception {
                             org.json.JSONArray arr = new org.json.JSONArray();
                             for (GeminiWriter.Line l : lines) arr.put(new org.json.JSONArray().put(l.start).put(l.text));
@@ -443,20 +609,7 @@ final class EditorialProject {
                 }
                 // Everything heard: the parts become the class's blocks (the parts stay as the original copy).
                 java.util.List<GeminiWriter.Line> lines = otherEar(uri, sewn(parts, count), duration, status);
-                double a0 = -1, last = 0;
-                StringBuilder text = new StringBuilder();
-                JSONArray timed = new JSONArray();
-                for (int i = 0; i < lines.size(); i++) {
-                    GeminiWriter.Line l = lines.get(i);
-                    double end = i + 1 < lines.size() ? Math.max(l.start + 0.5, lines.get(i + 1).start) : Math.min(duration, l.start + 6);
-                    String clean = CaptionDictionary.applyText(l.text, state.optString("dictionary"), language());
-                    if (a0 < 0) a0 = l.start;
-                    if (l.start - a0 >= 90 || text.length() > 2000) { appendBlock(blocks, a0, last, text.toString(), timed); timed = new JSONArray(); text.setLength(0); a0 = l.start; }
-                    text.append("[").append(time(l.start)).append("] ").append(clean).append('\n');
-                    timed.put(timedCue(l.start, end, clean));
-                    last = end;
-                }
-                if (text.length() > 0) appendBlock(blocks, a0, last, text.toString(), timed);
+                write(lines, blocks, duration);
                 if (blocks.length() > 0) {
                     state.put("transcriber", missing.isEmpty() ? "gemini" : "gemini+whisper");
                     state.put("transcribed", true);
@@ -470,7 +623,7 @@ final class EditorialProject {
         boolean phone = ear.getBoolean("phoneOnce", false);
         if (blocks.length() == 0 && geminiOk && state.optJSONObject("parts") == null && !phone) {
             try {
-                java.util.List<GeminiWriter.Line> lines = GeminiWriter.transcribe(context, geminiKey, uri, duration, glossary(), language(), status);
+                java.util.List<GeminiWriter.Line> lines = GeminiWriter.transcribe(context, geminiKey, uri, duration, expected, language(), status);
                 double a0 = -1, last = 0;
                 StringBuilder text = new StringBuilder();
                 JSONArray timed = new JSONArray();
@@ -910,7 +1063,7 @@ final class EditorialProject {
             }
             if (cur.length() > 0) parts.add(cur.toString());
             if (parts.isEmpty()) throw new IOException("La transcripción está vacía.");
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(("sections-v1\n" + source + "\n" + style + "\n" + title + "\n" + dictionary).getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(("sections-v2\n" + source + "\n" + style + "\n" + title + "\n" + dictionary).getBytes(StandardCharsets.UTF_8));
             StringBuilder fingerprint = new StringBuilder();
             for (byte b : digest) fingerprint.append(String.format(Locale.ROOT, "%02x", b & 255));
             JSONObject work = state.optJSONObject("editorialWork");
@@ -920,12 +1073,14 @@ final class EditorialProject {
             }
             JSONArray done = work.optJSONArray("sections");
             if (done == null) { done = new JSONArray(); work.put("sections", done); }
+            final String[] ideas = done.length() < parts.size() ? ideas(key, work, parts, title, dictionary, status) : null;
+            final String speech = BookTranslation.asset(context, "del_habla.txt");
             for (int i = done.length(); i < parts.size(); i++) {
                 final int n = i;
                 final String before = i == 0 ? "" : lastParagraph(done.getString(i - 1));
                 String piece = EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, "Redactando sección " + (i + 1) + " de " + parts.size(),
                         Math.round(parts.get(i).length() * .8f),
-                        () -> GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n, parts.get(n)), title, n, parts.size(), before)))));
+                        () -> GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n, parts.get(n)), title, n, parts.size(), before, ideas == null ? "" : ClassWays.forSection(ideas, n, ClassWays.examples(speech, ideas[n], n, 3)))))));
                 // Old habit of the model: & + = in front of titles, subtitles and pesukim. A subtitle stays a subtitle
                 // (##), and the signs go.
                 piece = piece.replaceAll("(?m)^[&=]\\s*", "## ").replaceAll("(?m)^\\+\\s*", "").replaceAll("(?m)^## ## ", "## ").replaceAll("(?m)^# ", "## ");
@@ -943,7 +1098,8 @@ final class EditorialProject {
             for (int i = 0; i < parts.size(); i++) {
                 status.set("Revisando que no haya nada inventado · sección " + (i + 1) + " de " + parts.size());
                 java.util.List<String> bad = null;
-                try { bad = judge.invented(parts.get(i), done.getString(i)); }
+                // With what was said just before and after: an idea may be written where it is better explained.
+                try { bad = judge.invented((i > 0 ? parts.get(i - 1) + "\n" : "") + parts.get(i) + (i + 1 < parts.size() ? "\n" + parts.get(i + 1) : ""), done.getString(i)); }
                 catch (InterruptedIOException e) { throw e; } catch (Exception e) { Diag.note("Revisión de la sección " + (i + 1) + ": " + e.getMessage()); }
                 if (bad == null) { unread++; bad = new java.util.ArrayList<>(); }
                 for (String b : bad) invented.put(b);
@@ -964,10 +1120,10 @@ final class EditorialProject {
             try { Sources.check(doc, wrongSources); } catch (Exception ignored) { }
             JSONArray missing = work.optJSONArray("missing"); if (missing == null) missing = new JSONArray(); unread = Math.max(unread, work.optInt("unread"));
             Diag.note("Word revisado contra la clase: " + parts.size() + " secciones, " + unread + " sin revisar, " + flagged + " párrafos en rojo, " + missing.length() + " ideas que pueden faltar, " + work.optInt("unpolished") + " sin pulir.");
-            JSONArray unheard = state.optJSONArray("unheard");
+            JSONArray unheard = state.optJSONArray("unheard"), quotes = wrongQuotes(key, doc.toString(), status);
             state.put("reviewWord", new JSONObject().put("complete", unread == 0).put("verified", unread == 0 && missing.length() == 0 && flagged == 0 && wrongSources.isEmpty() && (unheard == null || unheard.length() == 0))
                     .put("unread", unread).put("unpolished", work.optInt("unpolished")).put("unheard", unheard)
-                    .put("wrongSources", new JSONArray(wrongSources))
+                    .put("wrongSources", new JSONArray(wrongSources)).put("quotes", quotes)
                     .put("sections", parts.size()).put("paragraphs", paragraphs).put("flagged", flagged)
                     .put("missing", missing).put("invented", invented));
             return doc.toString().replaceAll("\n{3,}", "\n\n").trim();
@@ -978,6 +1134,49 @@ final class EditorialProject {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
             throw new EditorialProtocol.IncompleteException(String.valueOf(ex.getMessage()));
         }
+    }
+    /**
+     * The Rab quotes by heart, and a poor recording does the rest: each Pasuk quoted with its place is compared with the
+     * Hebrew of Sefaria. One that says something else is told, never changed.
+     */
+    private JSONArray wrongQuotes(String key, String doc, YouTubeEngine.Status status) throws Exception {
+        JSONArray out = new JSONArray(); Judge judge = new Judge((text, q) -> GeminiWriter.decide(key, text, q, "he"), null); int n = 0;
+        try {
+            for (String[] q : Sources.quotes(doc)) {
+                if (n++ >= 40) break;
+                status.set("Comparando los Pesukim citados con Sefaria · " + n);
+                String he = Sources.pasuk(q[2]);
+                if (he != null && !judge.quotes(he, q[0])) out.put(new JSONObject().put("quote", q[0]).put("place", q[1]).put("pasuk", he));
+            }
+        } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; } catch (Exception e) { Diag.note("Pesukim: " + e.getMessage()); }
+        if (n > 0) Diag.note("Pesukim comparados: " + n + ", no coinciden " + out.length());
+        return out;
+    }
+    /**
+     * The first of the two steps ({@link ClassWays}): what the whole class teaches, idea by idea, before writing a line. The
+     * judge looks for what the list left out. Null when Gemini didn't give a list that can be used: then each section is
+     * written straight from what was said, as before.
+     */
+    private String[] ideas(String key, JSONObject work, java.util.List<String> parts, String title, String names, YouTubeEngine.Status status) throws Exception {
+        JSONArray kept = work.optJSONArray("ideas");
+        if (kept != null) { if (kept.length() != parts.size()) return null; String[] out = new String[kept.length()]; for (int i = 0; i < out.length; i++) out[i] = kept.getString(i); return out; }
+        int all = 0; for (String p : parts) all += p.length();
+        String[] out = null;
+        try { out = ClassWays.parts(ticking(status, "Redactando · paso 1 de " + (parts.size() + 2) + ", entendiendo toda la clase", Math.max(2000, all / 2), () -> GeminiWriter.ideas(key, ClassWays.outline(parts, title, names))), parts.size()); }
+        catch (EditorialProtocol.IncompleteException e) { Diag.note("Ideas de la clase: " + e.getMessage()); }
+        if (out == null) { Diag.note("Ideas de la clase: sin lista útil; se escribe directo."); work.put("ideas", new JSONArray()); save(); return null; }
+        Judge judge = said(key); int lost = 0, unread = 0; String whole = String.join("\n", out);
+        for (int i = 0; i < out.length; i++) {
+            status.set("Redactando · paso 2 de " + (parts.size() + 2) + ", viendo que no falte ninguna idea"); java.util.List<Judge.Lost> l = null;
+            try { l = judge.missed(parts.get(i), whole); } catch (InterruptedIOException e) { throw e; } catch (Exception e) { Diag.note("Ideas de la clase: " + e.getMessage()); }
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+            if (l == null) { unread++; continue; } if (l.isEmpty()) continue;
+            StringBuilder b = new StringBuilder(out[i]).append("\nTAMBIÉN SE DIJO AQUÍ (va donde corresponda):"); for (int k = 0; k < Math.min(20, l.size()); k++) b.append("\n- «").append(l.get(k).idea).append("»");
+            lost += Math.min(20, l.size()); out[i] = b.toString();
+        }
+        Diag.note("Ideas de la clase: " + whole.split("\n").length + " líneas en " + out.length + " partes; el juez agregó " + lost + (unread > 0 ? ", " + unread + " partes sin revisar" : ""));
+        work.put("ideas", new JSONArray(java.util.Arrays.asList(out))); save();
+        return out;
     }
     /** Who reads what was written against what was said in the class. */
     private Judge said(String key) { return new Judge((text, q) -> GeminiWriter.decide(key, text, q, "voz"), null, true); }
@@ -993,6 +1192,15 @@ final class EditorialProject {
         catch (Exception e) { Diag.note("Revisión del folleto: " + e.getMessage()); }
     }
     /** What was taught in each of these stretches and is not in its section; a stretch nobody could read counts as unread. */
+    /** Each section with the ones beside it: what was said here may be written there, joined to its question, and it is not missing. */
+    private static String[] beside(JSONArray done, int from, String[] some) {
+        String[] out = new String[some.length];
+        for (int k = 0; k < out.length; k++) {
+            String before = k > 0 ? some[k - 1] : from > 0 ? done.optString(from - 1) : "", after = k + 1 < some.length ? some[k + 1] : done.optString(from + k + 1);
+            out[k] = (before + "\n\n" + some[k] + "\n\n" + after).trim();
+        }
+        return out;
+    }
     private java.util.Map<Integer, java.util.List<Judge.Lost>> missed(Judge judge, String[] stretches, String[] sections, int[] unread) throws Exception {
         java.util.Map<Integer, java.util.List<Judge.Lost>> out = new java.util.TreeMap<>();
         for (int k = 0; k < sections.length; k++) {
@@ -1018,7 +1226,7 @@ final class EditorialProject {
             String[] some = new String[to - from], heard = new String[to - from]; for (int k = 0; k < some.length; k++) { some[k] = done.getString(from + k); heard[k] = from + k < parts.size() ? parts.get(from + k) : ""; }
             String where = "· sección " + (from + 1) + (to - from > 1 ? " a " + to : "") + " de " + done.length(); int[] unread = {0};
             status.set("Buscando si falta algo de lo que se dijo " + where);
-            java.util.Map<Integer, java.util.List<Judge.Lost>> lost = missed(judge, heard, some, unread);
+            java.util.Map<Integer, java.util.List<Judge.Lost>> lost = missed(judge, heard, beside(done, from, some), unread);
             for (int go = 0; ; go++) {
                 String[] now = some.clone();
                 try {
@@ -1036,7 +1244,7 @@ final class EditorialProject {
             }
             // Only what was missing before counts: a second reading does not bring new complaints.
             if (!lost.isEmpty()) {
-                int[] ignored = {0}; java.util.Map<Integer, java.util.List<Judge.Lost>> still = missed(judge, heard, some, ignored);
+                int[] ignored = {0}; java.util.Map<Integer, java.util.List<Judge.Lost>> still = missed(judge, heard, beside(done, from, some), ignored);
                 for (java.util.Map.Entry<Integer, java.util.List<Judge.Lost>> e : lost.entrySet()) for (Judge.Lost x : e.getValue()) {
                     boolean there = true; if (still.containsKey(e.getKey())) for (Judge.Lost y : still.get(e.getKey())) if (y.idea.equals(x.idea)) { there = false; break; }
                     if (there) continue;

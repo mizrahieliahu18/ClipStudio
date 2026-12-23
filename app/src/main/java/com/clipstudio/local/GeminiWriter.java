@@ -369,12 +369,15 @@ final class GeminiWriter {
         return generate(key, prompt);
     }
 
+    /** What the whole class teaches, idea by idea ({@link ClassWays}). */
+    static String ideas(String key, String prompt) throws Exception { return EditorialProtocol.checked(good(key, prompt), FINISH.get()); }
+
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
-    static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before) throws Exception {
+    static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before, String ideas) throws Exception {
         String prompt = EditorialProtocol.RULES
                 + "\nPrimero entiende el fragmento: qué se pregunta, qué se responde, con qué se prueba y a dónde lleva. Luego escríbelo como se dice en un libro, nunca con el orden ni las vueltas de quien habla: que cada idea lleve a la siguiente, que la pregunta se prepare y la respuesta se explique.\n"
                 + AuthorVoice.EXAMPLE
-                + "\nESTA ES LA SECCIÓN " + (index + 1) + " DE " + total + " DE LA CLASE. Redacta SOLO lo que dice este fragmento, completo y en su orden. "
+                + "\nESTA ES LA SECCIÓN " + (index + 1) + " DE " + total + " DE LA CLASE. Redacta SOLO lo que dice este fragmento, completo" + (ideas.isEmpty() ? " y en su orden. " : ". ")
                 + "No agregues nada que no esté en él: ni historias, ni personas, ni fuentes, ni conclusiones de otras partes. "
                 + (index == 0 ? "" : "No pongas introducción: continúa el capítulo. ")
                 + (index + 1 == total ? "" : "No cierres el capítulo ni pongas conclusión: sigue otra sección. ")
@@ -382,6 +385,7 @@ final class GeminiWriter {
                 + "\nPreferencias de estilo, subordinadas al protocolo (no son fuente de hechos): " + (style == null ? "" : style)
                 + "\nTítulo de la clase: " + (title == null ? "" : title)
                 + (before == null || before.isEmpty() ? "" : "\nÚltimo párrafo ya redactado (solo para continuar con naturalidad; no lo repitas):\n" + before)
+                + (ideas.isEmpty() ? "" : "\n" + ideas)
                 + "\n\nFRAGMENTO DE LA TRANSCRIPCIÓN:\n" + stretch;
         return EditorialProtocol.checked(good(key, prompt), FINISH.get());
     }
@@ -815,6 +819,120 @@ final class GeminiWriter {
             if (attempt >= 1) return null; // still in a loop: the phone hears this part instead
         }
         return null;
+    }
+
+    // ---------- a second ear, and a third for where the two disagree ----------
+    /** Google's model made only to transcribe; if it can't be reached, the small Gemini. Neither is the first ear. */
+    private static final String EAR = "gemini-3.5-transcribe";
+    private static final String[] EAR_RESERVE = {"gemini-3.5-flash-lite", "gemini-3.1-flash-lite"};
+    /** How the ear takes the audio: 0 inside the request, 1 uploaded, 2 uploaded (the other form); 3 it can't. The first that works is kept. */
+    private static volatile int earForm;
+    /** What the second ear hears in this piece of a class: only the words, without times. */
+    static String hearAgain(String key, File f, String mime, java.util.List<String> names, String language) throws Exception {
+        byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
+        String b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), type = mime.equals("audio/mp4") ? "audio/m4a" : mime;
+        String[] uploaded = null;
+        try {
+            for (int busy = 0; earForm < 3; ) {
+                int form = earForm; JSONObject audio;
+                if (form == 0) audio = new JSONObject().put("type", "audio").put("data", b64).put("mime_type", type);
+                else { if (uploaded == null) uploaded = upload(key, bytes, type); audio = form == 1 ? new JSONObject().put("type", "file").put("file_uri", uploaded[1]) : new JSONObject().put("type", "audio").put("uri", uploaded[1]).put("mime_type", type); }
+                JSONObject config = new JSONObject().put("custom_vocabulary", new JSONArray(names)).put("language_codes", new JSONArray().put("es".equals(language) ? "es-419" : language));
+                JSONObject body = new JSONObject().put("model", "models/" + EAR).put("input", new JSONArray().put(audio)).put("store", false)
+                        .put("generation_config", new JSONObject().put("transcription_config", config));
+                HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/interactions").openConnection();
+                h.setRequestMethod("POST"); h.setDoOutput(true); h.setConnectTimeout(20000); h.setReadTimeout(300000);
+                h.setRequestProperty("Content-Type", "application/json; charset=UTF-8"); h.setRequestProperty("x-goog-api-key", key);
+                int code; String said;
+                OPEN.add(h);
+                try {
+                    try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+                    code = h.getResponseCode(); InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream(); ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                    if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
+                    said = buf.toString("UTF-8");
+                } finally { OPEN.remove(h); }
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Transcripción pausada.");
+                if ((code >= 500 || code == 429 && !said.contains("PerDay")) && busy < 3) { Thread.sleep(20000L * ++busy); continue; }
+                if (code < 400) { String t = spoken(new JSONObject(said)); if (!t.isEmpty()) return t; Diag.note("Segundo oído " + EAR + ": no escribió nada"); break; }
+                String why = "respondió " + code + " " + (said.length() > 200 ? said.substring(0, 200) : said).replaceAll("\\s+", " ");
+                if (code == 429) { Diag.note("Segundo oído " + EAR + ": " + limit(said)); break; }
+                Diag.note("Segundo oído " + EAR + ", forma " + form + ": " + why);
+                if (code >= 500) break;
+                synchronized (GeminiWriter.class) { if (earForm == form) earForm = code == 400 ? form + 1 : 3; }
+            }
+        } finally { if (uploaded != null) forget(key, uploaded[0]); }
+        // The reserve: another Gemini, with the same names.
+        String prompt = "Transcribe en " + ClassLanguage.word(language) + ", palabra por palabra y sin resumir, este trozo de una clase de Torá grabada con ruido. Escribe solo lo que se oye, sin completar ni adivinar. "
+                + "Si aparecen, estos nombres se escriben así: " + String.join(", ", names) + ". Responde solo con el texto, sin tiempos ni notas.";
+        JSONObject body = new JSONObject().put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray()
+                        .put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime).put("data", b64))).put(new JSONObject().put("text", prompt)))))
+                .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768).put("temperature", 0).put("seed", 11));
+        Exception last = null;
+        for (String model : EAR_RESERVE) try { return EditorialProtocol.checked(callBody(key, model, body), FINISH.get()); } catch (java.io.InterruptedIOException e) { throw e; } catch (java.io.IOException e) { last = e; }
+        throw last;
+    }
+    /** The text of an answer of the Interactions API. */
+    static String spoken(JSONObject answer) {
+        StringBuilder b = new StringBuilder(); JSONArray steps = answer.optJSONArray("steps");
+        for (int i = 0; steps != null && i < steps.length(); i++) {
+            JSONObject s = steps.optJSONObject(i); JSONArray content = s == null || !"model_output".equals(s.optString("type")) ? null : s.optJSONArray("content");
+            for (int k = 0; content != null && k < content.length(); k++) { JSONObject x = content.optJSONObject(k); if (x != null && "text".equals(x.optString("type"))) b.append(b.length() > 0 ? " " : "").append(x.optString("text").trim()); }
+        }
+        return b.length() > 0 ? b.toString() : answer.optString("output_text", "").trim();
+    }
+    /** @return the file's name and address at Google. */
+    private static String[] upload(String key, byte[] bytes, String mime) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/upload/v1beta/files").openConnection();
+        h.setRequestMethod("POST"); h.setDoOutput(true); h.setConnectTimeout(20000); h.setReadTimeout(60000);
+        h.setRequestProperty("x-goog-api-key", key); h.setRequestProperty("X-Goog-Upload-Protocol", "resumable"); h.setRequestProperty("X-Goog-Upload-Command", "start");
+        h.setRequestProperty("X-Goog-Upload-Header-Content-Length", String.valueOf(bytes.length)); h.setRequestProperty("X-Goog-Upload-Header-Content-Type", mime); h.setRequestProperty("Content-Type", "application/json");
+        try (OutputStream o = h.getOutputStream()) { o.write("{\"file\":{\"display_name\":\"trozo\"}}".getBytes(StandardCharsets.UTF_8)); }
+        String to = h.getResponseCode() >= 400 ? null : h.getHeaderField("X-Goog-Upload-URL");
+        if (to == null) throw new java.io.IOException("Google no aceptó el audio (" + h.getResponseCode() + ").");
+        HttpURLConnection u = (HttpURLConnection) new URL(to).openConnection();
+        u.setRequestMethod("POST"); u.setDoOutput(true); u.setFixedLengthStreamingMode(bytes.length); u.setConnectTimeout(20000); u.setReadTimeout(300000);
+        u.setRequestProperty("X-Goog-Upload-Offset", "0"); u.setRequestProperty("X-Goog-Upload-Command", "upload, finalize");
+        try (OutputStream o = u.getOutputStream()) { o.write(bytes); }
+        JSONObject file = new JSONObject(read(u)).getJSONObject("file");
+        for (int i = 0; i < 60 && !"ACTIVE".equals(file.optString("state")); i++) {
+            if ("FAILED".equals(file.optString("state"))) throw new java.io.IOException("Google no pudo leer el audio.");
+            Thread.sleep(2000);
+            HttpURLConnection g = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/" + file.getString("name")).openConnection();
+            g.setRequestProperty("x-goog-api-key", key); g.setConnectTimeout(20000); g.setReadTimeout(30000); file = new JSONObject(read(g));
+        }
+        return new String[]{file.getString("name"), file.getString("uri")};
+    }
+    private static void forget(String key, String name) {
+        try { HttpURLConnection d = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/" + name).openConnection(); d.setRequestMethod("DELETE"); d.setRequestProperty("x-goog-api-key", key); d.getResponseCode(); } catch (Exception ignored) { }
+    }
+
+    /**
+     * The third hearing: short pieces of the class, each with the two versions of what is said in one place. Which of the two
+     * goes first alternates, because an ear that knows its own answer keeps it.
+     * @return the answer for each spot, or null where there was none.
+     */
+    static String[] hearSpots(String key, java.util.List<byte[]> clips, String mime, java.util.List<TwoEars.Spot> spots, java.util.List<String> names, String language) throws Exception {
+        JSONArray parts = new JSONArray().put(new JSONObject().put("text", "Vas a oír " + spots.size() + " trozos cortos de una clase de Torá en " + ClassLanguage.word(language) + ", grabada con ruido. Dos personas la transcribieron y en un lugar de cada trozo no coinciden. "
+                + "Oye cada trozo con mucha atención, las veces que haga falta, y di qué se dice DE VERDAD en ese lugar. No escojas lo que suena mejor ni lo que tiene más sentido: solo lo que se oye."));
+        for (int i = 0; i < spots.size(); i++) {
+            TwoEars.Spot s = spots.get(i); boolean swap = i % 2 == 1; String a = swap ? s.theirs : s.ours, b = swap ? s.ours : s.theirs;
+            parts.put(new JSONObject().put("text", "TROZO " + (i + 1) + ":")).put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime).put("data", android.util.Base64.encodeToString(clips.get(i), android.util.Base64.NO_WRAP))))
+                    .put(new JSONObject().put("text", "Se dice: \"" + s.before + " [___] " + s.after + "\"\nEn [___], A: " + (a.isEmpty() ? "(nada)" : "\"" + a + "\"") + "  B: " + (b.isEmpty() ? "(nada)" : "\"" + b + "\"")));
+        }
+        parts.put(new JSONObject().put("text", "Contesta una línea por trozo, con su número y una de estas cuatro formas, sin nada más:\n1: A\n2: B\n3: = lo que se dice en ese lugar, si no es ni A ni B (solo esas palabras)\n4: ? si de verdad no se entiende\n\n"
+                + "Si se oyen, estos nombres se escriben así: " + String.join(", ", names) + "."));
+        JSONObject body = new JSONObject().put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", parts)))
+                .put("generationConfig", new JSONObject().put("maxOutputTokens", 16384).put("temperature", 0).put("seed", 7));
+        String answer = null;
+        for (int go = 0; answer == null; go++) try { answer = EditorialProtocol.checked(generateBody(key, body), FINISH.get()); }
+            catch (java.io.IOException e) { if (!passing(e.getMessage()) || go >= 3) throw e; Thread.sleep(20000L * (go + 1)); }
+        return answers(answer, spots.size());
+    }
+    static String[] answers(String text, int n) {
+        String[] out = new String[n];
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^\\W*(?:TROZO\\s*)?(\\d{1,2})\\s*[:.)-]\\s*(.+?)\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text);
+        while (m.find()) { int i = Integer.parseInt(m.group(1)); if (i >= 1 && i <= n && out[i - 1] == null) out[i - 1] = m.group(2).replaceAll("^\\*+|\\*+$", "").trim(); }
+        return out;
     }
 
     /** One five-minute part, asked again once if it comes back in a loop. */

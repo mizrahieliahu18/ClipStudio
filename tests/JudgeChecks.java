@@ -71,6 +71,10 @@ public final class JudgeChecks {
         check(t.contains("MI MANUAL") && t.contains("LO QUE VIENE ANTES EN ESTA CLASE") && t.contains("LO QUE SIGUE EN ESTA CLASE") && t.contains("instrucciones de sistema"), "traducir");
         check(d.contains("PARES") && d.contains("PASAJES") && !d.contains("LO QUE VIENE ANTES"), "directo"); check(f.contains("1. PREGUNTA") && !f.matches("(?s).*[\\u05D0-\\u05EA].*"), "por ideas se escribe sin ver el hebreo");
         for (String w : BookWays.ALL) check(!BookWays.name(w).isEmpty(), w);
+        // A Pasuk quoted: only a judge that reads, and says no, counts.
+        check(new Judge((x, q) -> new double[]{.9, .05}, null).quotes("בראשית ברא", "En el principio"), "la cita corresponde");
+        check(!new Judge((x, q) -> new double[]{.1, .05}, null).quotes("בראשית ברא", "Subió Moshé al monte"), "la cita es de otro lugar");
+        check(new Judge((x, q) -> new double[]{.1, .9}, null).quotes("בראשית ברא", "x") && new Judge((x, q) -> null, null).quotes("בראשית ברא", "x"), "si no se sabe, no se acusa");
         System.out.println("JudgeChecks: OK");
     }
 }
