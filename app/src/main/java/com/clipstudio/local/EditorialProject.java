@@ -582,7 +582,7 @@ final class EditorialProject {
                 if (!brief) return full;
                 final String written = full;
                 int target = briefWords() > 0 ? briefWords() : Math.max(500, Math.round(written.trim().split("\\s+").length * .45f));
-                String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords(), "es".equals(language()) ? BookTranslation.voiceFor(context, 0) + "\nDICCIONARIO (grafías):\n" + glossary() : "")));
+                String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords(), "es".equals(language()) ? BookTranslation.voiceFor(context, 0, written.substring(0, Math.min(written.length(), SECTION_CHARS))) + "\nDICCIONARIO (grafías):\n" + glossary() : "")));
                 if ("es".equals(language())) try {
                     String[] one = {EditorialProtocol.typography(BookTranslation.commas(b))};
                     BookTranslation.lastHand(context, geminiKey, one, "", written, glossary(), "", briefWords() > 0, status, "del folleto");
@@ -597,6 +597,7 @@ final class EditorialProject {
                 }
                 // Without a page limit the folleto must keep every teaching too (with a limit, what doesn't fit goes red).
                 if (briefWords() <= 0) b = completed(geminiKey, written, b, "folleto", status);
+                if ("es".equals(language())) notSaid(geminiKey, written, b, status);
                 state.put("brief", b); save();
                 return b;
             } catch (java.util.concurrent.CancellationException e) { throw e; }
@@ -738,7 +739,19 @@ final class EditorialProject {
         // Gemini's answer arrives in pieces: how much is written against how long it should be is the percent.
         status.set(what + " (0%)");
         final int[] shown = {0};
+        // It thinks for a while before the first word: the line says how long, so it does not look stuck.
+        final java.util.concurrent.atomic.AtomicBoolean writing = new java.util.concurrent.atomic.AtomicBoolean(); final long began = android.os.SystemClock.elapsedRealtime();
+        Thread clock = new Thread(() -> {
+            try {
+                while (true) {
+                    Thread.sleep(15000); long s = (android.os.SystemClock.elapsedRealtime() - began) / 1000;
+                    synchronized (writing) { if (writing.get()) return; status.set(what + " (0%) · Gemini está pensando, lleva " + (s < 60 ? s + " s" : s / 60 + " min")); }
+                }
+            } catch (Exception ignored) { }
+        }, "redaccion-reloj");
+        clock.setDaemon(true); clock.start();
         GeminiWriter.PROGRESS.set(chars -> {
+            if (chars > 0 && !writing.get()) synchronized (writing) { writing.set(true); }
             int p = (int) Math.min(99, Math.round(100.0 * chars / Math.max(1, expectedChars)));
             if (p == shown[0]) return;
             shown[0] = p;
@@ -748,7 +761,7 @@ final class EditorialProject {
             // Gemini stopped before the end (too long, blocked, connection cut): kept, but marked so it is said.
             WAS_CUT.set(GeminiWriter.cutShort() ? GeminiWriter.FINISH.get() : null);
             return r; }
-        finally { GeminiWriter.PROGRESS.remove(); }
+        finally { synchronized (writing) { writing.set(true); } clock.interrupt(); GeminiWriter.PROGRESS.remove(); }
     }
 
     /**
@@ -824,28 +837,35 @@ final class EditorialProject {
                 final String before = i == 0 ? "" : lastParagraph(done.getString(i - 1));
                 String piece = EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, "Redactando sección " + (i + 1) + " de " + parts.size(),
                         Math.round(parts.get(i).length() * .8f),
-                        () -> GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n), title, n, parts.size(), before)))));
+                        () -> GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n, parts.get(n)), title, n, parts.size(), before)))));
                 // Old habit of the model: & + = in front of titles, subtitles and pesukim. A subtitle stays a subtitle
                 // (##), and the signs go.
                 piece = piece.replaceAll("(?m)^[&=]\\s*", "## ").replaceAll("(?m)^\\+\\s*", "").replaceAll("(?m)^## ## ", "## ").replaceAll("(?m)^# ", "## ");
                 if (piece.trim().isEmpty()) throw new IOException("La sección " + (i + 1) + " quedó vacía.");
                 done.put(piece); save();
             }
-            polishSections(key, work, done, source, dictionary, status);
-            // The meaning check (Gemma): only sentences whose content the class did not say turn their paragraph red.
+            polishSections(key, work, done, parts, source, dictionary, status);
+            // The meaning check: only sentences whose content the class did not say turn their paragraph red.
             // (Comparing words could not tell a faithful rewrite from an invented story: both matched 20-30%.)
+            // It was asked to a Gemma that Google no longer serves, and a check that failed looked like one that passed. Now the
+            // same judge as the books reads it, and a section nobody could read is said.
+            Judge judge = said(key); int unread = 0; JSONArray invented = new JSONArray();
             StringBuilder doc = new StringBuilder();
             int flagged = 0, paragraphs = 0;
             for (int i = 0; i < parts.size(); i++) {
                 status.set("Revisando que no haya nada inventado · sección " + (i + 1) + " de " + parts.size());
-                java.util.List<String> bad = GeminiWriter.unsupported(key, parts.get(i), done.getString(i));
+                java.util.List<String> bad = null;
+                try { bad = judge.invented(parts.get(i), done.getString(i)); }
+                catch (InterruptedIOException e) { throw e; } catch (Exception e) { Diag.note("Revisión de la sección " + (i + 1) + ": " + e.getMessage()); }
+                if (bad == null) { unread++; bad = new java.util.ArrayList<>(); }
+                for (String b : bad) invented.put(b);
                 for (String para : done.getString(i).split("\\n")) {
                     String s = para.trim();
                     if (s.isEmpty()) { doc.append("\n"); continue; }
                     if (!s.startsWith("## ")) paragraphs++;
-                    boolean invented = false;
-                    for (String b : bad) if (s.contains(b)) { invented = true; break; }
-                    if (invented && !s.startsWith("!! ")) { doc.append("!! ").append(s).append("\n"); flagged++; }
+                    boolean red = false; String flat = s.replaceAll("\\s+", " ");
+                    for (String b : bad) if (flat.contains(b)) { red = true; break; }
+                    if (red && !s.startsWith("!! ")) { doc.append("!! ").append(s).append("\n"); flagged++; }
                     else doc.append(s).append("\n");
                 }
                 doc.append("\n");
@@ -854,10 +874,13 @@ final class EditorialProject {
             status.set("Comprobando las fuentes citadas en Sefaria…");
             java.util.List<String> wrongSources = new java.util.ArrayList<>();
             try { Sources.check(doc, wrongSources); } catch (Exception ignored) { }
-            state.put("reviewWord", new JSONObject().put("complete", true).put("verified", flagged == 0 && wrongSources.isEmpty())
+            JSONArray missing = work.optJSONArray("missing"); if (missing == null) missing = new JSONArray(); unread = Math.max(unread, work.optInt("unread"));
+            Diag.note("Word revisado contra la clase: " + parts.size() + " secciones, " + unread + " sin revisar, " + flagged + " párrafos en rojo, " + missing.length() + " ideas que pueden faltar, " + work.optInt("unpolished") + " sin pulir.");
+            state.put("reviewWord", new JSONObject().put("complete", unread == 0).put("verified", unread == 0 && missing.length() == 0 && flagged == 0 && wrongSources.isEmpty())
+                    .put("unread", unread).put("unpolished", work.optInt("unpolished"))
                     .put("wrongSources", new JSONArray(wrongSources))
                     .put("sections", parts.size()).put("paragraphs", paragraphs).put("flagged", flagged)
-                    .put("missing", new JSONArray()).put("invented", new JSONArray()));
+                    .put("missing", missing).put("invented", invented));
             return doc.toString().replaceAll("\n{3,}", "\n\n").trim();
         } catch (java.util.concurrent.CancellationException ex) { throw ex; }
         catch (InterruptedIOException ex) { throw ex; }
@@ -867,23 +890,71 @@ final class EditorialProject {
             throw new EditorialProtocol.IncompleteException(String.valueOf(ex.getMessage()));
         }
     }
+    /** Who reads what was written against what was said in the class. */
+    private Judge said(String key) { return new Judge((text, q) -> GeminiWriter.decide(key, text, q, "voz"), null, true); }
+    /** The folleto is written from the Word: what it says and the Word does not is listed in Comprobar fidelidad. */
+    private void notSaid(String key, String word, String brief, YouTubeEngine.Status status) throws Exception {
+        try {
+            status.set("Revisando que el folleto no diga nada de más…");
+            java.util.List<String> more = said(key).invented(word, brief); JSONObject rv = state.optJSONObject("reviewfolleto"); if (rv == null) rv = new JSONObject();
+            if (more == null) rv.put("complete", false);
+            else { JSONArray all = rv.optJSONArray("invented"); if (all == null) all = new JSONArray(); for (String m : more) if (!all.toString().contains(JSONObject.quote(m))) all.put(m); rv.put("invented", all); }
+            state.put("reviewfolleto", rv);
+        } catch (InterruptedIOException e) { throw e; }
+        catch (Exception e) { Diag.note("Revisión del folleto: " + e.getMessage()); }
+    }
+    /** What was taught in each of these stretches and is not in its section; a stretch nobody could read counts as unread. */
+    private java.util.Map<Integer, java.util.List<Judge.Lost>> missed(Judge judge, String[] stretches, String[] sections, int[] unread) throws Exception {
+        java.util.Map<Integer, java.util.List<Judge.Lost>> out = new java.util.TreeMap<>();
+        for (int k = 0; k < sections.length; k++) {
+            java.util.List<Judge.Lost> l = null;
+            try { l = judge.missed(stretches[k], sections[k]); }
+            catch (InterruptedIOException e) { throw e; } catch (Exception e) { Diag.note("Ideas de la clase: " + e.getMessage()); }
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+            if (l == null) unread[0]++; else if (!l.isEmpty()) out.put(k, l);
+        }
+        return out;
+    }
     /**
-     * The last hand over the finished sections, the same the books get (his flow, his real edits, his spellings), several
-     * sections per request. Without room in Gemini the Word goes on as written. Runs before the check for invented
-     * content, so whatever this step changed is checked too.
+     * The last hand over the finished sections, the same the books get (his flow, his real edits, his spellings), after looking
+     * for what was taught in the class and did not make it to the section, so it goes back in its place. What is still not
+     * there is listed in Comprobar fidelidad, with its minute. Runs before the check for invented content, so whatever this
+     * step changed is checked too. With Gemini full it tries a few times; then the Word goes on as written, and says so.
      */
-    private void polishSections(String key, JSONObject work, JSONArray done, String source, String dictionary, YouTubeEngine.Status status) throws Exception {
+    private void polishSections(String key, JSONObject work, JSONArray done, java.util.List<String> parts, String source, String dictionary, YouTubeEngine.Status status) throws Exception {
+        Judge judge = said(key); JSONArray missing = work.optJSONArray("missing"); if (missing == null) { missing = new JSONArray(); work.put("missing", missing); }
         for (int from = work.optInt("polished"); from < done.length(); ) {
             int to = from, size = 0;
             while (to < done.length() && (to == from || size + done.getString(to).length() <= BookTranslation.HAND)) size += done.getString(to++).length();
-            String[] some = new String[to - from]; for (int k = 0; k < some.length; k++) some[k] = done.getString(from + k);
-            try {
-                BookTranslation.lastHand(context, key, some, from == 0 ? "" : lastParagraph(done.getString(from - 1)), source, dictionary, "", false, status,
-                        "· sección " + (from + 1) + (to - from > 1 ? " a " + to : "") + " de " + done.length());
-                for (int k = 0; k < some.length; k++) done.put(from + k, BookTranslation.polish(some[k]));
-            } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
-            catch (Exception e) { Diag.note("Word sin pulir en la sección " + (from + 1) + ": " + e.getMessage()); }
-            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+            String[] some = new String[to - from], heard = new String[to - from]; for (int k = 0; k < some.length; k++) { some[k] = done.getString(from + k); heard[k] = from + k < parts.size() ? parts.get(from + k) : ""; }
+            String where = "· sección " + (from + 1) + (to - from > 1 ? " a " + to : "") + " de " + done.length(); int[] unread = {0};
+            status.set("Buscando si falta algo de lo que se dijo " + where);
+            java.util.Map<Integer, java.util.List<Judge.Lost>> lost = missed(judge, heard, some, unread);
+            for (int go = 0; ; go++) {
+                String[] now = some.clone();
+                try {
+                    BookTranslation.lastHand(context, key, now, heard, from == 0 ? "" : lastParagraph(done.getString(from - 1)), source, dictionary, "", false, status, where, lost, false, true);
+                    for (int k = 0; k < now.length; k++) done.put(from + k, some[k] = BookTranslation.polish(now[k]));
+                    break;
+                } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
+                catch (Exception e) {
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+                    String m = String.valueOf(e.getMessage()); Diag.note("Word sin pulir " + where + ": " + m);
+                    if (go >= 2 || m.startsWith(GeminiWriter.DAILY)) { work.put("unpolished", work.optInt("unpolished") + to - from); break; }
+                    status.set("Gemini está lleno, espero un momento " + where);
+                    try { Thread.sleep(30000L * (go + 1)); } catch (InterruptedException x) { Thread.currentThread().interrupt(); throw new InterruptedIOException("Redacción pausada."); }
+                }
+            }
+            // Only what was missing before counts: a second reading does not bring new complaints.
+            if (!lost.isEmpty()) {
+                int[] ignored = {0}; java.util.Map<Integer, java.util.List<Judge.Lost>> still = missed(judge, heard, some, ignored);
+                for (java.util.Map.Entry<Integer, java.util.List<Judge.Lost>> e : lost.entrySet()) for (Judge.Lost x : e.getValue()) {
+                    boolean there = true; if (still.containsKey(e.getKey())) for (Judge.Lost y : still.get(e.getKey())) if (y.idea.equals(x.idea)) { there = false; break; }
+                    if (there) continue;
+                    String when = evidenceTime(x.idea); missing.put(new JSONObject().put("source", x.idea).put("reason", "Se dijo en la clase y puede faltar en el Word").put("time", when.isEmpty() ? "Sección " + (from + e.getKey() + 1) : when));
+                }
+            }
+            work.put("unread", work.optInt("unread") + unread[0]);
             from = to; work.put("polished", from); save();
         }
     }

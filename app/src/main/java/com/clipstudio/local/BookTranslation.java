@@ -314,13 +314,16 @@ final class BookTranslation {
      * The same voice for the class Word: his manual, two passages of his books and his latest corrections. Only how
      * he writes: the facts still come only from the class (the protocol and the meaning check stay above this).
      */
-    static String voiceFor(Context c, int part) {
+    static String voiceFor(Context c, int part) { return voiceFor(c, part, ""); }
+    /** {@code text}: what is going to be written; the passages of his that go with it are the ones built most like it. */
+    static String voiceFor(Context c, int part, String text) {
         StringBuilder s = new StringBuilder("\n\nVOZ DEL AUTOR PARA REDACTAR (solo cómo escribe: los hechos salen únicamente de la transcripción, nunca de estos textos):\n");
         s.append(asset(c, "manual_editorial.txt"));
         java.util.List<String> pool = voicePool(c);
         if (pool.size() > 1) {
             s.append("\n\nPASAJES DEL AUTOR (imita su voz; NO tomes de aquí ninguna historia, fuente ni idea):\n");
-            for (int k = 0; k < 3; k++) s.append("---\n").append(pool.get((part * 3 + k * 17 + 7) % pool.size())).append("\n\n");
+            if (!text.isEmpty()) s.append(AuthorVoice.model(pool, text, 3)).append("\n");
+            else for (int k = 0; k < 3; k++) s.append("---\n").append(pool.get((part * 3 + k * 17 + 7) % pool.size())).append("\n\n");
         }
         try {
             org.json.JSONArray fx = new org.json.JSONArray(c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("corrections", "[]"));
@@ -471,18 +474,24 @@ final class BookTranslation {
      */
     static int lastHand(Context c, String key, String[] pages, String[] source, String previous, String heard, String dictionary, String mine,
                         boolean keepLength, YouTubeEngine.Status status, String where, java.util.Map<Integer, java.util.List<Judge.Lost>> lost, boolean onlyLost) throws Exception {
+        return lastHand(c, key, pages, source, previous, heard, dictionary, mine, keepLength, status, where, lost, onlyLost, false);
+    }
+    /** {@code spoken}: {@code source} is what was said in a class. The judge reads it; Gemini does not get it here, so the way of speaking does not come back. */
+    static int lastHand(Context c, String key, String[] pages, String[] source, String previous, String heard, String dictionary, String mine,
+                        boolean keepLength, YouTubeEngine.Status status, String where, java.util.Map<Integer, java.util.List<Judge.Lost>> lost, boolean onlyLost, boolean spoken) throws Exception {
+        String[] shown = spoken ? null : source;
         // A paragraph may name somebody from the ones around it ("Moshé", where it only said "él"): linking needs it, and it is not invented.
         String known = heard + "\n" + (previous == null ? "" : previous) + "\n" + String.join("\n", pages);
         java.util.List<AuthorVoice.Spot> all = AuthorVoice.spots(pages), marked = new java.util.ArrayList<>();
-        if (lost != null) for (java.util.Map.Entry<Integer, java.util.List<Judge.Lost>> e : lost.entrySet()) marked.addAll(AuthorVoice.point(all, e.getKey(), pages, e.getValue()));
+        if (lost != null) for (java.util.Map.Entry<Integer, java.util.List<Judge.Lost>> e : lost.entrySet()) marked.addAll(AuthorVoice.point(all, e.getKey(), pages, e.getValue(), spoken));
         java.util.List<java.util.List<AuthorVoice.Spot>> groups = AuthorVoice.batches(onlyLost ? marked : all, HAND);
-        Judge judge = new Judge((text, q) -> { status.set("Revisando que no falte ni sobre nada " + where); return GeminiWriter.decide(key, text, q, false); }, source);
+        Judge judge = new Judge((text, q) -> { status.set("Revisando que no falte ni sobre nada " + where); return GeminiWriter.decide(key, text, q, false); }, source, spoken);
         int changed = 0, total = 0; java.util.List<String> pool = voicePool(c); java.util.List<AuthorVoice.Spot> again = new java.util.ArrayList<>();
         for (int g = 0; g < groups.size(); g++) {
             java.util.List<AuthorVoice.Spot> group = groups.get(g);
             StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
             String answer = waiting(status, "Puliendo la redacción " + where, key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), linkingFor(c), dictionary == null ? "" : dictionary,
-                    recentCorrections(c), g == 0 && previous != null ? previous : "", AuthorVoice.model(pool, text.toString(), 3), keepLength, AuthorVoice.originalOf(group, source)), mine);
+                    recentCorrections(c), g == 0 && previous != null ? previous : "", AuthorVoice.model(pool, text.toString(), 3), keepLength, AuthorVoice.originalOf(group, shown)), mine);
             int n = AuthorVoice.place(pages, group, answer, known, judge);
             changed += n; total += group.size();
             int told = 0; for (AuthorVoice.Spot s : group) if (s.fault != null && told++ < 3) Diag.note("Regresado: " + (s.fault.length() > 260 ? s.fault.substring(0, 260) + "…" : s.fault));
@@ -493,7 +502,7 @@ final class BookTranslation {
         if (again.size() >= 2 || !again.isEmpty() && onlyLost) try {
             java.util.List<AuthorVoice.Spot> group = AuthorVoice.batches(again, HAND).get(0);
             StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
-            String answer = waiting(status, "Repasando lo que quedó seco " + where, key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), "", dictionary == null ? "" : dictionary, "", "", "", keepLength, AuthorVoice.originalOf(group, source))
+            String answer = waiting(status, "Repasando lo que quedó seco " + where, key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), "", dictionary == null ? "" : dictionary, "", "", "", keepLength, AuthorVoice.originalOf(group, shown))
                     .replace("Estos párrafos van seguidos", "Estos párrafos van sueltos"), mine);
             changed = Math.min(total, changed + AuthorVoice.place(pages, group, answer, known, judge));
         } catch (java.io.InterruptedIOException e) { throw e; }

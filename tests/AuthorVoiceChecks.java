@@ -60,6 +60,7 @@ public final class AuthorVoiceChecks {
         String far = "La última parte de la clase habla del agua, que siempre baja hacia el lugar más humilde y nunca se queda en lo alto."; String[] two = {para + "\n\n" + far};
         List<AuthorVoice.Spot> all = AuthorVoice.spots(two), told = AuthorVoice.point(all, 0, two, Arrays.asList(new Judge.Lost("כמו המים", .9)));
         check(told.size() == 1 && told.get(0).text.equals(far) && AuthorVoice.numbered(told).contains("כמו המים"), "la idea perdida va en su párrafo");
+        check(AuthorVoice.point(AuthorVoice.spots(two), 0, two, Arrays.asList(new Judge.Lost("el agua baja", .9)), true).get(0).why.contains("se enseñó en la clase"), "en una clase se dice de dónde viene");
         String back = far.replace("en lo alto.", "en lo alto, como se enseña en [Taanit 7A].");
         try { check(AuthorVoice.place(two, told, "=== PÁRRAFO 1 ===\n" + back, "", (o, w, p) -> "") == 1 && two[0].endsWith(back), "y puede traer su fuente"); } catch (Exception e) { throw new AssertionError(e); }
         System.out.println("AuthorVoiceChecks: OK");

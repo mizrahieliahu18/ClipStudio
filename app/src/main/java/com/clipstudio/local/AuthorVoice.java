@@ -80,15 +80,17 @@ final class AuthorVoice {
         /** An idea of the Hebrew goes back into this one: a source, a number or a name may be new in it. */ boolean grows;
     }
     /** Marks the paragraph where each lost idea of the original belongs (by how far into the page it comes) and returns those paragraphs. */
-    static List<Spot> point(List<Spot> spots, int page, String[] pages, List<Judge.Lost> lost) {
+    static List<Spot> point(List<Spot> spots, int page, String[] pages, List<Judge.Lost> lost) { return point(spots, page, pages, lost, false); }
+    /** {@code spoken}: the idea comes from what was said in a class, so it goes in as it is written, not as it was spoken. */
+    static List<Spot> point(List<Spot> spots, int page, String[] pages, List<Judge.Lost> lost, boolean spoken) {
         List<Spot> here = new ArrayList<>(), out = new ArrayList<>(); for (Spot s : spots) if (s.page == page) here.add(s); if (here.isEmpty()) return out;
         String[] l = pages[page].split("\n", -1); double total = Math.max(1, pages[page].length()); double[] mid = new double[l.length]; double n = 0;
         for (int i = 0; i < l.length; i++) { mid[i] = (n + l[i].length() / 2.0) / total; n += l[i].length() + 1; }
         for (Judge.Lost x : lost) {
             Spot best = null; for (Spot s : here) if (best == null || Math.abs(mid[s.line] - x.at) < Math.abs(mid[best.line] - x.at)) best = s;
-            if (!best.grows) { best.why = "aquí, o muy cerca, falta esta idea del hebreo: «" + x.idea + "»"; best.told = best.grows = true; out.add(best); } else best.why += " y también «" + x.idea + "»";
+            if (!best.grows) { best.why = (spoken ? "aquí, o muy cerca, falta esto que se enseñó en la clase: «" : "aquí, o muy cerca, falta esta idea del hebreo: «") + x.idea + "»"; best.told = best.grows = true; out.add(best); } else best.why += " y también «" + x.idea + "»";
         }
-        for (Spot s : out) s.why += ". Intégrala en su lugar, con naturalidad";
+        for (Spot s : out) s.why += spoken ? ". Intégralo en su lugar, como se escribe en un libro y no como se habló" : ". Intégrala en su lugar, con naturalidad";
         return out;
     }
     /** The paragraphs of several pages, in order (no headings, no red ones, nothing too short to rewrite). */

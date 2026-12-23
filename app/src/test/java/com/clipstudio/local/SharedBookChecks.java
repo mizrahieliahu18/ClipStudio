@@ -53,4 +53,12 @@ public class SharedBookChecks {
         assertEquals(1, BookTranslation.learnVoice(c, p + "\n" + p + "\n" + p + "\n" + p));
         org.junit.Assert.assertTrue(BookTranslation.voicePool(c).size() > 1);
     }
+
+    /** The notice over a Word says what is really pending; a check that could not run is never shown as passed. */
+    @org.junit.Test public void whatIsPending() throws Exception {
+        org.json.JSONObject r = new org.json.JSONObject().put("missing", new org.json.JSONArray().put(new org.json.JSONObject().put("source", "x"))).put("unread", 2).put("unpolished", 1);
+        String s = EditorialActivity.pending(r);
+        org.junit.Assert.assertTrue(s, s.contains("Puede faltar 1 idea") && s.contains("2 secciones no se pudieron revisar") && s.contains("1 sección quedó sin pulir"));
+        org.junit.Assert.assertTrue(EditorialActivity.pending(new org.json.JSONObject()).startsWith("Word pendiente"));
+    }
 }

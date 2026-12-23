@@ -203,47 +203,6 @@ final class GeminiWriter {
         return generate(key, prompt);
     }
 
-    /**
-     * A second reader for a translated page: Gemma (same key, its own free allowance, so Gemini's is not spent)
-     * compares the Hebrew with the Spanish and lists only what is missing, added or changed in meaning.
-     * Returns null when the page is faithful, or the problems in a few words.
-     */
-    static String reviewTranslation(String key, String hebrew, String spanish) {
-        try {
-            String prompt = "Compara esta página en hebreo con su traducción al español. No corrijas el estilo. Responde SOLO \"OK\" si la traducción "
-                    + "contiene todas las ideas, nombres, fuentes y números del original sin agregar nada. Si no, responde en una o dos líneas qué falta, "
-                    + "qué se agregó o qué cambió de sentido.\n\nHEBREO:\n" + hebrew + "\n\nESPAÑOL:\n" + spanish;
-            if (prompt.length() > GEMMA_MAX_CHARS) return null;
-            String r = call(key, GEMMA, prompt, 400).trim();
-            return r.isEmpty() || r.toUpperCase(java.util.Locale.ROOT).startsWith("OK") ? null : r;
-        } catch (Exception e) { return null; }
-    }
-
-    /**
-     * The meaning check of one written section: Gemma (its own free allowance) reads the stretch of the class and
-     * the section, and copies back, word for word, only the sentences whose content was not said there (a story,
-     * a person, a source, a claim). Rewording is fine. Returns those sentences; empty when all is faithful or when
-     * the check could not run (better no red than red everywhere).
-     */
-    static java.util.List<String> unsupported(String key, String stretch, String section) {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        try {
-            String prompt = "Eres revisor de fidelidad. Abajo está un FRAGMENTO de una clase (transcripción, con errores de oído) y la REDACCIÓN de ese fragmento. "
-                    + "Que la redacción use otras palabras, ordene o resuma está bien. Busca solo frases de la REDACCIÓN cuyo CONTENIDO no está en el fragmento: "
-                    + "historias, personas, lugares, fuentes, números o afirmaciones que la clase no dijo. "
-                    + "Si todo está en el fragmento responde solo: NINGUNA. Si no, copia cada frase inventada EXACTAMENTE como está en la redacción, una por línea, sin explicar."
-                    + "\n\nFRAGMENTO:\n" + stretch + "\n\nREDACCIÓN:\n" + section;
-            if (prompt.length() > GEMMA_MAX_CHARS) return out;
-            String r = call(key, GEMMA, prompt, 1200).trim();
-            if (r.toUpperCase(java.util.Locale.ROOT).startsWith("NINGUNA")) return out;
-            for (String line : r.split("\n")) {
-                String s = line.replaceAll("^[\\s•*\\-\\d.)]+", "").replaceAll("^\"|\"$", "").trim();
-                if (s.length() >= 25 && section.contains(s)) out.add(s);
-            }
-        } catch (Exception ignored) { }
-        return out;
-    }
-
     /** One page of a Hebrew book, translated into Spanish in his editorial voice, then the terms it used. */
     static String translatePage(String key, String hebrew, String glossary, String dictionary, String style, String before) throws Exception {
         return translatePage(key, hebrew, glossary, dictionary, style, before, "");
@@ -396,20 +355,35 @@ final class GeminiWriter {
         throw daily != null ? daily : last;
     }
 
+    /** What a class is written with: the same Geminis and the same time to think as the books. With none of them free now, the ones from before, so a Word does not wait for tomorrow. */
+    private static String good(String key, String prompt) throws Exception {
+        Boolean think = THINK_HIGH.get(); String[] only = ONLY.get(); String mix = MIX.get(); THINK_HIGH.set(true); ONLY.set(BOOK_MODELS); MIX.remove();
+        try {
+            for (int go = 0; ; go++) try { return generateBest(key, prompt); }
+            catch (Retry e) {
+                if (go == 0 && !e.getMessage().startsWith(DAILY) && !e.getMessage().startsWith(GONE)) { Thread.sleep(20000); continue; }
+                Diag.note("Clase escrita con el Gemini de reserva: " + e.getMessage()); break;
+            }
+        } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new java.io.InterruptedIOException("Redacción pausada."); }
+        finally { if (think != null) THINK_HIGH.set(think); else THINK_HIGH.remove(); if (only != null) ONLY.set(only); else ONLY.remove(); if (mix != null) MIX.set(mix); }
+        return generate(key, prompt);
+    }
+
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
     static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before) throws Exception {
         String prompt = EditorialProtocol.RULES
+                + "\nPrimero entiende el fragmento: qué se pregunta, qué se responde, con qué se prueba y a dónde lleva. Luego escríbelo como se dice en un libro, nunca con el orden ni las vueltas de quien habla: que cada idea lleve a la siguiente, que la pregunta se prepare y la respuesta se explique.\n"
+                + AuthorVoice.EXAMPLE
                 + "\nESTA ES LA SECCIÓN " + (index + 1) + " DE " + total + " DE LA CLASE. Redacta SOLO lo que dice este fragmento, completo y en su orden. "
                 + "No agregues nada que no esté en él: ni historias, ni personas, ni fuentes, ni conclusiones de otras partes. "
                 + (index == 0 ? "" : "No pongas introducción: continúa el capítulo. ")
                 + (index + 1 == total ? "" : "No cierres el capítulo ni pongas conclusión: sigue otra sección. ")
-                + "\n" + AuthorVoice.FLOW
                 + "\nDiccionario de grafía (no fuente de hechos):\n" + (dictionary == null ? "" : dictionary)
                 + "\nPreferencias de estilo, subordinadas al protocolo (no son fuente de hechos): " + (style == null ? "" : style)
                 + "\nTítulo de la clase: " + (title == null ? "" : title)
                 + (before == null || before.isEmpty() ? "" : "\nÚltimo párrafo ya redactado (solo para continuar con naturalidad; no lo repitas):\n" + before)
                 + "\n\nFRAGMENTO DE LA TRANSCRIPCIÓN:\n" + stretch;
-        return EditorialProtocol.checked(generate(key, prompt), FINISH.get());
+        return EditorialProtocol.checked(good(key, prompt), FINISH.get());
     }
 
     /** How the text may be marked: the Word turns *x* into italics; nothing else should appear as symbols. */
@@ -423,9 +397,9 @@ final class GeminiWriter {
 
     /** A folleto over its page limit, brought down to at most {@code words} words (the essential teachings stay). */
     static String shorten(String key, String text, int words, String language) throws Exception {
-        return generate(key, "Escribe en " + ClassLanguage.word(language) + ". Este folleto es demasiado largo. Reescríbelo con un MÁXIMO ESTRICTO de " + words
+        return good(key, "Escribe en " + ClassLanguage.word(language) + ". Este folleto es demasiado largo. Reescríbelo con un MÁXIMO ESTRICTO de " + words
                 + " palabras (cuenta las palabras: no pases de " + words + "). Quita repeticiones y detalles secundarios; deja las enseñanzas principales con su explicación. "
-                + "No agregues nada que no esté en el texto. Conserva los títulos con ## y el mismo estilo.\n" + ("es".equals(language) ? "\n" + AuthorVoice.FLOW : "") + "\nFOLLETO:\n" + text);
+                + "No agregues nada que no esté en el texto. Conserva los títulos con ## y el mismo estilo.\n" + ("es".equals(language) ? "\n" + AuthorVoice.EXAMPLE : "") + "\nFOLLETO:\n" + text);
     }
 
     /** @param words most words the folleto may have (0 = as long as it needs). */
@@ -439,7 +413,7 @@ final class GeminiWriter {
         String length = words > 0 ? "de unas " + words + " palabras"
                 : "SIN límite de hojas: haz una redacción completa de la clase, no un resumen. De al menos " + floor
                   + " palabras (más si hace falta), con TODAS las enseñanzas, explicaciones, historias y pruebas, una por una";
-        return generate(key, "Escribe en " + ClassLanguage.word(language) + ". Con base en esta clase ya redactada, escribe un folleto semanal " + length + ".\n\n"
+        return good(key, "Escribe en " + ClassLanguage.word(language) + ". Con base en esta clase ya redactada, escribe un folleto semanal " + length + ".\n\n"
                 + "Reglas:\n"
                 + "- Cada enseñanza va SIEMPRE con su explicación: el porqué, la prueba, la historia o el ejemplo que la sostiene. "
                 + "Quien no escuchó la clase debe entender cada idea completa.\n"
@@ -448,7 +422,7 @@ final class GeminiWriter {
                 + "- Sigue el orden de la clase, con subtítulos '## '. Bien redactado, sin repeticiones.\n"
                 + FORMAT
                 + "- No agregues nada que no esté en el texto. Responde solo con el folleto.\n"
-                + ("es".equals(language) ? "\n" + AuthorVoice.FLOW : "") + (voice == null ? "" : voice) + "\n\nCLASE:\n" + full);
+                + ("es".equals(language) ? "- Que cada idea lleve a la siguiente, que la pregunta se prepare y la respuesta se explique.\n" + AuthorVoice.EXAMPLE : "") + (voice == null ? "" : voice) + "\n\nCLASE:\n" + full);
     }
 
     /** Tests the key with a tiny request. */
@@ -896,7 +870,7 @@ final class GeminiWriter {
         catch (Exception e) { if (e instanceof java.io.InterruptedIOException) throw e; }
         throw last == null ? new java.io.IOException("Gemini no respondió") : last;
     }
-    static final String GEMMA = "gemma-3-27b-it";
+    static final String GEMMA = "gemma-4-31b-it"; // Gemma 3 is no longer served (it answered "not found")
     /** Gemma's free use counts 15,000 tokens a minute: a prompt has to fit well inside that. */
     static final int GEMMA_MAX_CHARS = 36000;
     /** Which model wrote the last answer on this thread, when it was not Gemini. */
@@ -952,15 +926,17 @@ final class GeminiWriter {
     private static final java.util.Map<String, Long> JUDGE_OFF = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<String> PROVEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** How sure "yes" is for each question, from the first judge that passed its test; null when none can answer now. */
-    static double[] decide(String key, String text, java.util.List<String> questions, boolean hebrew) throws Exception {
+    static double[] decide(String key, String text, java.util.List<String> questions, boolean hebrew) throws Exception { return decide(key, text, questions, hebrew ? "he" : ""); }
+    /** {@code kind}: "" Spanish against Spanish, "he" against the Hebrew, "voz" against what was said in a class. Each has its own test. */
+    static double[] decide(String key, String text, java.util.List<String> questions, String kind) throws Exception {
         for (String model : JUDGES) {
-            String id = hebrew ? model + "·he" : model; Long off = JUDGE_OFF.get(id);
+            String id = kind.isEmpty() ? model : model + "·" + kind; Long off = JUDGE_OFF.get(id);
             if (off != null && off > System.currentTimeMillis()) continue;
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Pausado.");
             try {
                 if (!PROVEN.contains(id)) {
                     Judge.Ask one = (t, q) -> answers(key, model, t, q);
-                    if (!(hebrew ? Judge.provesHebrew(one) : Judge.proves(one))) { Diag.note("Juez " + id + ": no pasó su prueba."); JUDGE_OFF.put(id, System.currentTimeMillis() + 24 * 60 * 60_000L); continue; }
+                    if (!(kind.equals("he") ? Judge.provesHebrew(one) : kind.equals("voz") ? Judge.provesSpoken(one) : Judge.proves(one))) { Diag.note("Juez " + id + ": no pasó su prueba."); JUDGE_OFF.put(id, System.currentTimeMillis() + 24 * 60 * 60_000L); continue; }
                     PROVEN.add(id); Diag.note("Juez " + id + ": pasó su prueba.");
                 }
                 return answers(key, model, text, questions);

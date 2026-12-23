@@ -496,13 +496,22 @@ public final class EditorialActivity extends Activity {
             redCard.setVisibility(View.VISIBLE);
         } else if (!brief && project != null && project.state.optJSONObject("reviewWord") != null
                 && project.state.optJSONObject("reviewWord").has("verified")
-                && !project.state.optJSONObject("reviewWord").optBoolean("verified")) {
+                && (!project.state.optJSONObject("reviewWord").optBoolean("verified") || project.state.optJSONObject("reviewWord").optInt("unpolished") > 0)) {
             redCard.getChildAt(1).setVisibility(View.GONE);
-            redText.setText("Word pendiente de revisión. Consulta las posibles omisiones en Comprobar fidelidad.");
+            redText.setText(pending(project.state.optJSONObject("reviewWord")));
             redCard.setVisibility(View.VISIBLE);
         } else redCard.setVisibility(View.GONE);
     }
 
+    /** Why a Word is not ready yet, in words: what may be missing, what nobody could check, what was left without polishing. */
+    static String pending(org.json.JSONObject rv) {
+        org.json.JSONArray m = rv.optJSONArray("missing"); int lost = m == null ? 0 : m.length(), unread = rv.optInt("unread"), rough = rv.optInt("unpolished"); StringBuilder b = new StringBuilder();
+        if (lost > 0) b.append(lost == 1 ? "Puede faltar 1 idea que se dijo en la clase. " : "Pueden faltar " + lost + " ideas que se dijeron en la clase. ");
+        if (unread > 0) b.append(unread == 1 ? "1 sección no se pudo revisar. " : unread + " secciones no se pudieron revisar. ");
+        if (b.length() > 0) b.append("Míralo en Comprobar fidelidad. ");
+        if (rough > 0) b.append(rough == 1 ? "1 sección quedó sin pulir" : rough + " secciones quedaron sin pulir").append(" porque Gemini estaba lleno: más tarde toca Mejorar, Suena mal.");
+        return b.length() == 0 ? "Word pendiente de revisión. Consulta las posibles omisiones en Comprobar fidelidad." : b.toString().trim();
+    }
     private java.util.List<Integer> redLines() {
         java.util.List<Integer> out = new java.util.ArrayList<>();
         String[] lines = body.getText().toString().split("\\r?\\n", -1);
@@ -992,6 +1001,8 @@ public final class EditorialActivity extends Activity {
         if (rv != null) {
             if (rv.has("verified") && !rv.optBoolean("verified"))
                 say.append("Word pendiente de revisión editorial. No se considera comprobado.\n");
+            if (rv.optInt("unread") > 0) say.append(rv.optInt("unread") == 1 ? "1 sección no se pudo comparar con el audio.\n" : rv.optInt("unread") + " secciones no se pudieron comparar con el audio.\n");
+            if (rv.optInt("unpolished") > 0) say.append(rv.optInt("unpolished") == 1 ? "1 sección quedó sin pulir.\n" : rv.optInt("unpolished") + " secciones quedaron sin pulir.\n");
             org.json.JSONArray missing = rv.optJSONArray("missing"), doubts = rv.optJSONArray("doubts");
             if (missing != null && missing.length() > 0) {
                 say.append("\nPosibles enseñanzas omitidas:\n");
@@ -1342,15 +1353,19 @@ public final class EditorialActivity extends Activity {
             String[] one = {was}; String problem = null; int n = 0;
             try { n = BookTranslation.lastHand(app, key, one, "", p.transcript(), p.spelling(), "", limit, this::note, "del " + (kind.equals("brief") ? "folleto" : "Word")); }
             catch (Exception ex) { String m = String.valueOf(ex.getMessage()); problem = m.startsWith(GeminiWriter.DAILY) ? "Se acabó el Gemini gratis de hoy. Vuelve a las 2:05." : m; }
-            int changed = n; String why = problem;
-            if (changed > 0 && why == null) try { p.keepVersion(kind, was); p.state.put(kind + "Edited", one[0]); p.save(); } catch (Exception ex) { why = "No se pudo guardar: " + ex.getMessage(); }
+            // Gemini filled up halfway: the paragraphs already polished are good and stay.
+            String half = null;
+            if (problem != null && !one[0].equals(was)) { half = problem; problem = null; String[] x = was.split("\n", -1), y = one[0].split("\n", -1); for (int k = 0; k < Math.min(x.length, y.length); k++) if (!x[k].equals(y[k])) n++; }
+            int changed = n; String why = problem, stopped = half;
+            if (changed > 0 && why == null) try {
+                p.keepVersion(kind, was); p.state.put(kind + "Edited", one[0]); org.json.JSONObject rv = p.state.optJSONObject("reviewWord"); if (rv != null && stopped == null && !kind.equals("brief")) rv.remove("unpolished"); p.save(); } catch (Exception ex) { why = "No se pudo guardar: " + ex.getMessage(); }
             String end = why;
             runOnUiThread(() -> {
                 if (isDestroyed()) return; busy(false);
                 if (end != null) { note("No se pudo pulir. " + end); return; }
                 if (changed == 0) { note("No hubo cambios: ningún párrafo nuevo conservaba todo lo que dice el tuyo."); return; }
                 if (project == p && selectedOutput.equals(kind)) body.setText(one[0]);
-                note("Listo: " + changed + (changed == 1 ? " párrafo pulido." : " párrafos pulidos.") + " El de antes está en Más, Versiones anteriores.");
+                note("Listo: " + changed + (changed == 1 ? " párrafo pulido." : " párrafos pulidos.") + " El de antes está en Más, Versiones anteriores." + (stopped == null ? "" : " Falta el resto: " + stopped));
             });
         }, "pulir-word").start();
     }

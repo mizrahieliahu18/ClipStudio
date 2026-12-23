@@ -15,10 +15,12 @@ final class Judge implements AuthorVoice.Reader {
     static final class Lost { final String idea; final double at; Lost(String idea, double at) { this.idea = idea; this.at = at; } }
 
     /** Under this, the answer is taken as "no". */
-    static final double SURE = .5, HEBREW = .35;
-    private final Ask ask; private final String[] source; int read, refused;
+    static final double SURE = .5, LOOSE = .35;
+    private final Ask ask; private final String[] source; private final boolean spoken; int read, refused;
     /** {@code source}: the Hebrew of each page, or null. */
-    Judge(Ask ask, String[] source) { this.ask = ask; this.source = source; }
+    Judge(Ask ask, String[] source) { this(ask, source, false); }
+    /** {@code spoken}: the source is what was said in a class (its transcript), not a Hebrew page. */
+    Judge(Ask ask, String[] source, boolean spoken) { this.ask = ask; this.source = source; this.spoken = spoken; }
 
     /** A text in ideas: its sentences, and the long ones cut where they join two things (a detail lost in a long sentence is lost too). */
     static List<String> ideas(String text) {
@@ -45,7 +47,7 @@ final class Judge implements AuthorVoice.Reader {
         for (String s : before) q.add("¿La VERSIÓN NUEVA conserva esta idea del ORIGINAL con todos sus detalles, aunque la diga con otras palabras o en otro lugar? Idea: " + quoted(s));
         for (String s : after) q.add("¿Lo que afirma esta frase de la VERSIÓN NUEVA ya está en el ORIGINAL, aunque ahí se diga con otras palabras? Si la frase solo enlaza, presenta, pregunta o resume lo que dice el ORIGINAL, la respuesta es sí. Frase: " + quoted(s));
         q.add("¿La VERSIÓN NUEVA deja el mismo mensaje que el ORIGINAL, sin contradecirlo, sin exagerarlo y sin cambiar quién dice o hace cada cosa?");
-        double[] y = ask.yes("ORIGINAL:\n" + old + (hebrew.isEmpty() ? "" : "\n\nORIGINAL, la página completa en hebreo:\n" + hebrew) + "\n\nVERSIÓN NUEVA:\n" + now, q);
+        double[] y = ask.yes("ORIGINAL:\n" + old + (hebrew.isEmpty() ? "" : (spoken ? "\n\nORIGINAL, lo que se dijo en la clase (transcripción del audio):\n" : "\n\nORIGINAL, la página completa en hebreo:\n") + hebrew) + "\n\nVERSIÓN NUEVA:\n" + now, q);
         if (y == null || y.length != q.size()) return null;
         read++; List<String> lost = new ArrayList<>(), more = new ArrayList<>();
         for (int i = 0; i < before.size(); i++) if (y[i] < SURE) lost.add("«" + brief(before.get(i)) + "»");
@@ -70,10 +72,35 @@ final class Judge implements AuthorVoice.Reader {
         List<String> q = new ArrayList<>(); for (String s : all) q.add("¿El TEXTO EN ESPAÑOL dice la idea de esta frase del ORIGINAL EN HEBREO, aunque sea con otras palabras? Frase: " + quoted(s));
         double[] y = ask.yes("ORIGINAL EN HEBREO:\n" + hebrew + "\n\nTEXTO EN ESPAÑOL:\n" + spanish, q);
         if (y == null || y.length != q.size()) return out;
-        for (int i = 0; i < y.length; i++) if (y[i] < HEBREW) out.add(new Lost(all.get(i), at.get(i)));
+        for (int i = 0; i < y.length; i++) if (y[i] < LOOSE) out.add(new Lost(all.get(i), at.get(i)));
         // Half a page "missing" is the judge not following the Hebrew, not the translation.
         if (all.size() >= 4 && out.size() > all.size() * .4) out.clear();
         return out;
+    }
+
+    // ---- A class: what was said against what was written -------------------------------------------------------------
+    /** What was taught in this stretch of the class and is not in what was written; null when nobody answered or the answer cannot be trusted. */
+    List<Lost> missed(String said, String written) throws Exception {
+        List<String> all = ideas(said), q = new ArrayList<>(); List<Lost> out = new ArrayList<>(); if (all.isEmpty()) return out;
+        for (String s : all) q.add("¿La REDACCIÓN recoge lo que enseña o cuenta esta frase de la CLASE, aunque lo diga con otras palabras o en otro lugar? "
+                + "Si la frase es un saludo, un aviso, una muletilla, algo que ya se dijo o no enseña nada, la respuesta es sí. Frase: " + quoted(s));
+        double[] y = ask.yes("CLASE (transcripción del audio; puede traer palabras mal oídas):\n" + said + "\n\nREDACCIÓN:\n" + written, q);
+        if (y == null || y.length != q.size()) return null;
+        double at = 0, total = 1; for (String s : all) total += s.length() + 1;
+        for (int i = 0; i < y.length; i++) { double middle = at + all.get(i).length() / 2.0; at += all.get(i).length() + 1; if (y[i] < LOOSE) out.add(new Lost(all.get(i), Math.min(1, middle / total))); }
+        return all.size() >= 5 && out.size() > all.size() * .5 ? null : out;
+    }
+    /** The sentences of what was written that the class did not say; null when nobody answered or the answer cannot be trusted. */
+    List<String> invented(String said, String written) throws Exception {
+        List<String> all = new ArrayList<>(), q = new ArrayList<>(), out = new ArrayList<>();
+        for (String line : written.split("\n")) { String l = line.trim(); if (!l.isEmpty() && !l.startsWith("#")) all.addAll(ideas(l.replaceFirst("^!! ", ""))); }
+        if (all.isEmpty()) return out;
+        for (String s : all) q.add("¿Lo que afirma esta frase de la REDACCIÓN se dijo en la CLASE, aunque ahí se diga con otras palabras? "
+                + "Si la frase solo enlaza, presenta, pregunta o resume lo que se dijo, la respuesta es sí. Frase: " + quoted(s));
+        double[] y = ask.yes("CLASE (transcripción del audio; puede traer palabras mal oídas):\n" + said + "\n\nREDACCIÓN:\n" + written, q);
+        if (y == null || y.length != q.size()) return null;
+        for (int i = 0; i < y.length; i++) if (y[i] < LOOSE) out.add(all.get(i));
+        return all.size() >= 5 && out.size() > all.size() * .5 ? null : out;
     }
 
     // ---- Is this judge any good? Three known cases before trusting it with a book ------------------------------------
@@ -86,6 +113,17 @@ final class Judge implements AuthorVoice.Reader {
         String a = j.compare(WAS, GOOD, ""), b = j.compare(WAS, SHORT + ".", ""), c = j.compare(WAS, GOOD + " Por eso los comerciantes de la región levantaron en su cima un mercado que abría todos los días.", "");
         if (a == null || b == null || c == null) throw new java.io.IOException("El juez no respondió.");
         return a.isEmpty() && b.contains("le falta") && c.contains("no está en el original");
+    }
+    private static final String SAID = "Buenas noches a todos, gracias por venir, apaguen por favor los teléfonos. La Torá se entregó en el desierto. ¿Por qué en el desierto? Porque el desierto no es de nadie, no tiene dueño, nadie puede decir esto es mío. "
+            + "Así también la Torá, cualquiera que quiera puede venir y tomarla. Y otra cosa, en el desierto no hay distracciones, no hay tiendas ni ruido, y por eso ahí el pueblo pudo escuchar.",
+            PART = "La Torá fue entregada en el desierto, y no por casualidad: el desierto no tiene dueño, y nadie puede decir que es suyo. Lo mismo ocurre con la Torá, que está abierta a todo el que quiera acercarse y tomarla.",
+            WHOLE = PART + " Además, en el desierto no hay distracciones, ni tiendas ni ruido, y por eso el pueblo pudo escuchar ahí.";
+    /** The same for a class: a greeting is not a teaching, a teaching left out is noticed, and so is a story nobody told. */
+    static boolean provesSpoken(Ask ask) throws Exception {
+        Judge j = new Judge(ask, null, true); List<Lost> cut = j.missed(SAID, PART), none = j.missed(SAID, WHOLE);
+        List<String> clean = j.invented(SAID, WHOLE), story = j.invented(SAID, WHOLE + " Rabí Akibá contaba que su abuelo vendía camellos en ese mismo lugar.");
+        if (cut == null || none == null || clean == null || story == null) return false;
+        return none.isEmpty() && clean.isEmpty() && cut.size() >= 1 && cut.get(cut.size() - 1).idea.contains("distracciones") && story.size() == 1 && story.get(0).contains("camellos");
     }
     private static final String HE = "כל מה שנדרש מן האדם הוא הרצון. אם הרצון הפנימי המפעם בלבו הוא אמתי והוא ממלא כל ישותו, די בזה. את כל השאר הקדוש ברוך הוא כבר יעשה לו.",
             ES = "Todo lo que se exige al ser humano es la voluntad sincera. Si ese anhelo interior que late en su corazón es genuino y colma por completo todo su ser, eso basta.";

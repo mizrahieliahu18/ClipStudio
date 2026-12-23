@@ -48,6 +48,22 @@ public final class JudgeChecks {
         check(!Judge.provesHebrew((t, q) -> { double[] y = new double[q.size()]; Arrays.fill(y, .9); return y; }), "tampoco en hebreo");
         check(Judge.provesHebrew((t, q) -> { double[] y = new double[q.size()]; Arrays.fill(y, .9); if (!t.contains("Todo lo demás")) y[y.length - 1] = .1; return y; }), "y uno bueno sí");
 
+        // A class: what was said against what was written. The stand-in says no only to what the test wants.
+        String said = "Buenas noches a todos, apaguen los teléfonos. El fuego purifica el metal y lo deja limpio. También el agua limpia las manos del sacerdote. Y por eso la Torá se compara con los dos. Hay que estudiar todos los días sin falta.";
+        String wrote = "## El fuego y el agua\nAsí como el fuego purifica el metal hasta dejarlo limpio, la Torá limpia a quien la estudia.\n!! Un comerciante de Damasco vendía ese metal en el mercado.";
+        java.util.function.Function<String[], Judge.Ask> no = bad -> (x, q) -> { double[] y = new double[q.size()]; Arrays.fill(y, .9); for (int k = 0; k < y.length; k++) for (String w : bad) if (q.get(k).substring(q.get(k).indexOf('«')).contains(w)) y[k] = .1; return y; };
+        List<Judge.Lost> out = new Judge(no.apply(new String[]{"sacerdote"}), null, true).missed(said, wrote);
+        check(out.size() == 1 && out.get(0).idea.equals("También el agua limpia las manos del sacerdote.") && out.get(0).at > .3 && out.get(0).at < .7, "lo que se dijo y falta, y dónde va");
+        List<String> made = new Judge(no.apply(new String[]{"Damasco"}), null, true).invented(said, wrote);
+        check(made.size() == 1 && wrote.contains(made.get(0)), "lo inventado, copiado tal cual para marcar su párrafo: " + made);
+        check(new Judge((x, q) -> null, null, true).missed(said, wrote) == null && new Judge((x, q) -> null, null, true).invented(said, wrote) == null, "si nadie contesta, no cuenta como revisado");
+        check(new Judge((x, q) -> new double[q.size()], null, true).missed(said, wrote) == null, "si dice que falta todo, tampoco");
+        check(new Judge((x, q) -> { check(q.size() == 2, "los títulos no se revisan " + q.size()); return new double[]{.9, .9}; }, null, true).invented(said, wrote).isEmpty(), "nada inventado");
+        check(!Judge.provesSpoken((x, q) -> { double[] y = new double[q.size()]; Arrays.fill(y, .9); return y; }), "el que siempre dice que sí no pasa");
+        check(Judge.provesSpoken((x, q) -> { double[] y = new double[q.size()]; Arrays.fill(y, .9); String w = x.substring(x.indexOf("REDACCIÓN:")); for (int k = 0; k < y.length; k++) { String f = q.get(k).substring(q.get(k).indexOf('«')); if (f.contains("distracciones") && !w.contains("distracciones") || f.contains("camellos")) y[k] = .1; } return y; }), "uno bueno sí");
+        String[] seen = {""}; new Judge((x, q) -> { seen[0] = x; double[] y = new double[q.size()]; Arrays.fill(y, .9); return y; }, new String[]{said}, true).fault(was, good, 0);
+        check(seen[0].contains("lo que se dijo en la clase") && !seen[0].contains("hebreo"), "el juez sabe que es una clase");
+
         // The three requests carry what they need.
         List<String> pages = Arrays.asList("# כותרת\n\nפסקה אחת", "פסקה שתיים");
         String t = BookWays.translate(pages, "לפני", "אחרי", "MI MANUAL", "תורה = Torá", "Yaakob", "", "Así termina.", true), d = BookWays.direct(pages, "", "", "PARES", "PASAJES", "", "", "", "", false), o = BookWays.outline(pages, "לפני", "", ""), f = BookWays.fromIdeas("1. PREGUNTA: …", 2, "", "PASAJES", "", "", "", "");
