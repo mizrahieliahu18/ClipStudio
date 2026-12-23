@@ -201,6 +201,8 @@ final class ProjectsScreen {
     /** Inside a project: cover, name and the three sections. */
     void showFolder(ProjectFolders.Folder f){
         act.currentFolder=f;act.folderPage.removeAllViews();act.cloudIcons.clear();act.libraryKind=null;
+        LinearLayout.LayoutParams backp=new LinearLayout.LayoutParams(-2,-2);backp.bottomMargin=act.dp(8);
+        act.folderPage.addView(StudioUi.back(act,"Proyectos",()->{if(!act.working)act.showFolders();}),backp);
         act.folderPage.addView(coverView(f,16,9));
         LinearLayout header=new LinearLayout(act);header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         header.setPadding(0,StudioUi.dp(act,14),0,StudioUi.dp(act,16));
