@@ -88,12 +88,8 @@ public class ReaderScreens {
         tap(root, "Mejorar"); shot(top(), "word-4-mejorar"); ShadowDialog.getLatestDialog().dismiss(); idle();
         tap(root, "Tema 1"); shot(root, "word-5-parrafo"); tap(root, "Es texto normal"); assertTrue(a.docText().startsWith("Tema 1"));
         tap(root, "Editar"); tap(root, "Tema 2"); shot(root, "word-6-editar"); a.onBackPressed(); idle();
-        StringBuilder log = new StringBuilder(); java.lang.reflect.Field bf = EditorialActivity.class.getDeclaredField("body"); bf.setAccessible(true); TextView body = (TextView) bf.get(a);
-        body.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int i, int j, int k) { } public void onTextChanged(CharSequence s, int i, int j, int k) { }
-            public void afterTextChanged(android.text.Editable e) { log.append("\n[").append(a.selectedOutput).append("] ").append(e.toString().split("\n")[0]); for (StackTraceElement t : new Throwable().getStackTrace()) if (t.getClassName().contains("clipstudio")) log.append(" <").append(t.getMethodName()).append(":").append(t.getLineNumber()); }
-        });
-        log.append("antes: ").append(a.selectedOutput).append(" briefEdited=").append(p.state.optString("briefEdited").split("\n")[0]);
-        tap(root, "Folleto"); shot(root, "word-7-folleto"); if (!a.docText().contains("Folleto")) java.nio.file.Files.write(new File("build/shots/traza.txt").toPath(), log.toString().getBytes("UTF-8")); assertTrue("el folleto muestra su propio texto" , a.docText().contains("## Folleto")); assertEquals("brief", a.selectedOutput);
+        tap(root, "Folleto"); shot(root, "word-7-folleto"); assertTrue("el folleto muestra su propio texto", a.docText().startsWith("## Folleto"));
+        tapExact(root, "Word"); assertTrue("y el Word el suyo", a.docText().startsWith("Tema 1") && !a.docText().contains("Folleto"));
+        EditorialProject saved = EditorialProject.byFolder(c, p.folder.getName()).get(0); assertFalse("nada se guardó encima del folleto", saved.text("briefEdited").contains("Tema")); assertEquals("full", a.selectedOutput);
     }
 }

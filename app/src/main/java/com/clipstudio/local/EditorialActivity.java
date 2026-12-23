@@ -120,6 +120,8 @@ public final class EditorialActivity extends Activity {
         output.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
                 if (loading || working || body == null) return;
+                // Whoever already moved to this one loads its text itself. Saving here wrote the Word over the folleto (and back).
+                if (selectedOutput.equals(i == 1 ? "brief" : "full")) { paintDesignRow(); return; }
                 saveEdit();
                 selectedOutput = i == 1 ? "brief" : "full";
                 if (project != null) body.setText(editedText(project, selectedOutput));
