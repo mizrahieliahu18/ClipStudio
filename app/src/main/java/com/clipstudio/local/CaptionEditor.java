@@ -85,7 +85,7 @@ final class CaptionEditor extends LinearLayout {
             card.addView(row);
             action(row, "Ver", () -> host.seek(cue.start));
             action(row, "Editar", () -> edit(index));
-            action(row, "⋮", () -> menu(index));
+            action(row, StudioUi.icon(getContext(), R.drawable.ic_dots, 22, StudioUi.TEXT), () -> menu(index));
         }
         Button add = new Button(getContext());
         add.setText("Añadir frase en este punto");
@@ -95,9 +95,9 @@ final class CaptionEditor extends LinearLayout {
         setChildrenEnabled(this, !busy);
     }
 
-    private void action(LinearLayout row, String title, Runnable run) {
+    private void action(LinearLayout row, CharSequence title, Runnable run) {
         Button b = new Button(getContext());
-        b.setText(title);
+        b.setText(title); if (title.toString().trim().replace("\u00a0", "").isEmpty()) b.setContentDescription("Más opciones");
         StudioUi.button(b, false);
         row.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
         b.setOnClickListener(v -> {

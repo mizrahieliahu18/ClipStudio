@@ -33,13 +33,43 @@ final class ReaderKit {
 
     /** How it is read, kept for both readers: letter size, light or dark, and as flowing text or as the sheets of the Word. */
     static final class Look {
-        final SharedPreferences p; int size; boolean dark, word;
-        Look(Context c) { p = c.getSharedPreferences("reader", Context.MODE_PRIVATE); size = p.getInt("size", 18); dark = p.getBoolean("dark", false); word = p.getBoolean("word", false); }
-        void save() { p.edit().putInt("size", size).putBoolean("dark", dark).putBoolean("word", word).apply(); }
-        int paper() { return dark && !word ? 0xff0b0b0b : 0xffffffff; }
-        int ink() { return dark && !word ? 0xffe6e6e6 : 0xff161616; }
-        int picked() { return dark && !word ? 0xff12403a : 0xffc9f7f0; }
+        final SharedPreferences p; int size; boolean dark, cream, word;
+        Look(Context c) { p = c.getSharedPreferences("reader", Context.MODE_PRIVATE); size = p.getInt("size", 18); dark = p.getBoolean("dark", false); cream = p.getBoolean("cream", false); word = p.getBoolean("word", false); }
+        void save() { p.edit().putInt("size", size).putBoolean("dark", dark).putBoolean("cream", cream).putBoolean("word", word).apply(); }
+        int paper() { return word ? 0xffffffff : dark ? 0xff0b0b0b : cream ? 0xfff8f1e3 : 0xffffffff; }
+        int ink() { return word ? 0xff161616 : dark ? 0xffe6e6e6 : cream ? 0xff2b2118 : 0xff161616; }
+        int picked() { return word ? 0xffc9f7f0 : dark ? 0xff12403a : cream ? 0xffcfe9dc : 0xffc9f7f0; }
     }
+    /** Where he was in each book and class: a 465-page book does not open on page 1 every time. */
+    static int place(Context c, String key) { return c.getSharedPreferences("reader_place", Context.MODE_PRIVATE).getInt(key, 0); }
+    static void place(Context c, String key, int at) { c.getSharedPreferences("reader_place", Context.MODE_PRIVATE).edit().putInt(key, at).apply(); }
+    /** The empty side on a wide screen: a line longer than some 70 letters is hard to follow. */
+    static int gutter(Context c, int width) { return Math.max(0, (width - StudioUi.dp(c, 680)) / 2); }
+    /** The phone's own bars with icons that can be seen over the app's color, light or dark. */
+    static void bars(android.app.Dialog d) {
+        android.view.Window w = d.getWindow(); if (w == null) return; w.setStatusBarColor(StudioUi.BG); w.setNavigationBarColor(StudioUi.BG); View v = w.getDecorView();
+        int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR; v.setSystemUiVisibility(StudioUi.LIGHT ? v.getSystemUiVisibility() | light : v.getSystemUiVisibility() & ~light);
+    }
+    /** Read aloud as a button (they are drawn by the app, and TalkBack called them "text"). */
+    static <T extends View> T role(T v) {
+        v.setAccessibilityDelegate(new View.AccessibilityDelegate() { @Override public void onInitializeAccessibilityNodeInfo(View h, android.view.accessibility.AccessibilityNodeInfo i) { super.onInitializeAccessibilityNodeInfo(h, i); i.setClassName("android.widget.Button"); } });
+        return v;
+    }
+    /** Something that takes the place of the buttons: it comes up from where they were. */
+    static void rise(View v) {
+        if (!StudioUi.motion()) return; v.animate().cancel(); v.setAlpha(0f); v.setTranslationY(StudioUi.dp(v.getContext(), 28));
+        v.animate().alpha(1f).translationY(0).setDuration(220).setInterpolator(StudioUi.EASE_OUT).start();
+    }
+    /** A bar at the bottom whose content stays together in the middle on a tablet. */
+    static final class Dock extends LinearLayout {
+        private final int side; Dock(Context c, int side) { super(c); this.side = side; }
+        @Override protected void onMeasure(int w, int h) {
+            int s = Math.max(StudioUi.dp(getContext(), side), (MeasureSpec.getSize(w) - StudioUi.dp(getContext(), 600)) / 2);
+            if (getPaddingLeft() != s || getPaddingRight() != s) setPadding(s, getPaddingTop(), s, getPaddingBottom());
+            super.onMeasure(w, h);
+        }
+    }
+
     static Typeface serif(boolean bold, boolean italic) { return Typeface.create(Typeface.SERIF, (bold ? Typeface.BOLD : 0) | (italic ? Typeface.ITALIC : 0)); }
 
     /** A paragraph of flowing text: subtitle or prose, with the reader's letter. */
@@ -62,12 +92,12 @@ final class ReaderKit {
         t.setPadding(StudioUi.dp(c, 8), StudioUi.dp(c, 6), StudioUi.dp(c, 8), StudioUi.dp(c, 6));
     }
     /** The cover itself (dark green with a thin frame, like the book on the shelf); {@code inside} gets its lines. */
-    static View cover(Context c, LinearLayout inside) {
+    static View cover(Context c, LinearLayout inside, int gutter) {
         inside.setOrientation(LinearLayout.VERTICAL); inside.setGravity(Gravity.CENTER_HORIZONTAL);
         inside.setBackground(StudioUi.shape(c, COVER, COVER_LINE, 6));
         inside.setPadding(StudioUi.dp(c, 12), StudioUi.dp(c, 28), StudioUi.dp(c, 12), StudioUi.dp(c, 26));
         FrameLayout out = new FrameLayout(c); out.setBackgroundColor(COVER);
-        out.setPadding(StudioUi.dp(c, 24), StudioUi.dp(c, 36), StudioUi.dp(c, 24), StudioUi.dp(c, 34));
+        out.setPadding(StudioUi.dp(c, 24) + gutter, StudioUi.dp(c, 36), StudioUi.dp(c, 24) + gutter, StudioUi.dp(c, 34));
         out.addView(inside, new FrameLayout.LayoutParams(-1, -2));
         return out;
     }
@@ -93,6 +123,17 @@ final class ReaderKit {
             p.setColor(StudioUi.BG); c.drawCircle(x(page), base, StudioUi.dp(k, dragging ? 15 : 12), p);
             p.setColor(StudioUi.ACCENT); c.drawCircle(x(page), base, StudioUi.dp(k, dragging ? 11 : 8), p);
         }
+        /** Without dragging: TalkBack moves it with a swipe up or down, a page (or a twentieth of a long text) at a time. */
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo i) {
+            super.onInitializeAccessibilityNodeInfo(i); i.setClassName("android.widget.SeekBar"); if (total < 2) return;
+            i.setRangeInfo(android.view.accessibility.AccessibilityNodeInfo.RangeInfo.obtain(android.view.accessibility.AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, 1, total, page));
+            i.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD); i.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+        }
+        @Override public boolean performAccessibilityAction(int action, android.os.Bundle b) {
+            int way = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1 : action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ? -1 : 0;
+            if (way == 0 || moved == null) return super.performAccessibilityAction(action, b);
+            page = Math.max(1, Math.min(total, page + way * (total >= 1000 ? total / 20 : 1))); invalidate(); moved.to(page, true); return true;
+        }
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (total < 2 || moved == null) return false;
             float r = StudioUi.dp(getContext(), 8);
@@ -100,7 +141,8 @@ final class ReaderKit {
                 case MotionEvent.ACTION_DOWN: dragging = true; getParent().requestDisallowInterceptTouchEvent(true); StudioUi.haptic(this, false); // falls through
                 case MotionEvent.ACTION_MOVE: {
                     float f = Math.max(0, Math.min(1, (e.getX() - r) / Math.max(1, getWidth() - 2 * r)));
-                    page = 1 + Math.round(f * (total - 1)); invalidate(); moved.to(page, false); return true;
+                    int was = page; page = 1 + Math.round(f * (total - 1)); if (page != was) for (int m : marks) if (m > Math.min(was, page) && m <= Math.max(was, page)) { StudioUi.haptic(this, false); break; } // felt: a class goes by
+                    invalidate(); moved.to(page, false); return true;
                 }
                 case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL: dragging = false; invalidate(); moved.to(page, true); return true;
                 default: return true;
@@ -110,7 +152,7 @@ final class ReaderKit {
 
     /** The big buttons at the bottom, one of them the main one. */
     static LinearLayout dock(Activity a, Object[][] items) {
-        LinearLayout d = new LinearLayout(a); d.setBackgroundColor(StudioUi.BG); d.setClickable(true); d.setElevation(StudioUi.dp(a, 6));
+        LinearLayout d = new Dock(a, 8); d.setBackgroundColor(StudioUi.BG); d.setClickable(true); d.setElevation(StudioUi.dp(a, 6));
         d.setPadding(StudioUi.dp(a, 8), StudioUi.dp(a, 8), StudioUi.dp(a, 8), StudioUi.dp(a, 8));
         for (int i = 0; i < items.length; i++) {
             boolean main = i == items.length - 1; Runnable go = (Runnable) items[i][2];
@@ -121,7 +163,7 @@ final class ReaderKit {
             b.addView(ic, new LinearLayout.LayoutParams(StudioUi.dp(a, 24), StudioUi.dp(a, 24)));
             TextView t = new TextView(a); t.setText((String) items[i][1]); t.setTextSize(12); t.setTextColor(color); t.setTypeface(StudioUi.weight(a, main ? 700 : 600)); t.setPadding(0, StudioUi.dp(a, 4), 0, 0);
             t.setSingleLine(true); t.setGravity(Gravity.CENTER); b.addView(t, new LinearLayout.LayoutParams(-2, -2)); b.setContentDescription((String) items[i][1]);
-            StudioUi.pressable(b, true); b.setOnClickListener(v -> go.run());
+            StudioUi.pressable(b, true); role(b); b.setOnClickListener(v -> go.run());
             d.addView(b, new LinearLayout.LayoutParams(0, StudioUi.dp(a, 60), 1));
         }
         return d;
@@ -130,7 +172,7 @@ final class ReaderKit {
     static TextView pill(Context c, String label, boolean main, Runnable go) {
         TextView t = new TextView(c); t.setText(label); t.setGravity(Gravity.CENTER); t.setTextSize(main ? 16 : 14); t.setTypeface(StudioUi.weight(c, main ? 700 : 600));
         t.setTextColor(main ? StudioUi.ON_ACCENT : StudioUi.TEXT); t.setBackground(StudioUi.shape(c, main ? StudioUi.ACCENT : StudioUi.SURFACE_HI, 0, 27));
-        StudioUi.pressable(t, main); t.setOnClickListener(v -> go.run()); return t;
+        StudioUi.pressable(t, main); t.setOnClickListener(v -> go.run()); return role(t);
     }
     static LinearLayout.LayoutParams wide(Context c, int height, int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, StudioUi.dp(c, height)); p.topMargin = StudioUi.dp(c, top); return p; }
     static TextView words(Context c, String s, float size, int color, int weight) { TextView t = new TextView(c); t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setTypeface(StudioUi.weight(c, weight)); return t; }
@@ -202,12 +244,12 @@ final class ReaderKit {
             public void onStartTrackingTouch(SeekBar s) { }
             public void onStopTrackingTouch(SeekBar s) { look.save(); changed.run(); }
         });
-        LinearLayout tone = new LinearLayout(a); TextView[] two = new TextView[2];
-        Runnable paint = () -> { for (int i = 0; i < 2; i++) { android.graphics.drawable.GradientDrawable g = StudioUi.shape(a, i == 0 ? 0xffffffff : 0xff0b0b0b, 0, 16); g.setStroke(StudioUi.dp(a, 2), look.dark == (i == 1) ? StudioUi.ACCENT : StudioUi.TRACK); two[i].setBackground(g); } };
-        for (int i = 0; i < 2; i++) {
-            boolean dark = i == 1; two[i] = words(a, dark ? "Oscuro" : "Claro", 15, dark ? 0xffececec : 0xff161616, 700); two[i].setGravity(Gravity.CENTER); StudioUi.pressable(two[i]);
-            two[i].setOnClickListener(v -> { look.dark = dark; look.save(); paint.run(); changed.run(); });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, StudioUi.dp(a, 60), 1); if (dark) p.leftMargin = StudioUi.dp(a, 10); tone.addView(two[i], p);
+        LinearLayout tone = new LinearLayout(a); TextView[] two = new TextView[3]; int[] papers = {0xffffffff, 0xfff8f1e3, 0xff0b0b0b};
+        Runnable paint = () -> { int on = look.dark ? 2 : look.cream ? 1 : 0; for (int i = 0; i < 3; i++) { android.graphics.drawable.GradientDrawable g = StudioUi.shape(a, papers[i], 0, 16); g.setStroke(StudioUi.dp(a, i == on ? 3 : 1), i == on ? StudioUi.ACCENT : StudioUi.TRACK); two[i].setBackground(g); two[i].setSelected(i == on); } };
+        for (int i = 0; i < 3; i++) {
+            int k = i; two[i] = role(words(a, new String[]{"Claro", "Crema", "Oscuro"}[i], 15, i == 2 ? 0xffececec : i == 1 ? 0xff2b2118 : 0xff161616, 700)); two[i].setGravity(Gravity.CENTER); StudioUi.pressable(two[i]);
+            two[i].setOnClickListener(v -> { look.dark = k == 2; look.cream = k == 1; look.save(); paint.run(); changed.run(); });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, StudioUi.dp(a, 60), 1); if (i > 0) p.leftMargin = StudioUi.dp(a, 10); tone.addView(two[i], p);
         }
         paint.run(); LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2); tp.topMargin = StudioUi.dp(a, 12); 
         if (look.word) { size.setVisibility(View.GONE); tone.setVisibility(View.GONE); }
@@ -220,20 +262,34 @@ final class ReaderKit {
     /** Two big answers to pick from; {@code picked} hears which. */
     static LinearLayout answers(Activity a, String[][] options, int first, IntConsumer picked) {
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); List<LinearLayout> all = new ArrayList<>(); int[] on = {first};
-        Runnable paint = () -> { for (int i = 0; i < all.size(); i++) { android.graphics.drawable.GradientDrawable g = StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 16); g.setStroke(StudioUi.dp(a, 2), i == on[0] ? StudioUi.ACCENT : StudioUi.SURFACE_HI); all.get(i).setBackground(g); all.get(i).setSelected(i == on[0]); } };
+        Runnable paint = () -> { for (int i = 0; i < all.size(); i++) { android.graphics.drawable.GradientDrawable g = StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 16); g.setStroke(StudioUi.dp(a, 2), i == on[0] ? StudioUi.ACCENT : StudioUi.SURFACE_HI); all.get(i).setBackground(g); all.get(i).setSelected(i == on[0]); StudioUi.mark(((ViewGroup) all.get(i)).getChildAt(1), i == on[0]); } };
         for (int i = 0; i < options.length; i++) {
-            int k = i; LinearLayout r = new LinearLayout(a); r.setOrientation(LinearLayout.VERTICAL); r.setPadding(StudioUi.dp(a, 16), StudioUi.dp(a, 14), StudioUi.dp(a, 16), StudioUi.dp(a, 14));
-            r.addView(words(a, options[i][0], 17, StudioUi.TEXT, 700)); TextView d = words(a, options[i][1], 14, StudioUi.MUTED, 500); d.setPadding(0, StudioUi.dp(a, 4), 0, 0); d.setLineSpacing(0, 1.12f); r.addView(d);
+            int k = i; LinearLayout w = new LinearLayout(a), r = role(new LinearLayout(a)); w.setOrientation(LinearLayout.VERTICAL); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(StudioUi.dp(a, 16), StudioUi.dp(a, 14), StudioUi.dp(a, 16), StudioUi.dp(a, 14));
+            w.addView(words(a, options[i][0], 17, StudioUi.TEXT, 700)); TextView d = words(a, options[i][1], 14, StudioUi.MUTED, 500); d.setPadding(0, StudioUi.dp(a, 4), 0, 0); d.setLineSpacing(0, 1.12f); w.addView(d); r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(StudioUi.dp(a, 24), StudioUi.dp(a, 24)); mp.leftMargin = StudioUi.dp(a, 12); r.addView(new View(a), mp);
             StudioUi.pressable(r); r.setOnClickListener(v -> { on[0] = k; paint.run(); picked.accept(k); }); all.add(r);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); if (i > 0) p.topMargin = StudioUi.dp(a, 10); box.addView(r, p);
         }
         paint.run(); return box;
     }
+    /** The white pill that slides under the one chosen (it jumped). */
+    private static final class Slider extends LinearLayout {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); private float at; private android.animation.ValueAnimator run;
+        Slider(Context c, int first) { super(c); at = first; }
+        void to(int k) {
+            if (run != null) run.cancel(); if (!StudioUi.motion() || !isLaidOut()) { at = k; invalidate(); return; }
+            run = android.animation.ValueAnimator.ofFloat(at, k); run.setDuration(200); run.setInterpolator(StudioUi.EASE_OUT); run.addUpdateListener(x -> { at = (float) x.getAnimatedValue(); invalidate(); }); run.start();
+        }
+        @Override protected void dispatchDraw(Canvas c) {
+            float w = (getWidth() - getPaddingLeft() - getPaddingRight()) / (float) Math.max(1, getChildCount()), x = getPaddingLeft() + w * at, r = StudioUi.dp(getContext(), 22);
+            p.setColor(StudioUi.TEXT); c.drawRoundRect(x, getPaddingTop(), x + w, getHeight() - getPaddingBottom(), r, r, p); super.dispatchDraw(c);
+        }
+    }
     /** "Esta página · Algunas · Todo" in one pill. */
     static LinearLayout segments(Activity a, String[] names, int first, IntConsumer picked) {
-        LinearLayout s = new LinearLayout(a); s.setBackground(StudioUi.shape(a, StudioUi.BG, 0, 26)); int in = StudioUi.dp(a, 4); s.setPadding(in, in, in, in); TextView[] all = new TextView[names.length]; int[] on = {first};
-        Runnable paint = () -> { for (int i = 0; i < all.length; i++) { all[i].setTextColor(i == on[0] ? StudioUi.BG : StudioUi.MUTED); all[i].setBackground(i == on[0] ? StudioUi.shape(a, StudioUi.TEXT, 0, 22) : null); all[i].setSelected(i == on[0]); } };
-        for (int i = 0; i < names.length; i++) { int k = i; all[i] = words(a, names[i], 14, StudioUi.TEXT, 600); all[i].setGravity(Gravity.CENTER); all[i].setOnClickListener(v -> { on[0] = k; paint.run(); picked.accept(k); }); s.addView(all[i], new LinearLayout.LayoutParams(0, StudioUi.dp(a, 44), 1)); }
+        Slider s = new Slider(a, first); s.setBackground(StudioUi.shape(a, StudioUi.BG, 0, 26)); int in = StudioUi.dp(a, 4); s.setPadding(in, in, in, in); TextView[] all = new TextView[names.length]; int[] on = {first};
+        Runnable paint = () -> { for (int i = 0; i < all.length; i++) { all[i].setTextColor(i == on[0] ? StudioUi.BG : StudioUi.MUTED); all[i].setSelected(i == on[0]); } };
+        for (int i = 0; i < names.length; i++) { int k = i; all[i] = role(words(a, names[i], 14, StudioUi.TEXT, 600)); all[i].setGravity(Gravity.CENTER); all[i].setOnClickListener(v -> { on[0] = k; s.to(k); paint.run(); picked.accept(k); }); s.addView(all[i], new LinearLayout.LayoutParams(0, StudioUi.dp(a, 44), 1)); }
         paint.run(); return s;
     }
 
@@ -241,7 +297,7 @@ final class ReaderKit {
     static void panel(Activity a, LinearLayout box, String title, Runnable better, Runnable fix, String kindName, Runnable kind, Runnable close, int bottom) {
         int m = StudioUi.dp(a, 16); box.removeAllViews(); box.setOrientation(LinearLayout.VERTICAL); box.setBackgroundColor(StudioUi.BG); box.setClickable(true); box.setPadding(m, StudioUi.dp(a, 8), m, m + bottom);
         LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL); top.addView(words(a, title, 15, StudioUi.TEXT, 700), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView x = words(a, "Cerrar", 14, StudioUi.MUTED, 600); x.setGravity(Gravity.CENTER); x.setPadding(m, 0, 0, 0); x.setOnClickListener(v -> close.run()); top.addView(x, new LinearLayout.LayoutParams(-2, StudioUi.dp(a, 44))); box.addView(top);
+        TextView x = role(words(a, "Cerrar", 14, StudioUi.MUTED, 600)); x.setGravity(Gravity.CENTER); x.setPadding(m, 0, 0, 0); x.setOnClickListener(v -> close.run()); top.addView(x, new LinearLayout.LayoutParams(-2, StudioUi.dp(a, 44))); box.addView(top);
         if (better != null) box.addView(pill(a, "Mejorar este párrafo", true, () -> { close.run(); better.run(); }), wide(a, 52, 2));
         LinearLayout two = new LinearLayout(a); two.addView(pill(a, "Corregir a mano", false, () -> { close.run(); fix.run(); }), new LinearLayout.LayoutParams(0, StudioUi.dp(a, 48), 1));
         LinearLayout.LayoutParams r = new LinearLayout.LayoutParams(0, StudioUi.dp(a, 48), 1); r.leftMargin = StudioUi.dp(a, 10); two.addView(pill(a, kindName, false, () -> { close.run(); kind.run(); }), r);

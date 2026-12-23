@@ -134,7 +134,7 @@ final class HomeScreen {
         LinearLayout card=new LinearLayout(act);card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(act.dp(18),act.dp(18),act.dp(18),act.dp(18));
         card.setBackground(StudioUi.shape(act,primary?StudioUi.ACCENT:StudioUi.SURFACE,0,16));
-        TextView heading=new TextView(act);heading.setText(title+"  ›");heading.setTextSize(21);heading.setTypeface(StudioUi.display(act));
+        TextView heading=new TextView(act);heading.setText(StudioUi.withIcon(act,title+" ",R.drawable.ic_chevron,20,StudioUi.MUTED));heading.setTextSize(21);heading.setTypeface(StudioUi.display(act));
         heading.setTextColor(primary?StudioUi.ON_ACCENT:StudioUi.TEXT);card.addView(heading);
         TextView text=new TextView(act);text.setText(subtitle);text.setTextSize(15);text.setTextColor(primary?StudioUi.ON_ACCENT:StudioUi.MUTED);
         text.setPadding(0,act.dp(10),0,act.dp(6));card.addView(text);

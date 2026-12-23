@@ -79,7 +79,7 @@ public final class EditorialActivity extends Activity {
         View line = new View(this); line.setBackgroundColor(StudioUi.BORDER); card.addView(line, new LinearLayout.LayoutParams(-1, 1));
         LinearLayout pick = new LinearLayout(this); pick.setOrientation(LinearLayout.VERTICAL);
         pick.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 12), StudioUi.dp(this, 16), StudioUi.dp(this, 14));
-        TextView pickTitle = new TextView(this); pickTitle.setText("Elegir del teléfono  ›"); pickTitle.setTextSize(16); pickTitle.setTextColor(StudioUi.TEXT); pick.addView(pickTitle);
+        TextView pickTitle = new TextView(this); pickTitle.setText(StudioUi.withIcon(this, "Elegir del teléfono ", R.drawable.ic_chevron, 18, StudioUi.MUTED)); pickTitle.setTextSize(16); pickTitle.setTextColor(StudioUi.TEXT); pick.addView(pickTitle);
         local = getIntent().getParcelableExtra("local");
         sourceLabel = new TextView(this); sourceLabel.setTextSize(13); sourceLabel.setTextColor(local == null ? StudioUi.MUTED : StudioUi.ACCENT);
         sourceLabel.setText(local == null ? "Ningún archivo elegido" : "Archivo local seleccionado"); pick.addView(sourceLabel);
@@ -129,7 +129,7 @@ public final class EditorialActivity extends Activity {
             }
             public void onNothingSelected(AdapterView<?> p) {}
         });
-        TextView adv = new TextView(this); adv.setText("Ajustes de transcripción  ›"); adv.setTextSize(14); adv.setTextColor(StudioUi.MUTED);
+        TextView adv = new TextView(this); adv.setText(StudioUi.withIcon(this, "Ajustes de transcripción ", R.drawable.ic_chevron, 16, StudioUi.MUTED)); adv.setTextSize(14); adv.setTextColor(StudioUi.MUTED);
         adv.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 18), 0, StudioUi.dp(this, 6)); layout.addView(adv);
         advancedPage=new LinearLayout(this);advancedPage.setOrientation(LinearLayout.VERTICAL);layout.addView(advancedPage);
         adv.setOnClickListener(v -> advancedPage.setVisibility(advancedPage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
@@ -281,7 +281,7 @@ public final class EditorialActivity extends Activity {
                 Popup.show(this, true, "¿Rehago el " + what() + "?", "Con tus correcciones ya puestas en la transcripción.", "Rehacer", () -> redo(null, null, -1), "Después", () -> { })); });
         StudioUi.item(tools, "Comprobar fidelidad", "Cada parte de la clase: si quedó en el documento y cómo se redactó frente a lo que se dijo.", () -> { reader.closeMore(); if (!working) reviewSections(); });
         StudioUi.item(tools, "Probar el oído de Google", "Prueba: el reconocedor de voz de Android escucha 5 minutos y lo ves junto a Whisper.", () -> { if (!working && project != null) GoogleEar.test(this, project); });
-        StudioUi.item(tools, "Versiones anteriores", "Lo que había antes de cada Rehacer (las últimas cinco): léelas y vuelve a una con un toque.", () -> { reader.closeMore(); if (!working) showVersions(); });
+        StudioUi.item(tools, "Versiones anteriores", "Lo que había antes de cada cambio (las últimas cinco): léelas y vuelve a una con un toque.", () -> { reader.closeMore(); if (!working) showVersions(); });
         StudioUi.item(tools, "Guardar la transcripción en Word", "Lo que se dijo, sin redactar, en un archivo .docx.", () -> { reader.closeMore(); if (!working) exportSource(); });
         StudioUi.item(tools, "Hacer clips de esta clase", "Busca los mejores momentos para Shorts y Reels.", () -> { reader.closeMore(); if (!working) sendToClips(); });
         setEditing(false);
@@ -627,7 +627,7 @@ public final class EditorialActivity extends Activity {
         if (visible && paper != null) setEditing(false);
         if (visible) { paintThumbs(); paintDesignRow(); }
         setupPage.setVisibility(visible?View.GONE:View.VISIBLE);documentPage.setVisibility(visible?View.VISIBLE:View.GONE);
-        editorialScroll.post(()->editorialScroll.scrollTo(0,0));
+        editorialScroll.post(()->{if(visible&&reader!=null)reader.restore();else editorialScroll.scrollTo(0,0);});
         if(reader!=null)reader.chrome();
     }
     private String titleFor;
@@ -1467,7 +1467,7 @@ public final class EditorialActivity extends Activity {
         if (project == null) return;
         String output = briefShown() ? "brief" : "full";
         new Sheet(this).setTitle("¿Eliminar el " + what() + "?")
-                .setMessage("Se borra solo el " + what() + ". La clase transcrita se queda: puedes volver a hacerlo con Rehacer.")
+                .setMessage("Se borra solo el " + what() + ". La clase transcrita se queda: puedes volver a hacerlo cuando quieras.")
                 .setNegativeButton("Cancelar", null).setPositiveButton("Eliminar", (x, y) -> {
                     try {
                         project.clearOutput(output);
@@ -1620,21 +1620,25 @@ public final class EditorialActivity extends Activity {
         out.putBoolean("exportEditorial", exportEditorial);
         out.putString("exportTitle", exportTitle);
     }
-    @Override protected void onPause() { super.onPause(); StudioUi.cancelAutofill(this); }
+    @Override protected void onPause() { super.onPause(); if (reader != null) reader.remember(); StudioUi.cancelAutofill(this); }
     @Override protected void onResume() { super.onResume(); paintDesignRow(); }
     @Override protected void onStop() { saveEdit(); super.onStop(); }
     // ---- what the reader asks of this screen ----
     boolean isWorking() { return working; }
     boolean documentShown() { return documentPage.getVisibility() == View.VISIBLE && project != null && !body.getText().toString().trim().isEmpty() && !editing; }
     boolean spanish() { return project != null && "es".equals(project.language()); }
+    /** This class and what is open of it, to remember the place; "" with nothing open. */
+    String docKey() { return project == null ? "" : project.folder.getName() + ":" + selectedOutput; }
+    /** The width of the sheets after turning the tablet. */
+    void sheetWidth(int screen) { pageWidth = Math.min(StudioUi.dp(this, 640), screen - StudioUi.dp(this, 48)); }
     String docText() { return body.getText().toString(); }
     String docTitle() { String t = title.getText().toString().trim(); return t.isEmpty() ? "Conferencia" : t; }
     String docAuthor() { return author.getText().toString().trim(); }
     String docDate() { return date.getText().toString().trim(); }
     boolean hasOutput(String kind) { return project != null && !editedText(project, kind).trim().isEmpty(); }
     void setDocText(String t) { body.setText(t); saveEdit(); }
-    void showOutput(String kind) { saveEdit(); selectedOutput = kind; output.setSelection(kind.equals("brief") ? 1 : 0); body.setText(editedText(project, kind)); showDocument(true); }
-    void leaveDocument() { if (working) { onBackPressed(); return; } saveEdit(); if (getIntent().getStringExtra("completedFolder") != null) finish(); else showDocument(false); }
+    void showOutput(String kind) { reader.remember(); saveEdit(); selectedOutput = kind; output.setSelection(kind.equals("brief") ? 1 : 0); body.setText(editedText(project, kind)); showDocument(true); }
+    void leaveDocument() { if (working) { onBackPressed(); return; } reader.remember(); saveEdit(); if (getIntent().getStringExtra("completedFolder") != null) finish(); else showDocument(false); }
     @Override public void onBackPressed() {
         if (inlineBar != null && inlineBar.on()) { inlineBar.stop(); return; }
         if (working&&ProcessingService.running) { finish(); return; }

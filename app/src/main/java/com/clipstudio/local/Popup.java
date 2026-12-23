@@ -46,7 +46,7 @@ final class Popup {
         card.addView(t);
         if (message != null && !message.trim().isEmpty()) {
             TextView m = new TextView(a);
-            m.setText(message.trim()); m.setTextSize(15); m.setTextColor(StudioUi.MUTED); m.setGravity(Gravity.CENTER);
+            m.setText(message.trim()); m.setTextSize(15); m.setTypeface(StudioUi.weight(a, 500)); m.setTextColor(StudioUi.MUTED); m.setGravity(Gravity.CENTER);
             m.setLineSpacing(0, 1.15f);
             card.addView(m);
         }
@@ -74,5 +74,6 @@ final class Popup {
         }
         StudioUi.haptic(card, true);
         d.show();
+        if (StudioUi.motion()) { card.setScaleX(.96f); card.setScaleY(.96f); card.setAlpha(0f); card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).setInterpolator(StudioUi.EASE_OUT).start(); }
     }
 }

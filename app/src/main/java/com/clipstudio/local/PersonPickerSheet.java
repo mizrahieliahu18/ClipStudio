@@ -96,7 +96,7 @@ final class PersonPickerSheet {
         if(frames.size()>1||refill!=null){
             TextView other=new TextView(a);other.setGravity(Gravity.CENTER);other.setTextSize(16);other.setTextColor(StudioUi.ACCENT);
             other.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));other.setPadding(0,StudioUi.dp(a,14),0,StudioUi.dp(a,4));
-            other.setText("Otra imagen  ›");
+            other.setText(StudioUi.withIcon(other.getContext(), "Otra imagen ", R.drawable.ic_chevron, 18, StudioUi.MUTED));
             other.setOnClickListener(v->{if(refill!=null)refill.run();at[0]=(at[0]+1)%frames.size();other.setText("Otra imagen  ›   ("+(at[0]+1)+" de "+frames.size()+")");pick.requestLayout();pick.invalidate();StudioUi.haptic(v,false);});
             box.addView(other);
         }

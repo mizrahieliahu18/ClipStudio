@@ -62,18 +62,18 @@ final class PhraseCard extends LinearLayout {
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         addView(row, new LayoutParams(-1, -2));
-        arrow(row, "‹", "Frase anterior", () -> jump(-1));
-        arrow(row, "›", "Frase siguiente", () -> jump(1));
+        arrow(row, R.drawable.ic_back, "Frase anterior", () -> jump(-1));
+        arrow(row, R.drawable.ic_chevron, "Frase siguiente", () -> jump(1));
         action(row, "Dividir", this::split);
         action(row, "Unir", this::merge);
         action(row, "Borrar", this::delete);
     }
 
     /** Square 44 dp arrow, so labels never wrap on narrow phones. */
-    private void arrow(LinearLayout row, String symbol, String description, Runnable run) {
+    private void arrow(LinearLayout row, int symbol, String description, Runnable run) {
         Context c = getContext();
         TextView b = new TextView(c);
-        b.setText(symbol);
+        b.setText(StudioUi.icon(c, symbol, 24, StudioUi.TEXT));
         b.setTextSize(24);
         b.setTextColor(StudioUi.TEXT);
         b.setGravity(Gravity.CENTER);

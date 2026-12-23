@@ -61,7 +61,7 @@ final class SettingsSheets {
                 TextView to=new TextView(a);to.setText(r[1]);to.setTextSize(17);to.setTextColor(StudioUi.TEXT);
                 to.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));texts.addView(to);
                 row.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
-                TextView remove=new TextView(a);remove.setText("✕");remove.setTextSize(16);remove.setTextColor(StudioUi.MUTED);
+                TextView remove=new TextView(a);remove.setText(StudioUi.icon(a,R.drawable.ic_close,18,StudioUi.MUTED));remove.setTextSize(16);remove.setTextColor(StudioUi.MUTED);
                 remove.setGravity(Gravity.CENTER);remove.setContentDescription("Quitar "+r[1]);StudioUi.pressable(remove);
                 // Asks first: one tap on the ✕ by mistake used to take it away.
                 remove.setOnClickListener(v->new Sheet(a).setTitle("¿Quitar esta corrección?").setMessage(r[0]+"  →  "+r[1])

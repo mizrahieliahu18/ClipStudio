@@ -30,7 +30,7 @@ final class BooksScreen {
         // On a tablet the page keeps a comfortable width instead of stretching.
         int wide = Math.min(a.getResources().getDisplayMetrics().widthPixels, StudioUi.dp(a, 640)); center.addView(page, new FrameLayout.LayoutParams(wide, -1, Gravity.CENTER_HORIZONTAL)); s.addView(center, new ScrollView.LayoutParams(-1, -1));
         s.setOnApplyWindowInsetsListener((v, in) -> { android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout()); page.setPadding(StudioUi.dp(a, 20), i.top + StudioUi.dp(a, 8), StudioUi.dp(a, 20), i.bottom + StudioUi.dp(a, 24)); return in; });
-        d.setContentView(s); return d;
+        d.setContentView(s); ReaderKit.bars(d); return d;
     }
 
     static void open(MainActivity a) {
@@ -43,9 +43,16 @@ final class BooksScreen {
         w.addView(ReaderKit.words(a, "Mi redacción", 18, StudioUi.TEXT, 700)); int n = BookTranslation.voiceCount(a);
         TextView h = ReaderKit.words(a, (n > 0 ? "Aprendió de " + n + " pasajes tuyos." : "Enséñale cómo escribes.") + " Vale para libros, Word y folletos.", 14, StudioUi.MUTED, 500); h.setPadding(0, StudioUi.dp(a, 5), StudioUi.dp(a, 12), 0); w.addView(h);
         mine.addView(w, new LinearLayout.LayoutParams(0, -2, 1)); ImageView go = new ImageView(a); go.setImageResource(R.drawable.ic_chevron); go.setImageTintList(ColorStateList.valueOf(StudioUi.MUTED)); mine.addView(go, new LinearLayout.LayoutParams(StudioUi.dp(a, 22), StudioUi.dp(a, 22)));
-        StudioUi.pressable(mine); mine.setOnClickListener(v -> writing(a)); page.addView(mine);
+        StudioUi.pressable(mine); ReaderKit.role(mine); mine.setOnClickListener(v -> writing(a)); page.addView(mine);
         // The books are big files: read off the screen's thread.
-        new Thread(() -> { List<BookTranslation> all = BookTranslation.all(a); a.runOnUiThread(() -> { if (d.isShowing()) for (BookTranslation b : all) shelf.addView(book(a, b, d)); }); }).start();
+        // Their place is kept meanwhile, so nothing jumps under the finger when they arrive.
+        LinearLayout hold = new LinearLayout(a); hold.setGravity(Gravity.BOTTOM); View ghost = new View(a); ghost.setBackground(StudioUi.shape(a, StudioUi.SURFACE, 0, 10)); hold.addView(ghost, new LinearLayout.LayoutParams(StudioUi.dp(a, 152), StudioUi.dp(a, 224)));
+        TextView wait = ReaderKit.words(a, "Abriendo tus libros…", 15, StudioUi.MUTED, 500); wait.setPadding(StudioUi.dp(a, 18), 0, 0, StudioUi.dp(a, 12)); hold.addView(wait); hold.setPadding(0, 0, 0, StudioUi.dp(a, 24)); shelf.addView(hold);
+        new Thread(() -> { List<BookTranslation> all = BookTranslation.all(a); a.runOnUiThread(() -> {
+            if (!d.isShowing()) return; shelf.removeAllViews(); for (BookTranslation b : all) shelf.addView(book(a, b, d));
+            if (all.isEmpty()) { TextView none = ReaderKit.words(a, "Aquí van a estar tus libros. Sube uno en hebreo y la app lo traduce con tu manera de escribir.", 16, StudioUi.MUTED, 500); none.setLineSpacing(0, 1.2f); none.setPadding(0, 0, 0, StudioUi.dp(a, 20)); shelf.addView(none); }
+            if (StudioUi.motion()) { shelf.setAlpha(0f); shelf.animate().alpha(1f).setDuration(200).setInterpolator(StudioUi.EASE_OUT).start(); }
+        }); }).start();
         d.show();
     }
 
@@ -58,9 +65,10 @@ final class BooksScreen {
         LinearLayout w = new LinearLayout(a); w.setOrientation(LinearLayout.VERTICAL); w.setPadding(StudioUi.dp(a, 18), 0, 0, 0);
         TextView n = ReaderKit.words(a, String.valueOf(b.done()), 34, StudioUi.TEXT, 800); w.addView(n); boolean all = b.done() >= b.pages();
         w.addView(ReaderKit.words(a, all ? "páginas traducidas" : "de " + b.pages() + " páginas", 15, StudioUi.MUTED, 500));
+        int at = ReaderKit.place(a, b.folder.getName()); if (at > 1 && at <= b.done()) { TextView p = ReaderKit.words(a, "Vas en la " + at, 15, StudioUi.TEXT, 600); p.setPadding(0, StudioUi.dp(a, 6), 0, 0); w.addView(p); }
         String now = b.pendingWork(); if (!now.isEmpty()) { TextView s = ReaderKit.words(a, now, 14, StudioUi.ACCENT, 600); s.setPadding(0, StudioUi.dp(a, 12), 0, 0); w.addView(s); }
         TextView more = ReaderKit.pill(a, "Opciones", false, () -> TranslateSheet.options(a, b, null)); LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-2, StudioUi.dp(a, 44)); mp.topMargin = StudioUi.dp(a, 16); more.setPadding(StudioUi.dp(a, 18), 0, StudioUi.dp(a, 18), 0); w.addView(more, mp);
-        r.addView(w, new LinearLayout.LayoutParams(0, -2, 1)); r.setContentDescription("Abrir " + name); StudioUi.pressable(r); r.setOnClickListener(v -> BookReader.open(a, b)); return r;
+        r.addView(w, new LinearLayout.LayoutParams(0, -2, 1)); r.setContentDescription("Abrir " + name); StudioUi.pressable(r); ReaderKit.role(r); r.setOnClickListener(v -> BookReader.open(a, b)); return r;
     }
 
     /** "Mi redacción": his books, his words, his instructions. */

@@ -62,7 +62,22 @@ final class StudioUi {
     static final android.view.animation.Interpolator EASE =
             new android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f);
     static final android.view.animation.Interpolator EASE_OUT =
-            new android.view.animation.DecelerateInterpolator();
+            new android.view.animation.PathInterpolator(0.23f, 1f, 0.32f, 1f); // answers at once, settles softly
+    /** Sheets coming up and going down. */
+    static final android.view.animation.Interpolator DRAWER =
+            new android.view.animation.PathInterpolator(0.32f, 0.72f, 0f, 1f);
+    /** Something that is already there changing place. */
+    static final android.view.animation.Interpolator EASE_IN_OUT =
+            new android.view.animation.PathInterpolator(0.77f, 0f, 0.175f, 1f);
+
+    /** One of the app's own icons inside a line of text (instead of signs like › or ⋮, drawn differently by each phone). */
+    static CharSequence icon(Context c, int drawable, int size, int color) { return withIcon(c, "", drawable, size, color); }
+    static CharSequence withIcon(Context c, String text, int drawable, int size, int color) {
+        android.graphics.drawable.Drawable d = c.getDrawable(drawable).mutate(); d.setTint(color); d.setBounds(0, 0, dp(c, size), dp(c, size));
+        android.text.SpannableString s = new android.text.SpannableString(text + "\u00a0");
+        s.setSpan(new android.text.style.ImageSpan(d, android.text.style.DynamicDrawableSpan.ALIGN_CENTER), text.length(), text.length() + 1, 0); return s;
+    }
+
 
     private static Typeface display;
     /** Montserrat (variable, bundled under OFL) at weight 800 for titles; system sans if unavailable. */

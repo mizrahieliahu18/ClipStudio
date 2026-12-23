@@ -62,11 +62,14 @@ public class ReaderScreens {
         tap(root, "Es un título"); shot(top(), "libro-3-que-es"); tap(top(), "Subtítulo");
         assertTrue(b.state.getJSONArray("done").getString(0).contains("\n\n## Corto y claro."));
         assertTrue("lo demás sigue igual", b.state.getJSONArray("done").getString(0).startsWith("# La Torá fue entregada en el desierto\n\n⟦c⟧ \"Habló"));
+        shot(root, "libro-3b-deshacer"); tapExact(root, "Deshacer"); assertFalse("deshacer devuelve la página", b.state.getJSONArray("done").getString(0).contains("## Corto y claro."));
         tap(root, "Índice"); shot(top(), "libro-4-indice"); tap(top(), "Clase de la página 14"); shot(root, "libro-5-pagina-14"); assertNotNull(text(root, "14 / 29"));
         tap(root, "14 / 29"); tap(top(), "2"); tap(top(), "1"); shot(top(), "libro-6-ir"); tapExact(top(), "Ir"); idle(); assertNotNull(text(root, "21 / 29"));
         tap(root, "Mejorar"); shot(top(), "libro-7-mejorar"); assertNotNull(text(top(), "Pulir la página 21")); tap(top(), "Está mal traducido"); assertNotNull(text(top(), "Traducir de nuevo la página 21")); ShadowDialog.getLatestDialog().dismiss(); idle();
         tap(root, "Aa"); shot(top(), "libro-8-letra"); tap(top(), "Ver como hoja"); shot(root, "libro-9-hoja"); assertNotNull(text(root, "21 / 29"));
         new ReaderKit.Look(a).p.edit().clear().commit();
+        d.dismiss(); idle(); BookReader.open(a, b); d = ShadowDialog.getLatestDialog(); root = d.getWindow().getDecorView(); idle(); assertNotNull("abre donde se quedó", text(root, "21 / 29")); shot(root, "libro-11-sigue");
+        tap(root, "Aa"); tapExact(top(), "Crema"); shot(top(), "libro-8-letra"); ShadowDialog.getLatestDialog().dismiss(); idle(); shot(root, "libro-12-crema");
         tap(root, "Editar"); tap(root, "Subtítulo 21"); idle(); shot(root, "libro-10-editar");
     }
     @Test public void translateScreens() throws Exception {
@@ -91,5 +94,11 @@ public class ReaderScreens {
         tap(root, "Folleto"); shot(root, "word-7-folleto"); assertTrue("el folleto muestra su propio texto", a.docText().startsWith("## Folleto"));
         tapExact(root, "Word"); assertTrue("y el Word el suyo", a.docText().startsWith("Tema 1") && !a.docText().contains("Folleto"));
         EditorialProject saved = EditorialProject.byFolder(c, p.folder.getName()).get(0); assertFalse("nada se guardó encima del folleto", saved.text("briefEdited").contains("Tema")); assertEquals("full", a.selectedOutput);
+    }
+    @Test @Config(sdk = 34, qualifiers = "w1280dp-h800dp-land-night-xhdpi") public void theTablet() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).get(); BookTranslation b = book(a);
+        BookReader.open(a, b); View root = top(); shot(root, "tablet-1-libro"); tap(root, "Corto y claro"); shot(root, "tablet-2-parrafo");
+        TextView t = text(root, "El desierto"); assertTrue("renglones cómodos: " + t.getWidth(), t.getWidth() <= StudioUi.dp(a, 690));
+        BooksScreen.open(a); Thread.sleep(1500); shot(top(), "tablet-3-mis-libros");
     }
 }

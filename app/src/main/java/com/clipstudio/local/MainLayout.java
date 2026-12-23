@@ -419,7 +419,7 @@ final class MainLayout {
         nudge.addView(act.nudgeGroup(false),new LinearLayout.LayoutParams(0,-2,1));
         layout.addView(nudge,new LinearLayout.LayoutParams(-1,-2));
         // Speed lives in one place only: the panel that opens under the video from the speed button.
-        act.playIcon=new TextView(act);act.playIcon.setText("▶");act.playIcon.setTextSize(26);act.playIcon.setGravity(Gravity.CENTER);act.playIcon.setTextColor(Color.WHITE);
+        act.playIcon=new TextView(act);act.playIcon.setText(StudioUi.icon(act,R.drawable.ic_play,32,Color.WHITE));act.playIcon.setTextSize(26);act.playIcon.setGravity(Gravity.CENTER);act.playIcon.setTextColor(Color.WHITE);
         act.playIcon.setBackground(StudioUi.shape(act,0x88000000,0,36));act.playIcon.setPadding(act.dp(4),0,0,0);
         frame.addView(act.playIcon,new FrameLayout.LayoutParams(act.dp(72),act.dp(72),Gravity.CENTER));
         frame.setOnClickListener(v->act.playButton.performClick());

@@ -38,15 +38,23 @@ final class WordReader {
         count.setOnClickListener(v -> { unpick(); ReaderKit.goTo(a, page(), pages(), null, p -> to(pages() < 2 ? 0 : (p - 1) / (float) (pages() - 1))); }); head.addView(count, new LinearLayout.LayoutParams(-2, dp(44)));
         TextView aa = ReaderKit.words(a, "Aa", 18, StudioUi.TEXT, 700); aa.setGravity(Gravity.CENTER); aa.setContentDescription("Letra y vista"); StudioUi.pressable(aa); aa.setOnClickListener(v -> { unpick(); ReaderKit.lookSheet(a, look, this::redraw, null); }); head.addView(aa, new LinearLayout.LayoutParams(dp(52), dp(44)));
         top.addView(head); tabs = new LinearLayout(a); tabs.setGravity(Gravity.CENTER_VERTICAL); LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2); tp.setMargins(dp(16), dp(4), dp(16), dp(4)); top.addView(tabs, tp);
-        rail = new ReaderKit.Rail(a); LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(40)); rp.leftMargin = rp.rightMargin = dp(12); top.addView(rail, rp);
+        rail = new ReaderKit.Rail(a); LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(48)); rp.topMargin = -dp(6); rp.leftMargin = rp.rightMargin = dp(12); top.addView(rail, rp);
         dock = ReaderKit.dock(a, new Object[][]{
                 {R.drawable.ic_index, "Índice", (Runnable) () -> ReaderKit.index(a, heads, page(), "Este documento no tiene subtítulos.", this::toHead)},
                 {R.drawable.ic_improve, "Mejorar", (Runnable) () -> { if (free()) a.redoMenu(); }},
                 {R.drawable.ic_more, "Más", (Runnable) this::openMore},
                 {R.drawable.ic_edit, "Editar", (Runnable) () -> { if (free()) a.bar().start(); }}});
-        dock.setVisibility(View.GONE); chosen = new LinearLayout(a); chosen.setVisibility(View.GONE);
+        dock.setVisibility(View.GONE); chosen = new ReaderKit.Dock(a, 16); chosen.setVisibility(View.GONE);
         a.shell.addView(top, 0, new LinearLayout.LayoutParams(-1, -2)); a.shell.addView(dock, new LinearLayout.LayoutParams(-1, -2)); a.shell.addView(chosen, new LinearLayout.LayoutParams(-1, -2));
         a.editorialScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> place());
+        a.editorialScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l == width || r <= l) return; boolean first = width == 0; width = r - l; if (first || !a.documentShown() || a.bar() != null && a.bar().editing()) return; a.editorialScroll.post(() -> { a.sheetWidth(width); redraw(); }); });
+    }
+    private int width; private int gutter() { return ReaderKit.gutter(a, width > 0 ? width : a.getResources().getDisplayMetrics().widthPixels); }
+    /** Leaving: where he was, with the length of the text (written again, it starts from the top). */
+    void remember() { if (a.documentShown() && !a.docKey().isEmpty()) { ReaderKit.place(a, a.docKey(), Math.round(fraction() * 1000)); ReaderKit.place(a, a.docKey() + "#", a.docText().length()); } }
+    void restore() {
+        int at = ReaderKit.place(a, a.docKey()), size = ReaderKit.place(a, a.docKey() + "#"), now = a.docText().length();
+        if (a.docKey().isEmpty() || at < 5 || Math.abs(size - now) > now / 20) { a.editorialScroll.scrollTo(0, 0); return; } to(at / 1000f);
     }
     /** The text goes from edge to edge (the screen has its own margins). */
     LinearLayout.LayoutParams wide() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.leftMargin = p.rightMargin = -dp(16); return p; }
@@ -81,12 +89,12 @@ final class WordReader {
         String body = a.docText(); String[] lines = body.split("\\r?\\n", -1); int total = Math.max(1, body.length()), at = 0; List<Integer> marks = new ArrayList<>();
         LinearLayout in = new LinearLayout(a); TextView t = new TextView(a); t.setText(a.docTitle()); ReaderKit.dressCover(t, true, false); in.addView(t);
         String by = (a.docAuthor() + (a.docDate().isEmpty() ? "" : "  ·  " + a.docDate())).trim(); if (!by.isEmpty()) { TextView w = new TextView(a); w.setText(by); ReaderKit.dressCover(w, true, true); in.addView(w); }
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.bottomMargin = dp(10); if (!body.trim().isEmpty()) text.addView(ReaderKit.cover(a, in), cp);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.bottomMargin = dp(10); if (!body.trim().isEmpty()) text.addView(ReaderKit.cover(a, in, gutter()), cp);
         for (int i = 0; i < lines.length; i++) {
             String raw = lines[i].trim();
             if (!raw.isEmpty()) {
                 if (WordText.level(raw) > 0) { marks.add(1 + Math.round(999f * at / total)); headLines.add(i); heads.add(new ReaderKit.Entry(1 + Math.round((pages() - 1) * (float) at / total), WordText.heading(raw), false)); }
-                TextView v = line(i, raw); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.leftMargin = p.rightMargin = dp(14); text.addView(v, p); views.put(i, v);
+                TextView v = line(i, raw); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.leftMargin = p.rightMargin = dp(14) + gutter(); text.addView(v, p); views.put(i, v);
             }
             at += lines[i].length() + 1;
         }
@@ -125,13 +133,13 @@ final class WordReader {
     // ---- one paragraph ----------------------------------------------------------------------------------------------
     private void unpick() { if (picked == null) return; picked.setBackground(null); picked = null; chosen.setVisibility(View.GONE); chrome(); }
     private void pick(int i, TextView v, String raw) {
-        unpick(); picked = v; v.setBackground(StudioUi.shape(a, look.picked(), 0, 8)); dock.setVisibility(View.GONE); boolean head = WordText.level(raw) > 0; String whole = a.docText();
+        boolean was = picked != null; unpick(); picked = v; v.setBackground(StudioUi.shape(a, look.picked(), 0, 8)); dock.setVisibility(View.GONE); boolean head = WordText.level(raw) > 0; String whole = a.docText();
         ReaderKit.panel(a, chosen, head ? "Este subtítulo" : "Este párrafo", !head && raw.length() > 60 && a.spanish() ? () -> ReaderKit.another(a, ParaFormat.of(raw).text.replace("*", ""), () -> BookTranslation.another(a, raw, whole, ""), now -> put(i, raw, now, false)) : null,
-                () -> { a.bar().start(); type(i, -1, -1); }, head ? "Es texto normal" : "Es un subtítulo", () -> put(i, raw, (head ? "" : "## ") + DocStructure.bare(raw), false), this::unpick, 0);
+                () -> { a.bar().start(); type(i, -1, -1); }, head ? "Es texto normal" : "Es un subtítulo", () -> put(i, raw, (head ? "" : "## ") + DocStructure.bare(raw), false), this::unpick, 0); if (!was) ReaderKit.rise(chosen);
     }
     private void put(int i, String raw, String now, boolean learn) {
-        String[] ls = a.docText().split("\\r?\\n", -1); if (i >= ls.length || !ls[i].trim().equals(raw)) return; ls[i] = now;
-        if (learn) BookTranslation.learnCorrection(a, ParaFormat.of(raw).text, ParaFormat.of(now).text); a.setDocText(String.join("\n", ls)); Snack.show(a, learn ? "Guardado · la app aprende de tu corrección." : "Guardado.", null, null);
+        String[] ls = a.docText().split("\\r?\\n", -1); if (i >= ls.length || !ls[i].trim().equals(raw)) return; ls[i] = now; String before = a.docText();
+        if (learn) BookTranslation.learnCorrection(a, ParaFormat.of(raw).text, ParaFormat.of(now).text); a.setDocText(String.join("\n", ls)); Snack.show(a, learn ? "Guardado · la app aprende de tu corrección." : "Guardado.", learn ? null : "Deshacer", learn ? null : () -> a.setDocText(before));
     }
     /** Typing in the paragraph's own place. */
     private void type(int i, float x, float y) {

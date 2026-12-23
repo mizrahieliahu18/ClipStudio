@@ -238,7 +238,7 @@ final class ProjectsScreen {
             boolean full=!clipsOnly&&ProjectFolders.hasDocument(act,f,"full"),brief=!clipsOnly&&ProjectFolders.hasDocument(act,f,"brief");
             if(clipsOnly?clips.isEmpty():!full&&!brief)continue;
             any=true;
-            TextView head=new TextView(act);head.setText(f.name+"  ›");head.setTextSize(18);head.setTextColor(StudioUi.TEXT);
+            TextView head=new TextView(act);head.setText(StudioUi.withIcon(act,f.name+" ",R.drawable.ic_chevron,18,StudioUi.MUTED));head.setTextSize(18);head.setTextColor(StudioUi.TEXT);
             head.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));head.setPadding(act.dp(4),act.dp(18),0,act.dp(10));
             head.setOnClickListener(v->{if(!act.working)showFolder(f);});act.folderPage.addView(head);
             act.currentFolder=f;
@@ -348,7 +348,7 @@ final class ProjectsScreen {
     }
     /** Three-dot button: 44dp tap target, quiet until pressed. */
     TextView dots(Runnable action){
-        TextView d=new TextView(act);d.setText("⋮");d.setTextSize(22);d.setTextColor(StudioUi.MUTED);
+        TextView d=new TextView(act);d.setText(StudioUi.icon(act,R.drawable.ic_dots,24,StudioUi.MUTED));d.setTextColor(StudioUi.MUTED);
         d.setGravity(android.view.Gravity.CENTER);d.setContentDescription("Más opciones");
         d.setLayoutParams(new LinearLayout.LayoutParams(StudioUi.dp(act,48),StudioUi.dp(act,48)));
         d.setBackground(StudioUi.shape(act,0x00000000,0,22));d.setClickable(true);

@@ -53,7 +53,9 @@ final class BookReader {
         count.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 22)); StudioUi.pressable(count); head.addView(count, new LinearLayout.LayoutParams(-2, dp(44)));
         TextView aa = ReaderKit.words(a, "Aa", 18, StudioUi.TEXT, 700); aa.setGravity(Gravity.CENTER); aa.setContentDescription("Letra y vista"); StudioUi.pressable(aa); head.addView(aa, new LinearLayout.LayoutParams(dp(52), dp(44)));
         root.addView(head, new LinearLayout.LayoutParams(-1, -2));
-        rail = new ReaderKit.Rail(a); LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(40)); rp.leftMargin = rp.rightMargin = dp(12); root.addView(rail, rp);
+        rail = new ReaderKit.Rail(a); LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(40)); rp.leftMargin = rp.rightMargin = dp(12); root.addView(rail, rp); rp.height = dp(48); rp.topMargin = -dp(6);
+        // The class name is also the way to the others.
+        ReaderKit.role(name); name.setMinHeight(dp(44)); name.setGravity(Gravity.CENTER_VERTICAL); name.setOnClickListener(v -> index());
 
         FrameLayout stage = new FrameLayout(a); root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         list = new ListView(a); list.setDivider(null); list.setSelector(new android.graphics.drawable.ColorDrawable(0)); list.setVerticalScrollBarEnabled(false); list.setClipToPadding(false);
@@ -65,12 +67,12 @@ final class BookReader {
 
         InlineBar[] self = {null};
         dock = ReaderKit.dock(a, new Object[][]{
-                {R.drawable.ic_index, "Índice", (Runnable) () -> ReaderKit.index(a, classes, page, "Este libro todavía no tiene títulos de clase. Toca el renglón que sea un título y elige \"Es un título\".", k -> go(classes.get(k).page))},
+                {R.drawable.ic_index, "Índice", (Runnable) this::index},
                 {R.drawable.ic_search, "Buscar", (Runnable) () -> self[0].search()},
                 {R.drawable.ic_improve, "Mejorar", (Runnable) this::improve},
                 {R.drawable.ic_edit, "Editar", (Runnable) () -> self[0].start()}});
         frame.addView(dock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        chosen = new LinearLayout(a); chosen.setOrientation(LinearLayout.VERTICAL); chosen.setBackgroundColor(StudioUi.BG); chosen.setClickable(true); chosen.setElevation(dp(8)); chosen.setVisibility(View.GONE); frame.addView(chosen, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        chosen = new ReaderKit.Dock(a, 16); chosen.setOrientation(LinearLayout.VERTICAL); chosen.setBackgroundColor(StudioUi.BG); chosen.setClickable(true); chosen.setElevation(dp(8)); chosen.setVisibility(View.GONE); frame.addView(chosen, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         bar = self[0] = new InlineBar(a, frame, finder(), false);
         bar.onMode(() -> { unpick(); dock.setVisibility(View.GONE); }, () -> { dock.setVisibility(View.VISIBLE); showDock(true); });
         bar.onHeight(h -> list.setPadding(0, list.getPaddingTop(), 0, foot() + h)); bar.scrollBy(dy -> list.smoothScrollBy(dy, 160));
@@ -108,15 +110,20 @@ final class BookReader {
             list.setPadding(0, list.getPaddingTop(), 0, foot()); return in;
         });
         d.setOnDismissListener(x -> { if (bar.on()) bar.stop(); });
+        // Turned sideways (or a window made narrower): the pages are laid out again for the new width.
+        list.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> { if (r - l != wide && r > l && !bar.editing()) { boolean first = wide == 0; wide = r - l; if (first && ReaderKit.gutter(a, wide) == ReaderKit.gutter(a, a.getResources().getDisplayMetrics().widthPixels)) return; measure(); list.post(this::redraw); } });
         // Atrás closes what is open first: the typing, the search, the chosen paragraph; only then the book.
         d.setOnKeyListener((x, code, e) -> {
             if (code != KeyEvent.KEYCODE_BACK || (!bar.on() && picked == null)) return false;
             if (e.getAction() == KeyEvent.ACTION_UP) { if (bar.on()) bar.stop(); else unpick(); } return true;
         });
-        measure(); classes(); at(1); redraw();
-        d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); d.setContentView(frame); d.show();
+        measure(); classes(); int left = Math.min(done.length(), ReaderKit.place(a, b.folder.getName())); at(Math.max(1, left)); redraw();
+        d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); d.setContentView(frame); ReaderKit.bars(d); d.show();
+        if (left > 1) say("Sigues en la página " + left + ".", "Ir al principio", () -> go(1));
     }
+    private void index() { unpick(); ReaderKit.index(a, classes, page, "Este libro todavía no tiene títulos de clase. Toca el renglón que sea un título y elige \"Es un título\".", k -> go(classes.get(k).page)); }
     private int foot() { return dp(76) + bottomInset + dp(20); }
+    private int wide; private int gutter() { return look.word ? 0 : ReaderKit.gutter(a, wide > 0 ? wide : a.getResources().getDisplayMetrics().widthPixels); }
     private void measure() { inch = (Math.min(a.getResources().getDisplayMetrics().widthPixels, dp(760)) - dp(20)) / 8.5f; pt = inch / 72f; }
 
     // ---- where he is ------------------------------------------------------------------------------------------------
@@ -128,12 +135,12 @@ final class BookReader {
         }
         int[] m = new int[marks.size()]; for (int i = 0; i < m.length; i++) m[i] = marks.get(i);
         rail.set(done.length(), m, (to, released) -> {
-            unpick(); page = to; paintPlace(); bubble.setVisibility(released ? View.GONE : View.VISIBLE); bubblePage.setText("Página " + to); String n = nameAt(to); bubbleName.setText(n); bubbleName.setVisibility(n.isEmpty() ? View.GONE : View.VISIBLE);
+            unpick(); page = to; paintPlace(); if (!released && bubble.getVisibility() != View.VISIBLE && StudioUi.motion()) { bubble.setAlpha(0f); bubble.setTranslationY(-dp(8)); bubble.animate().alpha(1f).translationY(0).setDuration(150).setInterpolator(StudioUi.EASE_OUT).start(); } bubble.setVisibility(released ? View.GONE : View.VISIBLE); bubblePage.setText("Página " + to); String n = nameAt(to); bubbleName.setText(n); bubbleName.setVisibility(n.isEmpty() ? View.GONE : View.VISIBLE);
             if (released) go(to);
         });
     }
     private String nameAt(int p) { String n = ""; for (ReaderKit.Entry e : classes) if (!e.group && e.page <= p) n = e.title; return n; }
-    private void at(int p) { if (bubble.getVisibility() == View.VISIBLE || p == page && count.length() > 0) return; page = Math.max(1, Math.min(Math.max(1, done.length()), p)); paintPlace(); }
+    private void at(int p) { if (bubble.getVisibility() == View.VISIBLE || p == page && count.length() > 0) return; page = Math.max(1, Math.min(Math.max(1, done.length()), p)); ReaderKit.place(a, b.folder.getName(), page); paintPlace(); }
     private void paintPlace() {
         String n = nameAt(page); name.setText(n.isEmpty() ? b.title() : n); rail.page(page);
         android.text.SpannableString s = new android.text.SpannableString(page + " / " + done.length()); int cut = String.valueOf(page).length(); s.setSpan(new android.text.style.ForegroundColorSpan(StudioUi.MUTED), cut, s.length(), 0); count.setText(s);
@@ -153,25 +160,25 @@ final class BookReader {
         LinearLayout pg = new LinearLayout(a); pg.setOrientation(LinearLayout.VERTICAL); List<String> ps = new ArrayList<>();
         for (String s : BookTranslation.polish(done.optString(i)).split("\\n\\s*\\n")) if (!s.trim().isEmpty()) ps.add(s.trim());
         if (look.word) { pg.setBackgroundColor(0xffffffff); pg.setMinimumHeight((int) (inch * 11)); pg.setPadding((int) inch, (int) inch, (int) inch, (int) (inch * .6f)); } else pg.setPadding(0, 0, 0, dp(6));
-        if (why.containsKey(i + 1)) { TextView w = ReaderKit.words(a, "Revisar: " + why.get(i + 1), look.word ? 12 : 14, look.dark && !look.word ? 0xffff8a80 : 0xffb3261e, 600); w.setPadding(look.word ? 0 : dp(24), dp(14), look.word ? 0 : dp(24), dp(8)); pg.addView(w); }
+        if (why.containsKey(i + 1)) { TextView w = ReaderKit.words(a, "Revisar: " + why.get(i + 1), look.word ? 12 : 14, look.dark && !look.word ? 0xffff8a80 : 0xffb3261e, 600); w.setPadding(look.word ? 0 : dp(24) + gutter(), dp(14), look.word ? 0 : dp(24) + gutter(), dp(8)); pg.addView(w); }
         for (int k = 0; k < ps.size(); k++) {
             if (look.word || WordText.level(ps.get(k)) != 1) { pg.addView(paragraph(i, ps.get(k), 0), side()); continue; }
             // The cover: the perashá (if it comes first), the title and its Pasuk.
             LinearLayout in = new LinearLayout(a);
             for (; k < ps.size() && WordText.level(ps.get(k)) == 1; k++) in.addView(paragraph(i, ps.get(k), DocStructure.perasha(WordText.heading(ps.get(k))) ? 3 : 1));
             if (k < ps.size() && DocStructure.opener(ps.get(k))) in.addView(paragraph(i, ps.get(k), 2)); else k--;
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.bottomMargin = dp(14); if (pg.getChildCount() > 0) cp.topMargin = dp(20); pg.addView(ReaderKit.cover(a, in), cp);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.bottomMargin = dp(14); if (pg.getChildCount() > 0) cp.topMargin = dp(20); pg.addView(ReaderKit.cover(a, in, gutter()), cp);
         }
         pg.addView(foot(i), new LinearLayout.LayoutParams(-1, look.word ? 0 : -2, look.word ? 1 : 0));
         if (find != null) mark(pg, i, new int[]{0});
         if (!look.word) return pg;
         FrameLayout holder = new FrameLayout(a); FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(inch * 8.5f), -2, Gravity.CENTER_HORIZONTAL); lp.topMargin = dp(10); lp.bottomMargin = dp(4); holder.addView(pg, lp); return holder;
     }
-    private LinearLayout.LayoutParams side() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); if (!look.word) p.leftMargin = p.rightMargin = dp(14); return p; }
+    private LinearLayout.LayoutParams side() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); if (!look.word) p.leftMargin = p.rightMargin = dp(14) + gutter(); return p; }
     /** The page's number, how it was made, and the version it had before. */
     private View foot(int i) {
         String prior = b.previousOf(i), l = b.labelOf(i) + (prior.isEmpty() ? "" : "  ·  Ver la anterior"); android.text.SpannableString s = new android.text.SpannableString(l);
-        int soft = look.dark && !look.word ? 0xff9a9a9a : 0xff6b6b6b, link = look.dark && !look.word ? StudioUi.BRAND_MINT : 0xff00695c;
+        int soft = look.dark && !look.word ? 0xff9a9a9a : 0xff626262, link = look.dark && !look.word ? StudioUi.BRAND_MINT : 0xff00695c;
         if (!prior.isEmpty()) s.setSpan(new android.text.style.ForegroundColorSpan(link), l.length() - "Ver la anterior".length(), l.length(), 0);
         TextView n = ReaderKit.words(a, "", 12, soft, 600); n.setText(s); n.setGravity(look.word ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : Gravity.CENTER); n.setMinHeight(dp(look.word ? 20 : 48)); n.setPadding(dp(24), dp(8), dp(24), dp(8));
         if (look.word) n.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * 10);
@@ -180,10 +187,11 @@ final class BookReader {
     private void before(int i, String prior) {
         TextView t = new TextView(a); t.setText(TranslateSheet.rich(prior.replaceAll("(?m)^#+\\s*", "").replaceAll("⟦[^⟧]*⟧ ?", ""))); t.setTextSize(16); t.setTypeface(ReaderKit.serif(false, false)); t.setLineSpacing(0, 1.2f); t.setTextColor(StudioUi.TEXT); t.setTextIsSelectable(true);
         android.widget.ScrollView s = new android.widget.ScrollView(a); s.addView(t); s.setLayoutParams(new ViewGroup.LayoutParams(-1, (int) (a.getResources().getDisplayMetrics().heightPixels * .55f)));
-        new Sheet(a).setTitle("Página " + (i + 1) + ", como estaba").setView(s).setPositiveButton("Volver a esta", (x, w) -> { try { b.swapPrevious(i); again(i); } catch (Exception e) { say("No se pudo: " + e.getMessage()); } }).setNegativeButton("Cerrar", null).show();
+        new Sheet(a).setTitle("Página " + (i + 1) + ", como estaba").setView(s).setPositiveButton("Volver a esta", (x, w) -> { try { b.swapPrevious(i); again(i); say("Volvió la de antes.", "Deshacer", () -> { try { b.swapPrevious(i); again(i); } catch (Exception e) { say("No se pudo: " + e.getMessage()); } }); } catch (Exception e) { say("No se pudo: " + e.getMessage()); } }).setNegativeButton("Cerrar", null).show();
     }
     private void again(int i) { built.remove(i); classes(); ((android.widget.BaseAdapter) list.getAdapter()).notifyDataSetChanged(); }
-    private void say(String t) { TranslateSheet.toast(a, t); }
+    private void say(String t) { say(t, null, null); }
+    private void say(String t, String action, Runnable run) { if (d.isShowing()) Snack.show(a, frame, t, action, run); else TranslateSheet.toast(a, t); }
 
     /** {@code role}: 0 in the text; on a cover, 1 the title, 2 the Pasuk, 3 the perashá. */
     private void dress(TextView t, String raw, int role) {
@@ -208,9 +216,9 @@ final class BookReader {
     // ---- one paragraph ----------------------------------------------------------------------------------------------
     private void unpick() { if (picked == null) return; picked.setBackground(null); picked = null; chosen.setVisibility(View.GONE); if (!bar.on()) dock.setVisibility(View.VISIBLE); }
     private void pick(int i, TextView t, String raw, int role) {
-        unpick(); picked = t; t.setBackground(StudioUi.shape(a, role > 0 ? 0xff1d4a44 : look.picked(), 0, 8)); dock.setVisibility(View.GONE);
+        boolean was = picked != null; unpick(); picked = t; t.setBackground(StudioUi.shape(a, role > 0 ? 0xff1d4a44 : look.picked(), 0, 8)); dock.setVisibility(View.GONE);
         boolean head = WordText.level(raw) > 0, prose = !head && raw.length() > 60 && role == 0;
-        ReaderKit.panel(a, chosen, head ? "Este título" : "Este párrafo", prose ? () -> another(i, t, raw) : null, () -> { bar.start(); type(i, t, raw, role, -1, -1); }, head ? "Qué es" : "Es un título", () -> kind(i, t, raw), this::unpick, bottomInset);
+        ReaderKit.panel(a, chosen, head ? "Este título" : "Este párrafo", prose ? () -> another(i, t, raw) : null, () -> { bar.start(); type(i, t, raw, role, -1, -1); }, head ? "Qué es" : "Es un título", () -> kind(i, t, raw), this::unpick, bottomInset); if (!was) ReaderKit.rise(chosen);
         // Behind the panel: the paragraph is brought above it.
         chosen.post(() -> { int[] p = new int[2], c = new int[2]; t.getLocationOnScreen(p); chosen.getLocationOnScreen(c); int over = Math.min(p[1] + t.getHeight(), p[1] + dp(220)) + dp(16) - c[1]; if (over > 0) list.smoothScrollBy(over, 220); });
     }
@@ -222,12 +230,12 @@ final class BookReader {
     }
     /** The paragraph changed: the page is saved from what is on the screen ("" removes it). */
     private void replace(int i, TextView t, String raw, String now, boolean learn) {
-        if (now.equals(raw)) return; t.setTag(now);
+        if (now.equals(raw)) return; t.setTag(now); String before = done.optString(i);
         View pg = built.get(i); if (pg == null) return;
         try { b.setPage(i, collect((ViewGroup) pg, new StringBuilder()).toString()); } catch (Exception e) { say("No se pudo guardar: " + e.getMessage()); return; }
         again(i);
         if (learn) { BookTranslation.learnCorrection(a, ParaFormat.of(raw).text, ParaFormat.of(now).text); say("Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ")."); TranslateSheet.offerEverywhere(a, b, raw, now); }
-        else say("Guardado.");
+        else say("Guardado.", "Deshacer", () -> { try { b.setPage(i, before); again(i); } catch (Exception e) { say("No se pudo: " + e.getMessage()); } });
     }
     private static StringBuilder collect(ViewGroup g, StringBuilder out) {
         for (int k = 0; k < g.getChildCount(); k++) {

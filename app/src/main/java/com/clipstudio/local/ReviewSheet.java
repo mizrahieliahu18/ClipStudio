@@ -34,7 +34,7 @@ final class ReviewSheet {
         final boolean[] edited = {false};
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
         TextView help = new TextView(a);
-        help.setText("Lo que un oído escuchó distinto que el otro. Toca ▶ para oír ese momento. Lo que corrijas se guarda en tu diccionario para las próximas clases.");
+        help.setText("Lo que un oído escuchó distinto que el otro. Toca Oír para escuchar ese momento. Lo que corrijas se guarda en tu diccionario para las próximas clases.");
         help.setTextColor(StudioUi.MUTED); help.setTextSize(13); help.setPadding(0, 0, 0, StudioUi.dp(a, 10));
         box.addView(help);
         final Sheet[] sheet = new Sheet[1];
@@ -50,7 +50,7 @@ final class ReviewSheet {
             what.setTextColor(StudioUi.TEXT); what.setTextSize(15);
             row.addView(what);
             LinearLayout buttons = new LinearLayout(a);
-            Button play = button(a, "▶", false), keep = button(a, "Dejar", false),
+            Button play = button(a, "Oír", false), keep = button(a, "Dejar", false),
                     other = button(a, "Usar la otra", false), fix = button(a, "Corregir", true);
             add(a, buttons, play); add(a, buttons, keep);
             if (!theirs.isEmpty()) add(a, buttons, other);

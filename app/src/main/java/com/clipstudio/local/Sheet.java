@@ -95,15 +95,22 @@ final class Sheet extends Dialog {
             w.getDecorView().setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         }
         if (StudioUi.motion()) {
-            panel.setTranslationY(StudioUi.dp(c, 400));
-            panel.animate().translationY(0).setDuration(280).setInterpolator(StudioUi.EASE_OUT).start();
+            // From just below the edge: its own height, so a short one does not fly in and a tall one does not appear halfway.
+            panel.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    panel.getViewTreeObserver().removeOnPreDrawListener(this);
+                    panel.setTranslationY(panel.getHeight());
+                    panel.animate().translationY(0).setDuration(300).setInterpolator(StudioUi.DRAWER).start();
+                    return true;
+                }
+            });
         }
     }
 
     @Override public void dismiss() {
         if (closing || panel == null || !StudioUi.motion() || !isShowing()) { super.dismiss(); return; }
         closing = true;
-        panel.animate().translationY(panel.getHeight()).setDuration(180).setInterpolator(StudioUi.EASE_OUT)
+        panel.animate().translationY(panel.getHeight()).setDuration(200).setInterpolator(StudioUi.DRAWER)
                 .withEndAction(() -> { try { Sheet.super.dismiss(); } catch (Exception ignored) { } }).start();
     }
 
@@ -145,7 +152,7 @@ final class Sheet extends Dialog {
         if (message != null && message.length() > 0) {
             TextView m = new TextView(c);
             m.setText(message);
-            m.setTextSize(15);
+            m.setTextSize(15); m.setTypeface(StudioUi.weight(c, 500));
             m.setLineSpacing(0, 1.2f);
             m.setTextColor(StudioUi.MUTED);
             m.setPadding(0, StudioUi.dp(c, 8), 0, 0);
@@ -178,7 +185,7 @@ final class Sheet extends Dialog {
                 row.setPadding(StudioUi.dp(c, 16), StudioUi.dp(c, 12), StudioUi.dp(c, 16), StudioUi.dp(c, 12));
                 TextView label = new TextView(c);
                 label.setText(items[i]);
-                label.setTextSize(16);
+                label.setTextSize(16); label.setTypeface(StudioUi.weight(c, 500));
                 label.setTextColor(danger(items[i]) ? DANGER : StudioUi.TEXT);
                 row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
                 if (checked != null) {
@@ -193,13 +200,12 @@ final class Sheet extends Dialog {
                     boolean on = i == choiceSelected;
                     StudioUi.mark(ring, on);
                     row.addView(ring, new LinearLayout.LayoutParams(StudioUi.dp(c, 24), StudioUi.dp(c, 24)));
-                    if (on) label.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+                    if (on) label.setTypeface(StudioUi.weight(c, 700));
                 } else {
-                    TextView chevron = new TextView(c);
-                    chevron.setText("›");
-                    chevron.setTextSize(20);
-                    chevron.setTextColor(StudioUi.MUTED);
-                    row.addView(chevron);
+                    android.widget.ImageView chevron = new android.widget.ImageView(c);
+                    chevron.setImageResource(R.drawable.ic_chevron);
+                    chevron.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.MUTED));
+                    row.addView(chevron, new LinearLayout.LayoutParams(StudioUi.dp(c, 20), StudioUi.dp(c, 20)));
                 }
                 row.setClickable(true);
                 row.setBackground(StudioUi.shape(c, 0x00000000, 0, 0));
@@ -302,7 +308,7 @@ final class Sheet extends Dialog {
         t.setSingleLine(true);
         t.setPadding(StudioUi.dp(c, 12), 0, StudioUi.dp(c, 12), 0);
         t.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setTypeface(StudioUi.weight(c, primary ? 700 : 600));
         if (primary) {
             t.setBackground(StudioUi.shape(c, red ? DANGER : StudioUi.ACCENT, 0, 26));
             t.setTextColor(red ? 0xff2a0000 : StudioUi.ON_ACCENT);
