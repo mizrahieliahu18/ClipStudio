@@ -1003,7 +1003,7 @@ final class GeminiWriter {
         if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
         if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
         if (code == 429) throw new Retry(limit(text));
-        if (code >= 500) throw new Retry("Gemini ocupado");
+        if (code >= 500) throw new Retry("Gemini ocupado (" + code + ")");
         if (code >= 400) throw new java.io.IOException("Gemini respondió " + code);
         JSONObject res = new JSONObject(text);
         JSONArray candidates = res.optJSONArray("candidates");
@@ -1045,7 +1045,7 @@ final class GeminiWriter {
             if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
             if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
             if (code == 429) throw new Retry(limit(text));
-            if (code >= 500) throw new Retry("Gemini ocupado");
+            if (code >= 500) throw new Retry("Gemini ocupado (" + code + ")");
             throw new java.io.IOException("Gemini respondió " + code);
         }
         StringBuilder out = new StringBuilder();

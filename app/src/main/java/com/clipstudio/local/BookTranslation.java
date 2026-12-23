@@ -203,6 +203,7 @@ final class BookTranslation {
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
                     Diag.note("Léxico, lote " + (from / per + 1) + ": " + m);
+                    if (busy(e)) restIfFull(c, m, wait, "armando tu léxico");
                     if ((wait >= 14 || m.startsWith(GeminiWriter.DAILY)) && (m.contains("Límite") || m.contains("429") || m.contains("cuota"))) {
                         // The day's free Gemini is used up: wait for it (2:05) and go on with the same batch.
                         long until = nextGeminiDay();
@@ -544,6 +545,23 @@ final class BookTranslation {
         for (java.util.Iterator<String> k = e.keys(); k.hasNext(); ) es.add(e.optString(k.next()));
         return AuthorVoice.linking(es);
     }
+    private static boolean limited(String m) { return m.contains("Límite") || m.contains("429") || m.contains("cuota"); }
+    /** Half an hour, then an hour, then two: how long to leave a full Gemini alone the nth time in a row. */
+    static int restMinutes(int round) { return round <= 0 ? 30 : round == 1 ? 60 : 120; }
+    /**
+     * Gemini's servers are full (not his quota): asking every minute gets nowhere, seems to eat the day's free requests, and after
+     * 15 tries the job used to end in an error. After the third try it stops, and the alarm goes on by itself later.
+     */
+    private static void restIfFull(Context c, String m, int wait, String where) throws IOException {
+        if (wait < 2 || limited(m)) return;
+        android.content.SharedPreferences p = c.getSharedPreferences("gemini_full", Context.MODE_PRIVATE); long now = System.currentTimeMillis();
+        int round = now - p.getLong("last", 0) < 6 * 60 * 60_000L ? p.getInt("round", 0) : 0;
+        long until = now + restMinutes(round) * 60_000L; p.edit().putLong("last", now).putInt("round", round + 1).apply();
+        Diag.note("Gemini saturado en " + where + " (" + m + "); descanso " + restMinutes(round) + " min.");
+        throw new WakeUp.Tomorrow(until, "Los servidores de Gemini están saturados · sigo solo a las " + new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until)) + " · " + where);
+    }
+    /** It answered: the next time it is full starts again from half an hour. */
+    private static void answered(Context c) { c.getSharedPreferences("gemini_full", Context.MODE_PRIVATE).edit().clear().apply(); }
     private static boolean busy(IOException e) {
         String m = String.valueOf(e.getMessage());
         return m.contains("Límite") || m.contains("429") || m.contains("cuota") || m.contains("503") || m.contains("ocupado") || m.contains("no respondió") || m.contains("tardó demasiado");
@@ -587,12 +605,12 @@ final class BookTranslation {
     // ---- Polishing pages already translated (no Hebrew, no new translation) -------------------------------------------
     synchronized void queuePolish(List<Integer> pages) throws Exception { JSONArray q = new JSONArray(); for (int p : new java.util.TreeSet<>(pages)) q.put(p); state.put("polish", q); state.put("polishTotal", q.length()); save(); }
     private synchronized void addPolish(int page) throws Exception { JSONArray q = state.optJSONArray("polish"); if (q == null) { q = new JSONArray(); state.put("polish", q); } if (q.length() == 0) state.put("polishTotal", 0); q.put(page); state.put("polishTotal", Math.max(q.length(), state.optInt("polishTotal") + 1)); }
-    private synchronized int[] nextPolish() {
+    private synchronized int[] nextPolish(boolean single) {
         JSONArray q = state.optJSONArray("polish"), done = state.optJSONArray("done"); if (q == null) return new int[0];
         java.util.List<Integer> out = new java.util.ArrayList<>(); int n = 0;
         for (int k = 0; k < q.length(); k++) {
             int len = done.optString(q.optInt(k) - 1).length();
-            if (!out.isEmpty() && n + len > HAND) break;
+            if (!out.isEmpty() && (single || n + len > HAND)) break;
             out.add(q.optInt(k)); n += len;
         }
         int[] r = new int[out.size()]; for (int k = 0; k < r.length; k++) r[k] = out.get(k); return r;
@@ -600,7 +618,8 @@ final class BookTranslation {
     static int percentPolished(int left, int total) { return total < left || total <= 0 ? 0 : 100 * (total - left) / total; }
     private void polishQueue(Context c, String key, String rules, YouTubeEngine.Status status) throws Exception {
         JSONArray done = state.getJSONArray("done");
-        for (int[] take = nextPolish(); take.length > 0; take = nextPolish()) {
+        boolean[] single = {false};
+        next: for (int[] take = nextPolish(single[0]); take.length > 0; take = nextPolish(single[0])) {
             int left = state.getJSONArray("polish").length();
             String where = (take.length == 1 ? "página " + take[0] : "páginas " + take[0] + " a " + take[take.length - 1]) + " (faltan " + left + ")"
                     + " (" + percentPolished(left, state.optInt("polishTotal")) + "%)";
@@ -613,10 +632,13 @@ final class BookTranslation {
                 catch (EditorialProtocol.IncompleteException e) { Diag.note("Pulido " + where + ": " + e.getMessage()); break; } // these pages stay as they are
                 catch (IOException e) {
                     if (!busy(e)) throw e;
+                    restIfFull(c, String.valueOf(e.getMessage()), wait, where);
                     pauseOrTomorrow(String.valueOf(e.getMessage()), wait, status, where);
+                    if (take.length > 1 && !limited(String.valueOf(e.getMessage()))) { single[0] = true; continue next; } // a shorter request gets through more easily
                     for (int k = 0; k < take.length; k++) now[k] = was[k];
                 }
             }
+            answered(c);
             synchronized (this) {
                 for (int k = 0; k < take.length; k++) {
                     int i = take[k] - 1;
@@ -880,6 +902,7 @@ final class BookTranslation {
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
                     if (!busy(e)) throw e;
+                    restIfFull(c, m, wait, where);
                     if ((wait >= 14 || m.startsWith(GeminiWriter.DAILY)) && (m.contains("Límite") || m.contains("429") || m.contains("cuota"))) {
                         // Today's quota is gone: stop and go on by itself when it is back (same as the rest of the book).
                         boolean mm = GeminiWriter.ROUTER.get() != null || (GeminiWriter.MIX.get() != null && m.contains("OpenRouter"));
@@ -940,6 +963,7 @@ final class BookTranslation {
                     String m = String.valueOf(e.getMessage());
                     boolean quota = m.contains("Límite") || m.contains("429") || m.contains("cuota");
                     if (!busy(e)) throw e;
+                    restIfFull(c, m, wait, where);
                     if (wait >= 14 && !quota) throw e;
                     if (wait >= 14 || m.startsWith(GeminiWriter.DAILY)) {
                         // 15 minutes without quota: the day's free Gemini is used up. Wait for it to come back (midnight in
