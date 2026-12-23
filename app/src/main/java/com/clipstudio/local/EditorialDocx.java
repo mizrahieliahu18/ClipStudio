@@ -44,7 +44,8 @@ final class EditorialDocx {
                     + "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>"
                     + "<w:style w:type=\"paragraph\" w:styleId=\"Title\"><w:name w:val=\"Title\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:after=\"260\"/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"10253B\"/><w:sz w:val=\"46\"/></w:rPr></w:style>"
                     + "<w:style w:type=\"paragraph\" w:styleId=\"Subtitle\"><w:name w:val=\"Subtitle\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:i/><w:color w:val=\"926D35\"/><w:sz w:val=\"24\"/></w:rPr></w:style>"
-                    + "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before=\"320\" w:after=\"100\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"10253B\"/><w:sz w:val=\"30\"/></w:rPr></w:style>"
+                    + "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before=\"640\" w:after=\"160\"/><w:jc w:val=\"center\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"10253B\"/><w:sz w:val=\"38\"/></w:rPr></w:style>"
+                    + "<w:style w:type=\"paragraph\" w:styleId=\"Heading2\"><w:name w:val=\"heading 2\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before=\"320\" w:after=\"100\"/><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"10253B\"/><w:sz w:val=\"30\"/></w:rPr></w:style>"
                     + "</w:styles>";
             put(zip, "word/styles.xml", styles);
             StringBuilder doc = new StringBuilder(XML).append("<w:document xmlns:w=\"").append(W).append("\"><w:body>");
@@ -56,7 +57,7 @@ final class EditorialDocx {
                 String s = line.trim();
                 if (s.isEmpty()) continue;
                 String h = WordText.heading(s);
-                if (h != null) paragraph(doc, "Heading1", h, editorial || STRAIGHT.get() != null);
+                if (h != null) paragraph(doc, "Heading" + WordText.level(s), h, editorial || STRAIGHT.get() != null);
                 else paragraph(doc, "Normal", s, editorial || STRAIGHT.get() != null);
             }
             doc.append("<w:sectPr><w:pgSz w:w=\"").append(booklet ? "8391" : "12240")
@@ -170,7 +171,8 @@ final class EditorialDocx {
                     + "<w:style w:type=\"paragraph\" w:styleId=\"Title\"><w:name w:val=\"Title\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"120\" w:after=\"120\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"" + color + "\"/><w:sz w:val=\"44\"/></w:rPr></w:style>"
                     + "<w:style w:type=\"paragraph\" w:styleId=\"Subtitle\"><w:name w:val=\"Subtitle\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:after=\"40\"/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:i/><w:color w:val=\"6B6B6B\"/><w:sz w:val=\"20\"/></w:rPr></w:style>"
                     + "<w:style w:type=\"paragraph\" w:styleId=\"Rule\"><w:name w:val=\"Rule\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"12\" w:space=\"1\" w:color=\"" + color + "\"/></w:pBdr><w:spacing w:after=\"280\"/><w:ind w:left=\"2200\" w:right=\"2200\"/></w:pPr><w:rPr><w:sz w:val=\"8\"/></w:rPr></w:style>"
-                    + "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:keepLines/><w:pBdr><w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"2\" w:color=\"" + color + "\"/></w:pBdr><w:spacing w:before=\"300\" w:after=\"120\"/><w:jc w:val=\"left\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"" + color + "\"/><w:sz w:val=\"26\"/></w:rPr></w:style>"
+                    + "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:keepLines/><w:pBdr><w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"2\" w:color=\"" + color + "\"/></w:pBdr><w:spacing w:before=\"560\" w:after=\"160\"/><w:jc w:val=\"center\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"" + color + "\"/><w:sz w:val=\"34\"/></w:rPr></w:style>"
+                    + "<w:style w:type=\"paragraph\" w:styleId=\"Heading2\"><w:name w:val=\"heading 2\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/><w:keepLines/><w:pBdr><w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"2\" w:color=\"" + color + "\"/></w:pBdr><w:spacing w:before=\"300\" w:after=\"120\"/><w:jc w:val=\"left\"/><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"" + color + "\"/><w:sz w:val=\"26\"/></w:rPr></w:style>"
                     + "<w:style w:type=\"paragraph\" w:styleId=\"Footer\"><w:name w:val=\"footer\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:jc w:val=\"center\"/><w:spacing w:after=\"0\"/></w:pPr><w:rPr><w:color w:val=\"8A8A8A\"/><w:sz w:val=\"16\"/></w:rPr></w:style>"
                     + "</w:styles>");
             StringBuilder f = new StringBuilder(XML).append("<w:ftr xmlns:w=\"").append(W).append("\"><w:p><w:pPr><w:pStyle w:val=\"Footer\"/></w:pPr>");
@@ -221,7 +223,7 @@ final class EditorialDocx {
                 String s = line.trim();
                 if (s.isEmpty()) continue;
                 String h = WordText.heading(s);
-                if (h != null) paragraph(doc, "Heading1", h);
+                if (h != null) paragraph(doc, "Heading" + WordText.level(s), h);
                 else paragraph(doc, "Normal", s);
             }
             doc.append("<w:sectPr>").append(page).append(cols > 1 ? "<w:type w:val=\"continuous\"/><w:cols w:num=\"" + cols + "\" w:space=\"454\"/>" : "")

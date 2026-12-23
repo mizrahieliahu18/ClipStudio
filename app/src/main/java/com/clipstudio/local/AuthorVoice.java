@@ -19,6 +19,7 @@ final class AuthorVoice {
             + "- Las frases cortas que hablan de lo mismo se unen en una oración con cuerpo. Una frase breve se deja sola solo cuando remata una idea ya desarrollada.\n"
             + "- Cada cita se presenta antes y después se retoma lo que enseña.\n"
             + "- Enlazar y dar cuerpo es explicar mejor lo que YA está: nunca es agregar una enseñanza, una historia, una fuente, un dato o un sentimiento que el original no trae.\n"
+            + "- Trabaja el párrafo completo, no cambies palabras sueltas: puedes reordenar las oraciones de una misma idea y volver a construirlas. Si al leerlo en voz alta suena a apuntes o a traducción, todavía no está.\n"
             + "- No repitas el mismo enlace en párrafos cercanos ni uses frases de oficina (\"cabe destacar\", \"en este sentido\", \"bajo esta perspectiva\").\n"
             + "ASÍ NO: ¿Acaso conserva alguna clase de santidad? La respuesta es no. No queda en él ninguna santidad. Está permitido subir, dormir e incluso hacer fuego sobre él.\n"
             + "ASÍ SÍ: Cabría pensar que un monte que fue testigo de semejante revelación conservaría algo de su santidad. Sin embargo, no es así: una vez que la revelación concluyó, no quedó en él santidad alguna, al grado de que está permitido subir, dormir e incluso hacer fuego sobre él.\n";
@@ -71,7 +72,7 @@ final class AuthorVoice {
     }
 
     /** One paragraph to rewrite: where it is, and why it reads dry (null when nothing certain was seen). */
-    static final class Spot { int page, line; String text, why; }
+    static final class Spot { int page, line; String text, why; /** What was wrong with the version that came back, when it was not accepted. */ String fault; }
     /** The paragraphs of several pages, in order (no headings, no red ones, nothing too short to rewrite). */
     static List<Spot> spots(String[] pages) {
         List<Spot> out = new ArrayList<>();
@@ -79,7 +80,7 @@ final class AuthorVoice {
             Map<Integer, String> d = dryLines(pages[k]); String[] l = pages[k].split("\n", -1);
             for (int i = 0; i < l.length; i++) {
                 String t = l[i].trim();
-                if (t.startsWith("#") || t.startsWith("!! ") || (t.length() < 60 && !d.containsKey(i))) continue;
+                if (t.startsWith("#") || t.startsWith("!! ") || t.startsWith("⟦") || DocStructure.opener(t) || (t.length() < 60 && !d.containsKey(i))) continue;
                 Spot s = new Spot(); s.page = k; s.line = i; s.text = t; s.why = d.get(i); out.add(s);
             }
         }
@@ -125,7 +126,9 @@ final class AuthorVoice {
             Spot s = spots.get(n);
             String now = answer.substring(at.get(k)[2], k + 1 < at.size() ? at.get(k + 1)[1] : answer.length()).trim()
                     .replaceFirst("^\\(Problema:[^\\n]*\\)\\s*", "").replaceAll("\\s*\\n+\\s*", " ").replace('“', '"').replace('”', '"').trim();
-            if (now.equals(s.text) || !keeps(s.text, now, known)) continue;
+            if (now.equals(s.text)) { s.fault = null; continue; }
+            s.fault = fault(s.text, now, known);
+            if (s.fault != null) continue;
             String[] l = pages[s.page].split("\n", -1);
             if (s.line >= l.length || !l[s.line].trim().equals(s.text)) continue;
             l[s.line] = now; pages[s.page] = String.join("\n", l); changed++;
@@ -147,29 +150,67 @@ final class AuthorVoice {
     private static final Set<String> COMMON = new HashSet<>(Arrays.asList(("hashem tora pasuk pesukim mitzva mitzvot jajamim guemara midrash mishna shabat rab rabi creador creacion israel el su sus mi mis tu ti nuestros nuestro "
             + "perasha talmud presencia divina cielo cielos tefila teshuba tzadik tzadikim yehudi yehudim halaja").split(" ")));
 
-    /** The rewritten paragraph kept the sources, numbers, quotations and names, is of a sensible length, and brought no new ones. */
-    static boolean keeps(String old, String now, String known) {
-        if (now.length() < old.length() * .75 || now.length() > old.length() * 2.3 + 120) return false;
-        if (now.startsWith("#") || now.contains("===") || Pattern.compile("[\\u05D0-\\u05EA]{2,}").matcher(now).find() && !Pattern.compile("[\\u05D0-\\u05EA]{2,}").matcher(old).find()) return false;
-        if (!found("\\[[^\\]]+\\]", now).equals(found("\\[[^\\]]+\\]", old))) return false;
-        if (!found("\\d+", now).equals(found("\\d+", old))) return false;
+    static boolean keeps(String old, String now, String known) { return fault(old, now, known) == null; }
+    /** What the rewritten paragraph lost or added (sources, numbers, quotations, names, length), or null when it kept everything. */
+    static String fault(String old, String now, String known) {
+        if (now.length() < old.length() * .75) return "quedó mucho más corto: falta contenido";
+        if (now.length() > old.length() * 2.3 + 120) return "quedó demasiado largo: hay relleno";
+        Pattern he = Pattern.compile("[\\u05D0-\\u05EA]{2,}");
+        if (now.startsWith("#") || now.contains("===") || he.matcher(now).find() && !he.matcher(old).find()) return "trae marcas o hebreo que no van";
+        if (!found("\\[[^\\]]+\\]", now).equals(found("\\[[^\\]]+\\]", old))) return "cambiaste las fuentes entre corchetes: van exactamente iguales y ninguna nueva";
+        if (!found("\\d+", now).equals(found("\\d+", old))) return "cambiaste un número";
         String n = " " + plain(now) + " ", o = " " + plain(old) + " ";
         Matcher q = Pattern.compile("\"([^\"]+)\"").matcher(old.replace('“', '"').replace('”', '"'));
-        while (q.find()) { String x = plain(q.group(1)); if (x.split(" ").length >= 4 && !n.contains(" " + x + " ")) return false; }
-        for (String x : names(old)) if (!n.contains(" " + x + " ")) return false;
+        while (q.find()) { String x = plain(q.group(1)); if (x.split(" ").length >= 4 && !n.contains(" " + x + " ")) return "cambiaste las palabras de una cita entre comillas"; }
+        for (String x : names(old)) if (!n.contains(" " + x + " ")) return "falta el nombre «" + x + "»";
         String k = " " + plain(known == null ? "" : known) + " ";
-        for (String x : names(now)) if (!o.contains(" " + x + " ") && !k.contains(" " + x + " ") && !COMMON.contains(x)) return false;
-        return true;
+        for (String x : names(now)) if (!o.contains(" " + x + " ") && !k.contains(" " + x + " ") && !COMMON.contains(x)) return "agregaste «" + x + "», que no está en el original";
+        return null;
+    }
+
+    // ---- His own pages as a model of voice --------------------------------------------------------------------------
+    /** His book in passages of a few paragraphs in a row (700 to 1,900 letters), without titles or Hebrew. */
+    static List<String> passages(String book) {
+        List<String> out = new ArrayList<>(); StringBuilder cur = new StringBuilder(); int dry = 0;
+        for (String line : (book + "\n#").split("\n")) {
+            String t = line.trim(); if (t.isEmpty()) continue;
+            boolean prose = t.length() > 120 && !t.matches("(?s)^[#&+=%–—-].*") && !Pattern.compile("[\\u05D0-\\u05EA]{12,}").matcher(t).find();
+            if (!prose || cur.length() + t.length() > 1900) {
+                if (cur.length() >= 700 && dry == 0) out.add(cur.toString().trim());
+                cur.setLength(0); dry = 0;
+            }
+            if (prose && t.length() <= 1900) { cur.append(t).append("\n\n"); if (dry(t, null) != null) dry++; }
+        }
+        return out;
+    }
+    /** How a text is made, not what it is about: questions, quotations, sources and dialogue for its length. */
+    private static double[] shape(String t) {
+        double n = Math.max(1, t.length()) / 1000.0;
+        int q = 0, c = 0, f = 0, d = 0;
+        for (int i = 0; i < t.length(); i++) { char x = t.charAt(i); if (x == '?') q++; else if (x == '"' || x == '“' || x == '”') c++; else if (x == '[') f++; }
+        Matcher m = Pattern.compile("(?iu)(dijo|respondió|preguntó|contestó|le dije|exclamó|una vez|cierta ocasión|un día)").matcher(t); while (m.find()) d++;
+        return new double[]{q / n, c / n / 2, f / n, d / n};
+    }
+    /** The passages of his built most like this text. Chosen by shape on purpose: one on the same subject would lend its ideas, not only its voice. */
+    static String model(List<String> pool, String text, int n) {
+        double[] here = shape(text); List<double[]> order = new ArrayList<>();
+        for (int i = 0; i < pool.size(); i++) { double[] x = shape(pool.get(i)); double d = 0; for (int k = 0; k < x.length; k++) d += Math.abs(x[k] - here[k]) / (1 + here[k]); order.add(new double[]{d, i}); }
+        order.sort((a, b) -> Double.compare(a[0], b[0]));
+        // Among the closest ones, a different few each time, so the book does not copy the same three passages all along.
+        int near = Math.min(order.size(), Math.max(n, 24)); StringBuilder s = new StringBuilder(); int from = Math.floorMod(text.hashCode(), Math.max(1, near));
+        for (int k = 0; k < Math.min(n, near); k++) s.append("---\n").append(pool.get((int) order.get((from + k * Math.max(1, near / n)) % near)[1]).trim()).append("\n\n");
+        return s.toString();
     }
 
     /** The request that gives the text its last hand. {@code previous}: how the text right before it ends, to link with it. */
-    static String prompt(List<Spot> spots, String examples, String expressions, String dictionary, String corrections, String previous, boolean keepLength) {
+    static String prompt(List<Spot> spots, String examples, String expressions, String dictionary, String corrections, String previous, String passages, boolean keepLength) {
         return "Eres el autor de este texto de Torá en español y le das la última mano. Estos párrafos van seguidos y dicen lo correcto, pero suenan secos. "
                 + "Reescribe cada uno para que fluya como un libro escrito en español desde el principio, y para que cada párrafo retome el anterior. "
                 + "Los que llevan (Problema: …) son los más secos: ahí el cambio tiene que notarse. Si un párrafo ya fluye, déjalo casi igual.\n\n" + FLOW
                 + "\nLO QUE NO CAMBIA: todas las ideas y su orden, los nombres, los números, las fuentes entre corchetes tal cual y las citas entre comillas palabra por palabra. "
                 + "Comillas dobles rectas. Sin punto y coma, guiones ni rayas. Cada párrafo sigue siendo UN párrafo.\n"
                 + (keepLength ? "El texto tiene límite de hojas: que ningún párrafo crezca más de una línea.\n" : "Puede quedar algo más largo (hasta la mitad más), nunca por relleno.\n")
+                + (passages.trim().isEmpty() ? "" : "\nPÁGINAS PUBLICADAS DEL AUTOR (así suena su libro: imita el cuerpo de sus oraciones, su ritmo y cómo pasa de una idea a otra; NO tomes de aquí ninguna idea, relato ni fuente):\n" + passages.trim() + "\n")
                 + (examples.trim().isEmpty() ? "" : "\nASÍ CORRIGE EL AUTOR (párrafos reales suyos; imita lo que hace, no copies su contenido):\n" + examples.trim() + "\n")
                 + (corrections.trim().isEmpty() ? "" : "\n" + corrections.trim() + "\n")
                 + (expressions.trim().isEmpty() ? "" : "\nEXPRESIONES DEL AUTOR (solo donde encajen):\n" + expressions.trim() + "\n")

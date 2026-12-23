@@ -45,16 +45,22 @@ final class BookTranslation {
         if (!folder.mkdirs()) throw new IOException("Sin espacio para el libro.");
         JSONArray pages = new JSONArray();
         StringBuilder page = new StringBuilder();
-        for (String para : text.split("\n")) {
-            String p = para.trim();
-            if (p.isEmpty()) continue;
-            if (page.length() > 0 && page.length() + p.length() > PAGE) { pages.put(page.toString().trim()); page.setLength(0); }
+        java.util.List<String> all = DocStructure.lines(text); int[] lv = DocStructure.levels(all);
+        for (int at = 0; at < all.size(); at++) {
+            String p = (lv[at] == DocStructure.OPEN ? "+ " : DocStructure.mark(lv[at])) + DocStructure.bare(all.get(at));
+            if (lv[at] == DocStructure.PROSE) p = all.get(at);
+            if (page.length() > 0 && page.length() + p.length() > PAGE) {
+                // A title never stays alone at the foot of a page: it goes with what it opens.
+                String foot = "", whole = page.toString().trim();
+                for (int cut; (cut = whole.lastIndexOf("\n\n")) > 0 && whole.substring(cut + 2).matches("(?s)[#+].*"); whole = whole.substring(0, cut)) foot = whole.substring(cut + 2) + "\n\n" + foot;
+                pages.put(whole); page.setLength(0); page.append(foot);
+            }
             page.append(p).append("\n\n");
         }
         if (page.length() > 0) pages.put(page.toString().trim());
         if (pages.length() == 0) throw new IOException("El Word está vacío.");
         JSONObject s = new JSONObject().put("title", title).put("created", System.currentTimeMillis())
-                .put("pages", pages).put("done", new JSONArray()).put("glossary", new JSONObject()).put("flags", new JSONArray());
+                .put("pages", pages).put("done", new JSONArray()).put("glossary", new JSONObject()).put("flags", new JSONArray()).put("titles", 1);
         BookTranslation b = new BookTranslation(folder, s);
         synchronized (OPEN) { OPEN.put(folder.getAbsolutePath(), b); }
         b.save();
@@ -255,6 +261,7 @@ final class BookTranslation {
         for (int i = 0; i < hp.length(); i++) {
             int shared = 0; for (String w : pairWords.get(i)) if (here.contains(w)) shared++;
             score[i] = shared / Math.sqrt(1 + pairWords.get(i).size());
+            if (AuthorVoice.dry(hp.optJSONObject(i).optString("es"), null) != null) score[i] = 0; // a dry one teaches to write dry
         }
         boolean[] used = new boolean[hp.length()];
         for (int k = 0; k < pick.length; k++) {
@@ -308,10 +315,10 @@ final class BookTranslation {
     static String voiceFor(Context c, int part) {
         StringBuilder s = new StringBuilder("\n\nVOZ DEL AUTOR PARA REDACTAR (solo cómo escribe: los hechos salen únicamente de la transcripción, nunca de estos textos):\n");
         s.append(asset(c, "manual_editorial.txt"));
-        String[] pool = asset(c, "estilo_muestras.txt").split("\n\\s*=====\\s*\n");
-        if (pool.length > 1) {
+        java.util.List<String> pool = voicePool(c);
+        if (pool.size() > 1) {
             s.append("\n\nPASAJES DEL AUTOR (imita su voz; NO tomes de aquí ninguna historia, fuente ni idea):\n");
-            for (int k = 0; k < 2; k++) s.append("---\n").append(pool[(part * 2 + k + 7) % pool.length].trim()).append("\n\n");
+            for (int k = 0; k < 3; k++) s.append("---\n").append(pool.get((part * 3 + k * 17 + 7) % pool.size())).append("\n\n");
         }
         try {
             org.json.JSONArray fx = new org.json.JSONArray(c.getSharedPreferences("translation", Context.MODE_PRIVATE).getString("corrections", "[]"));
@@ -411,7 +418,7 @@ final class BookTranslation {
             JSONArray pairs = new JSONArray(learnedRaw(c));
             StringBuilder s = new StringBuilder();
             int n = 0;
-            for (int i : similarEdits(pairs, draft, 7)) {
+            for (int i : similarEdits(pairs, draft, 9)) {
                 JSONObject o = pairs.getJSONObject(i);
                 s.append("EJEMPLO ").append(++n).append(", BORRADOR DE LA APP:\n").append(o.optString("from").trim())
                  .append("\nEJEMPLO ").append(n).append(", COMO LO DEJÓ EL AUTOR:\n").append(o.optString("to").trim()).append("\n\n");
@@ -446,7 +453,7 @@ final class BookTranslation {
     static void setExamples(Context c, String t) { c.getSharedPreferences("translation", Context.MODE_PRIVATE).edit().putString("examples", t).apply(); }
 
     /** Letters of prose per request of the last hand: enough to be quick, short enough to keep care in each paragraph. */
-    static final int HAND = 15000;
+    static final int HAND = 12000;
     /**
      * The last hand over pages already in Spanish (a book, a class, a folleto): his flow, his real edits as examples,
      * his expressions and spellings. Changes {@code pages} in place, paragraph by paragraph: one that loses or adds
@@ -455,19 +462,59 @@ final class BookTranslation {
     static int lastHand(Context c, String key, String[] pages, String previous, String known, String dictionary, String mine,
                         boolean keepLength, YouTubeEngine.Status status, String where) throws Exception {
         java.util.List<java.util.List<AuthorVoice.Spot>> groups = AuthorVoice.batches(AuthorVoice.spots(pages), HAND);
-        int changed = 0, total = 0;
+        int changed = 0, total = 0; java.util.List<String> pool = voicePool(c); java.util.List<AuthorVoice.Spot> again = new java.util.ArrayList<>();
         for (int g = 0; g < groups.size(); g++) {
             java.util.List<AuthorVoice.Spot> group = groups.get(g);
             StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
             status.set("Puliendo la redacción " + where);
             String answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), linkingFor(c), dictionary == null ? "" : dictionary,
-                    recentCorrections(c), g == 0 && previous != null ? previous : "", keepLength), mine);
+                    recentCorrections(c), g == 0 && previous != null ? previous : "", AuthorVoice.model(pool, text.toString(), 3), keepLength), mine);
             int n = AuthorVoice.place(pages, group, answer, known);
             changed += n; total += group.size();
+            for (AuthorVoice.Spot s : group) if (s.fault != null) { s.why = "tu versión anterior no sirvió porque " + s.fault; again.add(s); }
         }
+        // The ones that came back with something lost get one more chance, all together, told what went wrong.
+        if (again.size() >= 3) try {
+            java.util.List<AuthorVoice.Spot> group = AuthorVoice.batches(again, HAND).get(0);
+            StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
+            String answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), "", dictionary == null ? "" : dictionary, "", "", "", keepLength)
+                    .replace("Estos párrafos van seguidos", "Estos párrafos van sueltos"), mine);
+            changed += AuthorVoice.place(pages, group, answer, known);
+        } catch (java.io.InterruptedIOException e) { throw e; }
+        catch (Exception e) { Diag.note("Segundo intento del pulido " + where + ": " + e.getMessage()); }
         if (total > 0) Diag.note("Pulido " + where + ": " + changed + " de " + total + " párrafos.");
         return changed;
     }
+    /** Passages of his published books: the ones in the app, and the ones of the Word he gave it (kept only on this phone). */
+    static File voiceFile(Context c) { return new File(c.getFilesDir(), "mi_voz.txt"); }
+    private static java.util.List<String> voice; private static long voiceStamp = -1;
+    static synchronized java.util.List<String> voicePool(Context c) {
+        File f = voiceFile(c); long stamp = f.exists() ? f.lastModified() + f.length() : 0;
+        if (voice != null && voiceStamp == stamp) return voice;
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try { if (f.exists()) out.addAll(passagesIn(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8))); } catch (Exception ignored) { }
+        // His own whole book is the better model: the short samples in the app only fill in when there is little of it.
+        if (out.size() < 60) out.addAll(passagesIn(asset(c, "estilo_muestras.txt")));
+        voice = out; voiceStamp = stamp; return out;
+    }
+    private static java.util.List<String> passagesIn(String text) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String p : text.split("\n\\s*=====\\s*\n")) { String x = p.trim(); if (x.length() > 2200) { int cut = x.lastIndexOf("\n", 2200); x = x.substring(0, cut > 700 ? cut : 2200); } if (!x.isEmpty()) out.add(x); }
+        return out;
+    }
+    /** Adds the passages of a Word written by him. Returns how many there are now. */
+    static synchronized int learnVoice(Context c, String book) throws Exception {
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        File f = voiceFile(c); if (f.exists()) all.addAll(passagesIn(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)));
+        int had = all.size(); all.addAll(AuthorVoice.passages(book));
+        if (all.size() > had) {
+            java.util.List<String> keep = new java.util.ArrayList<>(all); if (keep.size() > 1500) keep = keep.subList(keep.size() - 1500, keep.size());
+            AtomicFile a = new AtomicFile(f); java.io.FileOutputStream o = a.startWrite();
+            try { o.write(String.join("\n=====\n", keep).getBytes(StandardCharsets.UTF_8)); a.finishWrite(o); } catch (Exception e) { a.failWrite(o); throw e; }
+        }
+        return all.size();
+    }
+    static int voiceCount(Context c) { return voiceFile(c).exists() ? voicePool(c).size() : 0; }
     static String linkingFor(Context c) {
         JSONObject e = lexicon(c).optJSONObject("entries"); if (e == null) return "";
         java.util.List<String> es = new java.util.ArrayList<>();
@@ -479,11 +526,40 @@ final class BookTranslation {
         return m.contains("Límite") || m.contains("429") || m.contains("cuota") || m.contains("503") || m.contains("ocupado") || m.contains("no respondió") || m.contains("tardó demasiado");
     }
     /** A page as it is kept: titles as ## (never &, + or =), his punctuation and terms, the words changed in the whole book. */
-    private String finish(Context c, String text) {
+    private String finish(Context c, int i, String text) {
         String p = replaced(polish(EditorialProtocol.typography(commas(signs(text.trim())))));
-        return eliStyle(c) ? BookEliStyle.polishEli(p) : p;
+        return titled(i, eliStyle(c) ? BookEliStyle.polishEli(p) : p);
     }
-    static String signs(String t) { return t.replaceAll("(?m)^[&=]\\s+", "## ").replaceAll("(?m)^\\+\\s+", "").replaceAll("(?m)^## ## ", "## "); }
+    static String signs(String t) { return t.replaceAll("(?m)^&\\s*(?=[^&\\s])", "# ").replaceAll("(?m)^[=%]\\s*(?=[^=\\s])", "## ").replaceAll("(?m)^\\+\\s*", "").replaceAll("(?m)^#+ (?=#+ )", ""); }
+
+    // ---- Titles and subtitles ------------------------------------------------------------------------------------------
+    /** What each line of the original is (title of a class, its Pasuk, subtitle, prose), page by page; it never changes. */
+    private java.util.List<int[]> levels;
+    private synchronized int[] levelsOf(int i) {
+        if (levels == null) {
+            java.util.List<String> all = new java.util.ArrayList<>(); JSONArray p = state.optJSONArray("pages");
+            for (int k = 0; k < p.length(); k++) all.add(p.optString(k));
+            levels = DocStructure.pages(all);
+        }
+        return i >= 0 && i < levels.size() ? levels.get(i) : new int[0];
+    }
+    /** The original page with "# ", "## " and "+ " in front of its titles, as Gemini gets it. */
+    String original(int i) { return DocStructure.marked(state.optJSONArray("pages").optString(i), levelsOf(i)); }
+    private String titled(int i, String page) { return DocStructure.apply(state.optJSONArray("pages").optString(i), levelsOf(i), page); }
+    /** Once per book: the pages translated before the app told titles from subtitles get their marks (no request spent). */
+    synchronized void fixTitles() {
+        if (state.optInt("titles") >= 1) return;
+        try {
+            JSONArray done = state.getJSONArray("done"), flags = state.getJSONArray("flags"), keep = new JSONArray();
+            for (int i = 0; i < done.length(); i++) done.put(i, titled(i, signs(done.getString(i))));
+            for (int k = 0; k < flags.length(); k++) {
+                JSONObject f = flags.getJSONObject(k); int i = f.optInt("page") - 1;
+                if (f.optString("why").startsWith("Faltan subtítulos") && i >= 0 && i < done.length()) { String why = check(original(i), done.getString(i)); if (why == null) continue; f.put("why", why); }
+                keep.put(f);
+            }
+            state.put("flags", keep); state.put("titles", 1); save();
+        } catch (Exception e) { Diag.log("Títulos del libro", e); }
+    }
 
     // ---- Polishing pages already translated (no Hebrew, no new translation) -------------------------------------------
     synchronized void queuePolish(List<Integer> pages) throws Exception { JSONArray q = new JSONArray(); for (int p : new java.util.TreeSet<>(pages)) q.put(p); state.put("polish", q); save(); }
@@ -521,7 +597,7 @@ final class BookTranslation {
                     int i = take[k] - 1;
                     // Corrected by hand in the meantime: his correction stays.
                     if (now[k].equals(was[k]) || !done.optString(i).equals(was[k])) continue;
-                    String page = finish(c, now[k]); if (page.isEmpty()) continue;
+                    String page = finish(c, i, now[k]); if (page.isEmpty()) continue;
                     keepPrevious(i, was[k]); done.put(i, page); markHow(i, "Pulida");
                 }
                 JSONArray q = state.getJSONArray("polish"); for (int k = 0; k < take.length && q.length() > 0; k++) q.remove(0);
@@ -731,6 +807,7 @@ final class BookTranslation {
         String style = WritingStyle.editorialHints(c);
         JSONArray pages = state.getJSONArray("pages"), done = state.getJSONArray("done");
         JSONObject glossary = state.getJSONObject("glossary");
+        fixTitles();
         polishQueue(c, key, rules, status);
         // Blocks of up to BLOCK pages in one request: Gemini sees the whole argument (not a loose sheet), and
         // the book spends a quarter of the requests. Each page still comes back on its own and is saved.
@@ -745,7 +822,7 @@ final class BookTranslation {
             String answer = null;
             for (int wait = 0; answer == null; wait++) {
                 try {
-                    answer = GeminiWriter.translateBlock(key, java.util.Collections.singletonList(pages.getString(i)), glossaryFor(glossary, pages.getString(i)), rules, style,
+                    answer = GeminiWriter.translateBlock(key, java.util.Collections.singletonList(original(i)), glossaryFor(glossary, pages.getString(i)), rules, style,
                         i == 0 ? "" : last(done.getString(i - 1)), instructions(c), styleFor(c, i, pages.getString(i))); }
                 catch (java.io.InterruptedIOException e) { throw e; }
                 catch (IOException e) {
@@ -772,14 +849,14 @@ final class BookTranslation {
             String[] made = {(one == null ? split[0] : one[0]).trim()};
             mergeGlossary(glossary, split[1]);
             boolean polished = polishNew(c, key, made, i == 0 ? "" : last(done.getString(i - 1)), rules, status, where);
-            String page = finish(c, made[0]);
+            String page = finish(c, i, made[0]);
             if (!page.isEmpty()) synchronized (this) {
                 // The version it had stays, to compare old and new side by side.
                 String old = done.optString(i);
                 if (!old.isEmpty() && !old.equals(page)) keepPrevious(i, old);
                 done.put(i, page); markModel(i); markHow(i, polished ? "Pulida" : "Sin pulir"); if (!polished) addPolish(i + 1);
             }
-            String problem = check(pages.getString(i), page);
+            String problem = check(original(i), page);
             if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
             queue.remove(0); save();
         }
@@ -790,7 +867,7 @@ final class BookTranslation {
             status.set("Traduciendo " + where);
             String before = from == 0 ? "" : last(done.getString(from - 1));
             java.util.List<String> block = new java.util.ArrayList<>();
-            for (int k = from; k < to; k++) block.add(pages.getString(k));
+            for (int k = from; k < to; k++) block.add(original(k));
             String[] result = null;
             for (int wait = 0; result == null; wait++) {
                 try {
@@ -832,9 +909,9 @@ final class BookTranslation {
             boolean polished = polishNew(c, key, result, before, rules, status, where);
             for (int k = 0; k < result.length; k++) {
                 int i = from + k;
-                String page = finish(c, result[k]);
+                String page = finish(c, i, result[k]);
                 if (page.isEmpty()) throw new IOException("La página " + (i + 1) + " quedó vacía.");
-                String problem = check(pages.getString(i), page);
+                String problem = check(original(i), page);
                 synchronized (this) {
                     if (problem != null) state.getJSONArray("flags").put(new JSONObject().put("page", i + 1).put("why", problem));
                     done.put(page);
@@ -911,7 +988,12 @@ final class BookTranslation {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < done.length(); i++) {
             String page = polish(done.optString(i)); // pages from before a rule get it too
-            if (red.contains(i + 1)) page = "!! " + page.replace("\n\n", "\n\n!! ");
+            if (red.contains(i + 1)) {
+                // Titles keep their look also on a page to review (with "!! " in front they turned into plain text).
+                StringBuilder r = new StringBuilder();
+                for (String l : page.split("\n")) r.append(l.trim().isEmpty() || l.startsWith("#") || l.startsWith("⟦") ? l : "!! " + l).append("\n");
+                page = r.toString().trim();
+            }
             b.append(page).append("\n\n");
         }
         return b.toString().trim();
@@ -962,9 +1044,9 @@ final class BookTranslation {
         while (m.find()) if (!Pattern.compile("(?<!\\d)" + m.group() + "(?!\\d)").matcher(spanish).find()) missing.add(m.group());
         if (!missing.isEmpty()) return "Faltan números del original: " + String.join(", ", missing.subList(0, Math.min(5, missing.size())));
         if (hebrewLeft(spanish)) return "Quedó texto en hebreo sin traducir (un subtítulo).";
-        // Subtitles: short Hebrew lines with no sentence end. Each must still be a ## line in Spanish.
+        // The original comes with its titles marked: each must still be one in Spanish.
         int heads = 0, got = 0;
-        for (String l : hebrew.split("\n")) { String x = l.trim(); if (!x.isEmpty() && x.length() < 60 && !x.matches(".*[.:?!]$")) heads++; }
+        for (String l : hebrew.split("\n")) if (l.trim().startsWith("#")) heads++;
         for (String l : spanish.split("\n")) if (l.trim().startsWith("#")) got++;
         if (heads > 0 && got < heads) return "Faltan subtítulos: el original tiene " + heads + " y la traducción " + got + ".";
         double ratio = spanish.length() / (double) Math.max(1, hebrew.length());

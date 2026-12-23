@@ -27,6 +27,9 @@ final class WordText {
         return marksOff(s.substring(i + 1).trim());
     }
 
+    /** 1 for "# " (the title of a class in a book), 2 for any smaller heading, 0 when the line is not one. */
+    static int level(String line) { return heading(line) == null ? 0 : ParaFormat.of(line).text.trim().startsWith("# ") ? 1 : 2; }
+
     /** Curly quotes: « » and straight " become “ ”; ‹ › become ‘ ’. */
     static String quotes(String text) {
         StringBuilder out = new StringBuilder(text.length());

@@ -38,8 +38,8 @@ final class TranslateSheet {
         box.addView(row(a, "Mis prompts", active.isEmpty() ? "Ninguno en uso" : "En uso: " + active, () -> { sheet[0].dismiss(); instructions(a); }));
         String ex = BookTranslation.examples(a).trim();
         box.addView(row(a, "Ejemplos de mi estilo", ex.isEmpty() ? "Pega páginas tuyas (hebreo y tu español) para que escriba como tú" : "Guardados · " + ex.length() + " letras", () -> { sheet[0].dismiss(); examples(a); }));
-        int learned = BookTranslation.learnedCount(a);
-        box.addView(row(a, "Aprender de mi libro publicado", learned == 0 ? "Sube tu Word final de una perashá: la app compara cómo lo tradujo con cómo lo publicaste" : learned + " párrafos tuyos aprendidos · sube otro Word para sumar más",
+        int voice = BookTranslation.voiceCount(a);
+        box.addView(row(a, "Aprender de mi libro publicado", voice == 0 ? "Sube el Word de un libro tuyo en español: la app aprende cómo escribes, para libros, Word y folletos" : voice + " pasajes tuyos aprendidos · sube otro Word para sumar más",
                 () -> { sheet[0].dismiss(); learnAsk(a); }));
         List<BookTranslation> books = BookTranslation.all(a);
         if (!books.isEmpty()) {
@@ -57,11 +57,11 @@ final class TranslateSheet {
         new Thread(() -> {
             List<BookTranslation> books = BookTranslation.all(a);
             a.runOnUiThread(() -> {
-                if (books.isEmpty()) { a.note("Primero traduce el libro en hebreo: la app compara su traducción con tu Word publicado."); return; }
-                CharSequence[] names = new CharSequence[books.size()];
-                for (int k = 0; k < books.size(); k++) names[k] = books.get(k).title() + " · " + books.get(k).done() + " páginas traducidas";
-                new Sheet(a).setTitle("¿De qué libro es tu Word publicado?").setItems(names, (d, w) -> {
-                    learnFolder = books.get(w).folder.getAbsolutePath();
+                CharSequence[] names = new CharSequence[books.size() + 1];
+                names[0] = "Es otro libro mío (aprender cómo escribo)";
+                for (int k = 0; k < books.size(); k++) names[k + 1] = books.get(k).title() + " · comparar con lo que tradujo la app";
+                new Sheet(a).setTitle("¿Qué Word vas a subir?").setItems(names, (d, w) -> {
+                    learnFolder = w == 0 ? "" : books.get(w - 1).folder.getAbsolutePath();
                     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
                     i.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
                     try { a.startActivityForResult(i, LEARN); } catch (Exception e) { a.note("No se pudo abrir el selector de archivos."); }
@@ -73,15 +73,16 @@ final class TranslateSheet {
     /** His published Word read and matched paragraph by paragraph against the app's translation of the same book. */
     static void learnPicked(MainActivity a, android.net.Uri uri) {
         String folder = learnFolder; if (folder == null) return;
-        a.note("Comparando tu Word con la traducción…");
+        a.note("Leyendo tu Word…");
         new Thread(() -> {
             try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) {
                 String his = LearnFromWord.text(in);
-                BookTranslation b = BookTranslation.open(new java.io.File(folder));
-                int n = BookTranslation.learnFromPublished(a, b, his);
-                a.runOnUiThread(() -> Popup.show(a, n > 0, n > 0 ? "Aprendido" : "No encontré coincidencias",
-                        n > 0 ? "Emparejé " + n + " párrafos: cómo los tradujo la app y cómo los publicaste tú. Desde ahora cada bloque que se traduzca recibe varios de ellos como ejemplo."
-                              : "Tu Word no coincide con las páginas traducidas de este libro. Revisa que sea la misma perashá y que esas páginas ya estén traducidas.",
+                int voice = BookTranslation.learnVoice(a, his);
+                int n = folder.isEmpty() ? 0 : BookTranslation.learnFromPublished(a, BookTranslation.open(new java.io.File(folder)), his);
+                a.runOnUiThread(() -> Popup.show(a, voice > 0 || n > 0, voice > 0 || n > 0 ? "Aprendido" : "No encontré texto para aprender",
+                        voice > 0 || n > 0 ? "Tengo " + voice + " pasajes tuyos como modelo de redacción para libros, Word y folletos. Se quedan solo en este dispositivo."
+                                + (folder.isEmpty() ? "" : "\n\nAdemás emparejé " + n + " párrafos con lo que tradujo la app.")
+                              : "Ese Word no tiene párrafos en español de donde aprender.",
                         "Listo", null, null, null));
             } catch (Exception e) { a.runOnUiThread(() -> a.note("No se pudo leer el Word: " + e.getMessage())); }
         }).start();
@@ -173,6 +174,7 @@ final class TranslateSheet {
      */
     static void read(MainActivity a, BookTranslation stale) {
         final BookTranslation b = stale; // already read fresh by the menu
+        b.fixTitles();
         android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar);
         android.widget.FrameLayout frame = new android.widget.FrameLayout(a);
         LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xFF3A3A3E);
@@ -457,12 +459,13 @@ final class TranslateSheet {
         ParaFormat pf = ParaFormat.of(raw);
         boolean head = pf.text.trim().startsWith("#");
         t.setTextColor(0xFF111111); t.setTypeface(head ? android.graphics.Typeface.create(serif, android.graphics.Typeface.BOLD) : serif);
-        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * (head ? 14 : 12)); t.setLineSpacing(0, 1.15f);
-        int g = pf.align == 'c' || (head && pf.align == 0) ? android.view.Gravity.CENTER_HORIZONTAL : pf.align == 'd' ? android.view.Gravity.END : android.view.Gravity.START;
+        boolean title = head && WordText.level(raw) == 1; // the title of a class: bigger and centered; a subtitle, to the left
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pt * (title ? 18 : head ? 13.5f : 12)); t.setLineSpacing(0, 1.15f);
+        int g = pf.align == 'c' || (title && pf.align == 0) ? android.view.Gravity.CENTER_HORIZONTAL : pf.align == 'd' ? android.view.Gravity.END : android.view.Gravity.START;
         t.setGravity(g | android.view.Gravity.TOP);
         t.setTextDirection(pf.rtl ? android.view.View.TEXT_DIRECTION_RTL : android.view.View.TEXT_DIRECTION_FIRST_STRONG);
         t.setJustificationMode(!head && (pf.align == 0 || pf.align == 'j') ? android.text.Layout.JUSTIFICATION_MODE_INTER_WORD : android.text.Layout.JUSTIFICATION_MODE_NONE);
-        t.setPadding(0, 0, 0, (int) (pt * 8));
+        t.setPadding(0, title ? (int) (pt * 14) : 0, 0, (int) (pt * (title ? 10 : 8)));
     }
 
     /**
@@ -480,6 +483,17 @@ final class TranslateSheet {
         look(t, raw, serif, pt);
         float[] tap = {-1, -1};
         t.setOnTouchListener((v, ev) -> { if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { tap[0] = ev.getX(); tap[1] = ev.getY(); } return false; });
+        // Held down: say what this line is, when the app took it for something else.
+        t.setOnLongClickListener(v -> {
+            if (bar != null && bar.editing()) return false;
+            new Sheet(a).setTitle("Este renglón es…").setItems(new CharSequence[]{"Título de una clase", "Subtítulo", "Texto normal"}, (x, w) -> {
+                int idx = pg.indexOfChild(t); if (idx < 0) return;
+                String now = (w == 0 ? "# " : w == 1 ? "## " : "") + DocStructure.bare(raw);
+                pg.removeViewAt(idx); pg.addView(paragraphView(a, b, page, pg, now, serif, pt, bar), idx);
+                try { savePage(b, page, pg); toast(a, "Guardado."); } catch (Exception e) { toast(a, "No se pudo guardar: " + e.getMessage()); }
+            }).show();
+            return true;
+        });
         t.setOnClickListener(v -> {
             if (bar == null || !bar.on()) return; // preview: the pencil starts editing, like Google Docs
             android.widget.FrameLayout frame = readerFrame; android.widget.ListView list = readerList;
@@ -506,21 +520,14 @@ final class TranslateSheet {
                 frame.addView(e, lp);
                 t.setVisibility(android.view.View.INVISIBLE);
                 boolean head = ParaFormat.of(raw).text.trim().startsWith("#");
-                bar.edit(e, raw, head ? 'c' : 'j', done -> {
+                bar.edit(e, raw, WordText.level(raw) == 1 ? 'c' : head ? 'i' : 'j', done -> {
                     frame.removeView(e);
                     int idx = pg.indexOfChild(t);
                     if (idx < 0) return;
                     pg.removeViewAt(idx);
                     if (!done.isEmpty()) pg.addView(paragraphView(a, b, page, pg, done, serif, pt, bar), idx);
                     if (done.equals(raw)) return;
-                    StringBuilder text = new StringBuilder();
-                    for (int k = 0; k < pg.getChildCount(); k++) {
-                        Object tag = pg.getChildAt(k).getTag();
-                        if (!(tag instanceof String)) continue;
-                        if (text.length() > 0) text.append("\n\n");
-                        text.append((String) tag);
-                    }
-                    try { b.setPage(page, text.toString()); } catch (Exception x) { toast(a, "No se pudo guardar: " + x.getMessage()); return; }
+                    try { savePage(b, page, pg); } catch (Exception x) { toast(a, "No se pudo guardar: " + x.getMessage()); return; }
                     BookTranslation.learnCorrection(a, ParaFormat.of(raw).text, ParaFormat.of(done).text);
                     toast(a, "Guardado · la app aprende de tu corrección (" + BookTranslation.corrections(a) + ").");
                     offerEverywhere(a, b, raw, done);
@@ -530,6 +537,18 @@ final class TranslateSheet {
             }, 60);
         });
         return t;
+    }
+
+    /** The page as it is on the screen, saved. */
+    private static void savePage(BookTranslation b, int page, LinearLayout pg) throws Exception {
+        StringBuilder text = new StringBuilder();
+        for (int k = 0; k < pg.getChildCount(); k++) {
+            Object tag = pg.getChildAt(k).getTag();
+            if (!(tag instanceof String)) continue;
+            if (text.length() > 0) text.append("\n\n");
+            text.append((String) tag);
+        }
+        b.setPage(page, text.toString());
     }
 
     /** Shown above the reader (a.note sits behind the full-screen window). */
@@ -721,7 +740,7 @@ final class TranslateSheet {
                     }
                 } catch (Exception ignored) { }
                 String text;
-                try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { text = LearnFromWord.text(in); }
+                try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { text = DocStructure.word(in); }
                 if (!text.matches("(?s).*[\\u0590-\\u05FF].*")) throw new java.io.IOException("Ese Word no tiene texto en hebreo.");
                 final String n = name, t = text;
                 final int count = Math.max(1, text.length() / BookTranslation.PAGE);
@@ -750,6 +769,7 @@ final class TranslateSheet {
         if (f == null) return;
         try (java.io.OutputStream out = a.getContentResolver().openOutputStream(uri)) {
             BookTranslation b = BookTranslation.open(f);
+            b.fixTitles();
             EditorialDocx.STRAIGHT.set(true);
             try { EditorialDocx.write(out, b.title(), "", "", b.body(), false); } finally { EditorialDocx.STRAIGHT.remove(); }
             a.note("Word guardado.");

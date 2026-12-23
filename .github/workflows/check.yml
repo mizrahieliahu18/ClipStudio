@@ -37,8 +37,9 @@ jobs:
           java -cp /tmp/t com.clipstudio.local.JobTimingChecks
           javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/SubjectLock.java tests/SubjectLockChecks.java
           java -cp /tmp/t com.clipstudio.local.SubjectLockChecks
-          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/AuthorVoice.java tests/AuthorVoiceChecks.java
+          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/{AuthorVoice,DocStructure,ParaFormat}.java tests/AuthorVoiceChecks.java tests/DocStructureChecks.java
           java -cp /tmp/t com.clipstudio.local.AuthorVoiceChecks
+          java -cp /tmp/t com.clipstudio.local.DocStructureChecks
           javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/BookEliStyle.java tests/BookEliStyleChecks.java
           java -cp /tmp/t com.clipstudio.local.BookEliStyleChecks
       - name: Compile the app (all errors at once)

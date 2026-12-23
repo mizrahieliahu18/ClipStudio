@@ -29,6 +29,12 @@ public final class AuthorVoiceChecks {
         check(pages[1].equals(before2), "la otra página igual");
         check(AuthorVoice.batches(s, 100).size() == 3 && AuthorVoice.batches(s, 100000).size() == 1, "tandas");
         check(AuthorVoice.linking(Arrays.asList("Por eso enseñan los Jajamim", "mesa")).equals("- Por eso enseñan los Jajamim\n"), "enlaces");
+        String para = "El Midrash enseña que la Torá se entregó en el desierto, y por eso conviene detenerse a pensar qué representa ese lugar para cada persona que quiere merecerla en su vida diaria, porque no se trata de un simple dato geográfico sino de una condición.";
+        String book = "&Título\n+\"Pasuk\" [1, 1]\n" + para + "\n" + para + "\n" + para + "\n" + para + "\n%Subtítulo\n" + para;
+        List<String> ps = AuthorVoice.passages(book);
+        check(ps.size() == 1 && !ps.get(0).contains("Título"), "pasajes " + ps.size());
+        check(AuthorVoice.model(ps, para, 3).contains("El Midrash enseña"), "modelo");
+        check(AuthorVoice.fault(dry, good.replace("13]", "14]"), "").contains("fuentes"), "dice qué falló");
         System.out.println("AuthorVoiceChecks: OK");
     }
 }

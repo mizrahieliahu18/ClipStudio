@@ -579,7 +579,7 @@ final class EditorialProject {
                 if ("es".equals(language())) try {
                     String[] one = {EditorialProtocol.typography(BookTranslation.commas(b))};
                     BookTranslation.lastHand(context, geminiKey, one, "", written, glossary(), "", briefWords() > 0, status, "del folleto");
-                    b = BookTranslation.polish(one[0]);
+                    b = BookTranslation.polish(one[0]).replaceAll("(?m)^# ", "## ");
                 } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
                 catch (Exception e) { Diag.note("Folleto sin pulir: " + e.getMessage()); }
                 // The page limit is a limit: Gemini took "about N words" as a suggestion (7 pages for 3). Over by more
@@ -820,7 +820,7 @@ final class EditorialProject {
                         () -> GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n), title, n, parts.size(), before)))));
                 // Old habit of the model: & + = in front of titles, subtitles and pesukim. A subtitle stays a subtitle
                 // (##), and the signs go.
-                piece = piece.replaceAll("(?m)^[&=]\\s*", "## ").replaceAll("(?m)^\\+\\s*", "").replaceAll("(?m)^## ## ", "## ");
+                piece = piece.replaceAll("(?m)^[&=]\\s*", "## ").replaceAll("(?m)^\\+\\s*", "").replaceAll("(?m)^## ## ", "## ").replaceAll("(?m)^# ", "## ");
                 if (piece.trim().isEmpty()) throw new IOException("La sección " + (i + 1) + " quedó vacía.");
                 done.put(piece); save();
             }

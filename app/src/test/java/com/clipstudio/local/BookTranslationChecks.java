@@ -72,6 +72,6 @@ public class BookTranslationChecks {
         assertEquals("Dijo esto, y luego aquello.", BookTranslation.commas("Dijo esto ; y luego aquello."));
     }
     @Test public void titlesNeverKeepSigns() {
-        assertEquals("## Tres preparaciones\n[1, 1]\n## El fuego", BookTranslation.signs("= Tres preparaciones\n+ [1, 1]\n& El fuego"));
+        assertEquals("# La Torá\n[1, 1]\n## El fuego\n## El agua", BookTranslation.signs("&La Torá\n+ [1, 1]\n= El fuego\n## El agua"));
     }
 }
