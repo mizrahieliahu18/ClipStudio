@@ -131,9 +131,27 @@ final class AuthorVoice {
             if (s.fault != null) continue;
             String[] l = pages[s.page].split("\n", -1);
             if (s.line >= l.length || !l[s.line].trim().equals(s.text)) continue;
-            l[s.line] = now; pages[s.page] = String.join("\n", l); changed++;
+            l[s.line] = now; pages[s.page] = String.join("\n", l); s.text = now; changed++;
         }
         return changed;
+    }
+
+    /** The accepted paragraphs that still read badly for sure (a bare answer, chopped sentences): they deserve the second try too. */
+    static List<Spot> stillDry(String[] pages, List<Spot> spots) {
+        List<Spot> out = new ArrayList<>();
+        for (Spot s : spots) {
+            if (s.fault != null) continue;
+            String why = dryLines(pages[s.page]).get(s.line);
+            if (why != null && !why.startsWith("ideas")) { s.why = "todavía suena seco, " + why; out.add(s); }
+        }
+        return out;
+    }
+    /** The Hebrew of the pages these paragraphs are on. */
+    static String originalOf(List<Spot> spots, String[] source) {
+        if (source == null) return "";
+        StringBuilder b = new StringBuilder(); int last = -1;
+        for (Spot s : spots) if (s.page != last) { last = s.page; if (last < source.length && source[last] != null) b.append(source[last].trim()).append("\n\n"); }
+        return b.toString();
     }
 
     private static String plain(String t) {
@@ -204,11 +222,16 @@ final class AuthorVoice {
 
     /** The request that gives the text its last hand. {@code previous}: how the text right before it ends, to link with it. */
     static String prompt(List<Spot> spots, String examples, String expressions, String dictionary, String corrections, String previous, String passages, boolean keepLength) {
+        return prompt(spots, examples, expressions, dictionary, corrections, previous, passages, keepLength, "");
+    }
+    /** {@code original}: the Hebrew these paragraphs come from ("" when there is none). It shows why one idea leads to the next, which a dry translation loses. */
+    static String prompt(List<Spot> spots, String examples, String expressions, String dictionary, String corrections, String previous, String passages, boolean keepLength, String original) {
         return "Eres el autor de este texto de Torá en español y le das la última mano. Estos párrafos van seguidos y dicen lo correcto, pero suenan secos. "
                 + "Reescribe cada uno para que fluya como un libro escrito en español desde el principio, y para que cada párrafo retome el anterior. "
                 + "Los que llevan (Problema: …) son los más secos: ahí el cambio tiene que notarse. Si un párrafo ya fluye, déjalo casi igual.\n\n" + FLOW
                 + "\nLO QUE NO CAMBIA: todas las ideas y su orden, los nombres, los números, las fuentes entre corchetes tal cual y las citas entre comillas palabra por palabra. "
-                + "Comillas dobles rectas. Sin punto y coma, guiones ni rayas. Cada párrafo sigue siendo UN párrafo.\n"
+                + "Comillas dobles rectas. Sin punto y coma, guiones ni rayas. Cada párrafo sigue siendo UN párrafo. "
+                + "Para enlazar puedes nombrar a quien ya apareció en los párrafos cercanos, solo si no hay duda de que se habla de él.\n"
                 + (keepLength ? "El texto tiene límite de hojas: que ningún párrafo crezca más de una línea.\n" : "Puede quedar algo más largo (hasta la mitad más), nunca por relleno.\n")
                 + (passages.trim().isEmpty() ? "" : "\nPÁGINAS PUBLICADAS DEL AUTOR (así suena su libro: imita el cuerpo de sus oraciones, su ritmo y cómo pasa de una idea a otra; NO tomes de aquí ninguna idea, relato ni fuente):\n" + passages.trim() + "\n")
                 + (examples.trim().isEmpty() ? "" : "\nASÍ CORRIGE EL AUTOR (párrafos reales suyos; imita lo que hace, no copies su contenido):\n" + examples.trim() + "\n")
@@ -216,6 +239,8 @@ final class AuthorVoice {
                 + (expressions.trim().isEmpty() ? "" : "\nEXPRESIONES DEL AUTOR (solo donde encajen):\n" + expressions.trim() + "\n")
                 + (dictionary.trim().isEmpty() ? "" : "\nDICCIONARIO (grafías obligatorias):\n" + dictionary.trim() + "\n")
                 + (previous.trim().isEmpty() ? "" : "\nCÓMO TERMINA LO ANTERIOR (para enlazar, no lo repitas):\n" + previous.trim() + "\n")
+                + (original.trim().isEmpty() ? "" : "\nEL ORIGINAL EN HEBREO (solo para ver cómo se unen las ideas: qué es pregunta, respuesta, prueba, contraste o conclusión, y qué enlace se perdió al traducir. "
+                    + "No lo traduzcas de nuevo, no copies su orden de palabras y no agregues nada de él que no esté en los párrafos: si difieren, manda el español, que ya lo corrigió el autor):\n" + original.trim() + "\n")
                 + "\nRESPUESTA: cada párrafo empieza con su marca exacta (=== PÁRRAFO 1 ===, === PÁRRAFO 2 ===...) y debajo solo el párrafo reescrito, sin el problema ni comentarios.\n\n" + numbered(spots);
     }
 }

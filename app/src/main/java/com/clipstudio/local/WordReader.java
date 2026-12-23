@@ -122,8 +122,8 @@ final class WordReader {
     // ---- one paragraph ----------------------------------------------------------------------------------------------
     private void unpick() { if (picked == null) return; picked.setBackground(null); picked = null; chosen.setVisibility(View.GONE); chrome(); }
     private void pick(int i, TextView v, String raw) {
-        unpick(); picked = v; v.setBackground(StudioUi.shape(a, look.picked(), 0, 8)); dock.setVisibility(View.GONE); boolean head = WordText.level(raw) > 0;
-        ReaderKit.panel(a, chosen, head ? "Este subtítulo" : "Este párrafo", !head && raw.length() > 60 && a.spanish() ? () -> ReaderKit.another(a, ParaFormat.of(raw).text.replace("*", ""), () -> BookTranslation.another(a, raw), now -> put(i, raw, now, false)) : null,
+        unpick(); picked = v; v.setBackground(StudioUi.shape(a, look.picked(), 0, 8)); dock.setVisibility(View.GONE); boolean head = WordText.level(raw) > 0; String whole = a.docText();
+        ReaderKit.panel(a, chosen, head ? "Este subtítulo" : "Este párrafo", !head && raw.length() > 60 && a.spanish() ? () -> ReaderKit.another(a, ParaFormat.of(raw).text.replace("*", ""), () -> BookTranslation.another(a, raw, whole, ""), now -> put(i, raw, now, false)) : null,
                 () -> { a.bar().start(); type(i, -1, -1); }, head ? "Es texto normal" : "Es un subtítulo", () -> put(i, raw, (head ? "" : "## ") + DocStructure.bare(raw), false), this::unpick, 0);
     }
     private void put(int i, String raw, String now, boolean learn) {

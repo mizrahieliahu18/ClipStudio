@@ -218,7 +218,7 @@ final class BookReader {
         new Sheet(a).setTitle("Este renglón es…").setItems(new CharSequence[]{"Título de una clase", "Subtítulo", "Texto normal"}, (x, w) -> replace(i, t, raw, (w == 0 ? "# " : w == 1 ? "## " : "") + DocStructure.bare(raw), false)).show();
     }
     private void another(int i, TextView t, String raw) {
-        ReaderKit.another(a, ParaFormat.of(raw).text.replace("*", ""), () -> BookTranslation.another(a, raw), now -> replace(i, t, raw, now, false));
+        ReaderKit.another(a, ParaFormat.of(raw).text.replace("*", ""), () -> BookTranslation.another(a, raw, b.state.optJSONArray("done").optString(i), b.original(i)), now -> replace(i, t, raw, now, false));
     }
     /** The paragraph changed: the page is saved from what is on the screen ("" removes it). */
     private void replace(int i, TextView t, String raw, String now, boolean learn) {

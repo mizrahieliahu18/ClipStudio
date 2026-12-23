@@ -35,6 +35,15 @@ public final class AuthorVoiceChecks {
         check(ps.size() == 1 && !ps.get(0).contains("Título"), "pasajes " + ps.size());
         check(AuthorVoice.model(ps, para, 3).contains("El Midrash enseña"), "modelo");
         check(AuthorVoice.fault(dry, good.replace("13]", "14]"), "").contains("fuentes"), "dice qué falló");
+        // Linking with the paragraph before: its names are known, so they are not "invented".
+        String who = "Durante cuarenta días permaneció en lo alto del monte sin comer ni beber.", linked = "Fue así como durante cuarenta días Moshé permaneció en lo alto del monte sin comer ni beber.";
+        check(!AuthorVoice.keeps(who, linked, "") && AuthorVoice.keeps(who, linked, "Cuando Moshé subió al monte."), "nombre del párrafo anterior");
+        String[] pg = {dry + "\n\n" + para}; List<AuthorVoice.Spot> sp = AuthorVoice.spots(pg);
+        check(AuthorVoice.stillDry(pg, sp).size() == 1, "sigue seco: segundo intento");
+        AuthorVoice.place(pg, sp, "=== PÁRRAFO 1 ===\n" + good, "");
+        check(AuthorVoice.stillDry(pg, sp).isEmpty() && sp.get(0).text.equals(good), "ya fluye");
+        check(AuthorVoice.originalOf(sp, new String[]{"שלום"}).trim().equals("שלום") && AuthorVoice.originalOf(sp, null).isEmpty(), "hebreo de la página");
+        check(AuthorVoice.prompt(sp, "", "", "", "", "", "", false, "שלום").contains("EL ORIGINAL EN HEBREO") && !AuthorVoice.prompt(sp, "", "", "", "", "", "", false).contains("EL ORIGINAL"), "el original solo cuando lo hay");
         System.out.println("AuthorVoiceChecks: OK");
     }
 }

@@ -461,6 +461,13 @@ final class BookTranslation {
      */
     static int lastHand(Context c, String key, String[] pages, String previous, String known, String dictionary, String mine,
                         boolean keepLength, YouTubeEngine.Status status, String where) throws Exception {
+        return lastHand(c, key, pages, null, previous, known, dictionary, mine, keepLength, status, where);
+    }
+    /** {@code source}: the Hebrew of each page, or null when there is none (a class). */
+    static int lastHand(Context c, String key, String[] pages, String[] source, String previous, String heard, String dictionary, String mine,
+                        boolean keepLength, YouTubeEngine.Status status, String where) throws Exception {
+        // A paragraph may name somebody from the ones around it ("Moshé", where it only said "él"): linking needs it, and it is not invented.
+        String known = heard + "\n" + (previous == null ? "" : previous) + "\n" + String.join("\n", pages);
         java.util.List<java.util.List<AuthorVoice.Spot>> groups = AuthorVoice.batches(AuthorVoice.spots(pages), HAND);
         int changed = 0, total = 0; java.util.List<String> pool = voicePool(c); java.util.List<AuthorVoice.Spot> again = new java.util.ArrayList<>();
         for (int g = 0; g < groups.size(); g++) {
@@ -468,18 +475,19 @@ final class BookTranslation {
             StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
             status.set("Puliendo la redacción " + where);
             String answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), linkingFor(c), dictionary == null ? "" : dictionary,
-                    recentCorrections(c), g == 0 && previous != null ? previous : "", AuthorVoice.model(pool, text.toString(), 3), keepLength), mine);
+                    recentCorrections(c), g == 0 && previous != null ? previous : "", AuthorVoice.model(pool, text.toString(), 3), keepLength, AuthorVoice.originalOf(group, source)), mine);
             int n = AuthorVoice.place(pages, group, answer, known);
             changed += n; total += group.size();
             for (AuthorVoice.Spot s : group) if (s.fault != null) { s.why = "tu versión anterior no sirvió porque " + s.fault; again.add(s); }
+            again.addAll(AuthorVoice.stillDry(pages, group));
         }
-        // The ones that came back with something lost get one more chance, all together, told what went wrong.
+        // The ones that came back with something lost, or still dry, get one more chance, all together, told what went wrong.
         if (again.size() >= 3) try {
             java.util.List<AuthorVoice.Spot> group = AuthorVoice.batches(again, HAND).get(0);
             StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
-            String answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), "", dictionary == null ? "" : dictionary, "", "", "", keepLength)
+            String answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), "", dictionary == null ? "" : dictionary, "", "", "", keepLength, AuthorVoice.originalOf(group, source))
                     .replace("Estos párrafos van seguidos", "Estos párrafos van sueltos"), mine);
-            changed += AuthorVoice.place(pages, group, answer, known);
+            changed = Math.min(total, changed + AuthorVoice.place(pages, group, answer, known));
         } catch (java.io.InterruptedIOException e) { throw e; }
         catch (Exception e) { Diag.note("Segundo intento del pulido " + where + ": " + e.getMessage()); }
         if (total > 0) Diag.note("Pulido " + where + ": " + changed + " de " + total + " párrafos.");
@@ -562,8 +570,8 @@ final class BookTranslation {
     }
 
     // ---- Polishing pages already translated (no Hebrew, no new translation) -------------------------------------------
-    synchronized void queuePolish(List<Integer> pages) throws Exception { JSONArray q = new JSONArray(); for (int p : new java.util.TreeSet<>(pages)) q.put(p); state.put("polish", q); save(); }
-    private synchronized void addPolish(int page) throws Exception { JSONArray q = state.optJSONArray("polish"); if (q == null) { q = new JSONArray(); state.put("polish", q); } q.put(page); }
+    synchronized void queuePolish(List<Integer> pages) throws Exception { JSONArray q = new JSONArray(); for (int p : new java.util.TreeSet<>(pages)) q.put(p); state.put("polish", q); state.put("polishTotal", q.length()); save(); }
+    private synchronized void addPolish(int page) throws Exception { JSONArray q = state.optJSONArray("polish"); if (q == null) { q = new JSONArray(); state.put("polish", q); } if (q.length() == 0) state.put("polishTotal", 0); q.put(page); state.put("polishTotal", Math.max(q.length(), state.optInt("polishTotal") + 1)); }
     private synchronized int[] nextPolish() {
         JSONArray q = state.optJSONArray("polish"), done = state.optJSONArray("done"); if (q == null) return new int[0];
         java.util.List<Integer> out = new java.util.ArrayList<>(); int n = 0;
@@ -574,16 +582,18 @@ final class BookTranslation {
         }
         int[] r = new int[out.size()]; for (int k = 0; k < r.length; k++) r[k] = out.get(k); return r;
     }
+    static int percentPolished(int left, int total) { return total < left || total <= 0 ? 0 : 100 * (total - left) / total; }
     private void polishQueue(Context c, String key, String rules, YouTubeEngine.Status status) throws Exception {
         JSONArray done = state.getJSONArray("done");
         for (int[] take = nextPolish(); take.length > 0; take = nextPolish()) {
             int left = state.getJSONArray("polish").length();
-            String where = (take.length == 1 ? "página " + take[0] : "páginas " + take[0] + " a " + take[take.length - 1]) + " (faltan " + left + ")";
-            String[] was = new String[take.length], now = new String[take.length];
-            for (int k = 0; k < take.length; k++) was[k] = now[k] = done.optString(take[k] - 1);
+            String where = (take.length == 1 ? "página " + take[0] : "páginas " + take[0] + " a " + take[take.length - 1]) + " (faltan " + left + ")"
+                    + " (" + percentPolished(left, state.optInt("polishTotal")) + "%)";
+            String[] was = new String[take.length], now = new String[take.length], he = new String[take.length];
+            for (int k = 0; k < take.length; k++) { was[k] = now[k] = done.optString(take[k] - 1); he[k] = original(take[k] - 1); }
             for (int wait = 0; ; wait++) {
                 if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Traducción pausada.");
-                try { lastHand(c, key, now, take[0] < 2 ? "" : last(done.optString(take[0] - 2)), "", rules, instructions(c), false, status, where); break; }
+                try { lastHand(c, key, now, he, take[0] < 2 ? "" : last(done.optString(take[0] - 2)), "", rules, instructions(c), false, status, where); break; }
                 catch (java.io.InterruptedIOException e) { throw e; }
                 catch (EditorialProtocol.IncompleteException e) { Diag.note("Pulido " + where + ": " + e.getMessage()); break; } // these pages stay as they are
                 catch (IOException e) {
@@ -626,9 +636,9 @@ final class BookTranslation {
         }
     }
     /** The last hand right after translating. No room in Gemini now: the page is kept as translated and polished later by itself. */
-    private boolean polishNew(Context c, String key, String[] pages, String before, String rules, YouTubeEngine.Status status, String where) throws java.io.InterruptedIOException {
+    private boolean polishNew(Context c, String key, String[] pages, String[] source, String before, String rules, YouTubeEngine.Status status, String where) throws java.io.InterruptedIOException {
         String[] now = pages.clone();
-        try { lastHand(c, key, now, before, "", rules, instructions(c), false, status, where); System.arraycopy(now, 0, pages, 0, pages.length); return true; }
+        try { lastHand(c, key, now, source, before, "", rules, instructions(c), false, status, where); System.arraycopy(now, 0, pages, 0, pages.length); return true; }
         catch (java.io.InterruptedIOException e) { throw e; }
         catch (Exception e) { Diag.note("Sin pulir " + where + ": " + e.getMessage()); return false; }
     }
@@ -747,17 +757,18 @@ final class BookTranslation {
         String now = state.getJSONArray("done").optString(i); state.getJSONArray("done").put(i, old); keepPrevious(i, now); save();
     }
     /** Another version of one paragraph, asked by him. Fails with the reason when the new one lost something. */
-    static String another(Context c, String raw) throws Exception {
+    static String another(Context c, String raw, String around, String hebrew) throws Exception {
+        int here = around.indexOf(raw.trim()); String before = here > 0 ? last(around.substring(0, here)) : "";
         String key = GeminiWriter.key(c); if (key.isEmpty()) throw new IOException("Pon tu clave de Gemini en Ajustes.");
         AuthorVoice.Spot s = new AuthorVoice.Spot(); s.text = ParaFormat.of(raw).text.trim(); String mark = raw.trim().substring(0, raw.trim().length() - s.text.length());
         s.why = "al autor no le gustó cómo suena; escribe otra versión que se note distinta y mejor";
         java.util.List<AuthorVoice.Spot> one = java.util.Collections.singletonList(s); String dictionary = c.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getString("dictionary", "");
         for (int go = 0; ; go++) {
             String answer;
-            try { answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(one, authorEdits(c, s.text), linkingFor(c), dictionary, recentCorrections(c), "", AuthorVoice.model(voicePool(c), s.text, 3), false), instructions(c)); }
+            try { answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(one, authorEdits(c, s.text), linkingFor(c), dictionary, recentCorrections(c), before, AuthorVoice.model(voicePool(c), s.text, 3), false, hebrew), instructions(c)); }
             catch (IOException e) { String m = String.valueOf(e.getMessage()); throw new IOException(m.startsWith(GeminiWriter.DAILY) ? "Se acabó el Gemini gratis de hoy. Vuelve a las 2:05." : busy(e) ? GeminiWriter.reason(m, "Gemini") + ". Intenta otra vez en un minuto." : m); }
             String[] pages = {s.text};
-            if (AuthorVoice.place(pages, one, answer, "") == 1) return mark + polish(EditorialProtocol.typography(commas(pages[0])));
+            if (AuthorVoice.place(pages, one, answer, around) == 1) return mark + polish(EditorialProtocol.typography(commas(pages[0])));
             if (go >= 1) throw new IOException(s.fault == null ? "Gemini no encontró una versión distinta." : "La versión nueva no servía: " + s.fault + ".");
             if (s.fault != null) s.why = "tu versión anterior no sirvió porque " + s.fault;
         }
@@ -874,7 +885,7 @@ final class BookTranslation {
             String[] one = GeminiWriter.pagesOf(split[0], 1);
             String[] made = {(one == null ? split[0] : one[0]).trim()};
             mergeGlossary(glossary, split[1]);
-            boolean polished = polishNew(c, key, made, i == 0 ? "" : last(done.getString(i - 1)), rules, status, where);
+            boolean polished = polishNew(c, key, made, new String[]{original(i)}, i == 0 ? "" : last(done.getString(i - 1)), rules, status, where);
             String page = finish(c, i, made[0]);
             if (!page.isEmpty()) synchronized (this) {
                 // The version it had stays, to compare old and new side by side.
@@ -932,7 +943,8 @@ final class BookTranslation {
                     status.set(engineName() + " está traduciendo… · " + where);
                 }
             }
-            boolean polished = polishNew(c, key, result, before, rules, status, where);
+            String[] he = new String[result.length]; for (int k = 0; k < he.length; k++) he[k] = original(from + k);
+            boolean polished = polishNew(c, key, result, he, before, rules, status, where);
             for (int k = 0; k < result.length; k++) {
                 int i = from + k;
                 String page = finish(c, i, result[k]);
