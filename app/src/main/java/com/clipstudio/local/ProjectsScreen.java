@@ -214,7 +214,7 @@ final class ProjectsScreen {
         List<String> clips=ProjectFolders.clips(act.drafts,f);
         LinearLayout clipList=new LinearLayout(act);clipList.setOrientation(LinearLayout.VERTICAL);
         clipList.setVisibility((act.returning?act.returnClipsOpen:!clips.isEmpty())?android.view.View.VISIBLE:android.view.View.GONE);act.folderClipList=clipList;
-        LinearLayout clipsRow=StudioUi.row(act,"Clips",clips.isEmpty()?"Aún no hay clips · toca para crear":(clips.size()==1?"1 clip":clips.size()+" clips")+" · toca para ocultarlos o verlos",()->{
+        LinearLayout clipsRow=StudioUi.row(act,"Clips",clips.isEmpty()?"Aún no hay clips · toca para crear":(clips.size()==1?"1 clip":clips.size()+" clips")+" · toca para ocultar o mostrar",()->{
             if(clips.isEmpty()){act.startClipsFor(f);return;}
             boolean show=clipList.getVisibility()!=android.view.View.VISIBLE;
             clipList.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.stagger(clipList);
@@ -290,7 +290,7 @@ final class ProjectsScreen {
             paintCover(clip);
             LinearLayout texts=new LinearLayout(act);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(StudioUi.dp(act,12),0,0,0);
             String title=state.getString("clipTitle","");if(title.trim().isEmpty())title="Clip";
-            TextView t=new TextView(act);t.setText(title);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setMaxLines(2);t.setTypeface(StudioUi.medium());texts.addView(t);
+            TextView t=new TextView(act);t.setText(title);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setMaxLines(3);t.setEllipsize(android.text.TextUtils.TruncateAt.END);t.setTypeface(StudioUi.medium());texts.addView(t);
             double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
             String first="";try{List<Captions.Cue> cs=Captions.parse(state.getString("caption",""),b-a);if(!cs.isEmpty())first=cs.get(0).text;}catch(Exception ignored){}
             CloudMedia.State cloudState=CloudMedia.state(act,clip,state);
@@ -309,7 +309,7 @@ final class ProjectsScreen {
                 vt.setContentDescription(vt==up?"Me gusta":"No me gusta");
                 vt.setOnClickListener(v->{int want=vt==up?1:-1;int now=ClipFeedback.vote(act,clip);ClipFeedback.rate(act,clip,state,now==want?0:want);paintVote.run();
                     if(now!=want)Snack.show(act,want>0?"Anotado: buscaré más momentos así.":"Anotado: evitaré momentos así.",null,null);});
-                item.addView(vt,new LinearLayout.LayoutParams(act.dp(48),act.dp(48)));}
+                item.addView(vt,new LinearLayout.LayoutParams(act.dp(44),act.dp(48)));}
             paintVote.run();
             item.addView(dots(null));
             android.view.View clipDots=item.getChildAt(item.getChildCount()-1);

@@ -53,7 +53,7 @@ final class WaveformTrim extends View {
         paint.setColor(StudioUi.SURFACE);c.drawRoundRect(0,0,w,h,dp(10),dp(10),paint);
         float a=Math.max(0,Math.min(w,x(start))),b=Math.max(0,Math.min(w,x(end)));
         paint.setColor(0x335ef0dd);c.drawRect(a,dp(6),b,h-dp(22),paint);
-        if(peaks==null){paint.setColor(StudioUi.MUTED);paint.setTextSize(dp(12));paint.setTextAlign(Paint.Align.CENTER);c.drawText(empty,w/2,h/2,paint);}
+        if(peaks==null){paint.setTypeface(StudioUi.medium());paint.setColor(StudioUi.MUTED);paint.setTextSize(dp(12));paint.setTextAlign(Paint.Align.CENTER);c.drawText(empty,w/2,h/2,paint);}
         else{
             float mid=(h-dp(20))/2,scale=mid-dp(8);
             paint.setStrokeWidth(Math.max(dp(1),w/peaks.length*.72f));paint.setStrokeCap(Paint.Cap.ROUND);
@@ -67,7 +67,7 @@ final class WaveformTrim extends View {
         }
         paint.setColor(StudioUi.BRAND_MINT);paint.setStrokeWidth(dp(2));c.drawRect(a,dp(4),b,dp(7),paint);c.drawRect(a,h-dp(23),b,h-dp(20),paint);
         for(float edge:new float[]{a,b}){c.drawRoundRect(edge-dp(6),dp(4),edge+dp(6),h-dp(20),dp(3),dp(3),paint);paint.setColor(StudioUi.BG);c.drawRect(edge-dp(1),h*.32f,edge+dp(1),h*.58f,paint);paint.setColor(StudioUi.BRAND_MINT);}
-        float cursor=x(play);if(cursor>=0&&cursor<=w){paint.setColor(Color.WHITE);paint.setStrokeWidth(dp(2));c.drawLine(cursor,0,cursor,h-dp(17),paint);}
+        float cursor=x(play);if(cursor>=0&&cursor<=w){paint.setColor(StudioUi.TEXT);paint.setStrokeWidth(dp(2));c.drawLine(cursor,0,cursor,h-dp(17),paint);}
         // While an edge moves, its exact time rides above it (and the length of the clip, in the middle).
         if(drag==1||drag==2){
             float edge=drag==1?a:b;String label=fine(drag==1?start:end);

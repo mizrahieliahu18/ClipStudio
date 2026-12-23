@@ -230,14 +230,14 @@ final class EditorScreen {
         LinearLayout chipRow=new LinearLayout(act);chipScroll.addView(chipRow);looks.addView(chipScroll,new LinearLayout.LayoutParams(-1,-2));
         for(int k=0;k<topics.length;k++){
             final int index=k;parts[k]=new LinearLayout(act);parts[k].setOrientation(LinearLayout.VERTICAL);
-            TextView chip=ReaderKit.role(ReaderKit.words(act,topics[k],14,StudioUi.TEXT,600));chips[k]=chip;chip.setGravity(Gravity.CENTER);chip.setPadding(act.dp(16),0,act.dp(16),0);StudioUi.pressable(chip);
+            TextView chip=ReaderKit.role(ReaderKit.words(act,topics[k],14,StudioUi.TEXT,600));chips[k]=chip;chip.setGravity(Gravity.CENTER);chip.setPadding(act.dp(12),0,act.dp(12),0);StudioUi.pressable(chip);
             chip.setOnClickListener(v->{
                 boolean changed=parts[index].getVisibility()!=android.view.View.VISIBLE;
                 for(int n=0;n<parts.length;n++){boolean on=n==index;parts[n].setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);chips[n].setSelected(on);
                     chips[n].setBackground(StudioUi.shape(act,on?StudioUi.TEXT:StudioUi.SURFACE_HI,0,22));chips[n].setTextColor(on?StudioUi.BG:StudioUi.TEXT);}
                 if(changed&&StudioUi.motion()){parts[index].setAlpha(0f);parts[index].animate().alpha(1f).setDuration(160).setInterpolator(StudioUi.EASE_OUT).start();}
                 chipScroll.smoothScrollTo(Math.max(0,v.getLeft()-act.dp(60)),0);act.scroll.scrollTo(0,0);});
-            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,act.dp(44));if(k>0)cp.leftMargin=act.dp(8);chipRow.addView(chip,cp);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,act.dp(44));if(k>0)cp.leftMargin=act.dp(6);chipRow.addView(chip,cp);
             LinearLayout.LayoutParams part=new LinearLayout.LayoutParams(-1,-2);part.topMargin=act.dp(12);looks.addView(parts[k],part);
         }
         act.styleTopics=chips;
@@ -292,6 +292,7 @@ final class EditorScreen {
         StudioUi.toggle(face,"Seguir a la persona","Para videos horizontales: el cuadro se mueve con ella. Revisa con «Ver muestra real».",act.faceTracking);
         // Hidden pieces that other code still reads (spinners).
         for(android.view.View v:keep)if(v!=head&&v!=act.presets&&v!=act.colorRow&&v!=act.backLineView&&v!=act.styleCardView&&v.getParent()==null){v.setVisibility(android.view.View.GONE);looks.addView(v);}
+        for(int k=2;k<5;k++)parts[k].getChildAt(0).setVisibility(android.view.View.GONE); // its button already says the name
         chips[0].performClick();
         paintHook();
     }

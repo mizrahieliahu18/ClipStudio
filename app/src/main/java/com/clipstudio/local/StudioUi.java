@@ -1014,6 +1014,9 @@ final class StudioUi {
         int availPx = dp(c, Math.max(200, widthDp));
         int perRow = options.length;
         while (perRow > 1 && perRow * pillPx + (perRow - 1) * dp(c, 8) > availPx) perRow--;
+        // All of them fit in one row when each takes only what its own word needs (three used to break into 2 + 1).
+        float sum = (options.length - 1) * dp(c, 8); for (String o : options) sum += measure.measureText(o) + dp(c, 24);
+        final boolean own = perRow < options.length && sum <= availPx; if (own) perRow = options.length;
         int rows = (options.length + perRow - 1) / perRow;
         perRow = (options.length + rows - 1) / rows; // balanced rows: 2+2, not 3+1
         LinearLayout pills = null;
@@ -1034,7 +1037,8 @@ final class StudioUi {
             pill.setPadding(dp(c, 10), dp(c, 6), dp(c, 10), dp(c, 6));
             pill.setMinHeight(dp(c, 44));
             pill.setClickable(true);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, own ? measure.measureText(options[i]) + dp(c, 24) : 1);
+            if (own) pill.setPadding(dp(c, 6), dp(c, 6), dp(c, 6), dp(c, 6));
             if (i % perRow > 0) p.leftMargin = dp(c, 8);
             pills.addView(pill, p);
             all.add(pill);

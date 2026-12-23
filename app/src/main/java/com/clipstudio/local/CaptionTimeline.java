@@ -45,7 +45,7 @@ final class CaptionTimeline extends View {
         this.host = host;
         this.listener = listener;
         scroller = new OverScroller(c);
-        tp.setTextSize(StudioUi.dp(c, 13));
+        tp.setTypeface(StudioUi.weight(c, 600)); p.setTypeface(StudioUi.weight(c, 500)); tp.setTextSize(StudioUi.dp(c, 13));
         gestures = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { scroller.forceFinished(true); return true; }
             @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {

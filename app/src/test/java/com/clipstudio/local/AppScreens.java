@@ -38,4 +38,8 @@ public class AppScreens {
     }
     @Test public void phone() throws Exception { tour("app"); }
     @Test @Config(sdk = 34, qualifiers = "w412dp-h915dp-notnight-xxhdpi") public void phoneLight() throws Exception { tour("claro"); }
+    @Test public void bookletAndForm() throws Exception {
+        BookletEditor b = Robolectric.buildActivity(BookletEditor.class).setup().get(); ReaderScreens.shot(b.getWindow().getDecorView(), "folleto-1-diseno");
+        EditorialActivity e = Robolectric.buildActivity(EditorialActivity.class).setup().get(); ReaderScreens.shot(e.getWindow().getDecorView(), "word-0-clase-escrita");
+    }
 }

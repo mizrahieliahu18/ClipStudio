@@ -494,7 +494,7 @@ final class MainLayout {
         act.captionTimeline = new CaptionTimeline(act, captionHost, i -> act.editor.edit(i));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, act.dp(112)); tlp.bottomMargin = act.dp(6);
         layout.addView(act.captionTimeline, phraseAt, tlp);
-        TextView tlHint = new TextView(act); tlHint.setText("Toca una frase para verla y corregirla abajo · desliza para ver más");
+        TextView tlHint = new TextView(act); tlHint.setText("Toca una frase para corregirla · desliza para ver más");
         tlHint.setTextSize(12); tlHint.setTextColor(StudioUi.MUTED); tlHint.setPadding(act.dp(2), 0, act.dp(2), act.dp(12));
         layout.addView(tlHint, phraseAt + 1);
         LinearLayout captionTools=act.page(layout);
