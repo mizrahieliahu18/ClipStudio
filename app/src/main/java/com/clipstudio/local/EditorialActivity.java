@@ -65,7 +65,7 @@ public final class EditorialActivity extends Activity {
         // Same card as "Nuevo proyecto": paste a YouTube link, or pick a file from the phone.
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, StudioUi.RADIUS));
-        link = StudioUi.edit(this); link.setSingleLine(true); link.setHint("Enlace de YouTube, Spotify o Apple Podcasts");
+        link = StudioUi.edit(this); link.setSingleLine(true); link.setHint("YouTube, Spotify o Apple Podcasts");
         link.setText(getIntent().getStringExtra("url") == null ? "" : getIntent().getStringExtra("url"));
         link.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         link.setTextSize(16); link.setTextColor(StudioUi.TEXT); link.setHintTextColor(StudioUi.MUTED); link.setBackground(null);
@@ -660,7 +660,7 @@ public final class EditorialActivity extends Activity {
         t.setText(text);
         t.setTextSize(size);
         t.setTextColor(size >= 24 ? StudioUi.TEXT : StudioUi.MUTED);
-        if (size >= 24) t.setTypeface(null, android.graphics.Typeface.BOLD);
+        if (size >= 24) t.setTypeface(StudioUi.display(this));
         StudioUi.add(layout, t);
         return t;
     }
