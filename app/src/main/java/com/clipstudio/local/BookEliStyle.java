@@ -29,9 +29,6 @@ final class BookEliStyle {
         return activeText == null || activeText.trim().isEmpty() ? PROMPT : activeText;
     }
 
-    /** Con la prueba encendida no se cuenta desde notas: se escribe con el hebreo delante. */
-    static boolean retellingAllowed(String activePromptId) { return !enabled(activePromptId); }
-
     /**
      * Grafías seguras de Eli, aplicadas después de Gemini solo en esta prueba (él a veces se le escapan):
      * Sinai sin acento, "Habló Hashem a Moshé", rey David, Abot, Zóhar, Mishnayot y Tehilim (nunca salmos).

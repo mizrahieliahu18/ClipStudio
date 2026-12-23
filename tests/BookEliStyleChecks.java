@@ -41,11 +41,9 @@ public final class BookEliStyleChecks {
         check("mi prompt de siempre".equals(BookEliStyle.instructions("0escritor", "mi prompt de siempre")),
                 "apagado no altera el prompt actual");
         check("".equals(BookEliStyle.instructions("", null)), "apagado sin texto queda vacío");
-        check(BookEliStyle.retellingAllowed("0escritor"), "apagado sigue contando desde notas");
 
         // Modo encendido: manda el texto guardado (editable por Eli); vacío cae a las reglas sembradas.
         check(BookEliStyle.enabled(BookEliStyle.ID), "encendido con su prompt");
-        check(!BookEliStyle.retellingAllowed(BookEliStyle.ID), "encendido no cuenta desde notas");
         check("reglas corregidas por Eli".equals(BookEliStyle.instructions(BookEliStyle.ID, "reglas corregidas por Eli")),
                 "encendido respeta el texto editado");
         check(p.equals(BookEliStyle.instructions(BookEliStyle.ID, "  ")), "encendido vacío usa las reglas");

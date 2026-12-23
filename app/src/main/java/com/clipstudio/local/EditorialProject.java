@@ -575,7 +575,13 @@ final class EditorialProject {
                 if (!brief) return full;
                 final String written = full;
                 int target = briefWords() > 0 ? briefWords() : Math.max(500, Math.round(written.trim().split("\\s+").length * .45f));
-                String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords())));
+                String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords(), "es".equals(language()) ? BookTranslation.voiceFor(context, 0) + "\nDICCIONARIO (grafías):\n" + glossary() : "")));
+                if ("es".equals(language())) try {
+                    String[] one = {EditorialProtocol.typography(BookTranslation.commas(b))};
+                    BookTranslation.lastHand(context, geminiKey, one, "", written, glossary(), "", briefWords() > 0, status, "del folleto");
+                    b = BookTranslation.polish(one[0]);
+                } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
+                catch (Exception e) { Diag.note("Folleto sin pulir: " + e.getMessage()); }
                 // The page limit is a limit: Gemini took "about N words" as a suggestion (7 pages for 3). Over by more
                 // than 10%, it is asked to bring it down to the number, keeping the most important teachings.
                 for (int tries = 0; briefWords() > 0 && tries < 2 && b.trim().split("\\s+").length > briefWords() * 1.1; tries++) {
@@ -809,15 +815,16 @@ final class EditorialProject {
             for (int i = done.length(); i < parts.size(); i++) {
                 final int n = i;
                 final String before = i == 0 ? "" : lastParagraph(done.getString(i - 1));
-                String piece = EditorialProtocol.typography(clean(ticking(status, "Redactando sección " + (i + 1) + " de " + parts.size(),
+                String piece = EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, "Redactando sección " + (i + 1) + " de " + parts.size(),
                         Math.round(parts.get(i).length() * .8f),
-                        () -> GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n), title, n, parts.size(), before))));
+                        () -> GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n), title, n, parts.size(), before)))));
                 // Old habit of the model: & + = in front of titles, subtitles and pesukim. A subtitle stays a subtitle
                 // (##), and the signs go.
                 piece = piece.replaceAll("(?m)^[&=]\\s*", "## ").replaceAll("(?m)^\\+\\s*", "").replaceAll("(?m)^## ## ", "## ");
                 if (piece.trim().isEmpty()) throw new IOException("La sección " + (i + 1) + " quedó vacía.");
                 done.put(piece); save();
             }
+            polishSections(key, work, done, source, dictionary, status);
             // The meaning check (Gemma): only sentences whose content the class did not say turn their paragraph red.
             // (Comparing words could not tell a faithful rewrite from an invented story: both matched 20-30%.)
             StringBuilder doc = new StringBuilder();
@@ -851,6 +858,26 @@ final class EditorialProject {
         catch (Exception ex) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
             throw new EditorialProtocol.IncompleteException(String.valueOf(ex.getMessage()));
+        }
+    }
+    /**
+     * The last hand over the finished sections, the same the books get (his flow, his real edits, his spellings), several
+     * sections per request. Without room in Gemini the Word goes on as written. Runs before the check for invented
+     * content, so whatever this step changed is checked too.
+     */
+    private void polishSections(String key, JSONObject work, JSONArray done, String source, String dictionary, YouTubeEngine.Status status) throws Exception {
+        for (int from = work.optInt("polished"); from < done.length(); ) {
+            int to = from, size = 0;
+            while (to < done.length() && (to == from || size + done.getString(to).length() <= BookTranslation.HAND)) size += done.getString(to++).length();
+            String[] some = new String[to - from]; for (int k = 0; k < some.length; k++) some[k] = done.getString(from + k);
+            try {
+                BookTranslation.lastHand(context, key, some, from == 0 ? "" : lastParagraph(done.getString(from - 1)), source, dictionary, "", false, status,
+                        "· sección " + (from + 1) + (to - from > 1 ? " a " + to : "") + " de " + done.length());
+                for (int k = 0; k < some.length; k++) done.put(from + k, BookTranslation.polish(some[k]));
+            } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
+            catch (Exception e) { Diag.note("Word sin pulir en la sección " + (from + 1) + ": " + e.getMessage()); }
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+            from = to; work.put("polished", from); save();
         }
     }
     /** About ten minutes of speech: short enough that Gemini keeps to it, long enough to keep a story whole. */

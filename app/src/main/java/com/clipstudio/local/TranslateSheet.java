@@ -369,9 +369,23 @@ final class TranslateSheet {
     }
 
     /** "Rehacer": the whole book, or some pages: a range (10-30) or a list (5, 20, 54). */
+    /** Only the Spanish is rewritten, so it flows like his books: far fewer requests than translating again. The version before stays to compare. */
+    static void polishAsk(MainActivity a, BookTranslation b, android.app.Dialog reader, int total) {
+        android.widget.EditText e = StudioUi.edit(a); e.setHint("Ej.: 11-13  (vacío = todo el libro)"); e.setSingleLine(true);
+        e.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        new Sheet(a).setTitle("¿Qué páginas pulo?").setView(e).setNegativeButton("Cancelar", null).setPositiveButton("Pulir", (y, z) -> {
+            String t = e.getText().toString().trim();
+            java.util.List<Integer> pages = BookTranslation.parsePages(t.isEmpty() ? "1-" + total : t, total);
+            if (pages.isEmpty()) { a.note("Escribe páginas como 5, 20, 54 o 10-30."); return; }
+            try { b.queuePolish(pages); reader.dismiss(); start(a, b); a.note("Puliendo " + pages.size() + (pages.size() == 1 ? " página." : " páginas.")); }
+            catch (Exception x2) { a.note(x2.getMessage()); }
+        }).show();
+    }
     static void redoAsk(MainActivity a, BookTranslation b, android.app.Dialog reader, int total) {
         java.util.List<Integer> weak = b.notPro();
-        new Sheet(a).setTitle("Volver a traducir").setItems(new CharSequence[]{"Todo el libro", "Algunas páginas", "Las que salieron con Flash-Lite o son de antes (" + weak.size() + ")"}, (x, w) -> {
+        new Sheet(a).setTitle("Mejorar el texto").setItems(new CharSequence[]{"Pulir la redacción (sin volver a traducir)", "Volver a traducir todo el libro", "Volver a traducir algunas páginas", "Volver a traducir las que salieron con Flash-Lite o son de antes (" + weak.size() + ")"}, (x, chosen) -> {
+            if (chosen == 0) { polishAsk(a, b, reader, total); return; }
+            int w = chosen - 1;
             if (w == 2) {
                 if (weak.isEmpty()) { a.note("Ninguna página salió con Flash-Lite."); return; }
                 try { b.queueRedo(weak); reader.dismiss(); start(a, b); a.note("Retraduciendo " + weak.size() + " páginas."); }

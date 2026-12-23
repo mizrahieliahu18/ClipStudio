@@ -71,15 +71,7 @@ public class BookTranslationChecks {
         assertEquals(1, k[0]);
         assertEquals("Dijo esto, y luego aquello.", BookTranslation.commas("Dijo esto ; y luego aquello."));
     }
-    @Test public void retellingHelpers() {
-        assertNull(GeminiWriter.missingNotes("OK"));
-        assertNull(GeminiWriter.missingNotes(" ok. "));
-        assertEquals("3, 7", GeminiWriter.missingNotes("FALTAN: 3, 7"));
-        assertEquals("2, 5", GeminiWriter.missingNotes("Faltan 2 y 5"));
-        assertEquals("", GeminiWriter.missingNotes("No sé"));
-        assertEquals("- A esto se refiere el Pasuk\n- Resulta entonces\n", BookTranslation.expressions("וזו כונת => A esto se refiere el Pasuk\nונמצא => Resulta entonces\nbasura"));
-        assertEquals("Contada de nuevo", BookTranslation.howRetold(null));
-        assertEquals("Contada de nuevo, sin revisar", BookTranslation.howRetold(""));
-        assertTrue(BookTranslation.lostNotes("3").contains("notas 3"));
+    @Test public void titlesNeverKeepSigns() {
+        assertEquals("## Tres preparaciones\n[1, 1]\n## El fuego", BookTranslation.signs("= Tres preparaciones\n+ [1, 1]\n& El fuego"));
     }
 }
