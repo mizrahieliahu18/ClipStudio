@@ -76,6 +76,17 @@ final class StudioUi {
         }
         return display;
     }
+    private static final android.util.SparseArray<Typeface> weights = new android.util.SparseArray<>();
+    /** Montserrat at any weight (500 text, 600 buttons, 700 titles). */
+    static synchronized Typeface weight(Context c, int w) {
+        Typeface t = weights.get(w);
+        if (t == null) {
+            try { t = new Typeface.Builder(c.getApplicationContext().getAssets(), "fonts/Montserrat.ttf").setFontVariationSettings("'wght' " + w).build(); } catch (Exception e) { t = null; }
+            if (t == null) t = Typeface.create("sans-serif", w >= 600 ? Typeface.BOLD : Typeface.NORMAL);
+            weights.put(w, t);
+        }
+        return t;
+    }
     private static Typeface black;
     /** Montserrat 900 for captions; null before the first Activity has loaded it. */
     static synchronized Typeface black(Context c) {

@@ -166,6 +166,9 @@ final class InlineBar {
     boolean on() { return on; }
     boolean editing() { return current != null; }
 
+    /** Only looking for something, from the reader's "Buscar": closing the search goes back to reading. */
+    void search() { searching = true; start(); openSearch(); }
+    private boolean searching;
     void start() {
         if (on) return;
         on = true;
@@ -174,13 +177,13 @@ final class InlineBar {
         if (fab != null) fab.setVisibility(View.GONE);
         follow();
         if (onStart != null) onStart.run();
-        say("Toca el párrafo que quieras cambiar.");
+        if (!searching) say("Toca el párrafo que quieras cambiar.");
     }
     /** ✓: the paragraph being typed is saved and the pages go back to preview. */
     void stop() {
         finish();
         if (search.getVisibility() == View.VISIBLE) finder.clear();
-        on = false;
+        on = false; searching = false;
         top.setVisibility(View.GONE); strip.setVisibility(View.GONE);
         if (fab != null) fab.setVisibility(View.VISIBLE);
         tellHeight();
@@ -491,6 +494,7 @@ final class InlineBar {
         search.setVisibility(View.GONE); tools.setVisibility(View.VISIBLE);
         found.setText("");
         finder.clear();
+        if (searching) stop();
     }
 
     private void go(int dir) {

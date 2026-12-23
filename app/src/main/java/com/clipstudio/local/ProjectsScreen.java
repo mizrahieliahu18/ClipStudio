@@ -66,7 +66,7 @@ final class ProjectsScreen {
                     new Thread(()->{try{BookTranslation f=BookTranslation.open(b.folder);String t=f.finished()?"Lista":(100*f.done()/Math.max(1,f.pages()))+"% traducido";meta.post(()->meta.setText(t));}catch(Exception ignored){}}).start();
                     meta.postDelayed(tick[0],8000);};
                 meta.postDelayed(tick[0],4000);meta.setTextColor(StudioUi.MUTED);card.addView(meta);
-                card.setOnClickListener(v->{if(!act.working)TranslateSheet.options(act,b,null);});StudioUi.pressable(card);
+                card.setOnClickListener(v->{if(b.done()>0)BookReader.open(act,b);else TranslateSheet.options(act,b,null);});card.setOnLongClickListener(v->{TranslateSheet.options(act,b,null);return true;});StudioUi.pressable(card);
                 LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(k%cols>0)cp.leftMargin=act.dp(12);row.addView(card,cp);
             }
             while(row!=null&&row.getChildCount()<cols){android.view.View sp=new android.view.View(act);LinearLayout.LayoutParams spp=new LinearLayout.LayoutParams(0,1,1);spp.leftMargin=act.dp(12);row.addView(sp,spp);}

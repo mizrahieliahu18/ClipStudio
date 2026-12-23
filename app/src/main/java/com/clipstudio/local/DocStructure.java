@@ -32,6 +32,8 @@ final class DocStructure {
         String p = plain(bare(line));
         return p.length() >= 8 && p.length() <= 260 && (ES_REF.matcher(p).find() || (HE_REF.matcher(p).find() && p.length() <= 170 && p.split("\\s+").length <= 30));
     }
+    /** "Perashá Koraj": the part of the book, over its classes. */
+    static boolean perasha(String line) { return PERASHA.matcher(plain(bare(line))).matches(); }
     private static boolean shortLine(String p) {
         return p.length() >= 2 && p.length() <= 90 && p.split("\\s+").length <= 16 && p.matches("(?s).*\\p{L}.*") && !p.matches("(?s).*[.:;,…]$") && !p.matches("(?s)^[-–—•*].*");
     }

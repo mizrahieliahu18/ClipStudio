@@ -18,18 +18,20 @@ public final class EditorialActivity extends Activity {
     private TextView status, sourceLabel;
     private StudioUi.ProgressPanel progressPanel;
     private LinearLayout layout, setupPage, documentPage, advancedPage;
-    private ScrollView editorialScroll;
+    ScrollView editorialScroll;
     private Uri local;
     private EditorialProject project;
     private boolean working, loading;
     private String observedJob="";
     private final Handler jobHandler=new Handler(Looper.getMainLooper());
-    private final Runnable poll=new Runnable(){public void run(){refreshBackground();jobHandler.postDelayed(this,1000);}};
+    private final Runnable poll=new Runnable(){public void run(){refreshBackground();if(reader!=null)reader.chrome();jobHandler.postDelayed(this,1000);}};
     private final java.util.concurrent.atomic.AtomicBoolean pauseRequested = new java.util.concurrent.atomic.AtomicBoolean();
     private Button pauseButton;
     private final java.util.List<View> controls = new java.util.ArrayList<>();
     private String dictionary = "";
-    private String selectedOutput = "full";
+    String selectedOutput = "full";
+    /** The reader over the finished document: its top bar, its big buttons and the flowing text. */
+    WordReader reader; LinearLayout shell; int brand;
     private String currentKey = "";
 
     @Override public void onCreate(Bundle state) {
@@ -48,9 +50,10 @@ public final class EditorialActivity extends Activity {
         scroll.addView(layout);
         progressPanel = new StudioUi.ProgressPanel(this);
         status = progressPanel.message;
-        StudioUi.shell(this, scroll, progressPanel);
+        shell = StudioUi.shell(this, scroll, progressPanel);
         layout.addView(StudioUi.wordmark(this, 30));
         label("Clase escrita", 24);
+        brand = layout.getChildCount();
         LinearLayout root=layout;
         setupPage=new LinearLayout(this);setupPage.setOrientation(LinearLayout.VERTICAL);root.addView(setupPage);
         documentPage=new LinearLayout(this);documentPage.setOrientation(LinearLayout.VERTICAL);root.addView(documentPage);
@@ -169,7 +172,9 @@ public final class EditorialActivity extends Activity {
             bar().start();
         });
         top.addView(editToggle, new LinearLayout.LayoutParams(-2, StudioUi.dp(this, 40)));
-        layout.addView(top);
+        // The reader has its own arrow and "Editar" now.
+        layout.addView(top); top.setVisibility(View.GONE);
+        reader = new WordReader(this);
         paper = new TextView(this); paper.setTextIsSelectable(true);
         paper.setBackground(StudioUi.shape(this, 0xfffdfcf9, 0xffe6e2d8, 6));
         int pad = StudioUi.dp(this, 26); paper.setPadding(pad, StudioUi.dp(this, 32), pad, StudioUi.dp(this, 36));
@@ -209,6 +214,7 @@ public final class EditorialActivity extends Activity {
         // Word's grey desk behind the white pages (the black behind them was too much contrast).
         pagesBox.setPadding(StudioUi.dp(this, 8), StudioUi.dp(this, 12), StudioUi.dp(this, 8), StudioUi.dp(this, 12));
         pagesBox.setBackground(StudioUi.shape(this, 0xffe8eaed, 0, 12));
+        layout.addView(reader.text, reader.wide());
         layout.addView(pagesBox, new LinearLayout.LayoutParams(-1, -2));
         pageWidth = Math.min(maxPage, screen);
         editHint = label("## al inicio = subtítulo · !! al inicio = parte en rojo (no cabe en el máximo de páginas).", 13);
@@ -228,18 +234,18 @@ public final class EditorialActivity extends Activity {
         designRowText = new TextView(this); designRowText.setTextSize(15); designRowText.setTextColor(StudioUi.ACCENT);
         designRowText.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         dr.addView(designRowText);
-        dr.setClickable(true); dr.setOnClickListener(v -> chooseDesign()); StudioUi.pressable(dr);
+        dr.setClickable(true); dr.setOnClickListener(v -> { reader.closeMore(); chooseDesign(); }); StudioUi.pressable(dr);
         LinearLayout.LayoutParams drp = new LinearLayout.LayoutParams(-1, -2); drp.topMargin = StudioUi.dp(this, 8);
-        layout.addView(dr, drp);
-        // 👍/👎: what this person thinks of the Word; a 👎 note becomes an instruction for the next one.
+        reader.more.addView(dr, drp);
+        // Bien / Mal: what this person thinks of the Word; a "Mal" note becomes an instruction for the next one.
         LinearLayout rate = new LinearLayout(this); rate.setGravity(android.view.Gravity.CENTER_VERTICAL);
         rate.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 18));
         rate.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 6), StudioUi.dp(this, 8), StudioUi.dp(this, 6));
         TextView rq = new TextView(this); rq.setText("¿Cómo quedó este Word?"); rq.setTextSize(15); rq.setTextColor(StudioUi.TEXT);
         rate.addView(rq, new LinearLayout.LayoutParams(0, -2, 1));
-        thumbUp = thumb("👍"); thumbDown = thumb("👎");
-        rate.addView(thumbUp, new LinearLayout.LayoutParams(StudioUi.dp(this, 48), StudioUi.dp(this, 48)));
-        rate.addView(thumbDown, new LinearLayout.LayoutParams(StudioUi.dp(this, 48), StudioUi.dp(this, 48)));
+        thumbUp = thumb("Bien"); thumbDown = thumb("Mal");
+        rate.addView(thumbUp, new LinearLayout.LayoutParams(StudioUi.dp(this, 60), StudioUi.dp(this, 48)));
+        rate.addView(thumbDown, new LinearLayout.LayoutParams(StudioUi.dp(this, 60), StudioUi.dp(this, 48)));
         thumbUp.setOnClickListener(v -> { if (project == null) return; StudioUi.haptic(v, false);
             WordFeedback.rate(this, project.folder.getName(), 1, ""); paintThumbs(); Snack.show(this, "Gracias. Se tomará en cuenta.", null, null); });
         thumbDown.setOnClickListener(v -> { if (project == null) return; StudioUi.haptic(v, false);
@@ -249,18 +255,18 @@ public final class EditorialActivity extends Activity {
                 .setView(why).setNegativeButton("Omitir", (d, w) -> { WordFeedback.rate(this, project.folder.getName(), -1, ""); paintThumbs(); })
                 .setPositiveButton("Guardar", (d, w) -> { WordFeedback.rate(this, project.folder.getName(), -1, why.getText().toString()); paintThumbs(); }).show(); });
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.topMargin = StudioUi.dp(this, 8); rp.bottomMargin = StudioUi.dp(this, 12);
-        layout.addView(rate, rp);
+        reader.more.addView(rate, rp);
         // Three clear actions: save or open it, make it again, delete it.
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.VERTICAL);
         Button saveOpen = new Button(this); saveOpen.setText("Guardar o abrir"); StudioUi.button(saveOpen, true); StudioUi.pressable(saveOpen, true);
-        saveOpen.setOnClickListener(v -> { if (!working) saveOrOpen(); });
+        saveOpen.setOnClickListener(v -> { reader.closeMore(); if (!working) saveOrOpen(); });
         LinearLayout pair = new LinearLayout(this);
         Button redo = new Button(this); redo.setText("Rehacer"); StudioUi.button(redo, false); StudioUi.pressable(redo);
-        redo.setOnClickListener(v -> { if (!working) redoMenu(); });
+        redo.setOnClickListener(v -> { reader.closeMore(); if (!working) redoMenu(); });
         Button remove = new Button(this); remove.setText("Eliminar"); StudioUi.button(remove, false); StudioUi.pressable(remove);
         remove.setTextColor(StudioUi.ALERT);
-        remove.setOnClickListener(v -> { if (!working) deleteMenu(); });
+        remove.setOnClickListener(v -> { reader.closeMore(); if (!working) deleteMenu(); });
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 52), 1);
         pair.addView(redo, half);
         LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 52), 1); half2.leftMargin = StudioUi.dp(this, 10);
@@ -269,18 +275,18 @@ public final class EditorialActivity extends Activity {
         LinearLayout.LayoutParams pairP = new LinearLayout.LayoutParams(-1, -2); pairP.topMargin = StudioUi.dp(this, 10);
         actions.addView(pair, pairP);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2); ap.topMargin = StudioUi.dp(this, 4);
-        layout.addView(actions, ap);
+        reader.more.addView(actions, ap);
         controls.add(saveOpen); controls.add(redo); controls.add(remove);
         // Other tools, each with a line that says what it does.
-        LinearLayout tools = StudioUi.section(layout, "Más herramientas", null);
-        StudioUi.item(tools, "Ver lo que se dijo", "La transcripción tal cual, sin redactar.", () -> { if (!working) showTranscript(); });
-        StudioUi.item(tools, "Revisar dudas", "Solo los momentos donde los dos oídos escucharon distinto: los oyes y los corriges con un toque.", () -> { if (!working) ReviewSheet.show(this, project, () ->
+        LinearLayout tools = StudioUi.section(reader.more, "Más herramientas", null);
+        StudioUi.item(tools, "Ver lo que se dijo", "La transcripción tal cual, sin redactar.", () -> { reader.closeMore(); if (!working) showTranscript(); });
+        StudioUi.item(tools, "Revisar dudas", "Solo los momentos donde los dos oídos escucharon distinto: los oyes y los corriges con un toque.", () -> { reader.closeMore(); if (!working) ReviewSheet.show(this, project, () ->
                 Popup.show(this, true, "¿Rehago el " + what() + "?", "Con tus correcciones ya puestas en la transcripción.", "Rehacer", () -> redo(null, null, -1), "Después", () -> { })); });
-        StudioUi.item(tools, "Comprobar fidelidad", "Cada parte de la clase: si quedó en el documento y cómo se redactó frente a lo que se dijo.", () -> { if (!working) reviewSections(); });
+        StudioUi.item(tools, "Comprobar fidelidad", "Cada parte de la clase: si quedó en el documento y cómo se redactó frente a lo que se dijo.", () -> { reader.closeMore(); if (!working) reviewSections(); });
         StudioUi.item(tools, "Probar el oído de Google", "Prueba: el reconocedor de voz de Android escucha 5 minutos y lo ves junto a Whisper.", () -> { if (!working && project != null) GoogleEar.test(this, project); });
-        StudioUi.item(tools, "Versiones anteriores", "Lo que había antes de cada Rehacer (las últimas cinco): léelas y vuelve a una con un toque.", () -> { if (!working) showVersions(); });
-        StudioUi.item(tools, "Guardar la transcripción en Word", "Lo que se dijo, sin redactar, en un archivo .docx.", () -> { if (!working) exportSource(); });
-        StudioUi.item(tools, "Hacer clips de esta clase", "Busca los mejores momentos para Shorts y Reels.", () -> { if (!working) sendToClips(); });
+        StudioUi.item(tools, "Versiones anteriores", "Lo que había antes de cada Rehacer (las últimas cinco): léelas y vuelve a una con un toque.", () -> { reader.closeMore(); if (!working) showVersions(); });
+        StudioUi.item(tools, "Guardar la transcripción en Word", "Lo que se dijo, sin redactar, en un archivo .docx.", () -> { reader.closeMore(); if (!working) exportSource(); });
+        StudioUi.item(tools, "Hacer clips de esta clase", "Busca los mejores momentos para Shorts y Reels.", () -> { reader.closeMore(); if (!working) sendToClips(); });
         setEditing(false);
         showDocument(false);
         jobHandler.post(poll);
@@ -324,7 +330,7 @@ public final class EditorialActivity extends Activity {
 
     private TextView paper, editToggle, editHint, thumbUp, thumbDown;
     private TextView thumb(String face) {
-        TextView t = new TextView(this); t.setText(face); t.setTextSize(20); t.setGravity(android.view.Gravity.CENTER);
+        TextView t = new TextView(this); t.setText(face); t.setTextSize(14); t.setTextColor(StudioUi.TEXT); t.setTypeface(StudioUi.weight(this, 600)); t.setGravity(android.view.Gravity.CENTER);
         StudioUi.pressable(t); return t;
     }
     private void paintThumbs() {
@@ -340,9 +346,8 @@ public final class EditorialActivity extends Activity {
         editing = on;
         body.setVisibility(on ? View.VISIBLE : View.GONE); editHint.setVisibility(View.GONE);
         if (wordEditor != null) wordEditor.show(on);
-        pagesBox.setVisibility(on ? View.GONE : View.VISIBLE);
+        if (reader != null) reader.show(!on); else pagesBox.setVisibility(on ? View.GONE : View.VISIBLE);
         if (on) redCard.setVisibility(View.GONE);
-        if (scroller != null) scroller.setEnabled(!on);
         editToggle.setText(on ? "Listo" : "Editar");
         editToggle.setTextColor(on ? StudioUi.ON_ACCENT : StudioUi.TEXT);
         editToggle.setBackground(StudioUi.shape(this, on ? StudioUi.ACCENT : StudioUi.SURFACE_HI, 0, 20));
@@ -403,7 +408,7 @@ public final class EditorialActivity extends Activity {
     private int scrollBase = -1;
 
     /** The Google-Docs-like editing bars of this Word (made once). */
-    private InlineBar bar() {
+    InlineBar bar() {
         if (inlineBar != null) return inlineBar;
         inlineBar = new InlineBar(this, findViewById(android.R.id.content), new InlineBar.Finder() {
             public int count(String q) { String t = body.getText().toString().toLowerCase(), k = q.toLowerCase(); int n = 0; for (int f = t.indexOf(k); f >= 0; f = t.indexOf(k, f + k.length())) n++; return n; }
@@ -425,7 +430,7 @@ public final class EditorialActivity extends Activity {
         inlineBar.onHeight(h -> editorialScroll.setPadding(editorialScroll.getPaddingLeft(), editorialScroll.getPaddingTop(), editorialScroll.getPaddingRight(), scrollBase + h));
         inlineBar.scrollBy(dy -> editorialScroll.smoothScrollBy(0, dy));
         // While editing the "Editar" button says so; ✓ on the top bar ends it.
-        inlineBar.onMode(() -> editToggle.setVisibility(View.INVISIBLE), () -> editToggle.setVisibility(View.VISIBLE));
+        inlineBar.onMode(() -> reader.typing(true), () -> reader.typing(false));
         return inlineBar;
     }
 
@@ -443,6 +448,7 @@ public final class EditorialActivity extends Activity {
         findAt = ((findAt + dir) % hits.size() + hits.size()) % hits.size();
         DocPages.findQ = q; DocPages.findLine = hits.get(findAt)[0]; DocPages.findNth = hits.get(findAt)[1];
         renderPaper();
+        if (reader.find()) return findAt + 1;
         for (int p = 0; p < pagesBox.getChildCount(); p++) {
             View holder = pagesBox.getChildAt(p);
             Object v = holder.getTag();
@@ -461,7 +467,7 @@ public final class EditorialActivity extends Activity {
         return y;
     }
     private int findAt = -1;
-    private LinearLayout pagesBox, redCard; private TextView redText; private int pageWidth, pageCount; private FastScroller scroller;
+    LinearLayout pagesBox, redCard; private TextView redText; private int pageWidth; int pageCount;
 
     /** The pages exactly as the Word: drawn again after every change. Red parts can be tapped. */
     private void renderPages() {
@@ -469,15 +475,14 @@ public final class EditorialActivity extends Activity {
         boolean brief = briefShown();
         String t = title.getText().toString().trim();
         String text = body.getText().toString();
-        if (text.trim().isEmpty()) { pagesBox.removeAllViews(); redCard.setVisibility(View.GONE); pageCount = 0; return; }
+        if (text.trim().isEmpty()) { pagesBox.removeAllViews(); redCard.setVisibility(View.GONE); pageCount = 0; if (reader != null) reader.render(); return; }
         BookletDesign.Design d = brief ? design() : null;
         if (inlineBar != null && inlineBar.editing()) return; // editing a paragraph in place: the page stays as it is
         DocPages.onPara = this::editInPlace; // always on: "working" is checked at the tap (pages drawn while working stayed dead)
         pageCount = DocPages.render(this, pagesBox, pageWidth, t, author.getText().toString(), date.getText().toString(), text, d, brief,
                 line -> { if (!working) redMenu(line, false); });
         DocPages.onPara = null;
-        if (scroller == null) scroller = FastScroller.attach(this, editorialScroll, pagesBox);
-        scroller.pages(pageCount);
+        reader.render();
         // Red parts: explained first, before the document, with what you can do.
         int reds = redLines().size();
         if (reds > 0 && !editing) {
@@ -509,7 +514,7 @@ public final class EditorialActivity extends Activity {
     }
 
     /** Dejar (black), Quitar, or Acortar (Gemini says it in one or two sentences) one red part. */
-    private void redMenu(int line, boolean oneByOne) {
+    void redMenu(int line, boolean oneByOne) {
         String[] lines = body.getText().toString().split("\\r?\\n", -1);
         if (line < 0 || line >= lines.length || !lines[line].trim().startsWith("!! ")) { if (oneByOne) reviewReds(); return; }
         String text = lines[line].trim().substring(3);
@@ -582,7 +587,7 @@ public final class EditorialActivity extends Activity {
     }
 
     /** Title, author and the text, laid out like the printed Word. */
-    private void renderPaper() {
+    void renderPaper() {
         renderPages();
         if (paper == null) return;
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
@@ -621,11 +626,12 @@ public final class EditorialActivity extends Activity {
         }
         paper.setText(b);
     }
-    private void showDocument(boolean visible){
+    void showDocument(boolean visible){
         if (visible && paper != null) setEditing(false);
         if (visible) { paintThumbs(); paintDesignRow(); }
         setupPage.setVisibility(visible?View.GONE:View.VISIBLE);documentPage.setVisibility(visible?View.VISIBLE:View.GONE);
         editorialScroll.post(()->editorialScroll.scrollTo(0,0));
+        if(reader!=null)reader.chrome();
     }
     private String titleFor;
     /** The project takes the exact title of the YouTube video or podcast episode, unless a name was typed. */
@@ -688,10 +694,10 @@ public final class EditorialActivity extends Activity {
         controls.add(b);
         b.setOnClickListener(v -> { if (!working) action.run(); });
     }
-    private void note(String message) {
+    void note(String message) {
         runOnUiThread(() -> { if (!isDestroyed()) progressPanel.show(message); });
     }
-    private void busy(boolean value) {
+    void busy(boolean value) {
         working = value;
         for (View v : controls) v.setEnabled(!value);
         progressPanel.busy(value);
@@ -1246,7 +1252,7 @@ public final class EditorialActivity extends Activity {
             if (best != null && score > 0.5 && !best.equals(n) && learned < 20) { BookTranslation.learnCorrection(this, best, n); learned++; }
         }
     }
-    private void saveEdit() {
+    void saveEdit() {
         if (project == null || body == null || loading || working) return;
         try {
             String value = body.getText().toString();
@@ -1278,10 +1284,10 @@ public final class EditorialActivity extends Activity {
     }
 
     // ---------- Guardar o abrir · Rehacer · Eliminar ----------
-    private boolean briefShown() { return "brief".equals(selectedOutput); }
-    private String what() { return briefShown() ? "folleto" : "Word"; }
+    boolean briefShown() { return "brief".equals(selectedOutput); }
+    String what() { return briefShown() ? "folleto" : "Word"; }
 
-    private void saveOrOpen() {
+    void saveOrOpen() {
         if (body.getText().toString().trim().isEmpty()) { note("No hay documento todavía."); return; }
         int reds = redLines().size();
         if (!briefShown() && reds > 0) {
@@ -1313,18 +1319,43 @@ public final class EditorialActivity extends Activity {
         }).show();
     }
 
-    private void redoMenu() {
+    void redoMenu() {
         if (project == null) return;
         if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar la transcripción."); return; }
-        new Sheet(this).setTitle("Rehacer el " + what())
-                .setMessage("Se vuelve a escribir a partir de la misma clase; no se transcribe otra vez.")
-                .setItems(new CharSequence[]{"Con los mismos ajustes", "Con otros ajustes"}, (d, w) -> {
-                    if (w == 1) { redoSettings(); return; }
-                    // What to redo, asked in the middle of the screen.
-                    String one = briefShown() ? "Solo el folleto" : "Solo el Word";
-                    Popup.show(this, true, "¿Qué rehago?", "El folleto se escribe a partir del Word.",
-                            "Word y folleto", this::askPagesThenBoth, one, () -> redo(null, null, -1));
-                }).show();
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); int[] what = {0}; Sheet[] sheet = {null}; TextView[] go = {null};
+        box.addView(ReaderKit.answers(this, new String[][]{{"Suena mal", "Dice lo que se dijo, pero está seco o cortado. Se pule con tu estilo."}, {"Está mal o incompleto", "Se escribe otra vez a partir de la clase. No se transcribe de nuevo."}}, 0,
+                k -> { what[0] = k; go[0].setText(k == 0 ? "Pulir el " + what() : "Escribirlo otra vez"); }));
+        go[0] = ReaderKit.pill(this, "Pulir el " + what(), true, () -> {
+            sheet[0].dismiss(); if (what[0] == 0) { polish(); return; }
+            // What to redo, asked in the middle of the screen.
+            Popup.show(this, true, "¿Qué rehago?", "El folleto se escribe a partir del Word.", "Word y folleto", this::askPagesThenBoth, briefShown() ? "Solo el folleto" : "Solo el Word", () -> redo(null, null, -1));
+        });
+        box.addView(go[0], ReaderKit.wide(this, 54, 16));
+        box.addView(ReaderKit.pill(this, "Escribirlo con otros ajustes", false, () -> { sheet[0].dismiss(); redoSettings(); }), ReaderKit.wide(this, 48, 10));
+        sheet[0] = new Sheet(this).setTitle("¿Qué le falta?").setView(box); sheet[0].show();
+    }
+
+    /** "Suena mal": only the writing changes, paragraph by paragraph; the version there was goes to Versiones anteriores. */
+    private void polish() {
+        String key = GeminiWriter.key(this); if (key.isEmpty()) { note("Para pulirlo, pon tu clave de Gemini en Ajustes."); return; }
+        if (!"es".equals(project.language())) { note("Por ahora solo se pule en español."); return; }
+        saveEdit(); String was = body.getText().toString(), kind = selectedOutput; EditorialProject p = project; boolean limit = briefShown() && design().maxPages > 0; Context app = getApplicationContext();
+        busy(true); pauseButton.setVisibility(View.GONE); note("Puliendo el " + what() + "…");
+        new Thread(() -> {
+            String[] one = {was}; String problem = null; int n = 0;
+            try { n = BookTranslation.lastHand(app, key, one, "", p.transcript(), p.spelling(), "", limit, this::note, "del " + (kind.equals("brief") ? "folleto" : "Word")); }
+            catch (Exception ex) { String m = String.valueOf(ex.getMessage()); problem = m.startsWith(GeminiWriter.DAILY) ? "Se acabó el Gemini gratis de hoy. Vuelve a las 2:05." : m; }
+            int changed = n; String why = problem;
+            if (changed > 0 && why == null) try { p.keepVersion(kind, was); p.state.put(kind + "Edited", one[0]); p.save(); } catch (Exception ex) { why = "No se pudo guardar: " + ex.getMessage(); }
+            String end = why;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return; busy(false);
+                if (end != null) { note("No se pudo pulir. " + end); return; }
+                if (changed == 0) { note("No hubo cambios: ningún párrafo nuevo conservaba todo lo que dice el tuyo."); return; }
+                if (project == p && selectedOutput.equals(kind)) body.setText(one[0]);
+                note("Listo: " + changed + (changed == 1 ? " párrafo pulido." : " párrafos pulidos.") + " El de antes está en Más, Versiones anteriores.");
+            });
+        }, "pulir-word").start();
     }
 
     /** "Word y folleto": the folleto's page limit is asked first (it was missing on this path). */
@@ -1342,7 +1373,7 @@ public final class EditorialActivity extends Activity {
     }
 
     /** Different settings before writing again: what to redo, who writes, folleto design and page limit. */
-    private void redoSettings() {
+    void redoSettings() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         final String[] target = {briefShown() ? "brief" : "full"};
@@ -1595,7 +1626,20 @@ public final class EditorialActivity extends Activity {
     @Override protected void onPause() { super.onPause(); StudioUi.cancelAutofill(this); }
     @Override protected void onResume() { super.onResume(); paintDesignRow(); }
     @Override protected void onStop() { saveEdit(); super.onStop(); }
+    // ---- what the reader asks of this screen ----
+    boolean isWorking() { return working; }
+    boolean documentShown() { return documentPage.getVisibility() == View.VISIBLE && project != null && !body.getText().toString().trim().isEmpty() && !editing; }
+    boolean spanish() { return project != null && "es".equals(project.language()); }
+    String docText() { return body.getText().toString(); }
+    String docTitle() { String t = title.getText().toString().trim(); return t.isEmpty() ? "Conferencia" : t; }
+    String docAuthor() { return author.getText().toString().trim(); }
+    String docDate() { return date.getText().toString().trim(); }
+    boolean hasOutput(String kind) { return project != null && !editedText(project, kind).trim().isEmpty(); }
+    void setDocText(String t) { body.setText(t); saveEdit(); }
+    void showOutput(String kind) { saveEdit(); selectedOutput = kind; output.setSelection(kind.equals("brief") ? 1 : 0); body.setText(editedText(project, kind)); showDocument(true); }
+    void leaveDocument() { if (working) { onBackPressed(); return; } saveEdit(); if (getIntent().getStringExtra("completedFolder") != null) finish(); else showDocument(false); }
     @Override public void onBackPressed() {
+        if (inlineBar != null && inlineBar.on()) { inlineBar.stop(); return; }
         if (working&&ProcessingService.running) { finish(); return; }
         if (working) { requestPause(); return; }
         saveEdit();

@@ -203,7 +203,7 @@ final class BookTranslation {
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
                     Diag.note("Léxico, lote " + (from / per + 1) + ": " + m);
-                    if (wait >= 14 && (m.contains("Límite") || m.contains("429") || m.contains("cuota"))) {
+                    if ((wait >= 14 || m.startsWith(GeminiWriter.DAILY)) && (m.contains("Límite") || m.contains("429") || m.contains("cuota"))) {
                         // The day's free Gemini is used up: wait for it (2:05) and go on with the same batch.
                         long until = nextGeminiDay();
                         String at = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until));
@@ -211,7 +211,7 @@ final class BookTranslation {
                     }
                     if (wait >= 14) throw e;
                     for (int s = 60; s > 0; s--) {
-                        status.set("Gemini pide una pausa · sigo en " + s + " s · armando tu léxico");
+                        status.set(GeminiWriter.reason(m, "Gemini") + " · sigo en " + s + " s · armando tu léxico");
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Pausado."); }
                     }
                 }
@@ -613,7 +613,7 @@ final class BookTranslation {
     /** Gemini has no room: waits a minute, or after 15 tries on its limit stops until the free quota is back. */
     private static void pauseOrTomorrow(String m, int wait, YouTubeEngine.Status status, String where) throws IOException {
         Diag.note("Reintento en " + where + ": " + m);
-        if (wait >= 14) {
+        if (wait >= 14 || m.startsWith(GeminiWriter.DAILY)) {
             if (!(m.contains("Límite") || m.contains("429") || m.contains("cuota"))) throw new IOException(m);
             boolean router = GeminiWriter.ROUTER.get() != null;
             long until = router ? nextUtcDay() : nextGeminiDay();
@@ -621,7 +621,7 @@ final class BookTranslation {
                     + new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until)) + " · " + where);
         }
         for (int s = 60; s > 0; s--) {
-            status.set(engineName() + " pide una pausa · sigo en " + s + " s · " + where);
+            status.set(GeminiWriter.reason(m, engineName()) + " · sigo en " + s + " s · " + where);
             try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
         }
     }
@@ -741,6 +741,27 @@ final class BookTranslation {
         save();
     }
     synchronized void setPage(int index, String text) throws Exception { state.getJSONArray("done").put(index, text); save(); }
+    /** "Volver a esta": the earlier version comes back, and the one there was takes its place (so it can be undone). */
+    synchronized void swapPrevious(int i) throws Exception {
+        String old = previousOf(i); if (old.isEmpty()) return;
+        String now = state.getJSONArray("done").optString(i); state.getJSONArray("done").put(i, old); keepPrevious(i, now); save();
+    }
+    /** Another version of one paragraph, asked by him. Fails with the reason when the new one lost something. */
+    static String another(Context c, String raw) throws Exception {
+        String key = GeminiWriter.key(c); if (key.isEmpty()) throw new IOException("Pon tu clave de Gemini en Ajustes.");
+        AuthorVoice.Spot s = new AuthorVoice.Spot(); s.text = ParaFormat.of(raw).text.trim(); String mark = raw.trim().substring(0, raw.trim().length() - s.text.length());
+        s.why = "al autor no le gustó cómo suena; escribe otra versión que se note distinta y mejor";
+        java.util.List<AuthorVoice.Spot> one = java.util.Collections.singletonList(s); String dictionary = c.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getString("dictionary", "");
+        for (int go = 0; ; go++) {
+            String answer;
+            try { answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(one, authorEdits(c, s.text), linkingFor(c), dictionary, recentCorrections(c), "", AuthorVoice.model(voicePool(c), s.text, 3), false), instructions(c)); }
+            catch (IOException e) { String m = String.valueOf(e.getMessage()); throw new IOException(m.startsWith(GeminiWriter.DAILY) ? "Se acabó el Gemini gratis de hoy. Vuelve a las 2:05." : busy(e) ? GeminiWriter.reason(m, "Gemini") + ". Intenta otra vez en un minuto." : m); }
+            String[] pages = {s.text};
+            if (AuthorVoice.place(pages, one, answer, "") == 1) return mark + polish(EditorialProtocol.typography(commas(pages[0])));
+            if (go >= 1) throw new IOException(s.fault == null ? "Gemini no encontró una versión distinta." : "La versión nueva no servía: " + s.fault + ".");
+            if (s.fault != null) s.why = "tu versión anterior no sirvió porque " + s.fault;
+        }
+    }
 
     /**
      * One book = one copy in memory, shared by the translation running in the background and the reader. (With two
@@ -777,6 +798,11 @@ final class BookTranslation {
     int pages() { return state.optJSONArray("pages").length(); }
     int done() { return state.optJSONArray("done").length(); }
     boolean finished() { return done() >= pages() && waiting("redo") == 0 && waiting("polish") == 0; }
+    /** What is left to do, in his words ("Faltan 3 páginas por pulir"), or "". */
+    synchronized String pendingWork() {
+        int p = waiting("polish"), r = waiting("redo");
+        return p > 0 ? (p == 1 ? "Falta 1 página" : "Faltan " + p + " páginas") + " por pulir" : r > 0 ? (r == 1 ? "Falta 1 página" : "Faltan " + r + " páginas") + " por traducir otra vez" : "";
+    }
     private int waiting(String list) { JSONArray q = state.optJSONArray(list); return q == null ? 0 : q.length(); }
     String title() { return state.optString("title"); }
 
@@ -828,7 +854,7 @@ final class BookTranslation {
                 catch (IOException e) {
                     String m = String.valueOf(e.getMessage());
                     if (!busy(e)) throw e;
-                    if (wait >= 14 && (m.contains("Límite") || m.contains("429") || m.contains("cuota"))) {
+                    if ((wait >= 14 || m.startsWith(GeminiWriter.DAILY)) && (m.contains("Límite") || m.contains("429") || m.contains("cuota"))) {
                         // Today's quota is gone: stop and go on by itself when it is back (same as the rest of the book).
                         boolean mm = GeminiWriter.ROUTER.get() != null || (GeminiWriter.MIX.get() != null && m.contains("OpenRouter"));
                         long until = mm ? nextUtcDay() : nextGeminiDay();
@@ -838,7 +864,7 @@ final class BookTranslation {
                     if (wait >= 14) throw e;
                     Diag.note("Reintento en " + where + ": " + m);
                     for (int s = 60; s > 0; s--) {
-                        status.set(engineName() + " pide una pausa · sigo en " + s + " s · " + where);
+                        status.set(GeminiWriter.reason(m, engineName()) + " · sigo en " + s + " s · " + where);
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
                     }
                     status.set(engineName() + " está traduciendo… · " + where);
@@ -889,7 +915,7 @@ final class BookTranslation {
                     boolean quota = m.contains("Límite") || m.contains("429") || m.contains("cuota");
                     if (!busy(e)) throw e;
                     if (wait >= 14 && !quota) throw e;
-                    if (wait >= 14) {
+                    if (wait >= 14 || m.startsWith(GeminiWriter.DAILY)) {
                         // 15 minutes without quota: the day's free Gemini is used up. Wait for it to come back (midnight in
                         // California, 2:00 in Mexico) and go on by itself; nothing is lost.
                         Diag.note("Gemini sin cuota del día en " + where + "; espero a que se renueve.");
@@ -900,7 +926,7 @@ final class BookTranslation {
                     }
                     Diag.note("Reintento en " + where + ": " + m);
                     for (int s = 60; s > 0; s--) {
-                        status.set(engineName() + " pide una pausa · sigo en " + s + " s · " + where);
+                        status.set(GeminiWriter.reason(m, engineName()) + " · sigo en " + s + " s · " + where);
                         try { Thread.sleep(1000); } catch (InterruptedException x) { throw new java.io.InterruptedIOException("Traducción pausada."); }
                     }
                     status.set(engineName() + " está traduciendo… · " + where);

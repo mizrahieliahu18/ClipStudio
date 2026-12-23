@@ -46,3 +46,10 @@ jobs:
         run: gradle --no-daemon :app:compileDebugJavaWithJavac -Pandroid.javaCompile.suppressSourceTargetDeprecationWarning=true
       - name: Android unit tests
         run: gradle --no-daemon testDebugUnitTest
+      - name: Pictures of the screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: app/build/shots
+          if-no-files-found: ignore

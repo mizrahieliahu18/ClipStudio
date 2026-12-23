@@ -446,6 +446,13 @@ final class EditorialProject {
     }
 
     /** Hebrew terms with their correct spelling, for Gemini (user's own words first). */
+    /** His spellings for this class, as they go in every request. */
+    String spelling() { return glossary(); }
+    /** The text there was goes to "Versiones anteriores" (the last five). */
+    void keepVersion(String kind, String was) throws Exception {
+        JSONArray v = state.optJSONArray("versions_" + kind); if (v == null) v = new JSONArray();
+        v.put(new JSONObject().put("when", System.currentTimeMillis()).put("text", was)); while (v.length() > 5) v.remove(0); state.put("versions_" + kind, v);
+    }
     private String glossary() {
         java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
         for (String rules : language().equals("es") ? new String[]{state.optString("dictionary"), CaptionDictionary.DEFAULT_RULES} : new String[]{state.optString("dictionary")})

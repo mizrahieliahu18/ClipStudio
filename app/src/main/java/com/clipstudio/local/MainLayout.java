@@ -83,7 +83,7 @@ final class MainLayout {
         LinearLayout quick=new LinearLayout(act);quick.setPadding(0,act.dp(12),0,0);quick.setBaselineAligned(false);
         quick.addView(quickAction(R.drawable.ic_clip,"Clips",()->{act.setPlan(true,false,false,false);act.showPage(act.createPage);}),quickParams(0));
         quick.addView(quickAction(R.drawable.ic_doc,"Word y folleto",act::openEditorial),quickParams(1));
-        quick.addView(quickAction(R.drawable.ic_translate,"Traducir",()->{if(!act.working)TranslateSheet.show(act);}),quickParams(2));
+        quick.addView(quickAction(R.drawable.ic_translate,"Traducir",()->{if(!act.working)BooksScreen.open(act);}),quickParams(2));
         act.homePage.addView(quick,new LinearLayout.LayoutParams(-1,-2));
         // "Pendiente": one quiet group that only appears when something waits for you.
         act.pendingLabel=act.homeLabel("Pendiente");act.homePage.addView(act.pendingLabel);
@@ -304,8 +304,8 @@ final class MainLayout {
             new String[]{"Automática","Gemma 4","Ligera"},GemmaWriter.choice(act),i->GemmaWriter.setChoice(act,i));
         StudioUi.item(word,"Redacción con Gemini","…",act::editGemini);
         act.geminiRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);act.paintGemini();
-        StudioUi.item(word,"Estilo editorial","…",act::editWritingStyle);
-        act.styleRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);act.paintStyleRow();
+        StudioUi.item(word,"Mi redacción","Cómo escribes: tus libros, tus palabras y tus instrucciones.",()->BooksScreen.writing(act));
+        StudioUi.item(word,"Motor de traducción","La IA que traduce tus libros.",()->TranslateSheet.engine(act));
         StudioUi.item(word,"Diseño del folleto","Logo, fondo, márgenes, hoja y letra.",()->BookletEditor.open(act));
 
         LinearLayout downloads=StudioUi.section(act.settingsPage,"Descargas",null);

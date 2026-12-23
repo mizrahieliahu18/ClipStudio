@@ -1,0 +1,88 @@
+package com.clipstudio.local;
+
+import static org.junit.Assert.*;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import java.io.File;
+import java.io.FileOutputStream;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowDialog;
+
+/** The two readers and "Traducir" opened for real, tapped, and drawn to build/shots (looked at before publishing). */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 34, qualifiers = "w412dp-h915dp-night-xxhdpi")
+public class ReaderScreens {
+    static final String PROSE = "El desierto es un entorno hostil para la vida humana. Durante el día el calor resulta sofocante, semejante al interior de un horno, mientras que de noche se desata un frío implacable, y por eso nadie puede sobrevivir en él sin ayuda.";
+    private static void idle() { Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900)); }
+    private static void shot(View v, String name) throws Exception {
+        idle(); View r = v.getRootView(); int w = Math.max(1, r.getWidth()), h = Math.max(1, r.getHeight()); Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); r.draw(new Canvas(b));
+        File f = new File("build/shots/" + name + ".png"); f.getParentFile().mkdirs(); try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.PNG, 90, o); }
+    }
+    static TextView text(View v, String starts) {
+        if (v instanceof TextView && v.isShown() && ((TextView) v).getText().toString().startsWith(starts)) return (TextView) v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { TextView t = text(((ViewGroup) v).getChildAt(i), starts); if (t != null) return t; }
+        return null;
+    }
+    private static View top() { return ShadowDialog.getLatestDialog().getWindow().getDecorView(); }
+    private static void tap(View root, String starts) {
+        View t = text(root, starts); assertNotNull("no está «" + starts + "»", t);
+        while (!t.hasOnClickListeners() && t.getParent() instanceof View) t = (View) t.getParent();
+        t.performClick(); idle();
+    }
+
+    private static BookTranslation book(android.content.Context c) throws Exception {
+        BookTranslation b = BookTranslation.create(c, "פרשת שבוע ספר במדבר", "שלום עולם זה הוא ספר\n\nעוד פסקה");
+        org.json.JSONArray done = b.state.getJSONArray("done");
+        done.put("# La Torá fue entregada en el desierto\n\n⟦c⟧ \"Habló Hashem a Moshé en el desierto de Sinai\" [1, 1]\n\n## Tres preparaciones para merecer la Torá\n\n" + PROSE + "\n\nCorto y claro.\n\n" + PROSE);
+        for (int i = 2; i < 30; i++) done.put((i % 7 == 0 ? "# Clase de la página " + i + "\n\n" : "") + "## Subtítulo " + i + "\n\n" + PROSE + "\n\n" + PROSE + "\n\n" + PROSE);
+        b.state.put("titles", 1); b.state.put("previous", new org.json.JSONObject().put("0", "Como estaba antes.")); b.save(); return b;
+    }
+
+    @Test public void theBook() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).get(); a.getTheme(); BookTranslation b = book(a);
+        BookReader.open(a, b); android.app.Dialog d = ShadowDialog.getLatestDialog(); View root = d.getWindow().getDecorView();
+        shot(root, "libro-1-lectura"); assertNotNull(text(root, "1 / 29")); assertNotNull(text(root, "Mejorar"));
+        tap(root, "Corto y claro"); shot(root, "libro-2-parrafo"); assertNotNull(text(root, "Es un título"));
+        tap(root, "Es un título"); shot(top(), "libro-3-que-es"); tap(top(), "Subtítulo");
+        assertTrue(b.state.getJSONArray("done").getString(0).contains("\n\n## Corto y claro."));
+        assertTrue("lo demás sigue igual", b.state.getJSONArray("done").getString(0).startsWith("# La Torá fue entregada en el desierto\n\n⟦c⟧ \"Habló"));
+        tap(root, "Índice"); shot(top(), "libro-4-indice"); tap(top(), "Clase de la página 14"); shot(root, "libro-5-pagina-14"); assertNotNull(text(root, "14 / 29"));
+        tap(root, "14 / 29"); tap(top(), "2"); tap(top(), "1"); shot(top(), "libro-6-ir"); tap(top(), "Ir"); idle(); assertNotNull(text(root, "21 / 29"));
+        tap(root, "Mejorar"); shot(top(), "libro-7-mejorar"); assertNotNull(text(top(), "Pulir la página 21")); tap(top(), "Está mal traducido"); assertNotNull(text(top(), "Traducir de nuevo la página 21")); ShadowDialog.getLatestDialog().dismiss(); idle();
+        tap(root, "Aa"); shot(top(), "libro-8-letra"); tap(top(), "Ver como hoja"); shot(root, "libro-9-hoja"); assertNotNull(text(root, "21 / 29"));
+        new ReaderKit.Look(a).p.edit().clear().commit();
+        tap(root, "Editar"); tap(root, "Subtítulo 21"); idle(); shot(root, "libro-10-editar");
+    }
+    @Test public void translateScreens() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).get(); BookTranslation b = book(a); b.queuePolish(java.util.Arrays.asList(1, 2, 3));
+        BooksScreen.open(a); Thread.sleep(1500); shot(top(), "traducir-1"); assertNotNull(text(top(), "Traducir un libro nuevo")); assertNotNull(text(top(), "Faltan 3 páginas"));
+        BooksScreen.writing(a); shot(top(), "traducir-2-mi-redaccion"); assertNotNull(text(top(), "Mis instrucciones"));
+    }
+    @Test public void theWordOfAClass() throws Exception {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
+        EditorialProject p = new EditorialProject(c, "https://youtu.be/abc", true, "whisper", WhisperEngine.Model.BASE, "");
+        p.state.put("title", "Bueno X3").put("author", "Rab Shaul Maleh").put("transcribed", true).put("blocks", new org.json.JSONArray().put(new org.json.JSONObject().put("raw", "[00:00:01] hola")));
+        StringBuilder t = new StringBuilder(); for (int i = 1; i < 9; i++) t.append("## Tema ").append(i).append("\n\n").append(PROSE).append("\n\n").append(PROSE).append("\n\n");
+        p.state.put("full", t.toString()).put("brief", "## Folleto\n\n" + PROSE); p.save();
+        android.content.Intent in = new android.content.Intent(c, EditorialActivity.class).putExtra("completedFolder", p.folder.getName());
+        EditorialActivity a = Robolectric.buildActivity(EditorialActivity.class, in).setup().get(); View root = a.getWindow().getDecorView();
+        shot(root, "word-1-lectura"); assertNotNull(text(root, "Bueno X3")); assertNotNull(text(root, "Guardar"));
+        tap(root, "Índice"); tap(top(), "Tema 5"); shot(root, "word-2-tema-5");
+        tap(root, "Más"); shot(top(), "word-3-mas"); ShadowDialog.getLatestDialog().dismiss(); idle();
+        tap(root, "Mejorar"); shot(top(), "word-4-mejorar"); ShadowDialog.getLatestDialog().dismiss(); idle();
+        tap(root, "Tema 1"); shot(root, "word-5-parrafo"); tap(root, "Es texto normal"); assertTrue(a.docText().startsWith("Tema 1"));
+        tap(root, "Editar"); tap(root, "Tema 2"); shot(root, "word-6-editar"); a.onBackPressed(); idle();
+        tap(root, "Folleto"); shot(root, "word-7-folleto"); assertEquals("brief", a.selectedOutput);
+    }
+}

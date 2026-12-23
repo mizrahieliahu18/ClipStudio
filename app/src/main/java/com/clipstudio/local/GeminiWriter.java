@@ -391,7 +391,7 @@ final class GeminiWriter {
             String m = ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX;
             Usage.count(m); BEST_USED.set(m); return r;
         }
-        Exception last = null;
+        Exception last = null; boolean anotherWay = false; // a model with only its minute limit is worth waiting for
         String[] models = ONLY.get() != null ? ONLY.get() : BEST;
         // Books (a short list of their own) never skip a model: skipping every one of them for an hour after one
         // "límite" made each try fail at once without even asking Gemini ("Gemini no respondió", again and again).
@@ -401,7 +401,7 @@ final class GeminiWriter {
             if (skip && models.length > 1 && until != null && until > System.currentTimeMillis()) continue;
             try { String r = call(key, model, prompt); Usage.count(model); BEST_USED.set(model); return r; }
             catch (Retry e) {
-                last = e;
+                last = e; if (!e.getMessage().startsWith(DAILY)) anotherWay = true;
                 // The stronger model out of use for a while: skip it for an hour instead of asking each block.
                 if (e.getMessage().startsWith("Límite") && !model.equals(BEST[BEST.length - 1])) SPENT.put(model, System.currentTimeMillis() + 60 * 60_000L);
             }
@@ -412,6 +412,7 @@ final class GeminiWriter {
             String r = call(key, model, prompt); Usage.count(model); BEST_USED.set(model); return r;
         }
         Usage.limited();
+        if (anotherWay && last.getMessage().startsWith(DAILY)) throw new Retry("Límite de solicitudes por minuto de Gemini.");
         throw last;
     }
 
@@ -960,6 +961,13 @@ final class GeminiWriter {
         return callBody(key, model, body);
     }
 
+    static final String DAILY = "Límite diario";
+    /** Gemini says which limit it was: the one of the whole day, or the one of a minute (then trying again helps). */
+    static String limit(String body) { return body != null && body.contains("PerDay") ? DAILY + " de Gemini alcanzado." : "Límite de solicitudes por minuto de Gemini."; }
+    /** The same, for the status line. */
+    static String reason(String m, String engine) {
+        return m.contains("minuto") ? engine + " pide esperar un minuto" : m.contains("Límite") || m.contains("429") ? engine + " llegó a su límite" : m.contains("tardó") ? engine + " tardó demasiado" : engine + " está saturado";
+    }
     /** Why Gemini stopped writing, for the last answer on this thread ("MAX_TOKENS" = cut off before the end). */
     static final ThreadLocal<String> FINISH = new ThreadLocal<>();
     /** Requests waiting on Gemini right now: a pause closes them so the job stops at once (a read never notices
@@ -994,7 +1002,7 @@ final class GeminiWriter {
         if (code == 404) throw new Retry("modelo no disponible");
         if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
         if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
-        if (code == 429) throw new Retry("Límite de solicitudes de Gemini para este modelo.");
+        if (code == 429) throw new Retry(limit(text));
         if (code >= 500) throw new Retry("Gemini ocupado");
         if (code >= 400) throw new java.io.IOException("Gemini respondió " + code);
         JSONObject res = new JSONObject(text);
@@ -1036,7 +1044,7 @@ final class GeminiWriter {
             if (code == 404) throw new Retry("modelo no disponible");
             if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
             if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
-            if (code == 429) throw new Retry("Límite de solicitudes de Gemini para este modelo.");
+            if (code == 429) throw new Retry(limit(text));
             if (code >= 500) throw new Retry("Gemini ocupado");
             throw new java.io.IOException("Gemini respondió " + code);
         }
