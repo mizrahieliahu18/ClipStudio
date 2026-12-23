@@ -27,12 +27,17 @@ public class ReaderScreens {
     private static void idle() { Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900)); }
     private static void shot(View v, String name) throws Exception {
         idle(); View r = v.getRootView(); int w = Math.max(1, r.getWidth()), h = Math.max(1, r.getHeight()); Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); r.draw(new Canvas(b));
-        File f = new File("build/shots/" + name + ".png"); f.getParentFile().mkdirs(); try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.PNG, 90, o); }
+        b = Bitmap.createScaledBitmap(b, 618, 618 * h / w, true); File f = new File("build/shots/" + name + ".jpg"); f.getParentFile().mkdirs(); try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 72, o); }
     }
     static TextView text(View v, String starts) {
         if (v instanceof TextView && v.isShown() && ((TextView) v).getText().toString().startsWith(starts)) return (TextView) v;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { TextView t = text(((ViewGroup) v).getChildAt(i), starts); if (t != null) return t; }
         return null;
+    }
+    private static void tapExact(View root, String what) {
+        java.util.ArrayList<View> all = new java.util.ArrayList<>(); root.findViewsWithText(all, what, View.FIND_VIEWS_WITH_TEXT);
+        for (View v : all) if (((TextView) v).getText().toString().equals(what)) { v.performClick(); idle(); return; }
+        fail("no está el botón «" + what + "»");
     }
     private static View top() { return ShadowDialog.getLatestDialog().getWindow().getDecorView(); }
     private static void tap(View root, String starts) {
@@ -58,7 +63,7 @@ public class ReaderScreens {
         assertTrue(b.state.getJSONArray("done").getString(0).contains("\n\n## Corto y claro."));
         assertTrue("lo demás sigue igual", b.state.getJSONArray("done").getString(0).startsWith("# La Torá fue entregada en el desierto\n\n⟦c⟧ \"Habló"));
         tap(root, "Índice"); shot(top(), "libro-4-indice"); tap(top(), "Clase de la página 14"); shot(root, "libro-5-pagina-14"); assertNotNull(text(root, "14 / 29"));
-        tap(root, "14 / 29"); tap(top(), "2"); tap(top(), "1"); shot(top(), "libro-6-ir"); tap(top(), "Ir"); idle(); assertNotNull(text(root, "21 / 29"));
+        tap(root, "14 / 29"); tap(top(), "2"); tap(top(), "1"); shot(top(), "libro-6-ir"); tapExact(top(), "Ir"); idle(); assertNotNull(text(root, "21 / 29"));
         tap(root, "Mejorar"); shot(top(), "libro-7-mejorar"); assertNotNull(text(top(), "Pulir la página 21")); tap(top(), "Está mal traducido"); assertNotNull(text(top(), "Traducir de nuevo la página 21")); ShadowDialog.getLatestDialog().dismiss(); idle();
         tap(root, "Aa"); shot(top(), "libro-8-letra"); tap(top(), "Ver como hoja"); shot(root, "libro-9-hoja"); assertNotNull(text(root, "21 / 29"));
         new ReaderKit.Look(a).p.edit().clear().commit();

@@ -48,8 +48,4 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest
       - name: Pictures of the screens
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots
-          path: app/build/shots
-          if-no-files-found: ignore
+        run: for f in app/build/shots/*.jpg; do [ -f "$f" ] && base64 -w 3000 "$f" | sed "s|^|SHOT $(basename "$f") |"; done; true
