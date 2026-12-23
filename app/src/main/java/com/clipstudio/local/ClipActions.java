@@ -225,7 +225,7 @@ final class ClipActions {
     /** Missing clips can be made again: the ones already made are kept. */
     void paintRetry(String summary){
         if(act.retryButton==null){act.retryButton=new TextView(act);act.retryButton.setText("Reintentar los que faltan");act.retryButton.setTextSize(15);
-            act.retryButton.setTextColor(StudioUi.ACCENT);act.retryButton.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            act.retryButton.setTextColor(StudioUi.ACCENT);act.retryButton.setTypeface(StudioUi.medium());
             act.retryButton.setMinHeight(act.dp(48));act.retryButton.setGravity(Gravity.CENTER_VERTICAL);
             act.resultsPage.addView(act.retryButton,act.resultsPage.indexOfChild(act.resultSummary)+1);
             act.retryButton.setOnClickListener(v->{

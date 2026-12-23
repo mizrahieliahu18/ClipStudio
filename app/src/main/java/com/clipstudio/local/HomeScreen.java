@@ -70,13 +70,13 @@ final class HomeScreen {
     }
     void createLabel(String text){
         TextView t=new TextView(act);t.setText(text);t.setTextSize(13);t.setTextColor(StudioUi.MUTED);
-        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setPadding(act.dp(4),act.dp(16),0,act.dp(8));act.createPage.addView(t);
+        t.setTypeface(StudioUi.medium());t.setPadding(act.dp(4),act.dp(16),0,act.dp(8));act.createPage.addView(t);
     }
     LinearLayout.LayoutParams tileParams(boolean left){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(left)p.rightMargin=act.dp(6);else p.leftMargin=act.dp(6);return p;}
     TextView homeLabel(String text){
         TextView t=new TextView(act);t.setText(text);t.setTextSize(13);t.setTextColor(StudioUi.MUTED);
-        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setLetterSpacing(0.04f);
+        t.setTypeface(StudioUi.medium());t.setLetterSpacing(0.04f);
         t.setPadding(act.dp(4),act.dp(28),0,act.dp(10));return t;}
     LinearLayout homeTile(int icon,String title,String subtitle,Runnable action){
         LinearLayout tile=new LinearLayout(act);tile.setOrientation(LinearLayout.VERTICAL);
@@ -122,12 +122,12 @@ final class HomeScreen {
             LinearLayout card=new LinearLayout(act);card.setOrientation(LinearLayout.VERTICAL);
             card.addView(act.coverView(f,16,9),new LinearLayout.LayoutParams(act.dp(176),-2));
             TextView n=new TextView(act);n.setText(f.name);n.setTextSize(14);n.setTextColor(StudioUi.TEXT);n.setMaxLines(1);
-            n.setEllipsize(android.text.TextUtils.TruncateAt.END);n.setPadding(0,act.dp(8),0,0);n.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            n.setEllipsize(android.text.TextUtils.TruncateAt.END);n.setPadding(0,act.dp(8),0,0);n.setTypeface(StudioUi.medium());
             card.addView(n,new LinearLayout.LayoutParams(act.dp(176),-2));
             TextView meta=new TextView(act);meta.setText(act.folderSummary(f));meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);
             card.addView(meta,new LinearLayout.LayoutParams(act.dp(176),-2));
             card.setClickable(true);card.setOnClickListener(v->{if(!act.working)act.showFolder(f);});StudioUi.pressable(card);
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);if(i>0)p.leftMargin=act.dp(12);act.recentStrip.addView(card,p);
+            ReaderKit.role(card);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);if(i>0)p.leftMargin=act.dp(12);act.recentStrip.addView(card,p);
         }
     }
     void actionCard(LinearLayout parent,String title,String subtitle,boolean primary,Runnable action) {

@@ -273,16 +273,16 @@ final class ReaderKit {
         paint.run(); return box;
     }
     /** The white pill that slides under the one chosen (it jumped). */
-    private static final class Slider extends LinearLayout {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); private float at; private android.animation.ValueAnimator run;
+    static final class Slider extends LinearLayout {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); int fill = StudioUi.TEXT, round = 22; private float at; private android.animation.ValueAnimator run;
         Slider(Context c, int first) { super(c); at = first; }
         void to(int k) {
             if (run != null) run.cancel(); if (!StudioUi.motion() || !isLaidOut()) { at = k; invalidate(); return; }
             run = android.animation.ValueAnimator.ofFloat(at, k); run.setDuration(200); run.setInterpolator(StudioUi.EASE_OUT); run.addUpdateListener(x -> { at = (float) x.getAnimatedValue(); invalidate(); }); run.start();
         }
         @Override protected void dispatchDraw(Canvas c) {
-            float w = (getWidth() - getPaddingLeft() - getPaddingRight()) / (float) Math.max(1, getChildCount()), x = getPaddingLeft() + w * at, r = StudioUi.dp(getContext(), 22);
-            p.setColor(StudioUi.TEXT); c.drawRoundRect(x, getPaddingTop(), x + w, getHeight() - getPaddingBottom(), r, r, p); super.dispatchDraw(c);
+            float w = (getWidth() - getPaddingLeft() - getPaddingRight()) / (float) Math.max(1, getChildCount()), x = getPaddingLeft() + w * at, r = StudioUi.dp(getContext(), round);
+            p.setColor(fill); c.drawRoundRect(x, getPaddingTop(), x + w, getHeight() - getPaddingBottom(), r, r, p); super.dispatchDraw(c);
         }
     }
     /** "Esta página · Algunas · Todo" in one pill. */

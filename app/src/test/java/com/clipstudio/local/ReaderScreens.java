@@ -25,7 +25,7 @@ import org.robolectric.shadows.ShadowDialog;
 public class ReaderScreens {
     static final String PROSE = "El desierto es un entorno hostil para la vida humana. Durante el día el calor resulta sofocante, semejante al interior de un horno, mientras que de noche se desata un frío implacable, y por eso nadie puede sobrevivir en él sin ayuda.";
     private static void idle() { Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900)); }
-    private static void shot(View v, String name) throws Exception {
+    static void shot(View v, String name) throws Exception {
         idle(); View r = v.getRootView(); int w = Math.max(1, r.getWidth()), h = Math.max(1, r.getHeight()); Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); r.draw(new Canvas(b));
         b = Bitmap.createScaledBitmap(b, 618, 618 * h / w, true); File f = new File("build/shots/" + name + ".jpg"); f.getParentFile().mkdirs(); try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 72, o); }
     }

@@ -83,7 +83,7 @@ final class CaptionStudio extends LinearLayout {
         video = new VideoView(c);
         frame.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         overlay = new TextView(c);
-        overlay.setGravity(Gravity.CENTER);
+        overlay.setGravity(Gravity.CENTER); overlay.setTypeface(android.graphics.Typeface.DEFAULT);
         overlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         overlay.setPadding(0, 0, 0, 0);
         FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);

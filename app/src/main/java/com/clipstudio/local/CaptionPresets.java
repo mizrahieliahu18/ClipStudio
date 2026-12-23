@@ -18,14 +18,14 @@ final class CaptionPresets extends LinearLayout {
                 int i=row*2+col;
                 LinearLayout card=new LinearLayout(c);card.setOrientation(VERTICAL);card.setPadding(StudioUi.dp(c,8),StudioUi.dp(c,6),StudioUi.dp(c,8),StudioUi.dp(c,6));
                 LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(StudioUi.dp(c,3),StudioUi.dp(c,3),StudioUi.dp(c,3),StudioUi.dp(c,3));line.addView(card,p);
-                TextView preview=new TextView(c);cards[i]=preview;preview.setGravity(Gravity.CENTER);preview.setTextSize(19);
+                TextView preview=new TextView(c);cards[i]=preview;preview.setGravity(Gravity.CENTER);preview.setTextSize(19);preview.setTypeface(android.graphics.Typeface.DEFAULT);
                 preview.setBackground(StudioUi.shape(c,NEUTRAL,StudioUi.LIGHT?0xffb5b9c0:0xff5a5f66,10));
                 List<Captions.Cue> sample=Collections.singletonList(new Captions.Cue(0,3,"Una gran enseñanza"));
                 preview.setText(CaptionStyle.render(sample,1.1,COLORS[i]==4?0xff67d8ff:Color.WHITE,MODES[i],0,FONTS[i]));
                 card.addView(preview,new LayoutParams(-1,StudioUi.dp(c,84)));
                 TextView name=new TextView(c);name.setText(names[i]);name.setTextColor(StudioUi.TEXT);name.setGravity(Gravity.CENTER);card.addView(name);
                 card.setContentDescription("Estilo "+names[i]);card.setFocusable(true);card.setClickable(true);
-                card.setOnClickListener(v->{listener.apply(MODES[i],COLORS[i],FONTS[i]);highlight(MODES[i]);});
+                StudioUi.pressable(card);card.setOnClickListener(v->{listener.apply(MODES[i],COLORS[i],FONTS[i]);highlight(MODES[i]);});
             }
         }
     }

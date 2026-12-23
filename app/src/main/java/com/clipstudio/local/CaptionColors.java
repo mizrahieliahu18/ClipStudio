@@ -94,7 +94,7 @@ final class CaptionColors {
             FrameLayout add = new FrameLayout(c);
             add.setContentDescription("Elegir color por código");
             TextView plus = new TextView(c);
-            plus.setText("+");
+            plus.setText(StudioUi.icon(plus.getContext(), R.drawable.ic_plus, 20, StudioUi.TEXT));
             plus.setTextSize(20);
             plus.setTextColor(StudioUi.TEXT);
             plus.setGravity(Gravity.CENTER);

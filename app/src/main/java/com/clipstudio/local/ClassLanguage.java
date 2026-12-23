@@ -69,7 +69,7 @@ final class ClassLanguage {
         r.addView(t, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
         android.widget.TextView v = new android.widget.TextView(c);
         v.setTextSize(15); v.setTextColor(StudioUi.TEXT);
-        v.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        v.setTypeface(StudioUi.medium());
         v.setText(NAMES[index(c)]);
         r.addView(v);
         // Same chevron as every other row in the app.

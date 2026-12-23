@@ -51,7 +51,7 @@ final class Onboarding {
         box.addView(dots);
         TextView next = new TextView(a);
         next.setTextSize(17); next.setGravity(Gravity.CENTER); next.setTextColor(StudioUi.ON_ACCENT);
-        next.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        next.setTypeface(StudioUi.medium());
         next.setBackground(StudioUi.shape(a, StudioUi.ACCENT, 0, 28));
         box.addView(next, new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 56)));
         StudioUi.pressable(next);

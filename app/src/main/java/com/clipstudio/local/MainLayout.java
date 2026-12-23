@@ -42,7 +42,7 @@ final class MainLayout {
         act.progressPanel.onAction(()->{
             // Play shows right after pausing; tapped while it is still stopping, it starts again as soon as it stops.
             if(ProcessingService.running&&ProcessingService.stopping){if(!ProcessingService.cancelAfterStop){act.resumeWanted=true;act.progressPanel.show("Reanudando…");}}
-            else if(ProcessingService.running){ProcessingService.pause(act);act.progressPanel.paused("En pausa · toca ▶ para reanudar",act.progressPanel.bar.getProgress());act.progressPanel.cancelVisible(true);}
+            else if(ProcessingService.running){ProcessingService.pause(act);act.progressPanel.paused("En pausa · toca para reanudar",act.progressPanel.bar.getProgress());act.progressPanel.cancelVisible(true);}
             else{ProcessingJob pj=ProcessingJob.read(act);if(pj!=null&&pj.pending())try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}}});
         act.progressPanel.setOnClickListener(v -> {
             if (act.working) { new Sheet(act).setTitle("¿Cancelar?").setMessage("Se detiene lo que se está haciendo en esta pantalla. Lo guardado no se pierde.")
@@ -56,7 +56,7 @@ final class MainLayout {
         ImageView bellIcon=new ImageView(act);bellIcon.setImageResource(R.drawable.ic_bell);bellIcon.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.TEXT));
         bellIcon.setPadding(act.dp(10),act.dp(10),act.dp(10),act.dp(10));bell.addView(bellIcon,new FrameLayout.LayoutParams(act.dp(48),act.dp(48)));
         act.bellBadge=new TextView(act);act.bellBadge.setTextSize(11);act.bellBadge.setTextColor(0xffffffff);act.bellBadge.setGravity(Gravity.CENTER);
-        act.bellBadge.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));act.bellBadge.setBackground(StudioUi.shape(act,StudioUi.ALERT,0,10));
+        act.bellBadge.setTypeface(StudioUi.medium());act.bellBadge.setBackground(StudioUi.shape(act,StudioUi.ALERT,0,10));
         act.bellBadge.setPadding(act.dp(5),0,act.dp(5),0);act.bellBadge.setMinWidth(act.dp(20));
         bell.addView(act.bellBadge,new FrameLayout.LayoutParams(-2,act.dp(20),Gravity.TOP|Gravity.END));
         bell.setOnClickListener(v->act.showNotices());StudioUi.pressable(bell);
@@ -101,7 +101,7 @@ final class MainLayout {
         LinearLayout recentHead=new LinearLayout(act);recentHead.setGravity(Gravity.BOTTOM);
         act.recentLabel=act.homeLabel("Recientes");recentHead.addView(act.recentLabel,new LinearLayout.LayoutParams(0,-2,1));
         TextView all=new TextView(act);all.setText("Ver todos");all.setTextSize(14);all.setTextColor(StudioUi.ACCENT);
-        all.setPadding(act.dp(8),act.dp(28),act.dp(4),act.dp(10));all.setOnClickListener(v->{if(!act.working)act.showFolders();});recentHead.addView(all);
+        all.setPadding(act.dp(8),act.dp(28),act.dp(4),act.dp(10));StudioUi.pressable(all);all.setOnClickListener(v->{if(!act.working)act.showFolders();});recentHead.addView(all);
         act.recentHeadRow=recentHead;act.homePage.addView(recentHead,new LinearLayout.LayoutParams(-1,-2));
         act.recentStrip=new LinearLayout(act);act.recentStrip.setOrientation(LinearLayout.HORIZONTAL);
         android.widget.HorizontalScrollView recentScroll=new android.widget.HorizontalScrollView(act);
@@ -203,9 +203,9 @@ final class MainLayout {
                 act.getSharedPreferences("wizard",act.MODE_PRIVATE).edit().putString("design",designs.get(w)[0]).apply();act.paintPlanDesign();}).show();});
         act.planDesignRow=(LinearLayout)plan.getChildAt(plan.getChildCount()-1);
         TextView markAll=new TextView(act);markAll.setText("Marcar todo");markAll.setTextSize(15);markAll.setTextColor(StudioUi.ACCENT);
-        markAll.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));markAll.setGravity(Gravity.CENTER_VERTICAL);
+        markAll.setTypeface(StudioUi.medium());markAll.setGravity(Gravity.CENTER_VERTICAL);
         markAll.setPadding(act.dp(16),0,act.dp(16),0);markAll.setMinHeight(act.dp(52));
-        markAll.setOnClickListener(v->{boolean every=act.wantClips.isChecked()&&act.wantMp4.isChecked()&&act.wantWord.isChecked()&&act.wantBrief.isChecked();
+        StudioUi.pressable(markAll);markAll.setOnClickListener(v->{boolean every=act.wantClips.isChecked()&&act.wantMp4.isChecked()&&act.wantWord.isChecked()&&act.wantBrief.isChecked();
             for(CheckBox b:new CheckBox[]{act.wantClips,act.wantMp4,act.wantWord,act.wantBrief})b.setChecked(!every);});
         StudioUi.divider(plan);plan.addView(markAll,new LinearLayout.LayoutParams(-1,-2));act.planAll=markAll;
         LinearLayout clipsWrap=act.page(act.createPage);
@@ -355,7 +355,7 @@ final class MainLayout {
         act.player = new VerticalPreview(act);
         frame.addView(act.player, new FrameLayout.LayoutParams(-1, -1));
         act.overlay = new TextView(act);
-        act.overlay.setTextSize(19);
+        act.overlay.setTextSize(19);act.overlay.setTypeface(Typeface.DEFAULT); // the subtitles keep their own letter: the preview is what gets exported
         act.overlay.setGravity(Gravity.CENTER);
         act.overlay.setShadowLayer(3, 1, 1, Color.BLACK);
         // Centered, then moved by its position (−1 bottom … +1 top), exactly like the export.
@@ -410,7 +410,7 @@ final class MainLayout {
         transport.addView((android.view.View)act.startBox.getParent(),new LinearLayout.LayoutParams(0,-2,1));
         act.playTime.setGravity(Gravity.CENTER);transport.addView(act.playTime,new LinearLayout.LayoutParams(0,-2,1));
         transport.addView((android.view.View)act.endBox.getParent(),new LinearLayout.LayoutParams(0,-2,1));
-        act.playTime.setTextSize(20);act.playTime.setTextColor(StudioUi.TEXT);act.playTime.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        act.playTime.setTextSize(20);act.playTime.setTextColor(StudioUi.TEXT);act.playTime.setTypeface(StudioUi.medium());
         layout.addView(transport,new LinearLayout.LayoutParams(-1,-2));
         // Fine trim: nudge by a tenth, or set the start/end right where the video is paused.
         LinearLayout nudge=new LinearLayout(act);nudge.setGravity(Gravity.CENTER);nudge.setPadding(0,act.dp(6),0,0);
@@ -425,11 +425,11 @@ final class MainLayout {
         frame.setOnClickListener(v->act.playButton.performClick());
         // Speed, right on the video: tap it and a glass bar opens under the video to slide 1× – 2×.
         act.speedChip=new TextView(act);act.speedChip.setTextSize(14);act.speedChip.setTextColor(Color.WHITE);act.speedChip.setGravity(Gravity.CENTER);act.speedChip.setSingleLine(true);act.speedChip.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        act.speedChip.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));act.speedChip.setBackground(StudioUi.shape(act,0x99000000,0x66ffffff,16));
+        act.speedChip.setTypeface(StudioUi.medium());act.speedChip.setBackground(StudioUi.shape(act,0x99000000,0x66ffffff,16));
         act.speedChip.setPadding(act.dp(12),0,act.dp(12),0);act.speedChip.setContentDescription("Velocidad del video");
         FrameLayout.LayoutParams scp0=new FrameLayout.LayoutParams(-2,act.dp(34),Gravity.TOP|Gravity.END);scp0.topMargin=act.dp(10);scp0.rightMargin=act.dp(10);
         frame.addView(act.speedChip,scp0);
-        act.speedChip.setOnClickListener(v->{if(act.working)return;act.toggleSpeedGlass(frame);StudioUi.haptic(v,false);});
+        StudioUi.pressable(act.speedChip);act.speedChip.setOnClickListener(v->{if(act.working)return;act.toggleSpeedGlass(frame);StudioUi.haptic(v,false);});
         // When the video gets small (keyboard open, small window) the title sat under the speed button:
         // then the button steps aside and comes back when there is room again.
         frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
@@ -440,12 +440,12 @@ final class MainLayout {
         hint.setTextSize(12);hint.setTextColor(StudioUi.MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,act.dp(6),0,act.dp(18));
         hint.setVisibility(android.view.View.GONE);layout.addView(hint,new LinearLayout.LayoutParams(-1,-2));
         TextView export=new TextView(act);export.setText("Exportar MP4");export.setTextSize(17);export.setGravity(Gravity.CENTER);
-        export.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        export.setTypeface(StudioUi.medium());
         export.setTextColor(StudioUi.ON_ACCENT);export.setBackground(StudioUi.shape(act,StudioUi.ACCENT,0,28));
         export.setOnClickListener(v->{if(!act.working)act.render(false);});StudioUi.pressable(export,true);act.controls.add(export);act.exportButton=export;
         layout.addView(export,new LinearLayout.LayoutParams(-1,act.dp(56)));
         TextView share=new TextView(act);share.setText("Compartir el último MP4");share.setTextSize(15);share.setGravity(Gravity.CENTER);
-        share.setTextColor(StudioUi.TEXT);share.setMinHeight(act.dp(48));share.setOnClickListener(v->{if(!act.working)act.shareLastExport();});act.shareButton=share;
+        share.setTextColor(StudioUi.TEXT);share.setMinHeight(act.dp(48));StudioUi.pressable(share);share.setOnClickListener(v->{if(!act.working)act.shareLastExport();});act.shareButton=share;
         LinearLayout.LayoutParams shp=new LinearLayout.LayoutParams(-1,-2);shp.topMargin=act.dp(4);layout.addView(share,shp);
         LinearLayout trimOptions=act.page(layout);trimOptions.setVisibility(android.view.View.GONE);
         act.label(trimOptions,"Inicio (segundos)");act.start=act.number(trimOptions,"0",true);
@@ -561,7 +561,9 @@ final class MainLayout {
         act.buildEditStage(workspace,back,editHead,styleAt);
         act.refreshCaptions();
         act.showPage(act.homePage);
+        if(!greeted){greeted=true;StudioUi.stagger(act.homePage);} // once per start, not on every return
     }
+    private static boolean greeted;
     /** The one big invitation: soft teal glow, three clip frames, one clear button. */
     android.view.View heroCard(){
         FrameLayout hero=new FrameLayout(act);
@@ -578,14 +580,14 @@ final class MainLayout {
         ap.topMargin=act.dp(20);ap.rightMargin=act.dp(6);hero.addView(art,ap);
         LinearLayout content=new LinearLayout(act);content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(act.dp(20),act.dp(22),act.dp(20),act.dp(20));
-        TextView kicker=new TextView(act);kicker.setText("NUEVO PROYECTO");kicker.setTextSize(11);kicker.setLetterSpacing(0.12f);
-        kicker.setTextColor(StudioUi.ACCENT);kicker.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));content.addView(kicker);
+        TextView kicker=new TextView(act);kicker.setText("NUEVO PROYECTO");kicker.setTextSize(12);kicker.setLetterSpacing(0.12f);
+        kicker.setTextColor(StudioUi.ACCENT);kicker.setTypeface(StudioUi.medium());content.addView(kicker);
         TextView t=new TextView(act);t.setText("De una clase\na clips y Word");t.setTextSize(24);t.setTextColor(StudioUi.TEXT);
         t.setTypeface(StudioUi.display(act));t.setPadding(0,act.dp(8),act.dp(compact?100:130),0);t.setLineSpacing(0,1.05f);content.addView(t);
         TextView d=new TextView(act);d.setVisibility(android.view.View.GONE);
         d.setTextSize(14);d.setTextColor(StudioUi.MUTED);d.setPadding(0,act.dp(8),act.dp(120),act.dp(18));content.addView(d);
-        TextView go=new TextView(act);go.setText("Empezar  →");go.setTextSize(16);go.setGravity(Gravity.CENTER);
-        go.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        TextView go=new TextView(act);go.setText("Empezar");go.setTextSize(16);go.setGravity(Gravity.CENTER);
+        go.setTypeface(StudioUi.medium());
         go.setTextColor(StudioUi.ON_ACCENT);go.setBackground(StudioUi.shape(act,StudioUi.ACCENT,0,24));go.setPadding(act.dp(22),0,act.dp(22),0);
         LinearLayout.LayoutParams gop=new LinearLayout.LayoutParams(-2,act.dp(48));gop.topMargin=act.dp(18);content.addView(go,gop);
         hero.addView(content,new FrameLayout.LayoutParams(-1,-2));

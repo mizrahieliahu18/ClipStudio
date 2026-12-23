@@ -71,7 +71,7 @@ final class WaveformTrim extends View {
         // While an edge moves, its exact time rides above it (and the length of the clip, in the middle).
         if(drag==1||drag==2){
             float edge=drag==1?a:b;String label=fine(drag==1?start:end);
-            paint.setTextSize(dp(12));paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+            paint.setTextSize(dp(12));paint.setTypeface(StudioUi.medium());
             float tw=paint.measureText(label)+dp(14),bx=Math.max(0,Math.min(w-tw,edge-tw/2));
             paint.setColor(StudioUi.BRAND_MINT);c.drawRoundRect(bx,h-dp(19),bx+tw,h-dp(1),dp(9),dp(9),paint);
             paint.setColor(StudioUi.BG);paint.setTextAlign(Paint.Align.CENTER);c.drawText(label,bx+tw/2,h-dp(6),paint);

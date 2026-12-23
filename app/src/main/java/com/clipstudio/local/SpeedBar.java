@@ -27,7 +27,7 @@ final class SpeedBar extends View {
         fill.setColor(StudioUi.ACCENT);
         label.setTextSize(StudioUi.dp(c, 13));
         label.setTextAlign(Paint.Align.CENTER);
-        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        label.setTypeface(StudioUi.medium());
         thumb.setColor(0xffffffff);
         thumb.setShadowLayer(StudioUi.dp(c, 3), 0, StudioUi.dp(c, 1), 0x55000000);
         setLayerType(LAYER_TYPE_SOFTWARE, thumb);

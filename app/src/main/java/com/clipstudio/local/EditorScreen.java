@@ -87,7 +87,7 @@ final class EditorScreen {
         act.previewFrame.addView(act.hookOverlay,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
         dragVertically(act.hookOverlay,true);
         // Tabs
-        LinearLayout tabs=new LinearLayout(act);act.editTabsView=tabs;tabs.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,22));tabs.setPadding(act.dp(4),act.dp(4),act.dp(4),act.dp(4));
+        ReaderKit.Slider tabs=new ReaderKit.Slider(act,0);tabs.fill=StudioUi.SURFACE_HI;tabs.round=18;act.editTabsView=tabs;tabs.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,22));tabs.setPadding(act.dp(4),act.dp(4),act.dp(4),act.dp(4));
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,act.dp(48));tp.topMargin=act.dp(12);act.editStage.addView(tabs,tp);
         int at=act.editPage.indexOfChild(workspace);act.editPage.removeView(workspace);
         LinearLayout trim=new LinearLayout(act),subs=new LinearLayout(act),looks=new LinearLayout(act);
@@ -101,11 +101,11 @@ final class EditorScreen {
         LinearLayout[] panes={trim,subs,looks};String[] names={"Recorte","Subtítulos","Estilo"};TextView[] labels=new TextView[3];act.editTabs=labels;
         for(int k=0;k<3;k++){
             final int index=k;TextView t=new TextView(act);t.setText(names[k]);t.setTextSize(14);t.setGravity(Gravity.CENTER);
-            t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            t.setTypeface(StudioUi.medium());
             t.setOnClickListener(v->{int from=0;for(int j=0;j<3;j++)if(panes[j].getVisibility()==android.view.View.VISIBLE)from=j;
                 if(from!=index)v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
                 for(int j=0;j<3;j++){panes[j].setVisibility(j==index?android.view.View.VISIBLE:android.view.View.GONE);
-                labels[j].setBackground(j==index?StudioUi.shape(act,StudioUi.SURFACE_HI,0,18):null);labels[j].setTextColor(j==index?StudioUi.TEXT:StudioUi.MUTED);}
+                labels[j].setSelected(j==index);labels[j].setTextColor(j==index?StudioUi.TEXT:StudioUi.MUTED);}tabs.to(index);
                 // The new tab slides in from the side it is on (left tab from the left, right tab from the right).
                 if(StudioUi.motion()&&from!=index)StudioUi.enter(panes[index],index>from);act.scroll.scrollTo(0,0);});
             labels[k]=t;tabs.addView(t,new LinearLayout.LayoutParams(0,-1,1));
@@ -136,8 +136,8 @@ final class EditorScreen {
             act.speedGlass.setBackground(StudioUi.shape(act,StudioUi.SURFACE,StudioUi.BORDER,18));
             LinearLayout top=new LinearLayout(act);top.setGravity(Gravity.CENTER_VERTICAL);
             TextView name=new TextView(act);name.setText("Velocidad");name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
-            name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-            act.glassValue=new TextView(act);act.glassValue.setTextSize(17);act.glassValue.setTextColor(StudioUi.ACCENT);act.glassValue.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+            name.setTypeface(StudioUi.medium());top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+            act.glassValue=new TextView(act);act.glassValue.setTextSize(17);act.glassValue.setTextColor(StudioUi.ACCENT);act.glassValue.setTypeface(StudioUi.strong());
             top.addView(act.glassValue);
             act.speedGlass.addView(top);
             act.speedSlider=new SpeedBar(act);
@@ -341,7 +341,7 @@ final class EditorScreen {
     /** Small editable box under the wave: "Inicio 22:28.4". Accepts m:ss, m:ss.s or seconds. */
     EditText trimBox(String label){
         LinearLayout box=new LinearLayout(act);box.setOrientation(LinearLayout.VERTICAL);box.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView l=new TextView(act);l.setText(label);l.setTextSize(11);l.setTextColor(StudioUi.MUTED);l.setGravity(Gravity.CENTER);box.addView(l);
+        TextView l=new TextView(act);l.setText(label);l.setTextSize(12);l.setTextColor(StudioUi.MUTED);l.setGravity(Gravity.CENTER);box.addView(l);
         EditText e=StudioUi.edit(act);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(StudioUi.TEXT);e.setGravity(Gravity.CENTER);
         e.setFontFeatureSettings("tnum");e.setBackground(StudioUi.shape(act,StudioUi.SURFACE,StudioUi.BORDER,12));
         e.setPadding(act.dp(6),act.dp(8),act.dp(6),act.dp(8));
@@ -390,7 +390,7 @@ final class EditorScreen {
     }
     TextView nudgeButton(String text){
         TextView t=new TextView(act);t.setText(text);t.setTextSize(13);t.setGravity(Gravity.CENTER);t.setTextColor(StudioUi.TEXT);
-        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setSingleLine(true);StudioUi.pressable(t);act.controls.add(t);return t;
+        t.setTypeface(StudioUi.medium());t.setSingleLine(true);StudioUi.pressable(t);act.controls.add(t);return t;
     }
     void nudgeTrim(boolean isStart,double by){
         if(!act.ready||act.working)return;double a=act.seconds(act.start),b=act.seconds(act.end);

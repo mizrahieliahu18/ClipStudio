@@ -22,7 +22,7 @@ final class ProjectsScreen {
         LinearLayout head=new LinearLayout(act);head.setGravity(Gravity.CENTER_VERTICAL);
         TextView ht=new TextView(act);ht.setText("Proyectos");ht.setTextSize(24);ht.setTextColor(StudioUi.TEXT);ht.setTypeface(StudioUi.display(act));
         head.addView(ht,new LinearLayout.LayoutParams(0,-2,1));
-        TextView plus=new TextView(act);plus.setText("+");plus.setTextSize(24);plus.setGravity(Gravity.CENTER);plus.setTextColor(StudioUi.ON_ACCENT);
+        TextView plus=new TextView(act);plus.setText(StudioUi.icon(act,R.drawable.ic_plus,24,StudioUi.ON_ACCENT));plus.setGravity(Gravity.CENTER);plus.setTextColor(StudioUi.ON_ACCENT);
         plus.setBackground(StudioUi.shape(act,StudioUi.ACCENT,0,22));plus.setContentDescription("Nuevo proyecto");plus.setIncludeFontPadding(false);
         plus.setOnClickListener(v->{if(!act.working)act.showPage(act.createPage);});StudioUi.pressable(plus);
         // Search inside everything said in every class.
@@ -58,8 +58,8 @@ final class ProjectsScreen {
                 cover.addView(title,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
                 card.addView(cover,new LinearLayout.LayoutParams(-1,-2));
                 TextView name=new TextView(act);name.setText(b.title().replaceAll("[\\s\\u200e\\u200f\\u202a-\\u202e]+"," ").trim());name.setTextSize(13);name.setTextColor(StudioUi.TEXT);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,act.dp(6),0,0);card.addView(name);
-                TextView meta=new TextView(act);meta.setText(b.finished()?"Lista":(100*b.done()/Math.max(1,b.pages()))+"% traducido");meta.setTextSize(11);
+                name.setTypeface(StudioUi.medium());name.setPadding(0,act.dp(6),0,0);card.addView(name);
+                TextView meta=new TextView(act);meta.setText(b.finished()?"Lista":(100*b.done()/Math.max(1,b.pages()))+"% traducido");meta.setTextSize(12);
                 // While it translates, the percentage follows the book on disk.
                 Runnable[] tick={null};tick[0]=()->{if(!meta.isAttachedToWindow())return;
                     // Read the (big) book off the screen's thread: doing it here every 4 s made Proyectos stutter.
@@ -111,7 +111,7 @@ final class ProjectsScreen {
             LinearLayout texts=new LinearLayout(act);texts.setOrientation(LinearLayout.VERTICAL);
             TextView name=new TextView(act);name.setText(f.name);name.setTextSize(15);name.setTextColor(StudioUi.TEXT);name.setMaxLines(2);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,StudioUi.dp(act,8),0,0);texts.addView(name);
+            name.setTypeface(StudioUi.medium());name.setPadding(0,StudioUi.dp(act,8),0,0);texts.addView(name);
             TextView meta=new TextView(act);meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);meta.setText(folderSummary(f));texts.addView(meta);
             info.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
             LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(act.dp(22),act.dp(22));ip.topMargin=act.dp(10);
@@ -139,7 +139,7 @@ final class ProjectsScreen {
             cover.addView(img,new FrameLayout.LayoutParams(-1,-1));
         }
         TextView tag=new TextView(act);tag.setText("BORRADOR");tag.setTextSize(13);tag.setLetterSpacing(0.15f);tag.setTextColor(0xffd0d0d0);
-        tag.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        tag.setTypeface(StudioUi.medium());
         cover.addView(tag,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
         card.addView(cover,new LinearLayout.LayoutParams(act.dp(176),act.dp(99)));
         LinearLayout info=new LinearLayout(act);
@@ -220,7 +220,7 @@ final class ProjectsScreen {
         StudioUi.add(act.folderPage,clipsRow);act.folderPage.addView(clipList);
         for(String clip:clips)clipItem(clipList,clip,true);
         if(!clips.isEmpty()){TextView more=new TextView(act);more.setText("Crear más clips de este video");more.setTextSize(14);more.setTextColor(StudioUi.ACCENT);
-            more.setMinHeight(StudioUi.dp(act,44));more.setGravity(android.view.Gravity.CENTER_VERTICAL);more.setOnClickListener(v->act.startClipsFor(f));clipList.addView(more);}
+            more.setMinHeight(StudioUi.dp(act,44));more.setGravity(android.view.Gravity.CENTER_VERTICAL);StudioUi.pressable(more);more.setOnClickListener(v->act.startClipsFor(f));clipList.addView(more);}
 
         documentRow(f,"full","Word","Documento completo de la clase");
         documentRow(f,"brief","Folleto","Versión corta para imprimir");
@@ -239,8 +239,8 @@ final class ProjectsScreen {
             if(clipsOnly?clips.isEmpty():!full&&!brief)continue;
             any=true;
             TextView head=new TextView(act);head.setText(StudioUi.withIcon(act,f.name+" ",R.drawable.ic_chevron,18,StudioUi.MUTED));head.setTextSize(18);head.setTextColor(StudioUi.TEXT);
-            head.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));head.setPadding(act.dp(4),act.dp(18),0,act.dp(10));
-            head.setOnClickListener(v->{if(!act.working)showFolder(f);});act.folderPage.addView(head);
+            head.setTypeface(StudioUi.strong());head.setPadding(act.dp(4),act.dp(18),0,act.dp(10));
+            StudioUi.pressable(head);head.setOnClickListener(v->{if(!act.working)showFolder(f);});act.folderPage.addView(head);
             act.currentFolder=f;
             if(clipsOnly){LinearLayout group=new LinearLayout(act);group.setOrientation(LinearLayout.VERTICAL);act.folderPage.addView(group);for(String clip:clips)clipItem(group,clip,false);}
             else{if(full)documentRow(f,"full","Word","Documento completo de la clase");if(brief)documentRow(f,"brief","Folleto","Versión corta para imprimir");}
@@ -279,7 +279,7 @@ final class ProjectsScreen {
             android.widget.FrameLayout cover=new android.widget.FrameLayout(act);
             cover.addView(thumb,new android.widget.FrameLayout.LayoutParams(-1,-1));
             TextView pctView=new TextView(act);pctView.setTextColor(0xffffffff);pctView.setTextSize(15);pctView.setGravity(Gravity.CENTER);
-            pctView.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));pctView.setShadowLayer(act.dp(3),0,0,0xcc000000);
+            pctView.setTypeface(StudioUi.medium());pctView.setShadowLayer(act.dp(3),0,0,0xcc000000);
             cover.addView(pctView,new android.widget.FrameLayout.LayoutParams(-1,-1));
             item.addView(cover,new LinearLayout.LayoutParams(StudioUi.dp(act,54),StudioUi.dp(act,96)));
             Thumbs.into(thumb,"clip-"+clip,()->ProjectFolders.clipCover(act.getApplicationContext(),clip,state));
@@ -288,7 +288,7 @@ final class ProjectsScreen {
             paintCover(clip);
             LinearLayout texts=new LinearLayout(act);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(StudioUi.dp(act,12),0,0,0);
             String title=state.getString("clipTitle","");if(title.trim().isEmpty())title="Clip";
-            TextView t=new TextView(act);t.setText(title);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setMaxLines(2);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));texts.addView(t);
+            TextView t=new TextView(act);t.setText(title);t.setTextSize(15);t.setTextColor(StudioUi.TEXT);t.setMaxLines(2);t.setTypeface(StudioUi.medium());texts.addView(t);
             double a=Double.parseDouble(state.getString("start","0")),b=Double.parseDouble(state.getString("end","0"));
             String first="";try{List<Captions.Cue> cs=Captions.parse(state.getString("caption",""),b-a);if(!cs.isEmpty())first=cs.get(0).text;}catch(Exception ignored){}
             CloudMedia.State cloudState=CloudMedia.state(act,clip,state);
@@ -302,8 +302,8 @@ final class ProjectsScreen {
                 act.openClip(clip,state);};
             final ProjectFolders.Folder owner=act.currentFolder;
             TextView up=new TextView(act),down=new TextView(act);
-            Runnable paintVote=()->{int v=ClipFeedback.vote(act,clip);up.setAlpha(v>0?1f:0.35f);down.setAlpha(v<0?1f:0.35f);};
-            for(TextView vt:new TextView[]{up,down}){vt.setText(vt==up?"👍":"👎");vt.setTextSize(18);vt.setGravity(Gravity.CENTER);
+            Runnable paintVote=()->{int v=ClipFeedback.vote(act,clip);up.setText(StudioUi.icon(act,R.drawable.ic_like,22,v>0?StudioUi.ACCENT:StudioUi.MUTED));down.setText(StudioUi.icon(act,R.drawable.ic_dislike,22,v<0?StudioUi.ALERT:StudioUi.MUTED));up.setSelected(v>0);down.setSelected(v<0);};
+            for(TextView vt:new TextView[]{up,down}){StudioUi.pressable(vt);vt.setGravity(Gravity.CENTER);
                 vt.setContentDescription(vt==up?"Me gusta":"No me gusta");
                 vt.setOnClickListener(v->{int want=vt==up?1:-1;int now=ClipFeedback.vote(act,clip);ClipFeedback.rate(act,clip,state,now==want?0:want);paintVote.run();
                     if(now!=want)Snack.show(act,want>0?"Anotado: buscaré más momentos así.":"Anotado: evitaré momentos así.",null,null);});

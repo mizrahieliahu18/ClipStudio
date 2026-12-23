@@ -35,6 +35,7 @@ final class StudioUi {
     static void setAppearance(Context c, int mode) { c.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putInt("mode", mode).apply(); }
 
     static void applyTheme(android.app.Activity a) {
+        weight(a, 600); weight(a, 700);
         int mode = appearance(a);
         boolean systemDark = (a.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
@@ -102,6 +103,9 @@ final class StudioUi {
         }
         return t;
     }
+    /** Buttons and names; the plain letter of the phone only until the first screen has loaded ours. */
+    static synchronized Typeface medium() { Typeface t = weights.get(600); return t != null ? t : Typeface.DEFAULT_BOLD; }
+    static synchronized Typeface strong() { Typeface t = weights.get(700); return t != null ? t : Typeface.DEFAULT_BOLD; }
     private static Typeface black;
     /** Montserrat 900 for captions; null before the first Activity has loaded it. */
     static synchronized Typeface black(Context c) {
@@ -170,7 +174,7 @@ final class StudioUi {
         v.setScaleX(0.985f); v.setScaleY(0.985f);
         v.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(EASE_OUT).start();
     }
-    /** Cards arriving: 300 ms each, 60 ms apart, rising 8 dp. */
+    /** Cards arriving one after another, rising 8 dp. From the sixth on they come together: a long list is never waited for. */
     static void stagger(ViewGroup group) {
         if (!motion()) return;
         for (int i = 0; i < group.getChildCount(); i++) {
@@ -178,8 +182,8 @@ final class StudioUi {
             child.animate().cancel();
             child.setAlpha(0f);
             child.setTranslationY(dp(child.getContext(), 8));
-            child.animate().alpha(1f).translationY(0f).setStartDelay(60L * i)
-                    .setDuration(300).setInterpolator(EASE_OUT).start();
+            child.animate().alpha(1f).translationY(0f).setStartDelay(40L * Math.min(i, 6))
+                    .setDuration(240).setInterpolator(EASE_OUT).start();
         }
     }
     /** Something finished well: short confirm vibration + a gentle pulse. */
@@ -210,7 +214,7 @@ final class StudioUi {
         b.setPadding(dp(c, 12), dp(c, 8), dp(c, 12), dp(c, 8));
         b.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}},
                 new int[]{0xff6b6b6b, primary ? ON_ACCENT : TEXT}));
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTypeface(medium());
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
         bg.addState(new int[]{-android.R.attr.state_enabled}, shape(c, SURFACE, 0, RADIUS));
         bg.addState(new int[]{android.R.attr.state_pressed}, shape(c, primary ? ACCENT_PRESSED : SURFACE_HI, 0, RADIUS));
@@ -320,7 +324,7 @@ final class StudioUi {
         t.setText(label);
         t.setTextSize(17);
         t.setTextColor(TEXT);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTypeface(medium());
         t.setPadding(dp(c, 12), 0, dp(c, 8), 0);
         row.addView(t);
         row.setClickable(true);
@@ -457,7 +461,7 @@ final class StudioUi {
             // "Cancelar" right on the bar: stops the job and throws it away (asks first).
             cancel = new TextView(c);
             cancel.setText("Cancelar"); cancel.setTextSize(13); cancel.setTextColor(ALERT);
-            cancel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            cancel.setTypeface(medium());
             cancel.setPadding(dp(c, 12), dp(c, 6), 0, dp(c, 6));
             cancel.setVisibility(GONE);
             paintIcons();
@@ -570,8 +574,8 @@ final class StudioUi {
             tab.addView(image, ip);
             TextView text = new TextView(c);
             text.setText(label);
-            text.setTextSize(12);
-            text.setPadding(0, dp(c, 4), 0, 0);
+            text.setTextSize(12); text.setTypeface(medium());
+            text.setPadding(0, dp(c, 5), 0, 0);
             text.setGravity(Gravity.CENTER);
             text.setSingleLine(true);
             LayoutParams tp = new LayoutParams(-2, -2);
@@ -584,7 +588,25 @@ final class StudioUi {
             select(-1);
             return tab;
         }
+        private final android.graphics.Paint glow = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private float at = -1; private android.animation.ValueAnimator run;
+        /** A soft pill behind the icon of the tab you are in; it glides to the next one. */
+        @Override protected void dispatchDraw(android.graphics.Canvas k) {
+            if (at >= 0 && !tabs.isEmpty()) {
+                int i = (int) Math.floor(at), next = Math.min(tabs.size() - 1, i + 1); float x = middle(i) + (middle(next) - middle(i)) * (at - i), w = dp(getContext(), 28), h = dp(getContext(), 15);
+                View icon = tabs.get(i).getChildAt(0); float y = tabs.get(i).getTop() + icon.getTop() + icon.getHeight() / 2f;
+                glow.setColor(ACCENT); glow.setAlpha(LIGHT ? 34 : 38); k.drawRoundRect(x - w, y - h, x + w, y + h, h, h, glow);
+            }
+            super.dispatchDraw(k);
+        }
+        private float middle(int i) { View t = tabs.get(i); return t.getLeft() + t.getWidth() / 2f; }
         void select(int index) {
+            if (run != null) run.cancel();
+            if (index < 0 || at < 0 || !isLaidOut() || !motion()) { at = index; invalidate(); }
+            else if (at != index) {
+                run = android.animation.ValueAnimator.ofFloat(at, index); run.setDuration(220); run.setInterpolator(EASE_OUT);
+                run.addUpdateListener(v -> { at = (float) v.getAnimatedValue(); invalidate(); }); run.start();
+            }
             for (int i = 0; i < tabs.size(); i++) {
                 int color = i == index ? ACCENT : MUTED;
                 LinearLayout tab = tabs.get(i);
@@ -609,7 +631,7 @@ final class StudioUi {
         t.setText(title);
         t.setTextSize(16);
         t.setTextColor(TEXT);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTypeface(medium());
         texts.addView(t);
         TextView d = new TextView(c);
         d.setTextSize(13);
@@ -660,7 +682,7 @@ final class StudioUi {
         t.setTextSize(18);
         t.setAllCaps(false);
         t.setTextColor(TEXT);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        t.setTypeface(strong());
         t.setPadding(dp(c, 4), dp(c, 26), 0, dp(c, caption == null ? 10 : 2));
         parent.addView(t);
         if (caption != null) {
@@ -694,10 +716,10 @@ final class StudioUi {
             b.setTextSize(20); b.setGravity(Gravity.CENTER); b.setTextColor(TEXT);
             b.setBackground(shape(c, SURFACE_HI, 0, 24)); pressable(b);
         }
-        minus.setText("−"); plus.setText("+");
+        minus.setText(icon(c, R.drawable.ic_minus, 20, TEXT)); plus.setText(icon(c, R.drawable.ic_plus, 20, TEXT)); minus.setContentDescription("Menos"); plus.setContentDescription("Más");
         minus.setContentDescription("Una hoja menos"); plus.setContentDescription("Una hoja más");
         number.setTextSize(18); number.setGravity(Gravity.CENTER); number.setTextColor(TEXT);
-        number.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        number.setTypeface(medium());
         none.setText("Sin límite"); none.setTextSize(14); none.setGravity(Gravity.CENTER);
         none.setPadding(dp(c, 16), 0, dp(c, 16), 0); pressable(none);
         Runnable paint = () -> {
@@ -767,7 +789,7 @@ final class StudioUi {
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
         sp.gravity = Gravity.CENTER_VERTICAL;
         row.addView(toggle, sp);
-        row.setOnClickListener(v -> { haptic(v, false); toggle.toggle(); });
+        pressable(row); row.setOnClickListener(v -> { haptic(v, false); toggle.toggle(); });
         card.addView(row);
     }
 
@@ -815,7 +837,7 @@ final class StudioUi {
         row.addView(box, bp);
         row.addView(texts(c, title, detail), new LinearLayout.LayoutParams(0, -2, 1));
         row.setClickable(true);
-        row.setOnClickListener(v -> { haptic(v, false); box.toggle(); });
+        pressable(row); row.setOnClickListener(v -> { haptic(v, false); box.toggle(); });
         card.addView(row);
     }
     /** Label + explanation above a text box, inside a card. */
@@ -966,7 +988,7 @@ final class StudioUi {
         chevron.setImageTintList(ColorStateList.valueOf(MUTED));
         row.addView(chevron, new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
         row.setClickable(true);
-        row.setOnClickListener(v -> action.run());
+        pressable(row); row.setOnClickListener(v -> action.run());
         card.addView(row);
     }
 
@@ -983,7 +1005,7 @@ final class StudioUi {
         float scale = c.getResources().getConfiguration().fontScale;
         int widthDp = Math.min(640, c.getResources().getConfiguration().screenWidthDp) - 64;
         android.graphics.Paint measure = new android.graphics.Paint();
-        measure.setTextSize(14 * scale * c.getResources().getDisplayMetrics().density);
+        measure.setTypeface(medium()); measure.setTextSize(14 * scale * c.getResources().getDisplayMetrics().density);
         float widest = 0;
         for (String o : options) widest = Math.max(widest, measure.measureText(o));
         int pillPx = Math.round(widest) + dp(c, 28);
@@ -1017,7 +1039,7 @@ final class StudioUi {
             if (i == options.length - 1) for (int k = (i % perRow) + 1; k < perRow; k++) {
                 View spacer = new View(c); LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, 1, 1); sp.leftMargin = dp(c, 8); pills.addView(spacer, sp);
             }
-            pill.setOnClickListener(v -> { paintPills(all, index); picked.accept(index); });
+            pressable(pill); pill.setTypeface(medium()); pill.setOnClickListener(v -> { paintPills(all, index); picked.accept(index); });
             pressable(pill);
         }
         paintPills(all, selected);
@@ -1031,7 +1053,7 @@ final class StudioUi {
             Context c = p.getContext();
             boolean on = i == selected;
             p.setBackground(shape(c, on ? ACCENT : SURFACE_HI, 0, 22));
-            p.setTextColor(on ? ON_ACCENT : TEXT);
+            p.setTextColor(on ? ON_ACCENT : TEXT); p.setSelected(on);
         }
     }
 

@@ -89,7 +89,7 @@ public final class EditorialActivity extends Activity {
         View lang = ClassLanguage.row(this); card.addView(lang); controls.add(lang);
         StudioUi.add(layout, card);
         TextView library = new TextView(this); library.setText("Ver clases ya transcritas"); library.setTextSize(14); library.setTextColor(StudioUi.ACCENT);
-        library.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 10), 0, 0); library.setOnClickListener(v -> { if (!working) openLibrary(); });
+        library.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 10), 0, 0); library.setMinHeight(StudioUi.dp(this, 48)); library.setGravity(android.view.Gravity.CENTER_VERTICAL); StudioUi.pressable(library); library.setOnClickListener(v -> { if (!working) openLibrary(); });
         layout.addView(library);
 
         LinearLayout choices = new LinearLayout(this); choices.setOrientation(LinearLayout.VERTICAL);
@@ -142,7 +142,7 @@ public final class EditorialActivity extends Activity {
         layout=setup;
         // Generate is always last.
         generate = new TextView(this); generate.setText("Generar documento"); generate.setTextSize(17); generate.setGravity(android.view.Gravity.CENTER);
-        generate.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        generate.setTypeface(StudioUi.medium());
         generate.setTextColor(StudioUi.ON_ACCENT); generate.setBackground(StudioUi.shape(this, StudioUi.ACCENT, 0, 28));
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, StudioUi.dp(this, 56)); gp.topMargin = StudioUi.dp(this, 24);
         layout.addView(generate, gp); StudioUi.pressable(generate);
@@ -164,7 +164,7 @@ public final class EditorialActivity extends Activity {
         });
         top.addView(backDoc, new LinearLayout.LayoutParams(0, -2, 1));
         editToggle = new TextView(this); editToggle.setText("Editar"); editToggle.setTextSize(15); editToggle.setGravity(android.view.Gravity.CENTER);
-        editToggle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        editToggle.setTypeface(StudioUi.medium());
         editToggle.setTextColor(StudioUi.TEXT); editToggle.setBackground(StudioUi.shape(this, StudioUi.SURFACE_HI, 0, 20));
         editToggle.setPadding(StudioUi.dp(this, 18), 0, StudioUi.dp(this, 18), 0); StudioUi.pressable(editToggle);
         // Like Google Docs: the pages are a preview; "Editar" shows the editing bars and any paragraph opens on a tap.
@@ -234,7 +234,7 @@ public final class EditorialActivity extends Activity {
         TextView dl = new TextView(this); dl.setText("Diseño del folleto"); dl.setTextSize(15); dl.setTextColor(StudioUi.TEXT);
         dr.addView(dl, new LinearLayout.LayoutParams(0, -2, 1));
         designRowText = new TextView(this); designRowText.setTextSize(15); designRowText.setTextColor(StudioUi.ACCENT);
-        designRowText.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        designRowText.setTypeface(StudioUi.medium());
         dr.addView(designRowText);
         dr.setClickable(true); dr.setOnClickListener(v -> { reader.closeMore(); chooseDesign(); }); StudioUi.pressable(dr);
         LinearLayout.LayoutParams drp = new LinearLayout.LayoutParams(-1, -2); drp.topMargin = StudioUi.dp(this, 8);
@@ -652,7 +652,7 @@ public final class EditorialActivity extends Activity {
     private void paintGenerate() { if (generate != null) generate.setAlpha(writerChoice == null ? 0.4f : 1f); }
     private void small(String text) {
         TextView t = new TextView(this); t.setText(text); t.setTextSize(13); t.setTextColor(StudioUi.MUTED);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setTypeface(StudioUi.medium());
         t.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 18), 0, StudioUi.dp(this, 8)); layout.addView(t);
     }
     private TextView label(String text, int size) {
@@ -793,7 +793,7 @@ public final class EditorialActivity extends Activity {
     }
     private TextView cardButton(String text,boolean primary,Runnable action){
         TextView b=new TextView(this);b.setText(text);b.setTextSize(16);b.setGravity(android.view.Gravity.CENTER);
-        b.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        b.setTypeface(StudioUi.medium());
         b.setTextColor(primary?StudioUi.ON_ACCENT:StudioUi.TEXT);b.setBackground(StudioUi.shape(this,primary?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,26));
         b.setOnClickListener(v->action.run());StudioUi.pressable(b);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,StudioUi.dp(this,52),1);if(cardButtons.getChildCount()>0)lp.leftMargin=StudioUi.dp(this,10);
@@ -988,7 +988,7 @@ public final class EditorialActivity extends Activity {
         // How the last check went: what was put back, if it could not finish, and sentences the class never said.
         org.json.JSONObject rv = project.state.optJSONObject("review" + what());
         StringBuilder say = new StringBuilder();
-        if (project.state.has("cut" + what())) say.append("⚠ Gemini cortó la redacción antes del final. Conviene rehacer el ").append(what()).append(".\n");
+        if (project.state.has("cut" + what())) say.append("Atención: Gemini cortó la redacción antes del final. Conviene rehacer el ").append(what()).append(".\n");
         if (rv != null) {
             if (rv.has("verified") && !rv.optBoolean("verified"))
                 say.append("Word pendiente de revisión editorial. No se considera comprobado.\n");
@@ -1009,7 +1009,7 @@ public final class EditorialActivity extends Activity {
                             .append("\n").append(item.optString("paragraph").replaceFirst("^!! ", "")).append("\n");
                 }
             }
-            if (!rv.optBoolean("complete", true)) say.append("⚠ La revisión de enseñanzas no se completó: puede faltar algo.\n");
+            if (!rv.optBoolean("complete", true)) say.append("Atención: la revisión de enseñanzas no se completó: puede faltar algo.\n");
             int added = rv.optInt("added"), dropped = rv.optInt("dropped");
             if (added > 0) say.append("Se agregaron ").append(added).append(added == 1 ? " parte que faltaba.\n" : " partes que faltaban.\n");
             if (dropped > 0) say.append(dropped).append(dropped == 1 ? " propuesta no se agregó: no coincidía con la clase.\n" : " propuestas no se agregaron: no coincidían con la clase.\n");
@@ -1099,7 +1099,7 @@ public final class EditorialActivity extends Activity {
         LinearLayout h = new LinearLayout(this); h.setOrientation(LinearLayout.VERTICAL);
         h.setPadding(0, StudioUi.dp(this, 14), 0, 0);
         TextView t = new TextView(this); t.setText(title); t.setTextSize(16); t.setTextColor(StudioUi.TEXT);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setTypeface(StudioUi.medium());
         t.setPadding(StudioUi.dp(this, 4), 0, 0, StudioUi.dp(this, 8));
         h.addView(t);
         TextView body = new TextView(this); body.setText(text); body.setTextIsSelectable(true); body.setTextSize(16);

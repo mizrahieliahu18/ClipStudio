@@ -206,7 +206,7 @@ public final class BookletEditor extends Activity {
         TextView minus = stepper("−"), plus = stepper("+");
         pagesValue = new TextView(this);
         pagesValue.setTextSize(17); pagesValue.setTextColor(StudioUi.TEXT); pagesValue.setGravity(Gravity.CENTER);
-        pagesValue.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        pagesValue.setTypeface(StudioUi.medium());
         steps.addView(minus, new LinearLayout.LayoutParams(dp(48), dp(48)));
         steps.addView(pagesValue, new LinearLayout.LayoutParams(0, -2, 1));
         steps.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));

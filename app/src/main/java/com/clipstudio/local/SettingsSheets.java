@@ -33,7 +33,7 @@ final class SettingsSheets {
         EditText written=field(a,form,"Se escribe así","");
         TextView add=new TextView(a);add.setText("Agregar corrección");add.setTextSize(16);add.setGravity(Gravity.CENTER);
         add.setTextColor(StudioUi.ON_ACCENT);add.setBackground(StudioUi.shape(a,StudioUi.ACCENT,0,26));
-        add.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));StudioUi.pressable(add);
+        add.setTypeface(StudioUi.medium());StudioUi.pressable(add);
         LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,StudioUi.dp(a,52));ap.topMargin=StudioUi.dp(a,14);form.addView(add,ap);
         TextView count=new TextView(a);count.setTextSize(13);count.setTextColor(StudioUi.ACCENT);count.setPadding(0,StudioUi.dp(a,24),0,StudioUi.dp(a,8));form.addView(count);
         String[] query={""};
@@ -59,7 +59,7 @@ final class SettingsSheets {
                 TextView from=new TextView(a);from.setText(r[0]);from.setTextSize(13);from.setTextColor(StudioUi.MUTED);
                 from.setPaintFlags(from.getPaintFlags()|android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);texts.addView(from);
                 TextView to=new TextView(a);to.setText(r[1]);to.setTextSize(17);to.setTextColor(StudioUi.TEXT);
-                to.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));texts.addView(to);
+                to.setTypeface(StudioUi.medium());texts.addView(to);
                 row.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
                 TextView remove=new TextView(a);remove.setText(StudioUi.icon(a,R.drawable.ic_close,18,StudioUi.MUTED));remove.setTextSize(16);remove.setTextColor(StudioUi.MUTED);
                 remove.setGravity(Gravity.CENTER);remove.setContentDescription("Quitar "+r[1]);StudioUi.pressable(remove);
@@ -108,7 +108,7 @@ final class SettingsSheets {
         TextView help=new TextView(a);help.setTextSize(13);help.setTextColor(StudioUi.MUTED);help.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,10),0,0);help.setLineSpacing(0,1.2f);
         help.setText("¿No sabes cómo describirlo? Escribe unas ideas sueltas y toca «Mejorar con IA»: Gemini las convierte en instrucciones claras.");
         mine.addView(help);
-        TextView improve=new TextView(a);improve.setText("✦  Mejorar con IA");improve.setTextSize(15);improve.setGravity(Gravity.CENTER);
+        TextView improve=new TextView(a);improve.setText(StudioUi.withIcon(a,"Mejorar con IA  ",R.drawable.ic_improve,20,StudioUi.ACCENT));improve.setTextSize(15);improve.setGravity(Gravity.CENTER);
         improve.setTextColor(StudioUi.ACCENT);improve.setBackground(StudioUi.shape(a,0x00000000,StudioUi.ACCENT,24));
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,StudioUi.dp(a,48));ip.topMargin=StudioUi.dp(a,12);mine.addView(improve,ip);StudioUi.pressable(improve);
         improve.setOnClickListener(v->{

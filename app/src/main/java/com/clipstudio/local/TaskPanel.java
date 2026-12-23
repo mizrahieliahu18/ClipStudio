@@ -42,11 +42,11 @@ final class TaskPanel {
             detail.setTextSize(13);detail.setTextColor(StudioUi.MUTED);detail.setMaxLines(2);card.addView(detail);
             LinearLayout buttons=new LinearLayout(a);buttons.setGravity(Gravity.END);buttons.setPadding(0,StudioUi.dp(a,6),0,0);
             TextView pause=new TextView(a);pause.setText(running?"Pausar":"Reanudar");pause.setTextSize(14);pause.setTextColor(StudioUi.TEXT);pause.setPadding(StudioUi.dp(a,12),StudioUi.dp(a,10),StudioUi.dp(a,12),StudioUi.dp(a,10));
-            pause.setOnClickListener(v->{if(ProcessingService.running)host.pause();
+            StudioUi.pressable(pause);pause.setMinHeight(StudioUi.dp(a,44));pause.setOnClickListener(v->{if(ProcessingService.running)host.pause();
                 else try{host.start();}catch(Exception e){host.note(e.getMessage());}
                 if(sheet[0]!=null)sheet[0].dismiss();});
             TextView cancel=new TextView(a);cancel.setText("Cancelar");cancel.setTextSize(14);cancel.setTextColor(StudioUi.ALERT);cancel.setPadding(StudioUi.dp(a,12),StudioUi.dp(a,10),StudioUi.dp(a,4),StudioUi.dp(a,10));
-            cancel.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();host.cancel();});
+            StudioUi.pressable(cancel);cancel.setMinHeight(StudioUi.dp(a,44));cancel.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();host.cancel();});
             if(!ProcessingService.stopping)buttons.addView(pause);buttons.addView(cancel);
             card.addView(buttons);
             box.addView(card);
@@ -65,17 +65,17 @@ final class TaskPanel {
                 t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(t);
                 LinearLayout buttons=new LinearLayout(a);buttons.setPadding(0,StudioUi.dp(a,8),0,0);
                 final int at=i;
-                String[] names={"↑  Antes","↓  Después","✕  Quitar"};
+                String[] names={"Antes ","Después ","Quitar "};int[] signs={R.drawable.ic_up,R.drawable.ic_down,R.drawable.ic_close};
                 for(int b=0;b<3;b++){
                     boolean off=(b==0&&i==0)||(b==1&&i==q.length()-1);
-                    TextView bt=new TextView(a);bt.setText(names[b]);bt.setTextSize(13);bt.setGravity(Gravity.CENTER);
+                    TextView bt=new TextView(a);bt.setText(StudioUi.withIcon(a,names[b],signs[b],16,b==2?StudioUi.ALERT:StudioUi.TEXT));bt.setTextSize(13);StudioUi.pressable(bt);bt.setGravity(Gravity.CENTER);
                     int color=b==2?StudioUi.ALERT:StudioUi.TEXT;
                     bt.setTextColor(off?StudioUi.TRACK:color);
                     bt.setBackground(StudioUi.shape(a,0,b==2?StudioUi.ALERT:StudioUi.TRACK,18));
                     bt.setEnabled(!off);
                     // First can't go before, last can't go after: those simply aren't shown (grey looked broken).
                     if(off)continue;
-                    LinearLayout.LayoutParams bp2=new LinearLayout.LayoutParams(0,StudioUi.dp(a,36),1);if(buttons.getChildCount()>0)bp2.leftMargin=StudioUi.dp(a,6);
+                    LinearLayout.LayoutParams bp2=new LinearLayout.LayoutParams(0,StudioUi.dp(a,44),1);if(buttons.getChildCount()>0)bp2.leftMargin=StudioUi.dp(a,6);
                     final int which=b;
                     final String label=t.getText().toString();
                     bt.setOnClickListener(v->{StudioUi.haptic(v,false);

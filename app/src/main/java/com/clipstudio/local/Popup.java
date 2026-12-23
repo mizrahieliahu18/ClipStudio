@@ -32,7 +32,7 @@ final class Popup {
         if (ok) StudioUi.mark(icon, true);
         else {
             TextView bang = new TextView(a);
-            bang.setText("!"); bang.setTextSize(22); bang.setGravity(Gravity.CENTER); bang.setTextColor(0xffffffff);
+            bang.setText(StudioUi.icon(a, R.drawable.ic_alert, 24, 0xffffffff)); bang.setGravity(Gravity.CENTER); bang.setTextColor(0xffffffff);
             bang.setTypeface(Typeface.DEFAULT_BOLD);
             bang.setBackground(StudioUi.shape(a, StudioUi.ALERT, 0, 24));
             icon = bang;
