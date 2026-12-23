@@ -46,7 +46,7 @@ public class ReaderScreens {
         t.performClick(); idle();
     }
 
-    private static BookTranslation book(android.content.Context c) throws Exception {
+    static BookTranslation book(android.content.Context c) throws Exception {
         BookTranslation b = BookTranslation.create(c, "פרשת שבוע ספר במדבר", "שלום עולם זה הוא ספר\n\nעוד פסקה");
         org.json.JSONArray done = b.state.getJSONArray("done");
         done.put("# La Torá fue entregada en el desierto\n\n⟦c⟧ \"Habló Hashem a Moshé en el desierto de Sinai\" [1, 1]\n\n## Tres preparaciones para merecer la Torá\n\n" + PROSE + "\n\nCorto y claro.\n\n" + PROSE);

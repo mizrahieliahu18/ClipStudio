@@ -179,7 +179,7 @@ final class ReaderKit {
 
     /** Everything inside in the app's own letter (the old rows came with the phone's). */
     static void letter(View v) {
-        if (v instanceof TextView) { TextView t = (TextView) v; t.setTypeface(StudioUi.weight(v.getContext(), t.getTypeface() != null && t.getTypeface().getWeight() >= 700 ? 700 : t.getTextSize() >= StudioUi.dp(v.getContext(), 15) ? 600 : 500)); }
+        if (v instanceof TextView) { TextView t = (TextView) v; t.setTypeface(StudioUi.weight(v.getContext(), t.getTypeface() != null && t.getTypeface().getWeight() >= 700 ? 700 : t instanceof android.widget.Button || t.getTextSize() >= StudioUi.dp(v.getContext(), 15) ? 600 : 500)); }
         else if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) letter(((ViewGroup) v).getChildAt(i));
     }
 

@@ -234,7 +234,7 @@ final class Sheet extends Dialog {
                 super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
             }
         };
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER); scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(body);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
 

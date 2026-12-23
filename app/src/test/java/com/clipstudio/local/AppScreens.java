@@ -16,10 +16,20 @@ import org.robolectric.annotation.GraphicsMode;
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-night-xxhdpi")
 public class AppScreens {
     private static void tour(String name) throws Exception {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
+        c.getSharedPreferences("home", 0).edit().putBoolean("onboarded", true).commit();
+        MainActivity seed = Robolectric.buildActivity(MainActivity.class).get(); ReaderScreens.book(seed);
+        String url = "https://youtu.be/dQw4w9WgXcQ"; ProjectFolders.Folder f = ProjectFolders.ensure(c, url, "Parashat Bamidbar: el valor de cada persona");
+        ProjectFolders.ensure(c, "https://youtu.be/aaaaaaaaaaa", "Shabat Shalom");
+        for (int i = 1; i < 4; i++) {
+            android.os.Bundle s = new android.os.Bundle(); s.putString("source", "file:///no.mp4"); s.putString("youtube", url); s.putString("start", "10"); s.putString("end", "52");
+            s.putString("caption", "0 | 3 | Cada persona cuenta\n3 | 6 | y por eso Hashem nos cuenta"); s.putString("clipTitle", "Por qué Hashem nos cuenta uno por uno " + i); new DraftStore(c).save("clip" + i, s);
+        }
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get(); View root = a.getWindow().getDecorView();
         a.showPage(a.homePage); ReaderScreens.shot(root, name + "-1-inicio");
         a.showPage(a.createPage); ReaderScreens.shot(root, name + "-2-nuevo");
         a.clearCreateForm(); a.showFolders(); ReaderScreens.shot(root, name + "-3-proyectos");
+        a.showFolder(f); ReaderScreens.shot(root, name + "-3b-proyecto"); assertEquals("los clips a la vista", View.VISIBLE, a.folderClipList.getVisibility());
         a.showPage(a.editPage);
         for (int k = 0; k < 3; k++) { a.editTab(k); ReaderScreens.shot(root, name + "-4-editor-" + (k + 1)); assertTrue(a.editTabs[k].isSelected()); }
         for (int k = 1; k < a.styleTopics.length; k++) { a.styleTopics[k].performClick(); ReaderScreens.shot(root, name + "-4-estilo-" + (k + 1)); assertTrue(a.styleTopics[k].isSelected()); }

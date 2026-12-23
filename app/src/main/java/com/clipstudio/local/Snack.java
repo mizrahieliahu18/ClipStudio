@@ -22,7 +22,7 @@ final class Snack {
             if (current != null && current.getParent() instanceof ViewGroup) ((ViewGroup) current.getParent()).removeView(current);
             LinearLayout bar = new LinearLayout(a);
             bar.setGravity(Gravity.CENTER_VERTICAL);
-            bar.setBackground(StudioUi.shape(a, StudioUi.GLASS, StudioUi.LIGHT ? 0x14000000 : 0x33ffffff, 16));
+            bar.setBackground(StudioUi.shape(a, StudioUi.LIGHT ? 0xffffffff : 0xff262626, StudioUi.LIGHT ? 0x1f000000 : 0x33ffffff, 16));
             bar.setElevation(StudioUi.dp(a, 8));
             int p = StudioUi.dp(a, 14);
             bar.setPadding(p, StudioUi.dp(a, 8), StudioUi.dp(a, 6), StudioUi.dp(a, 8));
