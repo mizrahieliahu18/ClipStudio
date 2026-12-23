@@ -473,8 +473,7 @@ final class BookTranslation {
         for (int g = 0; g < groups.size(); g++) {
             java.util.List<AuthorVoice.Spot> group = groups.get(g);
             StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
-            status.set("Puliendo la redacción " + where);
-            String answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), linkingFor(c), dictionary == null ? "" : dictionary,
+            String answer = waiting(status, "Puliendo la redacción " + where, key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), linkingFor(c), dictionary == null ? "" : dictionary,
                     recentCorrections(c), g == 0 && previous != null ? previous : "", AuthorVoice.model(pool, text.toString(), 3), keepLength, AuthorVoice.originalOf(group, source)), mine);
             int n = AuthorVoice.place(pages, group, answer, known);
             changed += n; total += group.size();
@@ -485,13 +484,29 @@ final class BookTranslation {
         if (again.size() >= 3) try {
             java.util.List<AuthorVoice.Spot> group = AuthorVoice.batches(again, HAND).get(0);
             StringBuilder text = new StringBuilder(); for (AuthorVoice.Spot s : group) text.append(s.text).append("\n");
-            String answer = GeminiWriter.lastHand(key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), "", dictionary == null ? "" : dictionary, "", "", "", keepLength, AuthorVoice.originalOf(group, source))
+            String answer = waiting(status, "Repasando lo que quedó seco " + where, key, AuthorVoice.prompt(group, authorEdits(c, text.toString()), "", dictionary == null ? "" : dictionary, "", "", "", keepLength, AuthorVoice.originalOf(group, source))
                     .replace("Estos párrafos van seguidos", "Estos párrafos van sueltos"), mine);
             changed = Math.min(total, changed + AuthorVoice.place(pages, group, answer, known));
         } catch (java.io.InterruptedIOException e) { throw e; }
         catch (Exception e) { Diag.note("Segundo intento del pulido " + where + ": " + e.getMessage()); }
         if (total > 0) Diag.note("Pulido " + where + ": " + changed + " de " + total + " párrafos.");
         return changed;
+    }
+    /** Asks for the last hand and says meanwhile how long Gemini has been at it: it thinks for minutes, and a line that never moved looked stuck. */
+    private static String waiting(YouTubeEngine.Status status, String what, String key, String prompt, String mine) throws Exception {
+        status.set(what);
+        long start = android.os.SystemClock.elapsedRealtime(); java.util.concurrent.atomic.AtomicBoolean over = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread clock = new Thread(() -> {
+            try {
+                while (true) {
+                    Thread.sleep(15000); long s = (android.os.SystemClock.elapsedRealtime() - start) / 1000;
+                    synchronized (over) { if (over.get()) return; status.set(what + " · Gemini está pensando, lleva " + (s < 60 ? s + " s" : s / 60 + " min")); }
+                }
+            } catch (Exception ignored) { }
+        }, "pulido-reloj");
+        clock.setDaemon(true); clock.start();
+        try { return GeminiWriter.lastHand(key, prompt, mine); }
+        finally { synchronized (over) { over.set(true); } clock.interrupt(); Diag.note(what + ": Gemini tardó " + (android.os.SystemClock.elapsedRealtime() - start) / 1000 + " s."); }
     }
     /** Passages of his published books: the ones in the app, and the ones of the Word he gave it (kept only on this phone). */
     static File voiceFile(Context c) { return new File(c.getFilesDir(), "mi_voz.txt"); }
