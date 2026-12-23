@@ -527,7 +527,7 @@ final class GeminiWriter {
     // ---------- listening: Gemini transcribes the audio itself ----------
 
     /** One phrase with its start time in seconds. */
-    static final class Line { final double start; final String text; Line(double s, String t) { start = s; text = t; } }
+    static final class Line extends Seam.Said { Line(double s, String t) { super(s, t); } }
 
     /**
      * Uploads the class audio (Files API), asks for a faithful transcription in 5-minute parts with
@@ -609,8 +609,7 @@ final class GeminiWriter {
                     status.set("Gemini está escuchando la clase · " + finished + " de " + parts + " partes (" + (10 + 90 * finished / parts) + "%)");
                 }
             } finally { pool.shutdownNow(); }
-            for (int part = 0; part < parts; part++) if (got[part] != null) lines.addAll(got[part]);
-            lines = join(lines);
+            for (int part = 0; part < parts; part++) if (got[part] != null) lines = Seam.join(lines, got[part], partStart(part), OVERLAP, Line::new);
             if (lines.size() < 3) throw new java.io.IOException("Gemini no devolvió la transcripción.");
             return lines;
         } finally {
@@ -620,7 +619,12 @@ final class GeminiWriter {
     }
 
     /** Gets each part as soon as Gemini finishes it, so it is saved right away. */
-    interface PartSink { void done(int part, java.util.List<Line> lines) throws Exception; }
+    interface PartSink {
+        /** The part's lines, with those of the seconds shared with the parts beside it (Seam sews them). */
+        void done(int part, java.util.List<Line> lines) throws Exception;
+        /** There is a voice here and nobody could write what it says. */
+        default void unheard(double from, double to) { }
+    }
 
     /**
      * Cut into five-minute files, three at a time. Each part is handed to {@code sink} the moment it is ready (and
@@ -644,14 +648,17 @@ final class GeminiWriter {
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
         java.util.concurrent.ExecutorCompletionService<Integer> done = new java.util.concurrent.ExecutorCompletionService<>(pool);
         final String[] lastError = {""};
-        status.set("Gemini está escuchando la clase · " + (parts - todo.size()) + " de " + parts + " partes (" + (100 * (parts - todo.size()) / parts) + "%)");
+        String shown = "Gemini está escuchando la clase · " + (parts - todo.size()) + " de " + parts + " partes (" + (100 * (parts - todo.size()) / parts) + "%)";
+        status.set(shown);
+        boolean waiting = false;
+        int kept = 0;
         try {
             for (int p0 : todo) {
                 final int p = p0;
                 done.submit(() -> {
                     double a = p * PART, b = Math.min(duration, a + PART);
-                    // Each part is heard with a few seconds of the parts beside it, so a sentence cut by the border is
-                    // heard whole; then only the lines that start inside the part itself are kept (no repeats).
+                    // Each part is heard with some seconds of the parts beside it, and all of it is kept: the two texts
+                    // are sewn later at words both wrote, so no sentence is lost at the border.
                     double ca = Math.max(0, a - OVERLAP), cb = Math.min(duration, b + OVERLAP);
                     File f = new File(dir, "part" + p);
                     try {
@@ -659,7 +666,7 @@ final class GeminiWriter {
                         if (t == null) throw new java.io.IOException("No se pudo cortar el audio.");
                         byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
                         java.util.List<Line> heard = listenInline(key, t, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), ca, cb, terms, language);
-                        java.util.List<Line> got = heard == null ? null : inside(heard, a, b, b >= duration);
+                        java.util.List<Line> got = heard == null || heard.isEmpty() ? null : fill(c, key, audio, f, dir, heard, ca, cb, terms, language, sink);
                         if (got == null || got.isEmpty()) { missing.add(p); lastError[0] = "se repitió"; }
                         else sink.done(p, got);
                     } catch (java.io.InterruptedIOException e) { throw e;
@@ -671,15 +678,17 @@ final class GeminiWriter {
             for (int finished = 0; finished < todo.size(); ) {
                 if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Transcripción pausada.");
                 java.util.concurrent.Future<Integer> f = done.poll(2, java.util.concurrent.TimeUnit.SECONDS);
+                if (waiting != WAITING.get() > 0) { waiting = !waiting; status.set(shown + (waiting ? " · está saturado, espero y le vuelvo a pedir" : "")); }
                 if (f == null) continue;
-                try { f.get(); } catch (java.util.concurrent.ExecutionException e) {
+                try { if (!missing.contains(f.get())) kept++; } catch (java.util.concurrent.ExecutionException e) {
                     Throwable cause = e.getCause();
                     throw cause instanceof Exception ? (Exception) cause : new java.io.IOException(String.valueOf(cause));
                 }
                 finished++;
-                int have = parts - todo.size() + finished;
-                status.set("Gemini está escuchando la clase · " + have + " de " + parts + " partes (" + (100 * have / parts) + "%)"
-                        + (missing.isEmpty() ? "" : " · " + missing.size() + " para el teléfono"));
+                int have = parts - todo.size() + kept;
+                shown = "Gemini está escuchando la clase · " + have + " de " + parts + " partes (" + (100 * have / parts) + "%)"
+                        + (missing.isEmpty() ? "" : " · " + missing.size() + " sin oír");
+                status.set(shown);
             }
         } finally { pool.shutdownNow(); }
         if (!missing.isEmpty()) LAST_PART_ERROR = lastError[0];
@@ -692,7 +701,7 @@ final class GeminiWriter {
     static double partEnd(int p, double duration) { return Math.min(duration, p * PART + PART); }
 
     /**
-     * Lines put together in order. Nothing is dropped for being said again (the Rab may repeat himself on purpose);
+     * Lines put together in order (parts heard up to 1.9.70, kept without the seconds they shared). Nothing is dropped for being said again (the Rab may repeat himself on purpose);
      * only the very same line twice in a row at the same second, which is a stutter of the AI, not of the class.
      */
     static java.util.List<Line> join(java.util.List<Line> in) {
@@ -714,7 +723,7 @@ final class GeminiWriter {
         }
         return out;
     }
-    private static boolean nearBorder(double t) { double r = t % PART; return r < OVERLAP + 3 || r > PART - OVERLAP - 3; }
+    private static boolean nearBorder(double t) { double r = t % PART; return r < 13 || r > PART - 13; }
     /** Mostly the same words (the two parts may write a word differently). */
     static boolean same(String x, String y) {
         java.util.Set<String> a = new java.util.HashSet<>(), b = new java.util.HashSet<>();
@@ -725,9 +734,52 @@ final class GeminiWriter {
         return both.size() >= .7 * Math.min(a.size(), b.size());
     }
 
+    /**
+     * Gemini sometimes skips a stretch, or stops before the end of the part. Where the text can't fill the time and there
+     * is a voice, those seconds are heard again alone and put in their place.
+     */
+    private static java.util.List<Line> fill(Context c, String key, android.net.Uri audio, File part, File dir, java.util.List<Line> lines, double a, double b,
+                                             String terms, String language, PartSink sink) throws Exception {
+        int asked = 0;
+        for (double[] h : Seam.holes(lines, a, b)) {
+            try {
+                android.net.Uri own = android.net.Uri.fromFile(part);
+                double near = Math.max(a, h[0] - 15);
+                float[] s = AudioDecoder.read(c, own, near - a, Math.min(b, h[1]) - a, x -> { });
+                int cut = Math.min(s.length, (int) ((h[0] - near) * 16000));
+                float[] before = java.util.Arrays.copyOf(s, cut), hole = java.util.Arrays.copyOfRange(s, cut, s.length);
+                if (!Seam.voice(hole, before.length < 16000 * 3 ? s : before, 16000)) continue; // a pause, or music
+            } catch (java.io.InterruptedIOException e) { throw e; } catch (Exception e) { /* the sound could not be measured: it is asked anyway */ }
+            double x = Math.max(a, h[0] - OVERLAP), y = Math.min(b, h[1] + OVERLAP);
+            java.util.List<Line> more = null;
+            File f = new File(dir, part.getName() + "-" + (int) h[0]);
+            if (asked++ < 3) try {
+                String t = AudioCut.cut(c, audio, x, y, f);
+                if (t != null) more = listenInline(key, t, android.util.Base64.encodeToString(java.nio.file.Files.readAllBytes(f.toPath()), android.util.Base64.NO_WRAP), x, y, terms, language);
+            } catch (java.io.InterruptedIOException e) { throw e;
+            } catch (java.io.IOException e) { Diag.note("Hueco sin volver a oír en " + clock(h[0]) + ": " + e.getMessage());
+            } finally { f.delete(); }
+            if (more != null && !more.isEmpty()) {
+                int had = Seam.count(lines);
+                lines = Seam.patch(lines, more, h[0], h[1], OVERLAP, Line::new);
+                Diag.note("Hueco " + clock(h[0]) + " a " + clock(h[1]) + ": se volvió a oír y se agregaron " + (Seam.count(lines) - had) + " palabras");
+            }
+            boolean open = false;
+            for (double[] g : Seam.holes(lines, a, b)) if (Math.min(g[1], h[1]) - Math.max(g[0], h[0]) > 15) open = true;
+            if (open) { sink.unheard(h[0], h[1]); Diag.note("Hueco con voz sin escribir: " + clock(h[0]) + " a " + clock(h[1])); }
+        }
+        return lines;
+    }
+
+    /** Parts waiting for a full Gemini right now (the status line says so instead of looking stuck). */
+    private static final java.util.concurrent.atomic.AtomicInteger WAITING = new java.util.concurrent.atomic.AtomicInteger();
+    /** A refusal that goes away in a moment: Gemini full, or too many requests in one minute. */
+    static boolean passing(String m) { return m != null && !m.startsWith(DAILY) && (m.contains("ocupado") || m.contains("por minuto")); }
+
     /** One stretch sent as its own audio; times come back from its start and are moved to the class's clock. */
     private static java.util.List<Line> listenInline(String key, String mime, String base64, double a, double b, String terms, String language) throws Exception {
-        for (int attempt = 0; attempt < 4; attempt++) {
+        int tries = 0;
+        for (int attempt = 0; attempt < 2; attempt++) {
             String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, todo este audio. "
                     + "Es un trozo de una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
                     + "No completes lo que no se oye, ni inventes palabras o historias durante silencios. Si una palabra no se entiende, escribe [inaudible]. "
@@ -741,8 +793,13 @@ final class GeminiWriter {
             String text;
             try { text = EditorialProtocol.checked(generateBody(key, body), FINISH.get()); }
             catch (java.io.IOException e) {
-                // The free allowance per minute ran out with three at once: wait a little and ask again.
-                if (String.valueOf(e.getMessage()).contains("uso gratuito") && attempt < 3) { Thread.sleep(20000L * (attempt + 1)); continue; }
+                // Gemini full, or the free allowance per minute ran out with three at once: wait a little and ask
+                // again (20, 40 and 60 seconds). The day's allowance used up is not waited for here.
+                if (passing(e.getMessage()) && tries < 3) {
+                    WAITING.incrementAndGet();
+                    try { Thread.sleep(20000L * ++tries); } finally { WAITING.decrementAndGet(); }
+                    attempt--; continue;
+                }
                 throw e;
             }
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
@@ -762,7 +819,7 @@ final class GeminiWriter {
 
     /** One five-minute part, asked again once if it comes back in a loop. */
     private static java.util.List<Line> listenPart(String key, String mime, String fileUri, int part, double duration, String terms, String language) throws Exception {
-        double a = part * PART, b = Math.min(duration, a + PART);
+        double a = Math.max(0, part * PART - OVERLAP), b = Math.min(duration, part * PART + PART + OVERLAP);
         java.util.List<Line> got = new java.util.ArrayList<>();
         for (int attempt = 0; attempt < 2; attempt++) {
             String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, SOLO la parte del audio desde " + clock(a) + " hasta " + clock(b) + ". "
@@ -793,13 +850,7 @@ final class GeminiWriter {
     /** Five minutes of audio per request. */
     private static final double PART = 300.0;
     /** Seconds of the neighbouring parts heard with each part. */
-    static final double OVERLAP = 10.0;
-    /** The lines that start inside [a, b) (the last part keeps its end too). */
-    static java.util.List<Line> inside(java.util.List<Line> lines, double a, double b, boolean last) {
-        java.util.List<Line> out = new java.util.ArrayList<>();
-        for (Line l : lines) if (l.start >= a - .5 && (l.start < b || last)) out.add(l);
-        return out;
-    }
+    static final double OVERLAP = 15.0;
     private static String norm(String t) { return t.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim(); }
     /** A part that repeats its own lines, or stops long before its end, came back in a loop. */
     private static boolean looping(java.util.List<Line> got, double a, double b) {
@@ -811,7 +862,7 @@ final class GeminiWriter {
         return repeated > got.size() / 5 || (b - a > 120 && reached < a + (b - a) * .5);
     }
 
-    private static String clock(double s) { int t = (int) s; return String.format(java.util.Locale.US, "%02d:%02d", t / 60, t % 60); }
+    static String clock(double s) { int t = (int) s; return String.format(java.util.Locale.US, "%02d:%02d", t / 60, t % 60); }
 
     private static String read(HttpURLConnection h) throws Exception {
         int code = h.getResponseCode();

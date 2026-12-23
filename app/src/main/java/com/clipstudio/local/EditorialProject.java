@@ -240,6 +240,75 @@ final class EditorialProject {
         save();
     }
 
+    /** The parts as one text: where two of them heard the same seconds, sewn at words both wrote (nothing lost, nothing twice). */
+    static java.util.List<GeminiWriter.Line> sewn(JSONObject parts, int count) throws JSONException {
+        java.util.List<GeminiWriter.Line> lines = new java.util.ArrayList<>();
+        for (int p = 0; p < count; p++) {
+            JSONArray arr = parts.optJSONArray(String.valueOf(p));
+            if (arr == null) continue;
+            java.util.List<GeminiWriter.Line> part = new java.util.ArrayList<>();
+            for (int k = 0; k < arr.length(); k++) { JSONArray l = arr.getJSONArray(k); part.add(new GeminiWriter.Line(l.getDouble(0), l.getString(1))); }
+            // A part heard up to 1.9.70 has no shared seconds: sewn if its neighbour has them, or put after it.
+            if (parts.optBoolean("wide" + p) || parts.optBoolean("wide" + (p - 1))) lines = Seam.join(lines, part, GeminiWriter.partStart(p), GeminiWriter.OVERLAP, GeminiWriter.Line::new);
+            else lines.addAll(part);
+        }
+        return GeminiWriter.join(lines);
+    }
+    /** Where Gemini heard a voice and wrote nothing, also the second time, the phone listens (if its ear is already downloaded). */
+    private java.util.List<GeminiWriter.Line> otherEar(Uri uri, java.util.List<GeminiWriter.Line> lines, double duration, YouTubeEngine.Status status) throws Exception {
+        JSONArray holes = state.optJSONArray("unheard"), left = new JSONArray();
+        if (holes == null || holes.length() == 0) return lines;
+        WhisperEngine.Model model = WhisperEngine.Model.TURBO.forLanguage(language());
+        boolean here = new File(context.getFilesDir(), model.fileName).isFile();
+        double budget = 300; // a minute of class takes the phone about four
+        for (int i = 0; i < holes.length(); i++) {
+            double from = holes.getJSONArray(i).getDouble(0), to = holes.getJSONArray(i).getDouble(1), x = Math.max(0, from - 5), y = Math.min(duration, to + 5);
+            int had = Seam.count(lines);
+            if (here && (budget -= y - x) >= 0) try {
+                status.set("Escuchando en el teléfono lo que Gemini no escribió · " + GeminiWriter.clock(from) + " (99%)");
+                java.util.List<GeminiWriter.Line> more = new java.util.ArrayList<>();
+                for (double next = x; next + .02 < y; ) {
+                    double x0 = next, x1 = pause(uri, x0, y); next = x1;
+                    for (Captions.Cue cue : Captions.parse(WhisperEngine.transcribe(context, uri, x0, x1, model, language(), s -> { }), x1 - x0)) more.add(new GeminiWriter.Line(x0 + cue.start, cue.text));
+                }
+                if (Seam.believable(more, y - x)) lines = Seam.patch(lines, more, from, to, 5, GeminiWriter.Line::new);
+            } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; } catch (Exception e) { Diag.log("El teléfono no pudo oír un hueco", e); }
+            boolean open = false;
+            for (double[] g : Seam.holes(lines, 0, duration)) if (Math.min(g[1], to) - Math.max(g[0], from) > 15) open = true;
+            Diag.note("Hueco " + GeminiWriter.clock(from) + ": el teléfono agregó " + (Seam.count(lines) - had) + " palabras" + (open ? "; sigue abierto" : ""));
+            if (open) left.put(holes.getJSONArray(i));
+        }
+        state.put("unheard", left);
+        return lines;
+    }
+    /** Seconds with a voice that nobody could write: kept to be told with the Word. */
+    private void unheard(double from, double to) throws JSONException {
+        JSONArray h = state.optJSONArray("unheard"); if (h == null) state.put("unheard", h = new JSONArray());
+        for (int i = 0; i < h.length(); i++) if (h.getJSONArray(i).optDouble(0) < to && h.getJSONArray(i).optDouble(1) > from) return;
+        h.put(new JSONArray().put(from).put(to));
+    }
+    /** Where the phone's ear ends this piece: up to 90 seconds on, at the quietest moment of the last fifteen (no word is cut). */
+    private double pause(Uri uri, double from, double end) throws Exception {
+        if (from + 90 >= end) return end;
+        try { return from + 75 + Math.max(1, Seam.quiet(AudioDecoder.read(context, uri, from + 75, from + 90, x -> { }), 16000)); }
+        catch (InterruptedIOException e) { throw e; } catch (Exception e) { return from + 90; }
+    }
+    /** Whisper's own number for the piece it is hearing. */
+    private static final java.util.regex.Pattern BLOCK = java.util.regex.Pattern.compile("Whisper: transcribiendo bloque \\((\\d+)%\\)");
+    /** The lines the phone already heard between a and b, or null when it did not get that far. */
+    static JSONArray heardBefore(JSONArray blocks, double a, double b) throws JSONException {
+        if (blocks == null || blocks.length() == 0 || blocks.getJSONObject(blocks.length() - 1).optDouble("end") < b - .5) return null;
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < blocks.length(); i++) {
+            JSONArray timed = blocks.getJSONObject(i).optJSONArray("timed");
+            for (int k = 0; timed != null && k < timed.length(); k++) {
+                JSONObject cue = timed.getJSONObject(k);
+                if (cue.optDouble("a") >= a && cue.optDouble("a") < b) out.put(new JSONArray().put(cue.optDouble("a")).put(cue.optString("text")));
+            }
+        }
+        return out;
+    }
+
     private void listen(YouTubeEngine.Status status) throws Exception {
         if (state.optString("method").equals("captions")) {
             List<YouTubeEngine.Suggestion> cues = YouTubeEngine.editorialCaptions(context, key, status);
@@ -280,6 +349,9 @@ final class EditorialProject {
             meta.setDataSource(context, uri);
             measured = Long.parseLong(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0;
         }
+        // An MP3 of variable quality: Android guesses how long it is; its frames say it.
+        double counted = AudioCut.mp3Seconds(context, uri);
+        if (counted > 1) measured = counted;
         final double duration = state.optDouble("maxSeconds", 0) > 0 ? Math.min(measured, state.optDouble("maxSeconds")) : measured; // limit: checks only
         if (!Double.isFinite(duration) || duration <= 0) throw new IOException("Duración desconocida.");
         JSONArray blocks = state.getJSONArray("blocks");
@@ -294,6 +366,13 @@ final class EditorialProject {
         // Gemini hears the class in five-minute parts; each part is saved the moment it is ready, so a pause, a crash
         // or a quota stop never makes it hear the same minutes again. Parts Gemini could not hear are heard by the
         // phone (Whisper), only those.
+        android.content.SharedPreferences ear = context.getSharedPreferences("ear", android.content.Context.MODE_PRIVATE);
+        // Up to 1.9.70 a busy Gemini sent a podcast to the phone without asking. Gemini hears the class from the start
+        // (minutes, and better with Hebrew names); what the phone heard is kept in case he chooses the phone later.
+        if (geminiOk && blocks.length() > 0 && !state.optString("geminiFailed").isEmpty() && !"phone".equals(state.optString("ear"))
+                && !ear.getBoolean("phoneOnce", false)) {
+            state.put("phoneHeard", blocks); blocks = new JSONArray(); state.put("blocks", blocks); state.remove("geminiFailed"); save();
+        }
         org.json.JSONObject saved = state.optJSONObject("parts");
         if (blocks.length() == 0 && (geminiOk || saved != null)) {
             if (saved == null) { saved = new org.json.JSONObject(); state.put("parts", saved); }
@@ -304,10 +383,15 @@ final class EditorialProject {
             boolean cuttable = !have.isEmpty();
             if (geminiOk) {
                 try {
-                    missing = GeminiWriter.listenParts(context, geminiKey, uri, duration, glossary(), language(), status, have, (p, lines) -> {
-                        org.json.JSONArray arr = new org.json.JSONArray();
-                        for (GeminiWriter.Line l : lines) arr.put(new org.json.JSONArray().put(l.start).put(l.text));
-                        synchronized (EditorialProject.this) { parts.put(String.valueOf(p), arr); parts.put("by" + p, "gemini"); save(); }
+                    missing = GeminiWriter.listenParts(context, geminiKey, uri, duration, glossary(), language(), status, have, new GeminiWriter.PartSink() {
+                        @Override public void done(int p, java.util.List<GeminiWriter.Line> lines) throws Exception {
+                            org.json.JSONArray arr = new org.json.JSONArray();
+                            for (GeminiWriter.Line l : lines) arr.put(new org.json.JSONArray().put(l.start).put(l.text));
+                            synchronized (EditorialProject.this) { parts.put(String.valueOf(p), arr); parts.put("by" + p, "gemini"); parts.put("wide" + p, true); save(); }
+                        }
+                        @Override public void unheard(double from, double to) {
+                            synchronized (EditorialProject.this) { try { EditorialProject.this.unheard(from, to); } catch (JSONException ignored) { } }
+                        }
                     });
                     cuttable |= missing != null;
                 } catch (java.io.InterruptedIOException e) { throw e;
@@ -322,7 +406,6 @@ final class EditorialProject {
                 // The phone hears only what is still missing.
                 if (!missing.isEmpty() && !GeminiWriter.LAST_PART_ERROR.isEmpty()) state.put("geminiFailed", GeminiWriter.LAST_PART_ERROR);
                 // Gemini stopped halfway: the parts it heard are saved; the user chooses Whisper or waiting for Gemini.
-                android.content.SharedPreferences ear = context.getSharedPreferences("ear", android.content.Context.MODE_PRIVATE);
                 if (!missing.isEmpty() && geminiOk && !ear.getBoolean("phoneOnce", false)) {
                     save();
                     throw new IOException(GEMINI_STOPPED + " Ya quedaron guardadas " + (count - missing.size()) + " de " + count + " partes.");
@@ -334,31 +417,32 @@ final class EditorialProject {
                 int n = 0;
                 for (int p : missing) {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
-                    double a = GeminiWriter.partStart(p), b = GeminiWriter.partEnd(p, duration);
+                    // With the seconds it shares with the parts beside it, like Gemini: the texts are sewn below.
+                    double a = Math.max(0, GeminiWriter.partStart(p) - GeminiWriter.OVERLAP), b = Math.min(duration, GeminiWriter.partEnd(p, duration) + GeminiWriter.OVERLAP);
                     final String prefix = "Escuchando en el teléfono la parte " + (++n) + " de " + missing.size() + " que Gemini no pudo"
                             + (state.optString("geminiFailed").isEmpty() ? "" : " (" + state.optString("geminiFailed") + ")") + " ";
-                    status.set(prefix + "(0%)");
-                    // Whisper takes at most three minutes at a time: the five-minute part is heard in 90-second pieces
-                    // (asking for the whole part used to fail, so these parts were never heard).
-                    org.json.JSONArray arr = new org.json.JSONArray();
-                    for (double x0 = a; x0 + .02 < b; x0 += 90) {
-                        double x1 = Math.min(b, x0 + 90);
+                    // The number is of the whole class (that of each piece made the bar jump to the end and stay there).
+                    final double before = count - missing.size() + n - 1;
+                    status.set(prefix + "(" + (int) (100 * before / count) + "%)");
+                    // Whisper takes at most three minutes at a time: the five-minute part is heard in pieces of up to 90
+                    // seconds (asking for the whole part used to fail), each cut at a pause of the voice.
+                    org.json.JSONArray arr = heardBefore(state.optJSONArray("phoneHeard"), a, b);
+                    boolean ready = arr != null;
+                    if (!ready) arr = new org.json.JSONArray();
+                    for (double next = a; !ready && next + .02 < b; ) {
+                        final double x0 = next, x1 = pause(uri, x0, b); next = x1;
+                        final double from = (x0 - a) / (b - a), wide = (x1 - x0) / (b - a);
                         String raw = WhisperEngine.transcribe(context, uri, x0, x1, model, language(), x -> {
-                            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\((\\d+)%\\)").matcher(x);
-                            if (m.find()) status.set(prefix + "(" + m.group(1) + "%)");
+                            java.util.regex.Matcher m = BLOCK.matcher(x);
+                            if (m.find()) status.set(prefix + "(" + (int) (100 * (before + from + wide * Math.min(100, Integer.parseInt(m.group(1))) / 100) / count) + "%)");
+                            else status.set(prefix + "· " + x.replace("%", " por ciento") + " (" + (int) (100 * (before + from) / count) + "%)");
                         });
                         for (Captions.Cue cue : Captions.parse(raw, x1 - x0)) arr.put(new org.json.JSONArray().put(x0 + cue.start).put(cue.text));
                     }
-                    parts.put(String.valueOf(p), arr); parts.put("by" + p, "whisper"); save();
+                    parts.put(String.valueOf(p), arr); parts.put("by" + p, "whisper"); parts.put("wide" + p, true); save();
                 }
                 // Everything heard: the parts become the class's blocks (the parts stay as the original copy).
-                java.util.List<GeminiWriter.Line> lines = new java.util.ArrayList<>();
-                for (int p = 0; p < count; p++) {
-                    org.json.JSONArray arr = parts.optJSONArray(String.valueOf(p));
-                    if (arr == null) continue;
-                    for (int k = 0; k < arr.length(); k++) { org.json.JSONArray l = arr.getJSONArray(k); lines.add(new GeminiWriter.Line(l.getDouble(0), l.getString(1))); }
-                }
-                lines = GeminiWriter.join(lines);
+                java.util.List<GeminiWriter.Line> lines = otherEar(uri, sewn(parts, count), duration, status);
                 double a0 = -1, last = 0;
                 StringBuilder text = new StringBuilder();
                 JSONArray timed = new JSONArray();
@@ -383,7 +467,8 @@ final class EditorialProject {
             }
         }
         // Audio that can't be cut: the whole-file way (Gemini), then the phone.
-        if (blocks.length() == 0 && geminiOk && state.optJSONObject("parts") == null) {
+        boolean phone = ear.getBoolean("phoneOnce", false);
+        if (blocks.length() == 0 && geminiOk && state.optJSONObject("parts") == null && !phone) {
             try {
                 java.util.List<GeminiWriter.Line> lines = GeminiWriter.transcribe(context, geminiKey, uri, duration, glossary(), language(), status);
                 double a0 = -1, last = 0;
@@ -406,29 +491,32 @@ final class EditorialProject {
                 return;
             } catch (java.io.InterruptedIOException e) { throw e; }
             catch (Exception e) {
-                state.put("blocks", new JSONArray()); blocks = state.getJSONArray("blocks");
-                status.set("Gemini no pudo escuchar la clase (" + e.getMessage() + "). Se escucha en el teléfono…");
-                state.put("geminiFailed", String.valueOf(e.getMessage()));
+                // Like with the parts: the phone (hours, and worse with Hebrew names) only if he chooses it.
+                state.put("blocks", new JSONArray()); state.put("geminiFailed", String.valueOf(e.getMessage())); save();
+                throw new IOException(GEMINI_STOPPED + " " + e.getMessage());
             }
         }
+        if (phone && blocks.length() == 0 && state.optJSONArray("phoneHeard") != null) { blocks = state.getJSONArray("phoneHeard"); state.put("blocks", blocks); }
+        if (phone) { state.put("ear", "phone"); save(); ear.edit().remove("phoneOnce").apply(); }
         if (blocks.length() == 0) state.put("timelineVersion", 1);
         double a = blocks.length() == 0 ? 0 : blocks.getJSONObject(blocks.length() - 1).getDouble("end");
         WhisperEngine.Model model = WhisperEngine.Model.valueOf(state.getString("model"));
         while (a + .02 < duration) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
-            double b = Math.min(duration, a + 90);
+            double b = pause(uri, a, duration);
             String why = state.optString("geminiFailed");
             String prefix = "Escuchando la clase en el teléfono" + (why.isEmpty() ? "" : " (Gemini: " + why + ")") + " · " + shortTime(a, duration) + " de " + shortTime(duration, duration) + " ";
             final int done = (int)Math.floor(100 * a / duration);
             status.set(prefix + "(" + done + "%)");
             final double blockStart = a, blockEnd = b;
             String raw = WhisperEngine.transcribe(context, uri, a, b, model, language(), s -> {
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("Whisper: transcribiendo bloque \\((\\d+)%\\)").matcher(s);
+                java.util.regex.Matcher m = BLOCK.matcher(s);
                 if (m.find()) {
                     double fraction = Math.min(100, Integer.parseInt(m.group(1))) / 100.0;
                     int overall = (int)Math.floor(100 * (blockStart + fraction * (blockEnd - blockStart)) / duration);
                     status.set(prefix + "(" + overall + "%)");
-                } else status.set(prefix + s);
+                    // The download of the model has its own number: taken for the class's, the bar jumped to 51% and stayed.
+                } else status.set(prefix + s.replace("%", " por ciento") + " (" + done + "%)");
             });
             StringBuilder original = new StringBuilder();
             JSONArray timed = new JSONArray();
@@ -876,8 +964,9 @@ final class EditorialProject {
             try { Sources.check(doc, wrongSources); } catch (Exception ignored) { }
             JSONArray missing = work.optJSONArray("missing"); if (missing == null) missing = new JSONArray(); unread = Math.max(unread, work.optInt("unread"));
             Diag.note("Word revisado contra la clase: " + parts.size() + " secciones, " + unread + " sin revisar, " + flagged + " párrafos en rojo, " + missing.length() + " ideas que pueden faltar, " + work.optInt("unpolished") + " sin pulir.");
-            state.put("reviewWord", new JSONObject().put("complete", unread == 0).put("verified", unread == 0 && missing.length() == 0 && flagged == 0 && wrongSources.isEmpty())
-                    .put("unread", unread).put("unpolished", work.optInt("unpolished"))
+            JSONArray unheard = state.optJSONArray("unheard");
+            state.put("reviewWord", new JSONObject().put("complete", unread == 0).put("verified", unread == 0 && missing.length() == 0 && flagged == 0 && wrongSources.isEmpty() && (unheard == null || unheard.length() == 0))
+                    .put("unread", unread).put("unpolished", work.optInt("unpolished")).put("unheard", unheard)
                     .put("wrongSources", new JSONArray(wrongSources))
                     .put("sections", parts.size()).put("paragraphs", paragraphs).put("flagged", flagged)
                     .put("missing", missing).put("invented", invented));

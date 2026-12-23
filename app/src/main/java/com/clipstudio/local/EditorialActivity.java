@@ -506,9 +506,12 @@ public final class EditorialActivity extends Activity {
     /** Why a Word is not ready yet, in words: what may be missing, what nobody could check, what was left without polishing. */
     static String pending(org.json.JSONObject rv) {
         org.json.JSONArray m = rv.optJSONArray("missing"); int lost = m == null ? 0 : m.length(), unread = rv.optInt("unread"), rough = rv.optInt("unpolished"); StringBuilder b = new StringBuilder();
+        org.json.JSONArray dark = rv.optJSONArray("unheard"); StringBuilder when = new StringBuilder();
+        for (int i = 0; dark != null && i < dark.length(); i++) when.append(i == 0 ? "" : i == dark.length() - 1 ? " y " : ", ").append(GeminiWriter.clock(dark.optJSONArray(i).optDouble(0)));
+        if (when.length() > 0) b.append("En el minuto ").append(when).append(" se oye algo que no se pudo escribir: escúchalo. ");
         if (lost > 0) b.append(lost == 1 ? "Puede faltar 1 idea que se dijo en la clase. " : "Pueden faltar " + lost + " ideas que se dijeron en la clase. ");
         if (unread > 0) b.append(unread == 1 ? "1 sección no se pudo revisar. " : unread + " secciones no se pudieron revisar. ");
-        if (b.length() > 0) b.append("Míralo en Comprobar fidelidad. ");
+        if (lost + unread > 0) b.append("Míralo en Comprobar fidelidad. ");
         if (rough > 0) b.append(rough == 1 ? "1 sección quedó sin pulir" : rough + " secciones quedaron sin pulir").append(" porque Gemini estaba lleno: más tarde toca Mejorar, Suena mal.");
         return b.length() == 0 ? "Word pendiente de revisión. Consulta las posibles omisiones en Comprobar fidelidad." : b.toString().trim();
     }
@@ -1441,7 +1444,7 @@ public final class EditorialActivity extends Activity {
             if (!History.keep(this, getFilesDir(), "editorial/" + project.folder.getName() + "/project.json", "rehacer"))
                 throw new java.io.IOException("No se pudo respaldar el documento anterior. No se modificó.");
             // The class is listened to again: the old transcription (with its repeated stretches) goes.
-            if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); }
+            if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); project.state.remove("phoneHeard"); project.state.remove("unheard"); }
             boolean brief = both || briefShown();
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {

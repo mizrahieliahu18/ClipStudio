@@ -60,5 +60,7 @@ public class SharedBookChecks {
         String s = EditorialActivity.pending(r);
         org.junit.Assert.assertTrue(s, s.contains("Puede faltar 1 idea") && s.contains("2 secciones no se pudieron revisar") && s.contains("1 sección quedó sin pulir"));
         org.junit.Assert.assertTrue(EditorialActivity.pending(new org.json.JSONObject()).startsWith("Word pendiente"));
+        String dark = EditorialActivity.pending(new org.json.JSONObject().put("unheard", new org.json.JSONArray().put(new org.json.JSONArray().put(750).put(790)).put(new org.json.JSONArray().put(1500).put(1530))));
+        org.junit.Assert.assertEquals("En el minuto 12:30 y 25:00 se oye algo que no se pudo escribir: escúchalo.", dark);
     }
 }

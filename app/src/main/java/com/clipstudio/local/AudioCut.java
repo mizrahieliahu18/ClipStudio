@@ -14,7 +14,19 @@ import java.nio.ByteBuffer;
  * stretch: sending the whole hour with every request used up the free allowance and fell back to the slow phone.
  */
 final class AudioCut {
-    /** @return the file's mime type ("audio/mp4" or "audio/webm"), or null when this audio can't be cut this way. */
+    /** Seconds of an MP3, counted frame by frame; 0 when it is another kind of audio. */
+    static double mp3Seconds(Context c, Uri uri) {
+        MediaExtractor ex = new MediaExtractor();
+        try {
+            ex.setDataSource(c, uri, null);
+            for (int i = 0; i < ex.getTrackCount(); i++) if (mp3(ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME)))
+                try (java.io.InputStream in = c.getContentResolver().openInputStream(uri)) { return in == null ? 0 : Mp3Cut.duration(in); }
+        } catch (Exception ignored) { } finally { ex.release(); }
+        return 0;
+    }
+    private static boolean mp3(String mime) { return "audio/mpeg".equals(mime) || "audio/mpeg-L2".equals(mime); }
+
+    /** @return the file's mime type ("audio/mp4", "audio/webm" or "audio/mpeg"), or null when this audio can't be cut this way. */
     static String cut(Context c, Uri uri, double a, double b, File out) {
         MediaExtractor ex = new MediaExtractor();
         MediaMuxer mux = null;
@@ -29,6 +41,14 @@ final class AudioCut {
             }
             if (track < 0) return null;
             String mime = format.getString(MediaFormat.KEY_MIME);
+            // Podcasts: an MP3 is cut by its own frames (Android has no container to write it in).
+            if (mp3(mime)) {
+                int frames;
+                try (java.io.InputStream in = c.getContentResolver().openInputStream(uri); java.io.OutputStream o = new java.io.BufferedOutputStream(new java.io.FileOutputStream(out))) {
+                    frames = in == null ? 0 : Mp3Cut.cut(in, o, a, b);
+                }
+                return frames > 0 && out.length() > 1000 ? "audio/mpeg" : null;
+            }
             int container; String type;
             if ("audio/mp4a-latm".equals(mime)) { container = MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4; type = "audio/mp4"; }
             else if ("audio/opus".equals(mime) || "audio/vorbis".equals(mime)) { container = MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM; type = "audio/webm"; }
