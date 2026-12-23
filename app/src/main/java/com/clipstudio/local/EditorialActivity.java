@@ -214,7 +214,7 @@ public final class EditorialActivity extends Activity {
         // Word's grey desk behind the white pages (the black behind them was too much contrast).
         pagesBox.setPadding(StudioUi.dp(this, 8), StudioUi.dp(this, 12), StudioUi.dp(this, 8), StudioUi.dp(this, 12));
         pagesBox.setBackground(StudioUi.shape(this, 0xffe8eaed, 0, 12));
-        layout.addView(reader.text, reader.wide());
+        reader.edges((android.view.ViewGroup) layout); layout.addView(reader.text, reader.wide());
         layout.addView(pagesBox, new LinearLayout.LayoutParams(-1, -2));
         pageWidth = Math.min(maxPage, screen);
         editHint = label("## al inicio = subtítulo · !! al inicio = parte en rojo (no cabe en el máximo de páginas).", 13);
@@ -262,21 +262,16 @@ public final class EditorialActivity extends Activity {
         Button saveOpen = new Button(this); saveOpen.setText("Guardar o abrir"); StudioUi.button(saveOpen, true); StudioUi.pressable(saveOpen, true);
         saveOpen.setOnClickListener(v -> { reader.closeMore(); if (!working) saveOrOpen(); });
         LinearLayout pair = new LinearLayout(this);
-        Button redo = new Button(this); redo.setText("Rehacer"); StudioUi.button(redo, false); StudioUi.pressable(redo);
-        redo.setOnClickListener(v -> { reader.closeMore(); if (!working) redoMenu(); });
         Button remove = new Button(this); remove.setText("Eliminar"); StudioUi.button(remove, false); StudioUi.pressable(remove);
         remove.setTextColor(StudioUi.ALERT);
         remove.setOnClickListener(v -> { reader.closeMore(); if (!working) deleteMenu(); });
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 52), 1);
-        pair.addView(redo, half);
-        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 52), 1); half2.leftMargin = StudioUi.dp(this, 10);
-        pair.addView(remove, half2);
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 52), 1); pair.addView(remove, half2); // "Rehacer" is "Mejorar" in the bar
         actions.addView(saveOpen, new LinearLayout.LayoutParams(-1, StudioUi.dp(this, 54)));
         LinearLayout.LayoutParams pairP = new LinearLayout.LayoutParams(-1, -2); pairP.topMargin = StudioUi.dp(this, 10);
         actions.addView(pair, pairP);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2); ap.topMargin = StudioUi.dp(this, 4);
         reader.more.addView(actions, ap);
-        controls.add(saveOpen); controls.add(redo); controls.add(remove);
+        controls.add(saveOpen); controls.add(remove);
         // Other tools, each with a line that says what it does.
         LinearLayout tools = StudioUi.section(reader.more, "Más herramientas", null);
         StudioUi.item(tools, "Ver lo que se dijo", "La transcripción tal cual, sin redactar.", () -> { reader.closeMore(); if (!working) showTranscript(); });

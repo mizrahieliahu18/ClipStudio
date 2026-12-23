@@ -10,6 +10,7 @@ import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -119,7 +120,7 @@ final class ReaderKit {
             ImageView ic = new ImageView(a); ic.setImageResource((Integer) items[i][0]); ic.setImageTintList(ColorStateList.valueOf(color));
             b.addView(ic, new LinearLayout.LayoutParams(StudioUi.dp(a, 24), StudioUi.dp(a, 24)));
             TextView t = new TextView(a); t.setText((String) items[i][1]); t.setTextSize(12); t.setTextColor(color); t.setTypeface(StudioUi.weight(a, main ? 700 : 600)); t.setPadding(0, StudioUi.dp(a, 4), 0, 0);
-            b.addView(t); b.setContentDescription((String) items[i][1]);
+            t.setSingleLine(true); t.setGravity(Gravity.CENTER); b.addView(t, new LinearLayout.LayoutParams(-2, -2)); b.setContentDescription((String) items[i][1]);
             StudioUi.pressable(b, true); b.setOnClickListener(v -> go.run());
             d.addView(b, new LinearLayout.LayoutParams(0, StudioUi.dp(a, 60), 1));
         }
@@ -133,6 +134,12 @@ final class ReaderKit {
     }
     static LinearLayout.LayoutParams wide(Context c, int height, int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, StudioUi.dp(c, height)); p.topMargin = StudioUi.dp(c, top); return p; }
     static TextView words(Context c, String s, float size, int color, int weight) { TextView t = new TextView(c); t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setTypeface(StudioUi.weight(c, weight)); return t; }
+
+    /** Everything inside in the app's own letter (the old rows came with the phone's). */
+    static void letter(View v) {
+        if (v instanceof TextView) { TextView t = (TextView) v; t.setTypeface(StudioUi.weight(v.getContext(), t.getTypeface() != null && t.getTypeface().getWeight() >= 700 ? 700 : t.getTextSize() >= StudioUi.dp(v.getContext(), 15) ? 600 : 500)); }
+        else if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) letter(((ViewGroup) v).getChildAt(i));
+    }
 
     interface Name { String of(int page); }
     /** "Ir a la página": its own big keys, and the class it falls in, before going. */

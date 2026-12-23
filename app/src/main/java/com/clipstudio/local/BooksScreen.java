@@ -21,7 +21,7 @@ final class BooksScreen {
 
     /** A full screen with its arrow and big title; {@code page} is filled by whoever asks. */
     private static Dialog screen(MainActivity a, String title, LinearLayout page) {
-        Dialog d = new Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar); page.setOrientation(LinearLayout.VERTICAL);
+        Dialog d = new Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(StudioUi.dp(a, 20), StudioUi.dp(a, 8), StudioUi.dp(a, 20), StudioUi.dp(a, 24));
         ImageView back = new ImageView(a); back.setImageResource(R.drawable.ic_back); back.setImageTintList(ColorStateList.valueOf(StudioUi.TEXT)); int p = StudioUi.dp(a, 10); back.setPadding(p, p, p, p);
         back.setContentDescription("Volver"); StudioUi.pressable(back); back.setOnClickListener(v -> d.dismiss());
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(StudioUi.dp(a, 44), StudioUi.dp(a, 44)); bp.leftMargin = -StudioUi.dp(a, 10); page.addView(back, bp);

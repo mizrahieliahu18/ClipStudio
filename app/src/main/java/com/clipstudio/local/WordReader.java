@@ -50,11 +50,14 @@ final class WordReader {
     }
     /** The text goes from edge to edge (the screen has its own margins). */
     LinearLayout.LayoutParams wide() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.leftMargin = p.rightMargin = -dp(16); return p; }
+    /** Lets the text reach the edges: the boxes around it would cut it at their own margins. */
+    void edges(ViewGroup box) { for (View v = box; v instanceof ViewGroup && v != a.editorialScroll; v = v.getParent() instanceof View ? (View) v.getParent() : null) { ((ViewGroup) v).setClipChildren(false); ((ViewGroup) v).setClipToPadding(false); } }
     private boolean free() { if (!a.isWorking()) return true; Snack.show(a, "Espera a que termine lo que se está haciendo.", null, null); return false; }
 
     /** The bars show only over a finished document; the logo and the form title make room for them. */
     void chrome() {
         boolean doc = a.documentShown(); if ((top.getVisibility() == View.VISIBLE) != doc) { top.setVisibility(doc ? View.VISIBLE : View.GONE); LinearLayout page = (LinearLayout) a.editorialScroll.getChildAt(0); for (int i = 0; i < a.brand; i++) page.getChildAt(i).setVisibility(doc ? View.GONE : View.VISIBLE); page.setPadding(page.getPaddingLeft(), doc ? 0 : dp(12), page.getPaddingRight(), page.getPaddingBottom()); }
+        a.editorialScroll.setVerticalScrollBarEnabled(!doc);
         if (!doc) unpick(); dock.setVisibility(doc && !typing && picked == null ? View.VISIBLE : View.GONE); if (!doc) return;
         String t = a.docTitle(), by = a.docAuthor(); if (!t.contentEquals(name.getText())) name.setText(t); if (!by.contentEquals(who.getText())) who.setText(by); who.setVisibility(by.isEmpty() ? View.GONE : View.VISIBLE); tabs();
     }
@@ -142,7 +145,7 @@ final class WordReader {
 
     // ---- Más --------------------------------------------------------------------------------------------------------
     private void openMore() {
-        unpick(); if (more.getParent() instanceof ViewGroup) ((ViewGroup) more.getParent()).removeView(more); ScrollView s = new ScrollView(a); s.addView(more);
+        unpick(); if (more.getParent() instanceof ViewGroup) ((ViewGroup) more.getParent()).removeView(more); ScrollView s = new ScrollView(a); s.addView(more); s.setVerticalScrollBarEnabled(false); ReaderKit.letter(more);
         s.setLayoutParams(new ViewGroup.LayoutParams(-1, Math.round(a.getResources().getDisplayMetrics().heightPixels * .66f))); moreSheet = new Sheet(a).setTitle("Más").setView(s); moreSheet.show();
     }
     /** Called before anything in there runs: what it opens is not left behind the sheet. */

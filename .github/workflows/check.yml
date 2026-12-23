@@ -48,4 +48,4 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest
       - name: Pictures of the screens
         if: always()
-        run: for f in app/build/shots/*.jpg; do [ -f "$f" ] && base64 -w 3000 "$f" | sed "s|^|SHOT $(basename "$f") |"; done; true
+        run: for f in app/build/shots/*.jpg; do [ -f "$f" ] && base64 -w 3000 "$f" | sed "s|^|SHOT $(basename "$f") |"; done; cat app/build/shots/*.txt 2>/dev/null; true
