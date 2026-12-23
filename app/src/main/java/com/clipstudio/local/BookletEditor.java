@@ -59,7 +59,7 @@ public final class BookletEditor extends Activity {
         bar.setPadding(dp(16), dp(8), dp(16), dp(4));
         bar.addView(StudioUi.back(this, "Ajustes", this::close));
         TextView title = new TextView(this);
-        title.setText("Diseño del folleto"); title.setTextSize(28); title.setTextColor(StudioUi.TEXT);
+        title.setText("Diseño del folleto"); title.setTextSize(StudioUi.PAGE); title.setTextColor(StudioUi.TEXT);
         title.setTypeface(StudioUi.display(this)); title.setPadding(dp(2), dp(10), 0, 0);
         bar.addView(title);
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -129,7 +129,7 @@ public final class BookletEditor extends Activity {
         java.util.List<CharSequence> items = new java.util.ArrayList<>();
         int selected = 0;
         for (int i = 0; i < all.size(); i++) { items.add(all.get(i)[1]); if (all.get(i)[0].equals(d.id)) selected = i; }
-        items.add("+  Nuevo diseño");
+        items.add("Nuevo diseño");
         items.add("Cambiar el nombre de «" + d.name + "»");
         if (all.size() > 1) items.add("Borrar «" + d.name + "»");
         new Sheet(this).setTitle("Tus diseños").setChoices(all.size(), selected).setItems(items.toArray(new CharSequence[0]), (x, w) -> {
@@ -203,7 +203,7 @@ public final class BookletEditor extends Activity {
         pd.setTextSize(13); pd.setTextColor(StudioUi.MUTED); pd.setPadding(0, dp(2), 0, dp(10)); pages.addView(pd);
         LinearLayout steps = new LinearLayout(this);
         steps.setGravity(Gravity.CENTER_VERTICAL);
-        TextView minus = stepper("−"), plus = stepper("+");
+        TextView minus = stepper(""), plus = stepper(""); minus.setText(StudioUi.icon(this, R.drawable.ic_minus, 20, StudioUi.TEXT)); plus.setText(StudioUi.icon(this, R.drawable.ic_plus, 20, StudioUi.TEXT)); minus.setContentDescription("Una página menos"); plus.setContentDescription("Una página más");
         pagesValue = new TextView(this);
         pagesValue.setTextSize(17); pagesValue.setTextColor(StudioUi.TEXT); pagesValue.setGravity(Gravity.CENTER);
         pagesValue.setTypeface(StudioUi.medium());

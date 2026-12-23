@@ -359,7 +359,7 @@ public class MainActivity extends Activity {
             }).show();
     }
 
-    TextView[] editTabs;
+    TextView[] editTabs,styleTopics;
     TextView brandMark,bellBadge;LinearLayout brandHeader;android.view.View bellView;
     LinearLayout editRow;
     void layoutEditRow(){editorScreen.layoutEditRow();}

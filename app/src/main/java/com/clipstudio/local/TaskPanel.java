@@ -25,7 +25,7 @@ final class TaskPanel {
         if(j!=null&&(running||pending)){
             LinearLayout card=new LinearLayout(a);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(StudioUi.dp(a,14),StudioUi.dp(a,12),StudioUi.dp(a,14),StudioUi.dp(a,10));
             boolean stopped=!running||ProcessingService.stopping;
-            card.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,stopped?StudioUi.ALERT:0,14));
+            card.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,stopped?StudioUi.ALERT:0,16));
             LinearLayout top=new LinearLayout(a);top.setGravity(Gravity.CENTER_VERTICAL);
             TextView name=new TextView(a);name.setText(JobLabels.label(j.data));name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
             name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
@@ -71,7 +71,7 @@ final class TaskPanel {
                     TextView bt=new TextView(a);bt.setText(StudioUi.withIcon(a,names[b],signs[b],16,b==2?StudioUi.ALERT:StudioUi.TEXT));bt.setTextSize(13);StudioUi.pressable(bt);bt.setGravity(Gravity.CENTER);
                     int color=b==2?StudioUi.ALERT:StudioUi.TEXT;
                     bt.setTextColor(off?StudioUi.TRACK:color);
-                    bt.setBackground(StudioUi.shape(a,0,b==2?StudioUi.ALERT:StudioUi.TRACK,18));
+                    bt.setBackground(StudioUi.shape(a,0,b==2?StudioUi.ALERT:StudioUi.TRACK,20));
                     bt.setEnabled(!off);
                     // First can't go before, last can't go after: those simply aren't shown (grey looked broken).
                     if(off)continue;

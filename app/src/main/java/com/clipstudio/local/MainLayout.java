@@ -88,7 +88,7 @@ final class MainLayout {
         // "Pendiente": one quiet group that only appears when something waits for you.
         act.pendingLabel=act.homeLabel("Pendiente");act.homePage.addView(act.pendingLabel);
         act.pendingCard=new LinearLayout(act);act.pendingCard.setOrientation(LinearLayout.VERTICAL);
-        act.pendingCard.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,18));act.pendingCard.setClipToOutline(true);
+        act.pendingCard.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,20));act.pendingCard.setClipToOutline(true);
         act.homePage.addView(act.pendingCard,new LinearLayout.LayoutParams(-1,-2));
         act.jobRow=StudioUi.row(act,"En pausa",null,act::jobMenu);
         act.readyRow=StudioUi.row(act,"Clips listos",null,()->{ProcessingJob j=ProcessingJob.read(act);if(j!=null&&!j.clips().isEmpty())act.showResults(j.clips(),"Se siguen preparando los demás. Ya puedes elegir el estilo.");});
@@ -349,7 +349,7 @@ final class MainLayout {
         int previewHeight=Math.max(act.dp(300),Math.min(act.dp(520),(int)(act.getResources().getDisplayMetrics().heightPixels*.52f)));
         LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(previewHeight*9/16,previewHeight);previewParams.gravity=Gravity.CENTER_HORIZONTAL;
         layout.addView(frame,previewParams);act.previewFrame=frame;
-        frame.setBackground(StudioUi.shape(act,Color.BLACK,0,14));frame.setClipToOutline(true);
+        frame.setBackground(StudioUi.shape(act,Color.BLACK,0,16));frame.setClipToOutline(true);
         // Back to the sizing that worked: my refit on every layout fought the shrink-on-scroll and the video jumped.
         layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int width=Math.min(r-l,previewHeight*9/16);if(width>0&&frame.getLayoutParams().width!=width&&act.editStage==null){frame.getLayoutParams().width=width;frame.getLayoutParams().height=width*16/9;frame.requestLayout();}});
         act.player = new VerticalPreview(act);
@@ -537,7 +537,7 @@ final class MainLayout {
         layout.addView(backLine,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout advancedStyle=act.page(layout);advancedStyle.setVisibility(android.view.View.GONE);
         LinearLayout styleCard=new LinearLayout(act);styleCard.setOrientation(LinearLayout.VERTICAL);act.styleCardView=styleCard;
-        styleCard.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,18));
+        styleCard.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,20));
         LinearLayout.LayoutParams scp=new LinearLayout.LayoutParams(-1,-2);scp.topMargin=act.dp(16);
         layout.addView(styleCard,scp);
         StudioUi.item(styleCard,"Ver muestra real",null,()->{if(!act.working)act.render(true);});
@@ -599,7 +599,7 @@ final class MainLayout {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=act.dp(10);return p;}
     android.view.View quickAction(int icon,String label,Runnable action){
         LinearLayout b=new LinearLayout(act);b.setOrientation(LinearLayout.VERTICAL);b.setGravity(Gravity.CENTER);
-        b.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,18));
+        b.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,20));
         android.widget.ImageView i=new android.widget.ImageView(act);i.setImageResource(icon);
         i.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.TEXT));b.addView(i,new LinearLayout.LayoutParams(act.dp(22),act.dp(22)));
         TextView t=new TextView(act);t.setText(label);t.setTextSize(13);t.setTextColor(StudioUi.TEXT);t.setPadding(act.dp(4),act.dp(6),act.dp(4),0);
@@ -610,7 +610,7 @@ final class MainLayout {
     }
     android.view.View stat(String number,String label){
         LinearLayout s=new LinearLayout(act);s.setOrientation(LinearLayout.VERTICAL);s.setPadding(act.dp(16),act.dp(14),act.dp(12),act.dp(14));
-        s.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,18));
+        s.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,20));
         TextView n=new TextView(act);n.setText(number);n.setTextSize(24);n.setTextColor(StudioUi.TEXT);n.setTypeface(StudioUi.display(act));s.addView(n);
         TextView l=new TextView(act);l.setText(label);l.setTextSize(12);l.setTextColor(StudioUi.MUTED);s.addView(l);
         return s;

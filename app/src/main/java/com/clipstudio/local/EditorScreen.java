@@ -133,7 +133,7 @@ final class EditorScreen {
     void toggleSpeedGlass(FrameLayout frame){
         if(act.speedGlass==null){
             act.speedGlass=new LinearLayout(act);act.speedGlass.setOrientation(LinearLayout.VERTICAL);act.speedGlass.setPadding(act.dp(14),act.dp(10),act.dp(14),act.dp(4));
-            act.speedGlass.setBackground(StudioUi.shape(act,StudioUi.SURFACE,StudioUi.BORDER,18));
+            act.speedGlass.setBackground(StudioUi.shape(act,StudioUi.SURFACE,StudioUi.BORDER,20));
             LinearLayout top=new LinearLayout(act);top.setGravity(Gravity.CENTER_VERTICAL);
             TextView name=new TextView(act);name.setText("Velocidad");name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
             name.setTypeface(StudioUi.medium());top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
@@ -167,7 +167,7 @@ final class EditorScreen {
         if(act.backSection!=null&&act.style!=null){int m=act.style.getSelectedItemPosition();act.backSection.setVisibility(m==2||m==CaptionStyle.POP?android.view.View.VISIBLE:android.view.View.GONE);}
         if(act.noBackChip==null)return;boolean none=act.look.captionBackground==ClipLook.NO_BACKGROUND;
         if(act.alphaBar!=null){act.alphaBar.setEnabled(!none);((android.view.View)act.alphaBar.getParent()).setAlpha(none?0.4f:1f);}
-        act.noBackChip.setBackground(StudioUi.shape(act,none?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,18));act.noBackChip.setTextColor(none?StudioUi.ON_ACCENT:StudioUi.TEXT);
+        act.noBackChip.setBackground(StudioUi.shape(act,none?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,20));act.noBackChip.setTextColor(none?StudioUi.ON_ACCENT:StudioUi.TEXT);
         if(none||act.look.captionBackground==0)act.backRow.selectNone();else act.backRow.select(0xff000000|(act.look.captionBackground&0xffffff));
     }
     /**
@@ -224,14 +224,31 @@ final class EditorScreen {
         for(int i=0;i<looks.getChildCount();i++)keep.add(looks.getChildAt(i));
         looks.removeAllViews();
         if(head!=null)looks.addView(head);
+        // A topic at a time, right under the video: it was one page so long that the change and its result were never seen together.
+        String[] topics={"Estilo","Color","Letra","Título","Encuadre"};LinearLayout[] parts=new LinearLayout[topics.length];TextView[] chips=new TextView[topics.length];
+        android.widget.HorizontalScrollView chipScroll=new android.widget.HorizontalScrollView(act);chipScroll.setHorizontalScrollBarEnabled(false);chipScroll.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
+        LinearLayout chipRow=new LinearLayout(act);chipScroll.addView(chipRow);looks.addView(chipScroll,new LinearLayout.LayoutParams(-1,-2));
+        for(int k=0;k<topics.length;k++){
+            final int index=k;parts[k]=new LinearLayout(act);parts[k].setOrientation(LinearLayout.VERTICAL);
+            TextView chip=ReaderKit.role(ReaderKit.words(act,topics[k],14,StudioUi.TEXT,600));chips[k]=chip;chip.setGravity(Gravity.CENTER);chip.setPadding(act.dp(16),0,act.dp(16),0);StudioUi.pressable(chip);
+            chip.setOnClickListener(v->{
+                boolean changed=parts[index].getVisibility()!=android.view.View.VISIBLE;
+                for(int n=0;n<parts.length;n++){boolean on=n==index;parts[n].setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);chips[n].setSelected(on);
+                    chips[n].setBackground(StudioUi.shape(act,on?StudioUi.TEXT:StudioUi.SURFACE_HI,0,22));chips[n].setTextColor(on?StudioUi.BG:StudioUi.TEXT);}
+                if(changed&&StudioUi.motion()){parts[index].setAlpha(0f);parts[index].animate().alpha(1f).setDuration(160).setInterpolator(StudioUi.EASE_OUT).start();}
+                chipScroll.smoothScrollTo(Math.max(0,v.getLeft()-act.dp(60)),0);act.scroll.scrollTo(0,0);});
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,act.dp(44));if(k>0)cp.leftMargin=act.dp(8);chipRow.addView(chip,cp);
+            LinearLayout.LayoutParams part=new LinearLayout.LayoutParams(-1,-2);part.topMargin=act.dp(12);looks.addView(parts[k],part);
+        }
+        act.styleTopics=chips;
         // 1. Style.
-        looks.addView(act.presets);
+        parts[0].addView(act.presets);
         // 2. Letter color.
         TextView colorTitle=new TextView(act);colorTitle.setText("Color de la letra");colorTitle.setTextSize(16);colorTitle.setTextColor(StudioUi.TEXT);
-        colorTitle.setPadding(act.dp(2),act.dp(18),0,act.dp(4));looks.addView(colorTitle);
-        looks.addView(act.colorRow);
+        colorTitle.setPadding(act.dp(2),act.dp(4),0,act.dp(4));parts[1].addView(colorTitle);
+        parts[1].addView(act.colorRow);
         // 2b. Background color, the line right under the letter color (only Clásico and Pop have a background).
-        act.backSection=new LinearLayout(act);act.backSection.setOrientation(LinearLayout.VERTICAL);looks.addView(act.backSection);
+        act.backSection=new LinearLayout(act);act.backSection.setOrientation(LinearLayout.VERTICAL);parts[1].addView(act.backSection);
         TextView backTitle=new TextView(act);backTitle.setText("Color del fondo");backTitle.setTextSize(16);backTitle.setTextColor(StudioUi.TEXT);
         backTitle.setPadding(act.dp(2),act.dp(14),0,act.dp(4));act.backSection.addView(backTitle);
         if(act.backLineView.getParent()!=null)((android.view.ViewGroup)act.backLineView.getParent()).removeView(act.backLineView);
@@ -240,14 +257,14 @@ final class EditorScreen {
         LinearLayout.LayoutParams bkp=new LinearLayout.LayoutParams(-1,-2);bkp.topMargin=act.dp(10);act.backSection.addView(back,bkp);
         act.alphaBar=slider(back,"Transparencia del fondo",10,100,100,v->{act.look.captionAlpha=Math.round(v*2.55f);act.lookChanged();},v->v==100?"Sólido":(100-v)+"% transparente");
         // 3. Letter: typeface and size.
-        LinearLayout letter=StudioUi.section(looks,"Letra",null);
+        LinearLayout letter=StudioUi.section(parts[2],"Letra",null);
         act.fontPills=StudioUi.choice(letter,"Tipografía",null,new String[]{"Normal","Condensada","Serif","Gruesa"},act.font.getSelectedItemPosition(),i->{act.font.setSelection(i);act.lookChanged();});
         act.sizeBar=slider(letter,"Tamaño",60,180,Math.round(act.look.captionScale*100),v->{act.look.captionScale=v/100f;act.lookChanged();},v->v+"%");
         // 4. Position.
-        LinearLayout where=StudioUi.section(looks,"Posición",null);
+        LinearLayout where=StudioUi.section(parts[2],"Posición",null);
         act.capPosPills=StudioUi.choice(where,"Subtítulos",null,act.POSITION_NAMES,nearest(act.look.captionPos),i->{act.look.captionPos=act.POSITIONS[i];act.lookChanged();});
         // 6. Title.
-        LinearLayout card=StudioUi.section(looks,"Título",null);
+        LinearLayout card=StudioUi.section(parts[3],"Título",null);
         act.titleModePills=StudioUi.choice(card,"Mostrar el título",null,new String[]{"No","Al inicio","Al final","Todo el tiempo"},act.look.titleMode,i->{
             act.look.titleMode=i;paintHook();act.lookChanged();
             if(i!=ClipLook.TITLE_OFF&&act.player!=null&&act.ready&&!act.restoring){double d=act.seconds(act.end)-act.seconds(act.start);
@@ -268,13 +285,14 @@ final class EditorScreen {
         // 7. Real sample.  8. Follow the face.
         if(act.styleCardView.getParent()!=null)((android.view.ViewGroup)act.styleCardView.getParent()).removeView(act.styleCardView);
         LinearLayout.LayoutParams scp=new LinearLayout.LayoutParams(-1,-2);scp.topMargin=act.dp(24);looks.addView(act.styleCardView,scp);
-        LinearLayout face=StudioUi.section(looks,"Encuadre",null);
+        LinearLayout face=StudioUi.section(parts[4],"Encuadre",null);
         StudioUi.item(face,"Persona en el centro","",act::pickPerson);
         act.personRow=(LinearLayout)face.getChildAt(face.getChildCount()-1);
         paintPersonRow();
         StudioUi.toggle(face,"Seguir a la persona","Para videos horizontales: el cuadro se mueve con ella. Revisa con «Ver muestra real».",act.faceTracking);
         // Hidden pieces that other code still reads (spinners).
         for(android.view.View v:keep)if(v!=head&&v!=act.presets&&v!=act.colorRow&&v!=act.backLineView&&v!=act.styleCardView&&v.getParent()==null){v.setVisibility(android.view.View.GONE);looks.addView(v);}
+        chips[0].performClick();
         paintHook();
     }
     /** A labelled slider that applies live while you move it. */
@@ -378,7 +396,7 @@ final class EditorScreen {
     }
     LinearLayout nudgeGroup(boolean isStart){
         LinearLayout g=new LinearLayout(act);g.setGravity(Gravity.CENTER);
-        g.setBackground(StudioUi.shape(act,StudioUi.SURFACE,StudioUi.BORDER,14));
+        g.setBackground(StudioUi.shape(act,StudioUi.SURFACE,StudioUi.BORDER,16));
         TextView minus=nudgeButton("−0.1"),here=nudgeButton(isStart?"Inicio aquí":"Fin aquí"),plus=nudgeButton("+0.1");
         here.setTextColor(StudioUi.ACCENT);
         minus.setOnClickListener(v->nudgeTrim(isStart,-0.1));plus.setOnClickListener(v->nudgeTrim(isStart,0.1));

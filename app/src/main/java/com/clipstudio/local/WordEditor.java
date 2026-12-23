@@ -53,7 +53,7 @@ final class WordEditor {
 
         bar = new LinearLayout(a); bar.setGravity(Gravity.CENTER_VERTICAL);
         // Same line icons and colors as the bar for editing on the page (no emoji, no text glyphs).
-        bar.setBackground(StudioUi.shape(a, StudioUi.SURFACE, StudioUi.BORDER, 18));
+        bar.setBackground(StudioUi.shape(a, StudioUi.SURFACE, StudioUi.BORDER, 20));
         bar.setPadding(StudioUi.dp(a, 4), StudioUi.dp(a, 2), StudioUi.dp(a, 4), StudioUi.dp(a, 2));
         tool(R.drawable.ic_undo, "Deshacer", this::undo);
         tool(R.drawable.ic_redo, "Rehacer", this::redoStep);
@@ -68,7 +68,7 @@ final class WordEditor {
         HorizontalScrollView hs = new HorizontalScrollView(a); hs.setHorizontalScrollBarEnabled(false); hs.addView(bar);
 
         find = new LinearLayout(a); find.setOrientation(LinearLayout.VERTICAL); find.setVisibility(View.GONE);
-        find.setBackground(StudioUi.shape(a, StudioUi.SURFACE, StudioUi.BORDER, 18));
+        find.setBackground(StudioUi.shape(a, StudioUi.SURFACE, StudioUi.BORDER, 20));
         find.setPadding(StudioUi.dp(a, 10), StudioUi.dp(a, 6), StudioUi.dp(a, 10), StudioUi.dp(a, 6));
         LinearLayout r1 = new LinearLayout(a); r1.setGravity(Gravity.CENTER_VERTICAL);
         query = light(new EditText(a), "Buscar en el documento");

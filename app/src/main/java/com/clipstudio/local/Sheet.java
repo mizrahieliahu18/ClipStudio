@@ -167,7 +167,7 @@ final class Sheet extends Dialog {
         if (items != null) {
             LinearLayout list = new LinearLayout(c);
             list.setOrientation(LinearLayout.VERTICAL);
-            list.setBackground(StudioUi.shape(c, StudioUi.SURFACE_HI, 0, 18));
+            list.setBackground(StudioUi.shape(c, StudioUi.SURFACE_HI, 0, 20));
             list.setClipToOutline(true);
             List<TextView> marks = new ArrayList<>();
             for (int i = 0; i < items.length; i++) {

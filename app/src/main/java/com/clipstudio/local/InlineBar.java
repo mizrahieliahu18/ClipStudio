@@ -137,7 +137,7 @@ final class InlineBar {
         // ---- the pencil, in preview
         if (withFab) {
             FrameLayout f = new FrameLayout(a);
-            f.setBackground(StudioUi.shape(a, StudioUi.ACCENT, 0, 18)); f.setElevation(StudioUi.dp(a, 6));
+            f.setBackground(StudioUi.shape(a, StudioUi.ACCENT, 0, 20)); f.setElevation(StudioUi.dp(a, 6));
             ImageView pen = new ImageView(a); pen.setImageResource(R.drawable.ic_edit); pen.setImageTintList(ColorStateList.valueOf(StudioUi.ON_ACCENT));
             f.addView(pen, new FrameLayout.LayoutParams(StudioUi.dp(a, 24), StudioUi.dp(a, 24), Gravity.CENTER));
             f.setContentDescription("Editar"); f.setTooltipText("Editar");

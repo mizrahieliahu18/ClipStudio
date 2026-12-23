@@ -57,7 +57,9 @@ final class StudioUi {
         else flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         w.getDecorView().setSystemUiVisibility(flags);
     }
-    static final int RADIUS = 14;
+    static final int RADIUS = 16;
+    /** Every screen's big title. */
+    static final int PAGE = 30;
 
     // Motion tokens (see design canvas, board 4).
     static final android.view.animation.Interpolator EASE =
@@ -349,7 +351,7 @@ final class StudioUi {
     static void heading(LinearLayout parent, String text) {
         TextView t = new TextView(parent.getContext());
         t.setText(text);
-        t.setTextSize(28);
+        t.setTextSize(PAGE);
         t.setTextColor(TEXT);
         t.setTypeface(display(parent.getContext()));
         t.setPadding(0, dp(parent.getContext(), 14), 0, dp(parent.getContext(), 4));

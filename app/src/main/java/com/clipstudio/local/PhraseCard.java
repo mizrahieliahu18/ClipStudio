@@ -40,7 +40,7 @@ final class PhraseCard extends LinearLayout {
         text.setTextSize(18);
         text.setTextColor(StudioUi.TEXT);
         text.setHint("Aquí aparece la frase que se escucha");
-        text.setHintTextColor(0xff6b6b6b);
+        text.setHintTextColor(StudioUi.MUTED);
         text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         text.setBackground(null);
         text.setPadding(0, StudioUi.dp(c, 6), 0, StudioUi.dp(c, 6));
@@ -62,7 +62,7 @@ final class PhraseCard extends LinearLayout {
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         addView(row, new LayoutParams(-1, -2));
-        arrow(row, R.drawable.ic_back, "Frase anterior", () -> jump(-1));
+        arrow(row, R.drawable.ic_chevron_left, "Frase anterior", () -> jump(-1));
         arrow(row, R.drawable.ic_chevron, "Frase siguiente", () -> jump(1));
         action(row, "Dividir", this::split);
         action(row, "Unir", this::merge);

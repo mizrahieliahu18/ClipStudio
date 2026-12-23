@@ -61,7 +61,7 @@ final class BookReader {
         list = new ListView(a); list.setDivider(null); list.setSelector(new android.graphics.drawable.ColorDrawable(0)); list.setVerticalScrollBarEnabled(false); list.setClipToPadding(false);
         list.setItemsCanFocus(true); list.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS); stage.addView(list, new FrameLayout.LayoutParams(-1, -1));
         if (done.length() == 0) { TextView e = ReaderKit.words(a, "Todavía no hay páginas traducidas.", 16, StudioUi.MUTED, 500); e.setGravity(Gravity.CENTER); stage.addView(e, new FrameLayout.LayoutParams(-1, -1)); }
-        bubble = new LinearLayout(a); bubble.setOrientation(LinearLayout.VERTICAL); bubble.setGravity(Gravity.CENTER_HORIZONTAL); bubble.setBackground(StudioUi.shape(a, StudioUi.ACCENT, 0, 14)); bubble.setPadding(dp(16), dp(12), dp(16), dp(12)); bubble.setVisibility(View.GONE); bubble.setElevation(dp(8));
+        bubble = new LinearLayout(a); bubble.setOrientation(LinearLayout.VERTICAL); bubble.setGravity(Gravity.CENTER_HORIZONTAL); bubble.setBackground(StudioUi.shape(a, StudioUi.ACCENT, 0, 16)); bubble.setPadding(dp(16), dp(12), dp(16), dp(12)); bubble.setVisibility(View.GONE); bubble.setElevation(dp(8));
         bubblePage = ReaderKit.words(a, "", 13, StudioUi.ON_ACCENT, 600); bubbleName = ReaderKit.words(a, "", 16, StudioUi.ON_ACCENT, 700); bubbleName.setGravity(Gravity.CENTER); bubble.addView(bubblePage); bubble.addView(bubbleName);
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -2); bp.setMargins(dp(16), dp(10), dp(16), 0); stage.addView(bubble, bp);
 

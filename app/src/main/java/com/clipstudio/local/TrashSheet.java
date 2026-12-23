@@ -49,7 +49,7 @@ final class TrashSheet {
         MainActivity act=(MainActivity)a;
         LinearLayout page=act.trashPage;page.removeAllViews();
         page.addView(StudioUi.back(act,"Ajustes",()->{selecting=false;chosen.clear();act.showPage(act.settingsPage);}));
-        TextView head=new TextView(act);head.setText("Papelera");head.setTextSize(24);head.setTextColor(StudioUi.TEXT);head.setTypeface(StudioUi.display(act));
+        TextView head=new TextView(act);head.setText("Papelera");head.setTextSize(StudioUi.PAGE);head.setTextColor(StudioUi.TEXT);head.setTypeface(StudioUi.display(act));
         head.setPadding(act.dp(4),act.dp(6),0,act.dp(4));page.addView(head);
         TextView sub=new TextView(act);sub.setText("Lo que borras se guarda aquí 60 días. Toca uno para recuperarlo.");sub.setTextColor(StudioUi.MUTED);sub.setTextSize(13);
         sub.setPadding(act.dp(4),0,0,act.dp(12));page.addView(sub);
@@ -59,7 +59,7 @@ final class TrashSheet {
         for(String f:FILTERS){
             TextView c=new TextView(act);c.setText(f);c.setTextSize(14);c.setGravity(android.view.Gravity.CENTER);
             boolean on=f.equals(filter);
-            c.setTextColor(on?StudioUi.ON_ACCENT:StudioUi.TEXT);c.setBackground(StudioUi.shape(act,on?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,18));
+            c.setTextColor(on?StudioUi.ON_ACCENT:StudioUi.TEXT);c.setBackground(StudioUi.shape(act,on?StudioUi.ACCENT:StudioUi.SURFACE_HI,0,20));
             c.setPadding(act.dp(16),act.dp(8),act.dp(16),act.dp(8));
             c.setOnClickListener(v->{filter=f;show(a,restored);});StudioUi.pressable(c);
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.rightMargin=act.dp(8);chips.addView(c,cp);
@@ -69,7 +69,7 @@ final class TrashSheet {
         final java.util.List<String> keys=new java.util.ArrayList<>();
         LinearLayout tools=new LinearLayout(act);
         java.util.function.BiFunction<String,Runnable,TextView> pill=(label,run)->{TextView t=new TextView(act);t.setText(label);t.setTextSize(14);t.setTextColor(StudioUi.TEXT);
-            t.setBackground(StudioUi.shape(act,StudioUi.SURFACE_HI,0,18));t.setPadding(act.dp(14),act.dp(8),act.dp(14),act.dp(8));t.setOnClickListener(v->run.run());StudioUi.pressable(t);
+            t.setBackground(StudioUi.shape(act,StudioUi.SURFACE_HI,0,20));t.setPadding(act.dp(14),act.dp(8),act.dp(14),act.dp(8));t.setOnClickListener(v->run.run());StudioUi.pressable(t);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.rightMargin=act.dp(8);tools.addView(t,lp);return t;};
         if(!selecting)pill.apply("Seleccionar",()->{selecting=true;chosen.clear();show(a,restored);});
         else{

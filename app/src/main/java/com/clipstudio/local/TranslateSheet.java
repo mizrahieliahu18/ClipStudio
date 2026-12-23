@@ -55,7 +55,7 @@ final class TranslateSheet {
     static android.view.View row(MainActivity a, String title, String sub, Runnable tap) {
         LinearLayout r = new LinearLayout(a); r.setOrientation(LinearLayout.VERTICAL);
         r.setPadding(StudioUi.dp(a, 14), StudioUi.dp(a, 12), StudioUi.dp(a, 14), StudioUi.dp(a, 12));
-        r.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 14));
+        r.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 16));
         TextView t = new TextView(a); t.setText(title); t.setTextColor(StudioUi.TEXT); t.setTextSize(15); r.addView(t);
         TextView u = new TextView(a); u.setText(sub); u.setTextColor(StudioUi.MUTED); u.setTextSize(12); r.addView(u);
         r.setOnClickListener(v -> tap.run()); StudioUi.pressable(r);

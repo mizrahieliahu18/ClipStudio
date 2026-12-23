@@ -22,6 +22,7 @@ public class AppScreens {
         a.clearCreateForm(); a.showFolders(); ReaderScreens.shot(root, name + "-3-proyectos");
         a.showPage(a.editPage);
         for (int k = 0; k < 3; k++) { a.editTab(k); ReaderScreens.shot(root, name + "-4-editor-" + (k + 1)); assertTrue(a.editTabs[k].isSelected()); }
+        for (int k = 1; k < a.styleTopics.length; k++) { a.styleTopics[k].performClick(); ReaderScreens.shot(root, name + "-4-estilo-" + (k + 1)); assertTrue(a.styleTopics[k].isSelected()); }
         a.showPage(a.settingsPage); ReaderScreens.shot(root, name + "-5-ajustes");
         a.scroll.scrollTo(0, 1500); ReaderScreens.shot(root, name + "-6-ajustes-abajo");
     }

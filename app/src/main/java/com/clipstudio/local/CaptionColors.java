@@ -121,7 +121,7 @@ final class CaptionColors {
                 GradientDrawable r = new GradientDrawable();
                 r.setShape(GradientDrawable.OVAL);
                 r.setColor(0x00000000);
-                r.setStroke(StudioUi.dp(c, 2), Color.WHITE);
+                r.setStroke(StudioUi.dp(c, 2), StudioUi.TEXT);
                 ring.setBackground(r);
                 hit.addView(ring, new FrameLayout.LayoutParams(StudioUi.dp(c, 40), StudioUi.dp(c, 40), Gravity.CENTER));
             }

@@ -20,7 +20,7 @@ final class ProjectsScreen {
     void showFolders(){
         act.foldersPage.removeAllViews();act.currentFolder=null;act.folderGrid=null;act.cloudIcons.clear();act.libraryKind=null;
         LinearLayout head=new LinearLayout(act);head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView ht=new TextView(act);ht.setText("Proyectos");ht.setTextSize(24);ht.setTextColor(StudioUi.TEXT);ht.setTypeface(StudioUi.display(act));
+        TextView ht=new TextView(act);ht.setText("Proyectos");ht.setTextSize(StudioUi.PAGE);ht.setTextColor(StudioUi.TEXT);ht.setTypeface(StudioUi.display(act));
         head.addView(ht,new LinearLayout.LayoutParams(0,-2,1));
         TextView plus=new TextView(act);plus.setText(StudioUi.icon(act,R.drawable.ic_plus,24,StudioUi.ON_ACCENT));plus.setGravity(Gravity.CENTER);plus.setTextColor(StudioUi.ON_ACCENT);
         plus.setBackground(StudioUi.shape(act,StudioUi.ACCENT,0,22));plus.setContentDescription("Nuevo proyecto");plus.setIncludeFontPadding(false);
@@ -47,10 +47,9 @@ final class ProjectsScreen {
                 if(k%cols==0){row=new LinearLayout(act);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=act.dp(16);act.foldersPage.addView(row,rp);}
                 LinearLayout card=new LinearLayout(act);card.setOrientation(LinearLayout.VERTICAL);
                 FrameLayout cover=new FrameLayout(act){@Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);super.onMeasure(w,MeasureSpec.makeMeasureSpec(width*3/2,MeasureSpec.EXACTLY));}};
-                // A quiet book cover: deep gradient, a thin inner frame, the title in the middle.
-                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xFF22302F,0xFF101414});
-                bg.setCornerRadius(act.dp(8));cover.setBackground(bg);cover.setClipToOutline(true);cover.setElevation(act.dp(3));
-                android.view.View frame=new android.view.View(act);frame.setBackground(StudioUi.shape(act,0,0x40FFFFFF,4));
+                // The same cover the book has in "Mis libros" and inside: deep green, a thin frame, the title in the middle.
+                cover.setBackground(StudioUi.shape(act,ReaderKit.COVER,0,8));cover.setClipToOutline(true);cover.setElevation(act.dp(3));
+                android.view.View frame=new android.view.View(act);frame.setBackground(StudioUi.shape(act,0,ReaderKit.COVER_LINE,4));
                 FrameLayout.LayoutParams frp=new FrameLayout.LayoutParams(-1,-1);frp.setMargins(act.dp(7),act.dp(7),act.dp(7),act.dp(7));cover.addView(frame,frp);
                 TextView title=new TextView(act);title.setText(b.title().replaceAll("[\\s\\u200e\\u200f\\u202a-\\u202e]+"," ").trim());title.setTextColor(0xFFEDEDED);title.setTextSize(14);title.setTypeface(Typeface.create("serif",Typeface.BOLD));
                 title.setGravity(Gravity.CENTER);title.setMaxLines(5);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setLineSpacing(0,1.1f);
@@ -72,7 +71,8 @@ final class ProjectsScreen {
             while(row!=null&&row.getChildCount()<cols){android.view.View sp=new android.view.View(act);LinearLayout.LayoutParams spp=new LinearLayout.LayoutParams(0,1,1);spp.leftMargin=act.dp(12);row.addView(sp,spp);}
             android.view.View gap=new android.view.View(act);act.foldersPage.addView(gap,new LinearLayout.LayoutParams(1,act.dp(10)));
         }
-        if(list.isEmpty()&&drafts2.isEmpty()&&books.isEmpty()){act.label(act.foldersPage,"Todavía no hay proyectos. Toca + para crear uno.");act.showPage(act.foldersPage);return;}
+        if(list.isEmpty()&&drafts2.isEmpty()&&books.isEmpty()){TextView none=ReaderKit.words(act,"Aquí van a estar tus clases, con sus clips, su Word y su folleto.",16,StudioUi.MUTED,500);none.setLineSpacing(0,1.2f);none.setPadding(0,act.dp(12),0,act.dp(18));act.foldersPage.addView(none);
+            act.foldersPage.addView(ReaderKit.pill(act,"Crear mi primer proyecto",true,()->{if(!act.working)act.showPage(act.createPage);}),new LinearLayout.LayoutParams(-1,act.dp(56)));act.showPage(act.foldersPage);return;}
         if(!drafts2.isEmpty()){
             TextView dl=act.homeLabel("Borradores");dl.setPadding(act.dp(4),0,0,act.dp(10));act.foldersPage.addView(dl);
             android.widget.HorizontalScrollView hs=new android.widget.HorizontalScrollView(act);hs.setHorizontalScrollBarEnabled(false);
@@ -128,7 +128,7 @@ final class ProjectsScreen {
     /** Grey cover with "Borrador" written on it; the video's thumbnail, if any, shows through in grey. */
     android.view.View draftCard(org.json.JSONObject d){
         LinearLayout card=new LinearLayout(act);card.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout cover=new FrameLayout(act);cover.setBackground(StudioUi.shape(act,StudioUi.SURFACE_HI,0,14));cover.setClipToOutline(true);
+        FrameLayout cover=new FrameLayout(act);cover.setBackground(StudioUi.shape(act,StudioUi.SURFACE_HI,0,16));cover.setClipToOutline(true);
         String yt=d.optString("youtube");
         if(ProjectFolders.youtubeId(yt)!=null){
             android.widget.ImageView img=new android.widget.ImageView(act);img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
@@ -156,7 +156,7 @@ final class ProjectsScreen {
             @Override protected void onMeasure(int ws,int hs){int width=MeasureSpec.getSize(ws);int height=width*h/w;int max=getResources().getDisplayMetrics().heightPixels*2/5;setMeasuredDimension(width,Math.min(height,max));}
         };
         cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        cover.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,14));cover.setClipToOutline(true);
+        cover.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,16));cover.setClipToOutline(true);
         DraftStore store=act.drafts;android.content.Context app=act.getApplicationContext();
         Thumbs.into(cover,"folder-"+f.key(),()->{
             android.graphics.Bitmap b=ProjectFolders.cover(app,f);
@@ -211,8 +211,8 @@ final class ProjectsScreen {
 
         List<String> clips=ProjectFolders.clips(act.drafts,f);
         LinearLayout clipList=new LinearLayout(act);clipList.setOrientation(LinearLayout.VERTICAL);
-        clipList.setVisibility(act.returning&&act.returnClipsOpen?android.view.View.VISIBLE:android.view.View.GONE);act.folderClipList=clipList;
-        LinearLayout clipsRow=StudioUi.row(act,"Clips",clips.isEmpty()?"Aún no hay clips · toca para crear":(clips.size()==1?"1 clip":clips.size()+" clips")+" · toca para verlos",()->{
+        clipList.setVisibility((act.returning?act.returnClipsOpen:!clips.isEmpty())?android.view.View.VISIBLE:android.view.View.GONE);act.folderClipList=clipList;
+        LinearLayout clipsRow=StudioUi.row(act,"Clips",clips.isEmpty()?"Aún no hay clips · toca para crear":(clips.size()==1?"1 clip":clips.size()+" clips")+" · toca para ocultarlos o verlos",()->{
             if(clips.isEmpty()){act.startClipsFor(f);return;}
             boolean show=clipList.getVisibility()!=android.view.View.VISIBLE;
             clipList.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);if(show)StudioUi.stagger(clipList);
@@ -230,7 +230,7 @@ final class ProjectsScreen {
         boolean clipsOnly=kind.equals("clips");
         act.folderPage.removeAllViews();act.cloudIcons.clear();
         act.folderPage.addView(StudioUi.back(act,"Inicio",()->{act.libraryKind=null;act.showPage(act.homePage);}),new LinearLayout.LayoutParams(-2,-2));
-        TextView title=new TextView(act);title.setText(clipsOnly?"Clips":"Documentos");title.setTextSize(28);title.setTextColor(StudioUi.TEXT);
+        TextView title=new TextView(act);title.setText(clipsOnly?"Clips":"Documentos");title.setTextSize(StudioUi.PAGE);title.setTextColor(StudioUi.TEXT);
         title.setTypeface(StudioUi.display(act));title.setPadding(0,act.dp(10),0,act.dp(6));act.folderPage.addView(title);
         boolean any=false;
         for(ProjectFolders.Folder f:ProjectFolders.all(act,act.drafts)){
@@ -271,7 +271,7 @@ final class ProjectsScreen {
             Bundle state=act.drafts.load(clip);if(state==null)return;
             LinearLayout item=new LinearLayout(act);item.setOrientation(LinearLayout.HORIZONTAL);item.setGravity(android.view.Gravity.CENTER_VERTICAL);
             item.setPadding(StudioUi.dp(act,10),StudioUi.dp(act,10),StudioUi.dp(act,12),StudioUi.dp(act,10));
-            item.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,14));
+            item.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,16));
             android.widget.ImageView thumb=new android.widget.ImageView(act);thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
             thumb.setBackground(StudioUi.shape(act,StudioUi.BORDER,0,10));thumb.setClipToOutline(true);
             // While the person is still being followed, the cover is grey, fills with color as it goes and shows the

@@ -91,7 +91,7 @@ final class SettingsSheets {
     static void writingStyle(Activity a,java.util.function.Consumer<String> saved) {
         LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);
         LinearLayout card=new LinearLayout(a);card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,18));
+        card.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,20));
         Switch own=new Switch(a);own.setChecked(WritingStyle.usesOwn(a));
         StudioUi.toggle(card,"Mis instrucciones adicionales","El protocolo de fidelidad sigue activo aunque desactives estas preferencias.",own);
         if(card.getChildCount()>0&&!(card.getChildAt(0)instanceof LinearLayout))card.getChildAt(0).setVisibility(android.view.View.GONE);

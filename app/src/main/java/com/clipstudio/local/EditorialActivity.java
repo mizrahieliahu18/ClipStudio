@@ -52,7 +52,7 @@ public final class EditorialActivity extends Activity {
         status = progressPanel.message;
         shell = StudioUi.shell(this, scroll, progressPanel);
         layout.addView(StudioUi.wordmark(this, 30));
-        label("Clase escrita", 24);
+        label("Clase escrita", StudioUi.PAGE);
         brand = layout.getChildCount();
         LinearLayout root=layout;
         setupPage=new LinearLayout(this);setupPage.setOrientation(LinearLayout.VERTICAL);root.addView(setupPage);
@@ -93,7 +93,7 @@ public final class EditorialActivity extends Activity {
         layout.addView(library);
 
         LinearLayout choices = new LinearLayout(this); choices.setOrientation(LinearLayout.VERTICAL);
-        choices.setBackground(StudioUi.shape(this, StudioUi.SURFACE, 0, 18)); choices.setClipToOutline(true);
+        choices.setBackground(StudioUi.shape(this, StudioUi.SURFACE, 0, 20)); choices.setClipToOutline(true);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.topMargin = StudioUi.dp(this, 22); layout.addView(choices, cp);
         output = new StudioUi.Picker(this, null, new String[]{"Documento completo", "Folleto semanal", "Ambos"}); layout.addView(output); controls.add(output);
         if ("brief".equals(getIntent().getStringExtra("output"))) output.setSelection(1);
@@ -229,7 +229,7 @@ public final class EditorialActivity extends Activity {
         });
         // Which saved folleto design this class uses (only when the folleto is shown).
         LinearLayout dr = new LinearLayout(this); dr.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        dr.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 18));
+        dr.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 20));
         dr.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 12), StudioUi.dp(this, 12), StudioUi.dp(this, 12));
         TextView dl = new TextView(this); dl.setText("Diseño del folleto"); dl.setTextSize(15); dl.setTextColor(StudioUi.TEXT);
         dr.addView(dl, new LinearLayout.LayoutParams(0, -2, 1));
@@ -241,7 +241,7 @@ public final class EditorialActivity extends Activity {
         reader.more.addView(dr, drp);
         // Bien / Mal: what this person thinks of the Word; a "Mal" note becomes an instruction for the next one.
         LinearLayout rate = new LinearLayout(this); rate.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        rate.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 18));
+        rate.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 20));
         rate.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 6), StudioUi.dp(this, 8), StudioUi.dp(this, 6));
         TextView rq = new TextView(this); rq.setText("¿Cómo quedó este Word?"); rq.setTextSize(15); rq.setTextColor(StudioUi.TEXT);
         rate.addView(rq, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1106,7 +1106,7 @@ public final class EditorialActivity extends Activity {
         body.setTextColor(red ? 0xffc00000 : StudioUi.TEXT); body.setLineSpacing(0, 1.25f);
         int p = StudioUi.dp(this, 14); body.setPadding(p, p, p, p);
         ScrollView sc = new ScrollView(this);
-        sc.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 14));
+        sc.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 16));
         sc.addView(body);
         h.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
         return h;

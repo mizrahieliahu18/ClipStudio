@@ -25,7 +25,7 @@ final class BooksScreen {
         ImageView back = new ImageView(a); back.setImageResource(R.drawable.ic_back); back.setImageTintList(ColorStateList.valueOf(StudioUi.TEXT)); int p = StudioUi.dp(a, 10); back.setPadding(p, p, p, p);
         back.setContentDescription("Volver"); StudioUi.pressable(back); back.setOnClickListener(v -> d.dismiss());
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(StudioUi.dp(a, 44), StudioUi.dp(a, 44)); bp.leftMargin = -StudioUi.dp(a, 10); page.addView(back, bp);
-        TextView t = new TextView(a); t.setText(title); t.setTypeface(StudioUi.display(a)); t.setTextSize(31); t.setTextColor(StudioUi.TEXT); t.setPadding(0, StudioUi.dp(a, 12), 0, 0); page.addView(t);
+        TextView t = new TextView(a); t.setText(title); t.setTypeface(StudioUi.display(a)); t.setTextSize(StudioUi.PAGE); t.setTextColor(StudioUi.TEXT); t.setPadding(0, StudioUi.dp(a, 12), 0, 0); page.addView(t);
         ScrollView s = new ScrollView(a); s.setFillViewport(true); s.setBackgroundColor(StudioUi.BG); s.setClipToPadding(false); FrameLayout center = new FrameLayout(a);
         // On a tablet the page keeps a comfortable width instead of stretching.
         int wide = Math.min(a.getResources().getDisplayMetrics().widthPixels, StudioUi.dp(a, 640)); center.addView(page, new FrameLayout.LayoutParams(wide, -1, Gravity.CENTER_HORIZONTAL)); s.addView(center, new ScrollView.LayoutParams(-1, -1));

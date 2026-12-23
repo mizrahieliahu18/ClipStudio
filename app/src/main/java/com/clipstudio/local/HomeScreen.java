@@ -84,7 +84,7 @@ final class HomeScreen {
         tile.setBackground(StudioUi.shape(act,StudioUi.SURFACE,0,20));
         android.widget.ImageView i=new android.widget.ImageView(act);i.setImageResource(icon);
         i.setImageTintList(android.content.res.ColorStateList.valueOf(StudioUi.ACCENT));
-        i.setBackground(StudioUi.shape(act,0x1a5ef0dd,0,14));i.setPadding(act.dp(10),act.dp(10),act.dp(10),act.dp(10));
+        i.setBackground(StudioUi.shape(act,0x1a5ef0dd,0,16));i.setPadding(act.dp(10),act.dp(10),act.dp(10),act.dp(10));
         tile.addView(i,new LinearLayout.LayoutParams(act.dp(44),act.dp(44)));
         android.view.View gap=new android.view.View(act);tile.addView(gap,new LinearLayout.LayoutParams(1,0,1));
         TextView t=new TextView(act);t.setText(title);t.setTextSize(20);t.setTextColor(StudioUi.TEXT);t.setTypeface(StudioUi.display(act));

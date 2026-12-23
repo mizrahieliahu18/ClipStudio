@@ -158,7 +158,7 @@ final class ReaderKit {
             boolean main = i == items.length - 1; Runnable go = (Runnable) items[i][2];
             LinearLayout b = new LinearLayout(a); b.setOrientation(LinearLayout.VERTICAL); b.setGravity(Gravity.CENTER);
             int color = main ? StudioUi.ON_ACCENT : StudioUi.TEXT;
-            if (main) b.setBackground(StudioUi.shape(a, StudioUi.ACCENT, 0, 14));
+            if (main) b.setBackground(StudioUi.shape(a, StudioUi.ACCENT, 0, 16));
             ImageView ic = new ImageView(a); ic.setImageResource((Integer) items[i][0]); ic.setImageTintList(ColorStateList.valueOf(color));
             b.addView(ic, new LinearLayout.LayoutParams(StudioUi.dp(a, 24), StudioUi.dp(a, 24)));
             TextView t = new TextView(a); t.setText((String) items[i][1]); t.setTextSize(12); t.setTextColor(color); t.setTypeface(StudioUi.weight(a, main ? 700 : 600)); t.setPadding(0, StudioUi.dp(a, 4), 0, 0);
