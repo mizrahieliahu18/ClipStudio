@@ -1283,7 +1283,8 @@ final class GeminiWriter {
         JSONObject out = new JSONObject(); for (java.util.Iterator<String> i = body.keys(); i.hasNext(); ) { String k = i.next(); out.put(k, body.get(k)); } return out.put(name, value);
     }
     /** What a paid answer took is added to the month as soon as Google says it, also when the text can't be used. */
-    private static void pay(JSONObject usage) { if (Boolean.TRUE.equals(PAYING.get()) && Usage.app != null) Credit.paid(Usage.app, usage); }
+    static volatile java.util.function.Consumer<JSONObject> METER; // only the test with a real class sets it, to stop at a cost
+    private static void pay(JSONObject usage) { java.util.function.Consumer<JSONObject> m = METER; if (m != null) m.accept(usage); if (Boolean.TRUE.equals(PAYING.get()) && Usage.app != null) Credit.paid(Usage.app, usage); }
     private static void served(HttpURLConnection h, String model) { if ("priority".equalsIgnoreCase(h.getHeaderField("x-gemini-service-tier"))) Usage.first(model); }
     private static String callBodyOnce(String key, String model, JSONObject body) throws Exception {
         FINISH.remove();

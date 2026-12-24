@@ -1,0 +1,54 @@
+name: Clase real
+# The app makes the Word of a real class with the real Gemini, before a version is published. Only on the branch
+# "prueba-clase"; nothing is published. The key is the repository secret GEMINI_CREDITO and is never written anywhere.
+on:
+  push:
+    branches: [prueba-clase]
+concurrency: { group: clase-real, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  clase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Is the key there?
+        env: { K: '${{ secrets.GEMINI_CREDITO }}' }
+        run: if [ -z "$K" ]; then echo "FALTA LA CLAVE GEMINI_CREDITO"; exit 1; else echo "La clave está."; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.14.1
+      - uses: android-actions/setup-android@v4.0.3
+        with: { packages: 'platform-tools' }
+      - name: SDK Android 35
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+      # What was heard stays from one run to the next: hearing the class is the longest and most expensive part.
+      - uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/lab
+          key: lab-elul-${{ github.run_id }}
+          restore-keys: lab-elul-
+      - name: The Word of the class
+        env:
+          LAB_KEY: ${{ secrets.GEMINI_CREDITO }}
+          LAB_DIR: /home/runner/lab
+          LAB_LINK: https://open.spotify.com/episode/25qDQm1XwcTLRXd1BUCSo2
+          LAB_TITLE: ELUL - YO PARA MI QUERIDO
+          LAB_AUTHOR: Rab Shaul Maleh
+          LAB_DOLLARS: '2.5'
+        run: gradle --no-daemon testDebugUnitTest --tests '*RealClass*' -i 2>&1 | grep --line-buffered -E "CLASE |FAILED|error:|Exception|AssertionError|BUILD|at com.clipstudio" | cut -c1-600
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: /home/runner/lab
+          key: lab-elul-${{ github.run_id }}
+      - name: What came out
+        if: always()
+        run: cd /home/runner/lab 2>/dev/null && for f in word.txt clase.txt diag.txt revision.json word.docx; do [ -f "$f" ] && gzip -c "$f" | base64 -w 3000 | sed "s|^|LAB $f |"; done; true
