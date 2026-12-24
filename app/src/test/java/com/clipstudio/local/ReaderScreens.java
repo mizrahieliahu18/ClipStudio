@@ -35,12 +35,12 @@ public class ReaderScreens {
         return null;
     }
     /** The words anywhere in a text that is on screen. */
-    private static boolean says(View v, String words) {
+    static boolean says(View v, String words) {
         if (v instanceof TextView && v.isShown() && ((TextView) v).getText().toString().contains(words)) return true;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (says(((ViewGroup) v).getChildAt(i), words)) return true;
         return false;
     }
-    private static void tapExact(View root, String what) {
+    static void tapExact(View root, String what) {
         java.util.ArrayList<View> all = new java.util.ArrayList<>(); root.findViewsWithText(all, what, View.FIND_VIEWS_WITH_TEXT);
         for (View v : all) if (((TextView) v).getText().toString().equals(what)) { v.performClick(); idle(); return; }
         fail("no está el botón «" + what + "»");

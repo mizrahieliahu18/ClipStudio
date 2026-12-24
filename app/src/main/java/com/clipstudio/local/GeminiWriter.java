@@ -26,11 +26,13 @@ final class GeminiWriter {
     static String key(Context c) {
         String k = cachedKey;
         if (Usage.app == null) Usage.start(c);
-        if (k == null) { k = SecretStore.get(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key").trim(); cachedKey = k; }
+        if (k == null) { k = SecretStore.get(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key").trim(); if (!k.isEmpty()) cachedKey = k; } // not remembered when empty: the phone may be able to read it later
         return k;
     }
+    /** Saved, but the phone can't read it. */
+    static boolean keyLocked(Context c) { return key(c).isEmpty() && SecretStore.locked(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key"); }
     static void setKey(Context c, String key) {
-        String k = key == null ? "" : key.trim();
+        String k = key == null ? "" : key.trim(); Diag.note(k.isEmpty() ? "Se quitó la clave de Gemini en Ajustes." : "Se guardó una clave de Gemini en Ajustes.");
         SecretStore.put(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key", k);
         cachedKey = k;
     }

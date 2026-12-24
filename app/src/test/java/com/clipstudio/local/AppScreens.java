@@ -39,6 +39,28 @@ public class AppScreens {
     }
     @Test public void phone() throws Exception { tour("app"); }
     @Test @Config(sdk = 34, qualifiers = "w412dp-h915dp-notnight-xxhdpi") public void phoneLight() throws Exception { tour("claro"); }
+    /** On 24-12-2026 his free key was gone after he put the one of his credit: «Quitar clave» was where «Cancelar» always is. */
+    @Test public void aKeyIsNotLostByMistake() throws Exception {
+        String free = "AIzaClaveGratisDeMentiraPrueba", paid = "AQ.ClaveDelCreditoDeMentiraPrueba"; android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
+        c.getSharedPreferences("home", 0).edit().putBoolean("onboarded", true).commit(); GeminiWriter.setKey(c, free); Credit.set(c, paid, 8);
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        a.editGemini(); press("Cancelar"); assertEquals(free, GeminiWriter.key(c)); a.editCredit(); press("Cancelar"); assertEquals(paid, Credit.key(c));
+        // The one of the credit does not go in the place of the free one: everything would cost money.
+        a.editGemini(); type(free, paid); press("Guardar"); assertTrue(ReaderScreens.says(sheet(), "aquí gastaría dinero")); assertEquals(free, GeminiWriter.key(c));
+        // Empty and saved: it asks first.
+        type(paid, ""); press("Guardar"); assertTrue(ReaderScreens.says(sheet(), "¿Quitar tu clave de Gemini?")); assertEquals(free, GeminiWriter.key(c)); press("Quitar"); assertEquals("", GeminiWriter.key(c)); assertEquals("la otra sigue", paid, Credit.key(c));
+        // Saved, but this phone can't read it: it is not said that there is none.
+        c.getSharedPreferences("gemini", 0).edit().putString("keyEnc", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").commit(); assertTrue(GeminiWriter.keyLocked(c)); assertEquals("", GeminiWriter.key(c));
+        c.getSharedPreferences("gemini", 0).edit().remove("keyEnc").commit(); assertFalse(GeminiWriter.keyLocked(c)); Credit.set(c, "", 8);
+    }
+    private static View sheet() { return org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView(); }
+    private static void press(String what) { ReaderScreens.tapExact(sheet(), what); org.robolectric.shadows.ShadowLooper.idleMainLooper(); }
+    private static void type(String was, String now) {
+        java.util.ArrayList<View> all = new java.util.ArrayList<>(java.util.Collections.singletonList(sheet()));
+        for (int i = 0; i < all.size(); i++) { View v = all.get(i); if (v instanceof android.widget.EditText && ((android.widget.EditText) v).getText().toString().equals(was)) { ((android.widget.EditText) v).setText(now); return; } if (v instanceof android.view.ViewGroup) for (int k = 0; k < ((android.view.ViewGroup) v).getChildCount(); k++) all.add(((android.view.ViewGroup) v).getChildAt(k)); }
+        fail("no está el espacio de la clave");
+    }
+
     @Test public void bookletAndForm() throws Exception {
         BookletEditor b = Robolectric.buildActivity(BookletEditor.class).setup().get(); ReaderScreens.shot(b.getWindow().getDecorView(), "folleto-1-diseno");
         EditorialActivity e = Robolectric.buildActivity(EditorialActivity.class).setup().get(); ReaderScreens.shot(e.getWindow().getDecorView(), "word-0-clase-escrita");
