@@ -166,7 +166,7 @@ final class SettingsSheets {
         how.setText("Tiene que ser otra clave, de un proyecto aparte. Si activas pagos en el proyecto de tu clave gratis, esa clave pierde lo gratis.\n\nLa app cuenta lo gastado y se detiene en tu tope. Pon también un tope en aistudio.google.com, en Gasto: ese lo cuida Google.\n\nPara quitarla, deja el espacio vacío y toca Guardar.");
         form.addView(how);
         Sheet sheet=new Sheet(a);sheet.setTitle("Crédito de tu plan de Google");
-        sheet.setMessage("Solo se usa para clases, cuando los Gemini gratis están llenos o ya no tienen cupo. Tus libros nunca lo gastan.").setView(form)
+        sheet.setMessage("Solo se usa para clases: cuando los mejores Gemini gratis están llenos o ya no tienen cupo, el Word lo siguen escribiendo ellos con tu crédito. Tus libros nunca lo gastan.").setView(form)
             .setNegativeButton("Cancelar",null)
             .setPositiveManual("Guardar",()->{
                 String k=key.getText().toString().trim().replaceAll("\\s+",""),n=limit.getText().toString().trim();

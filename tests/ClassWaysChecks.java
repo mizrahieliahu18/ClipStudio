@@ -22,6 +22,15 @@ public final class ClassWaysChecks {
         ok(f.size() == 2 && f.get(0)[0].equals("0") && f.get(0)[1].equals("Shir Hashirim 5, 2-8") && f.get(1)[0].equals("1") && f.get(1)[1].equals("Yeshayahu 51, 12") && f.get(1)[2].equals("Anojía nojío"), "lo que cita: " + f.size());
         ok(ClassWays.sources(" ").isEmpty() && ClassWays.sources("[Tehilim 27, 1]\nה' אורי").endsWith("ה' אורי"), "lo que recibe la sección");
 
+        // A page of a book and not somebody speaking: the size, the dialogue and the places that come back.
+        String said = "palabra ".repeat(1000);
+        ok(ClassWays.size(said) == 800 && ClassWays.swollen(said, "palabra ".repeat(1130)) && !ClassWays.swollen(said, "palabra ".repeat(820)) && !ClassWays.swollen("muy corto", "muy corto y un poco más"), "la medida");
+        ok(ClassWays.spoken("Le dijo: \"uno dos tres\" y se fue de ahí") == 30 && ClassWays.spoken("sin comillas") == 0 && ClassWays.spoken("") == 0, "lo que va entre comillas: " + ClassWays.spoken("Le dijo: \"uno dos tres\" y se fue de ahí"));
+        String again = "## Las etapas\nEl Pasuk declara [Debarim 13, 5]: \"Detrás de Hashem\".\nLa segunda etapa que menciona el Pasuk [Debarim 13, 5] es \"a Él temerán\" [Yoma 20A].\n!! [inaudible] y [Pirke Abot 2, 4].\n## Otra\nOtra vez [Debarim 13, 5].";
+        ok(ClassWays.once(again).equals("## Las etapas\nEl Pasuk declara [Debarim 13, 5]: \"Detrás de Hashem\".\nLa segunda etapa que menciona el Pasuk es \"a Él temerán\" [Yoma 20A].\n!! [inaudible] y [Pirke Abot 2, 4].\n## Otra\nOtra vez [Debarim 13, 5]."), "el lugar una vez: " + ClassWays.once(again));
+        ok(ClassWays.once("uno\n\ndos\n").equals("uno\n\ndos\n"), "lo demás queda igual");
+        ok(ask.contains("NO oyó la clase") && s.contains("es a estas líneas") && ClassWays.tighter(said, 800).contains("tiene 1000 palabras") && ClassWays.tighter(said, 800).contains(ClassWays.PAGE), "lo que se pide");
+
         String file = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/assets/del_habla.txt")), "UTF-8");
         ok(file.split("(?m)^### ").length == 17, "dieciséis ejemplos");
         String story = ClassWays.examples(file, "1. RELATO: uno\n2. RELATO: dos\n3. RELATO: tres", 0, 3), question = ClassWays.examples(file, "1. PREGUNTA: uno\n2. RESPUESTA: dos", 0, 3);

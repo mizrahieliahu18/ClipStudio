@@ -6,7 +6,7 @@ import org.json.JSONObject;
 
 /**
  * The credit his Google plan gives every month for Gemini in one's own apps (or money he puts), with a key of its own: only for
- * classes, only when the free Geminis are full twice in a row or used up for the day, and never over the limit he set. The key
+ * classes, only when the free Geminis are full twice in a row or used up for the day (to write, as soon as the best ones can't), and never over the limit he set. The key
  * is another one on purpose: a Google project with payments has no free requests, so his free key must stay in a project without them.
  */
 final class Credit {
