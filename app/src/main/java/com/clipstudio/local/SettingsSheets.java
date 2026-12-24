@@ -148,4 +148,41 @@ final class SettingsSheets {
             });
         sheet.show();
     }
+    /** The key of a Google project with payments, and how much a month may be used. */
+    static void credit(Activity a,Runnable changed,java.util.function.Consumer<String> note){
+        LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);boolean had=!Credit.key(a).isEmpty();
+        EditText key=field(a,form,"La clave de tu crédito","Pega aquí la otra clave");
+        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setTypeface(Typeface.DEFAULT);key.setText(Credit.key(a));
+        EditText limit=field(a,form,"Lo más que puede gastar al mes, en dólares","8");limit.setInputType(InputType.TYPE_CLASS_NUMBER);limit.setText(String.valueOf(Credit.limit(a)));
+        TextView state=new TextView(a);state.setTextSize(14);state.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);form.addView(state);
+        if(had){state.setTextColor(StudioUi.TEXT);state.setText(Credit.line(a));}else state.setVisibility(android.view.View.GONE);
+        TextView how=new TextView(a);how.setTextSize(13);how.setTextColor(StudioUi.MUTED);how.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);how.setLineSpacing(0,1.2f);
+        how.setText("Tiene que ser otra clave, de un proyecto aparte. Si activas pagos en el proyecto de tu clave gratis, esa clave pierde lo gratis.\n\nLa app cuenta lo gastado y se detiene en tu tope. Pon también un tope en aistudio.google.com, en Spend: ese lo cuida Google.");
+        form.addView(how);
+        Sheet sheet=new Sheet(a);sheet.setTitle("Crédito de tu plan de Google");
+        sheet.setMessage("Solo se usa para clases, cuando los Gemini gratis están llenos o ya no tienen cupo. Tus libros nunca lo gastan.").setView(form)
+            .setNegativeButton(had?"Quitar crédito":"Cancelar",(d,w)->{if(had){Credit.set(a,"",Credit.limit(a));changed.run();note.accept("Crédito quitado.");}})
+            .setPositiveManual("Guardar",()->{
+                String k=key.getText().toString().trim().replaceAll("\\s+",""),n=limit.getText().toString().trim();
+                state.setVisibility(android.view.View.VISIBLE);state.setTextColor(Sheet.DANGER);
+                if(k.length()<20){state.setText("Esa clave está incompleta. Cópiala completa desde AI Studio.");return;}
+                if(k.equals(GeminiWriter.key(a))){state.setText("Esa es tu clave gratis. Aquí va la otra, la del proyecto con crédito.");return;}
+                if(!n.matches("[1-9]\\d{0,2}")){state.setText("Escribe un tope de 1 dólar o más, sin centavos.");return;}
+                if(testingKey)return;testingKey=true;
+                state.setTextColor(StudioUi.MUTED);state.setText("Probando la clave con Google…");
+                new Thread(()->{
+                    String error=null;
+                    try{GeminiWriter.check(k);}catch(Exception e){error=e.getMessage()==null?"No hubo respuesta de Google.":e.getMessage();}
+                    final String err=error;
+                    a.runOnUiThread(()->{
+                        testingKey=false;
+                        if(err!=null){state.setTextColor(Sheet.DANGER);state.setText(err);return;}
+                        Credit.set(a,k,Integer.parseInt(n));changed.run();
+                        state.setTextColor(StudioUi.ACCENT);state.setText("Listo: tus clases ya no tienen que esperar tanto.");
+                        state.postDelayed(sheet::dismiss,1400);
+                    });
+                },"credit-check").start();
+            });
+        sheet.show();
+    }
 }

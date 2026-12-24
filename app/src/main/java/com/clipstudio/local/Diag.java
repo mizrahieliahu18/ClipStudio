@@ -68,7 +68,7 @@ final class Diag {
         if (t.length() > 60_000) t = t.substring(t.length() - 60_000);
         Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_SUBJECT, "Diagnóstico de Derashtudio")
-                .putExtra(Intent.EXTRA_TEXT, "Diagnóstico de Derashtudio v" + version + "\n" + Usage.report(c) + "\n\n" + t);
+                .putExtra(Intent.EXTRA_TEXT, "Diagnóstico de Derashtudio v" + version + "\n" + Usage.report(c) + "\n" + Credit.report(c) + "\n\n" + t);
         c.startActivity(Intent.createChooser(i, "Enviar diagnóstico"));
     }
 }

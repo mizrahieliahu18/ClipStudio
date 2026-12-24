@@ -45,7 +45,7 @@ public final class TurnsChecks {
         now[0] = until + 1; Turns.ask(new String[]{"a", "b"}, day); ok(asked.get() == 5, "al día siguiente se le pregunta"); Turns.fresh(); ok(Turns.why("a") == null, "tarea nueva");
         // What is said when each one fails for a reason of its own: what can be waited for comes first.
         Map<String, String> why = new HashMap<>(); why.put("a", Turns.SPENT); why.put("b", "Gemini ocupado (500)"); why.put("c", Turns.MINUTE); why.put("d", Turns.GONE); Turns.Ask each = x -> { throw new Turns.Refused(why.get(x)); };
-        ok(no(FOUR, each).equals(Turns.MINUTE), "el minuto"); Turns.fresh(); ok(no(new String[]{"a", "b", "d"}, each).equals("Gemini ocupado (500)"), "lleno"); Turns.fresh(); ok(no(new String[]{"d", "a"}, each).equals(Turns.SPENT), "el día"); Turns.fresh(); ok(no(new String[]{"d"}, each).equals(Turns.GONE), "no existe");
+        ok(Turns.times(FOUR) == 0, "nadie descansa"); ok(no(FOUR, each).equals(Turns.MINUTE), "el minuto"); Turns.fresh(); ok(no(new String[]{"a", "b", "d"}, each).equals("Gemini ocupado (500)"), "lleno"); Turns.fresh(); ok(no(new String[]{"d", "a"}, each).equals(Turns.SPENT), "el día"); Turns.fresh(); ok(no(new String[]{"d"}, each).equals(Turns.GONE), "no existe");
         Turns.fresh(); ok(no(new String[]{"a"}, x -> { throw new Turns.Refused("El servidor tardó demasiado en contestar."); }).startsWith("Gemini ocupado") && Turns.why("a") != null, "tardar es estar lleno"); Turns.fresh();
         // One that does not take this request is not left out of the others.
         Turns.fresh(); ok(no(new String[]{"a"}, x -> { throw new Turns.Refused("no aceptó la petición"); }).contains("aceptó") && Turns.why("a") == null, "solo esa petición");

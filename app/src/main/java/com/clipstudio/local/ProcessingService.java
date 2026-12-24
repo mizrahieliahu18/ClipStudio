@@ -200,6 +200,7 @@ public final class ProcessingService extends Service {
         try{
             JSONObject d=job.data;
             String kind=d.optString("kind","clips");
+            GeminiWriter.CLASS.set(kind.equals("word")||kind.equals("batch")||kind.equals("finish")); // only a class may use his credit
             // "Rehacer clip": the subtitles of each clip transcribed again and timed to the voice, in the background
             // (several can wait in line; the app stays free to use).
             if(kind.equals("redo")){

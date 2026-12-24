@@ -81,6 +81,8 @@ final class Turns {
         synchronized (off) { for (String m : models) { String w = why(m); if (w == null || !w.startsWith(BUSY) && !w.equals(MINUTE)) continue; long u = off.get(m).until; if (at == 0 || u < at) at = u; } }
         return at;
     }
+    /** The most times in a row that one of these, resting now, was full. */
+    static int times(String[] models) { int n = 0; synchronized (off) { for (String m : models) if (why(m) != null) n = Math.max(n, off.get(m).times); } return n; }
     /** How long to leave alone one that was full {@code times} times in a row, with {@code left} requests until {@code end} of its day. */
     static long rest(int times, int left, long now, long end) {
         if (times <= FULL.length - 1) return FULL[times - 1] * 60_000L;

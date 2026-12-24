@@ -11,6 +11,7 @@ App de Android (10 o más, ARM64) para clases de Torá: clips con subtítulos, l
 
 ## Quién hace qué
 - **Gemini** (clave gratuita de cada persona, guardada solo en el teléfono) escucha las clases, escribe y traduce. Si se acaba el uso gratis, los servidores están llenos o no hay internet, la tarea se detiene con lo avanzado y sigue sola a la hora que dice.
+- **Crédito** (opcional, otra clave de un proyecto con pagos): solo para clases, cuando los Gemini gratis están llenos dos veces seguidas o ya no tienen cupo, y nunca más del tope que se ponga. La app cuenta lo gastado.
 - **Whisper Turbo**, en el teléfono, pone los subtítulos de cada clip a tiempo. Sin clave de Gemini también escucha la clase para elegir clips.
 - **Sefaria** comprueba los lugares citados.
 - **Media3** exporta los videos y **yt-dlp** descarga los propios o autorizados.

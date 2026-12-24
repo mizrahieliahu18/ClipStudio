@@ -30,6 +30,8 @@ public final class WakeUp extends BroadcastReceiver {
     /** Until when there is no free Gemini today (0 = there is): said before he starts something that would only wait. */
     static long spentUntil(Context c) { long at = c.getSharedPreferences("offline", Context.MODE_PRIVATE).getLong("spent", 0); return at > System.currentTimeMillis() ? at : 0; }
     static void spent(Context c, long until) { c.getSharedPreferences("offline", Context.MODE_PRIVATE).edit().putLong("spent", until).apply(); }
+    /** The same for a class: with his credit ready it does not wait. */
+    static String forClass(Context c) { return Credit.ready(c) && GeminiWriter.online(c) && !GeminiWriter.key(c).isEmpty() ? "" : geminiNow(c); }
     /** One line about Gemini for the screens where he asks for something; empty when it is ready. */
     static String geminiNow(Context c) {
         if (GeminiWriter.key(c).isEmpty()) return "Falta tu clave de Gemini: ponla en Ajustes, Gemini.";

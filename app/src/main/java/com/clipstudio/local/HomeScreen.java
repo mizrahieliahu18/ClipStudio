@@ -147,7 +147,7 @@ final class HomeScreen {
         return BookletDesign.active(act);
     }
     void paintPlanDesign(){
-        if(act.geminiHint!=null){String now=act.wantWord!=null&&(act.wantWord.isChecked()||act.wantBrief.isChecked())?WakeUp.geminiNow(act):"";act.geminiHint.setText(now);act.geminiHint.setVisibility(now.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);}
+        if(act.geminiHint!=null){String now=act.wantWord!=null&&(act.wantWord.isChecked()||act.wantBrief.isChecked())?WakeUp.forClass(act):"";act.geminiHint.setText(now);act.geminiHint.setVisibility(now.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);}
         act.paintGemini();
         if(act.planDesignRow==null||act.wantBrief==null)return;
         act.planDesignRow.setVisibility(act.wantBrief.isChecked()?android.view.View.VISIBLE:android.view.View.GONE);

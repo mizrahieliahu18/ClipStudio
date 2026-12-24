@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
     Switch driveSwitch;boolean paintingSync;
     static int restoreSettingsScroll=-1;
     long lastQuietSync;
-    LinearLayout geminiRow;
+    LinearLayout geminiRow,creditRow;
 
     TextView pendingLabel,recentLabel,playButton,statsLabel,exportButton,shareButton,playIcon,hookOverlay;android.view.View undoButton,redoButton;
     LinearLayout shellRoot,editStage,readyCard;ClipLook look=new ClipLook();EditText hookField;
@@ -744,10 +744,12 @@ public class MainActivity extends Activity {
     // ---------- Gemini (optional) ----------
     void paintGemini(){
         if(geminiRow==null)return;
+        if(creditRow!=null&&((LinearLayout)creditRow.getChildAt(0)).getChildCount()>1)((TextView)((LinearLayout)creditRow.getChildAt(0)).getChildAt(1)).setText(Credit.line(this));
         LinearLayout texts=(LinearLayout)geminiRow.getChildAt(0);
         if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(GeminiWriter.key(this).isEmpty()
             ?"Falta. Sin ella no se escribe ni se traduce: toca para ponerla.":WakeUp.spentUntil(this)>0?"Puesta. Hoy ya se acabó el uso gratis: vuelve a las "+WakeUp.hour(WakeUp.spentUntil(this))+".":"Puesta y lista para usarse.");
     }
+    void editCredit(){SettingsSheets.credit(this,this::paintGemini,this::note);}
     void editGemini(){SettingsSheets.gemini(this,this::paintGemini,this::note);}
 
     // ---------- sync ----------

@@ -329,7 +329,31 @@ final class GeminiWriter {
             String m = ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX;
             BEST_USED.set(m); return r;
         }
-        return Turns.ask(ONLY.get() != null ? ONLY.get() : BEST, model -> { String r = call(key, model, prompt); BEST_USED.set(model); return r; });
+        return asked(key, ONLY.get() != null ? ONLY.get() : BEST, Boolean.TRUE.equals(CLASS.get()), (k, model) -> { String r = call(k, model, prompt); BEST_USED.set(model); return r; });
+    }
+    /** Set on the thread that writes a class: only that may use his {@link Credit}. A whole book would finish it in a few pages. */
+    static final ThreadLocal<Boolean> CLASS = new ThreadLocal<>();
+    /** While a request is paid: it goes with the other key, and it is not one of the free ones. */
+    private static final ThreadLocal<Boolean> PAYING = new ThreadLocal<>();
+    private interface Go { String to(String key, String model) throws Exception; }
+    /** The free Geminis; and for a class, when they were full twice in a row or have nothing left today, his credit. */
+    private static String asked(String key, String[] models, boolean credit, Go go) throws Exception {
+        try { return Turns.ask(models, model -> go.to(key, model)); }
+        catch (Turns.Refused e) {
+            String m = String.valueOf(e.getMessage()); android.content.Context c = Usage.app;
+            if (!credit || c == null || !(m.startsWith(DAILY) || m.startsWith(Turns.BUSY) && Turns.times(models) >= 2) || !Credit.ready(c)) throw e;
+            PAYING.set(true);
+            try {
+                for (String model : Credit.MODELS) try { return go.to(Credit.key(c), model); } catch (Turns.Refused x) { Diag.note("Crédito, " + model + ": " + x.getMessage()); }
+                Credit.rest(c, 2 * 60_000L, null);
+            } catch (Denied x) { if (!x.getMessage().contains("clave")) throw e; Credit.rest(c, 24 * 60 * 60_000L, "Google no aceptó la clave de tu crédito. Revísala en Ajustes.");
+            } catch (java.io.InterruptedIOException x) { throw x;
+            } catch (java.io.IOException x) {
+                if (!String.valueOf(x.getMessage()).endsWith(" 402")) throw x;
+                Credit.rest(c, 12 * 60 * 60_000L, "Se acabó el saldo de tu cuenta de Google. Las clases vuelven a esperar a lo gratis.");
+            } finally { PAYING.remove(); }
+            throw e;
+        }
     }
 
     /**
@@ -781,7 +805,7 @@ final class GeminiWriter {
             String text;
             // The small Gemini mishears far more: only when the good ones are still full after waiting, and it is told.
             boolean small = tries >= 3 && !onlyGood;
-            try { text = EditorialProtocol.checked(small ? generateBody(key, body) : heard(key, body, EARS), FINISH.get()); if (small) Diag.note("Escuchado con el Gemini chico: " + clock(a) + " a " + clock(b)); }
+            try { text = EditorialProtocol.checked(small ? generateBody(key, body) : heard(key, body, EARS, onlyGood), FINISH.get()); if (small) Diag.note("Escuchado con el Gemini chico: " + clock(a) + " a " + clock(b)); }
             catch (java.io.IOException e) {
                 // Gemini full, or the free allowance per minute ran out with three at once: a clip waits a little and asks
                 // again. The day's allowance used up is not waited for here. A class for a Word waits for the good ones (it is
@@ -820,9 +844,9 @@ final class GeminiWriter {
      */
     private static final String[] EARS = {"gemini-3.8-flash", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-helium"}, LAST_EARS = BOOK_MODELS;
     /** The same audio asked to these models in order. A model that doesn't take the request passes it to the next. */
-    private static String heard(String key, JSONObject body, String[] models) throws Exception {
-        return Turns.ask(models, model -> {
-            try { String t = callBody(key, model, forModel(model, body)); HEARD_BY.set(model); return t; }
+    private static String heard(String key, JSONObject body, String[] models, boolean credit) throws Exception {
+        return asked(key, models, credit, (k, model) -> {
+            try { String t = callBody(k, model, forModel(model, body)); HEARD_BY.set(model); return t; }
             catch (java.io.IOException e) { if (String.valueOf(e.getMessage()).endsWith(" 400")) throw new Turns.Refused(model + " no aceptó este audio"); throw e; }
         });
     }
@@ -950,7 +974,7 @@ final class GeminiWriter {
                         .put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime).put("data", android.util.Base64.encodeToString(audio, android.util.Base64.NO_WRAP)))).put(new JSONObject().put("text", prompt)))))
                 .put("generationConfig", new JSONObject().put("maxOutputTokens", 65536).put("temperature", 0).put("seed", 5).put("thinkingConfig", new JSONObject().put("thinkingLevel", "high")));
         String text = null;
-        for (int go = 0; text == null; go++) try { text = EditorialProtocol.checked(heard(key, body, LAST_EARS), FINISH.get()); }
+        for (int go = 0; text == null; go++) try { text = EditorialProtocol.checked(heard(key, body, LAST_EARS, true), FINISH.get()); }
             catch (java.io.IOException e) { if (!patient(e, LAST_EARS, go)) throw e; }
         java.util.List<Line> lines = timed(text, a, b);
         // It said the same again and again, or stopped long before the end.
@@ -1229,6 +1253,7 @@ final class GeminiWriter {
     /** The answer came back cut (too long, or blocked): the text is kept, but whoever uses it is told. */
     static boolean cutShort() { String f = FINISH.get(); return f != null && !f.isEmpty() && !f.equals("STOP"); }
     private static String callBody(String key, String model, JSONObject body) throws Exception {
+        if (Boolean.TRUE.equals(PAYING.get())) try { return callBodyOnce(key, model, body); } catch (java.net.SocketTimeoutException e) { throw slow(e); }
         Usage.asked(model);
         boolean first = Turns.good(model) && Usage.mayGoFirst();
         try {
@@ -1246,6 +1271,8 @@ final class GeminiWriter {
     private static JSONObject with(JSONObject body, String name, Object value) throws Exception {
         JSONObject out = new JSONObject(); for (java.util.Iterator<String> i = body.keys(); i.hasNext(); ) { String k = i.next(); out.put(k, body.get(k)); } return out.put(name, value);
     }
+    /** What a paid answer took is added to the month as soon as Google says it, also when the text can't be used. */
+    private static void pay(JSONObject usage) { if (Boolean.TRUE.equals(PAYING.get()) && Usage.app != null) Credit.paid(Usage.app, usage); }
     private static void served(HttpURLConnection h, String model) { if ("priority".equalsIgnoreCase(h.getHeaderField("x-gemini-service-tier"))) Usage.first(model); }
     private static String callBodyOnce(String key, String model, JSONObject body) throws Exception {
         FINISH.remove();
@@ -1275,7 +1302,7 @@ final class GeminiWriter {
         if (code == 400) throw new Denied("Gemini respondió 400");
         if (code >= 400) throw new java.io.IOException("Gemini respondió " + code);
         served(h, model);
-        JSONObject res = new JSONObject(text);
+        JSONObject res = new JSONObject(text); pay(res.optJSONObject("usageMetadata"));
         JSONArray candidates = res.optJSONArray("candidates");
         if (candidates == null || candidates.length() == 0) throw new java.io.IOException("Gemini no devolvió texto.");
         FINISH.set(candidates.getJSONObject(0).optString("finishReason", ""));
@@ -1319,7 +1346,7 @@ final class GeminiWriter {
             throw code == 400 ? new Denied("Gemini respondió 400") : new java.io.IOException("Gemini respondió " + code);
         }
         served(h, model);
-        StringBuilder out = new StringBuilder();
+        StringBuilder out = new StringBuilder(); JSONObject took = null;
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(h.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = r.readLine()) != null) {
@@ -1328,6 +1355,7 @@ final class GeminiWriter {
                 if (data.isEmpty() || data.equals("[DONE]")) continue;
                 JSONObject res;
                 try { res = new JSONObject(data); } catch (Exception e) { continue; }
+                if (res.optJSONObject("usageMetadata") != null) took = res.optJSONObject("usageMetadata"); // the last one counts everything
                 JSONArray candidates = res.optJSONArray("candidates");
                 if (candidates == null || candidates.length() == 0) continue;
                 String why = candidates.getJSONObject(0).optString("finishReason", "");
@@ -1342,7 +1370,7 @@ final class GeminiWriter {
                 }
                 progress.accept(out.length());
             }
-        }
+        } finally { pay(took); }
         // The stream ended without saying it finished: the connection was cut mid-answer.
         if (FINISH.get() == null) FINISH.set("CUT");
         if (out.toString().trim().isEmpty()) throw new java.io.IOException("Gemini no devolvió texto.");

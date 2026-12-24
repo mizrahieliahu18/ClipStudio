@@ -572,7 +572,7 @@ public final class EditorialActivity extends Activity {
     /** The button says what it will make; above it, only when Gemini can't work right now, what will happen. */
     private void paintGenerate() {
         if (generate == null) return; int k = output.getSelectedItemPosition(); generate.setText(k == 1 ? "Hacer el folleto" : k == 2 ? "Hacer Word y folleto" : "Hacer el Word");
-        String now = WakeUp.geminiNow(this); geminiHint.setText(now); geminiHint.setVisibility(now.isEmpty() ? View.GONE : View.VISIBLE);
+        String now = WakeUp.forClass(this); geminiHint.setText(now); geminiHint.setVisibility(now.isEmpty() ? View.GONE : View.VISIBLE);
     }
     private void small(String text) {
         TextView t = new TextView(this); t.setText(text); t.setTextSize(13); t.setTextColor(StudioUi.MUTED);
@@ -1180,7 +1180,7 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
         if (project == null) return;
         if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar de escucharse la clase."); return; }
         boolean brief = briefShown(); LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); Sheet[] sheet = {null}; int[] pages = {design().maxPages}, had = {pages[0]};
-        String now = WakeUp.geminiNow(this); if (!now.isEmpty()) { TextView t = ReaderKit.words(this, now, 15, StudioUi.ALERT, 600); t.setLineSpacing(0, 1.15f); t.setPadding(0, 0, 0, StudioUi.dp(this, 14)); box.addView(t); }
+        String now = WakeUp.forClass(this); if (!now.isEmpty()) { TextView t = ReaderKit.words(this, now, 15, StudioUi.ALERT, 600); t.setLineSpacing(0, 1.15f); t.setPadding(0, 0, 0, StudioUi.dp(this, 14)); box.addView(t); }
         LinearLayout card = ReaderKit.list(box, null);
         StudioUi.item(card, "Pulir la redacción", "Dice lo mismo, mejor escrito. Tarda unos minutos.", () -> { sheet[0].dismiss(); polish(); });
         StudioUi.item(card, "Escribirlo de nuevo", brief ? "Se hace otra vez a partir del Word." : project.hearsAgain() ? "Vuelve a escuchar la clase y la escribe desde cero. Es lo más completo y lo que más tarda."
@@ -1193,7 +1193,7 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
     /** The one this class does not have yet: a folleto asks how many sheets, a Word just begins. */
     void make(boolean brief) {
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); int[] pages = {design().maxPages}, had = {pages[0]};
-        String now = WakeUp.geminiNow(this); TextView t = ReaderKit.words(this, (brief ? "Un resumen de la clase, para imprimir." : "La clase completa, ordenada y bien escrita.") + (now.isEmpty() ? "" : "\n\n" + now), 15, StudioUi.MUTED, 500); t.setLineSpacing(0, 1.15f); box.addView(t);
+        String now = WakeUp.forClass(this); TextView t = ReaderKit.words(this, (brief ? "Un resumen de la clase, para imprimir." : "La clase completa, ordenada y bien escrita.") + (now.isEmpty() ? "" : "\n\n" + now), 15, StudioUi.MUTED, 500); t.setLineSpacing(0, 1.15f); box.addView(t);
         if (brief) StudioUi.pages(box, "Hojas del folleto", pages[0], v -> pages[0] = v);
         new Sheet(this).setTitle(brief ? "Hacer el folleto" : "Hacer el Word").setView(box).setNegativeButton("Ahora no", null).setPositiveButton("Hacerlo", (d, w) -> {
             if (pages[0] != had[0]) { BookletDesign.Design ds = design(); ds.maxPages = pages[0]; BookletDesign.save(this, ds); } redo(brief, false); }).show();

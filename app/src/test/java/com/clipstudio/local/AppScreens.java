@@ -35,6 +35,7 @@ public class AppScreens {
         for (int k = 1; k < a.styleTopics.length; k++) { a.styleTopics[k].performClick(); ReaderScreens.shot(root, name + "-4-estilo-" + (k + 1)); assertTrue(a.styleTopics[k].isSelected()); }
         a.showPage(a.settingsPage); ReaderScreens.shot(root, name + "-5-ajustes");
         a.scroll.scrollTo(0, 1500); ReaderScreens.shot(root, name + "-6-ajustes-abajo");
+        a.editCredit(); ReaderScreens.shot(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView(), name + "-7-credito"); org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss();
     }
     @Test public void phone() throws Exception { tour("app"); }
     @Test @Config(sdk = 34, qualifiers = "w412dp-h915dp-notnight-xxhdpi") public void phoneLight() throws Exception { tour("claro"); }

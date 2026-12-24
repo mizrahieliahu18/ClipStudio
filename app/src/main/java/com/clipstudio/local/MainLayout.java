@@ -275,6 +275,8 @@ final class MainLayout {
         LinearLayout gemini=StudioUi.section(act.settingsPage,"Gemini","Escucha, escribe y traduce.");
         StudioUi.item(gemini,"Clave de Gemini","…",act::editGemini);
         act.geminiRow=(LinearLayout)gemini.getChildAt(gemini.getChildCount()-1);act.paintGemini();
+        StudioUi.item(gemini,"Crédito de tu plan de Google","…",act::editCredit);
+        act.creditRow=(LinearLayout)gemini.getChildAt(gemini.getChildCount()-1);act.paintGemini();
 
         LinearLayout word=StudioUi.section(act.settingsPage,"Cómo escribe","Para tus libros, Word y folletos.");
         StudioUi.item(word,"Mi redacción","Tus libros, tus palabras y tus instrucciones.",()->BooksScreen.writing(act));
