@@ -32,12 +32,12 @@ final class AutoClipEngine {
         return m;
     }
     static Result generate(Context c,Uri local,String url,int count,int limit,String focus,
-                           boolean semantic,boolean deep,WhisperEngine.Model model,String rules,Bundle defaults,
+                           WhisperEngine.Model model,String rules,Bundle defaults,
                            DraftStore store,YouTubeEngine.Status status)throws Exception {
-        return generate(c,local,url,count,limit,focus,semantic,deep,model,rules,defaults,store,status,Long.toString(System.currentTimeMillis()));
+        return generate(c,local,url,count,limit,focus,model,rules,defaults,store,status,Long.toString(System.currentTimeMillis()));
     }
     static Result generate(Context c,Uri local,String url,int count,int limit,String focus,
-                           boolean semantic,boolean deep,WhisperEngine.Model model,String rules,Bundle defaults,
+                           WhisperEngine.Model model,String rules,Bundle defaults,
                            DraftStore store,YouTubeEngine.Status status,String jobId)throws Exception {
         if(count<1||count>10||limit<15||limit>180)throw new IllegalArgumentException("Cantidad o duración no válidas.");
         boolean online=local==null;
@@ -65,8 +65,8 @@ final class AutoClipEngine {
             timeline=source.timeline();
         }
         if(timeline.cues.isEmpty())throw new IOException("No se detectaron palabras. Comprueba el audio de la conferencia.");
-        // "Gemini" chosen in Crear: one pass over the whole class with timestamps; falls back to the phone if it fails.
-        if("gemini".equals(picker)&&!GeminiWriter.key(c).isEmpty()&&GeminiWriter.online(c)){
+        // Gemini chooses, with the whole class in front; if it can't now, the pauses and complete ideas of the class do.
+        if(!GeminiWriter.key(c).isEmpty()&&GeminiWriter.online(c)){
             try{
                 status.set("Gemini está eligiendo los mejores momentos…");
                 StringBuilder timed=new StringBuilder();
@@ -78,7 +78,7 @@ final class AutoClipEngine {
                 if(plan.length()>0&&plan.length()<count){
                     try{
                         status.set("Completando los "+count+" clips pedidos…");
-                        YouTubeEngine.Search more=YouTubeEngine.rank(c,timeline.duration,timeline.cues,semantic,focus,Math.min(24,count*3),limit,status);
+                        YouTubeEngine.Search more=YouTubeEngine.rank(timeline.duration,timeline.cues,Math.min(24,count*3),limit);
                         topUp(plan,more.suggestions,count);
                     }catch(java.util.concurrent.CancellationException e){throw e;}catch(Exception|LinkageError ignored){}
                 }
@@ -89,73 +89,32 @@ final class AutoClipEngine {
                     return preparePlan(c,local,url,count,limit,model,rules,defaults,store,status,jobId,plan);
                 }
             }catch(java.util.concurrent.CancellationException e){throw e;}
-            catch(Exception e){status.set("Gemini no disponible ("+e.getMessage()+"). Se eligen en el teléfono…");}
+            catch(Exception e){Diag.note("Clips elegidos sin Gemini: "+e.getMessage());}
         }
         status.set("Buscando enseñanzas con inicio y conclusión…");
-        YouTubeEngine.Search selected=YouTubeEngine.rank(c,timeline.duration,timeline.cues,semantic,focus,deep?Math.min(24,Math.max(8,count*3)):count,limit,status);
-        if(online&&selected.suggestions.size()<count&&EditorialProject.savedTimeline(c,url)==null) {
-            status.set("Los subtítulos no delimitan suficientes ideas. Analizando audio completo…");
-            EditorialProject source=new EditorialProject(c,url,true,"whisper",WhisperEngine.Model.BASE,rules);
+        YouTubeEngine.Search selected=YouTubeEngine.rank(timeline.duration,timeline.cues,count,limit);
+        if(online&&selected.suggestions.isEmpty()&&EditorialProject.savedTimeline(c,url)==null) {
+            status.set("Los subtítulos no alcanzan para elegir. Escuchando la clase…");
+            EditorialProject source=new EditorialProject(c,url,true,"whisper",model,rules);
             source.transcribe(status);timeline=source.timeline();
-            selected=YouTubeEngine.rank(c,timeline.duration,timeline.cues,semantic,focus,deep?Math.min(24,Math.max(8,count*3)):count,limit,status);
+            selected=YouTubeEngine.rank(timeline.duration,timeline.cues,count,limit);
         }
-        Map<YouTubeEngine.Suggestion,EditorialClipRanker.Evaluation> evaluation=new HashMap<>();
         List<YouTubeEngine.Suggestion> finalClips=new ArrayList<>(selected.suggestions);
-        String evaluationNote="";
-        Set<YouTubeEngine.Suggestion> lowConfidence=new HashSet<>();
-        if(deep&&!finalClips.isEmpty()){
-            try {
-                evaluation=EditorialClipRanker.evaluate(c,finalClips,count,status);
-                final Map<YouTubeEngine.Suggestion,EditorialClipRanker.Evaluation> ratings=evaluation;
-                List<YouTubeEngine.Suggestion> rated=new ArrayList<>(finalClips);
-                rated.removeIf(s->!ratings.containsKey(s));
-                rated.sort((a,b)->Integer.compare(ratings.get(b).score,ratings.get(a).score));
-                List<YouTubeEngine.Suggestion> approved=new ArrayList<>(rated);
-                approved.removeIf(s->!ratings.get(s).standalone||ratings.get(s).score<45);
-                if(approved.isEmpty()&&!rated.isEmpty()){
-                    // A small local model is strict with lecture excerpts; never discard every candidate.
-                    approved=new ArrayList<>(rated.subList(0,Math.min(count,rated.size())));
-                    for(YouTubeEngine.Suggestion s:approved)lowConfidence.add(s);
-                    evaluationNote="La IA no aprobó ningún fragmento ("+rated.size()+" evaluados); se entregan los mejores con baja confianza";
-                }else if(rated.isEmpty()){
-                    approved=finalClips;
-                }else if(approved.size()<count){
-                    // Fewer approved than asked: complete with the next best candidates (already whole phrases),
-                    // marked low confidence, but never one the AI scored as poor.
-                    int before=approved.size();
-                    for(YouTubeEngine.Suggestion s:rated){
-                        if(approved.size()>=count)break;
-                        if(approved.contains(s)||ratings.get(s).score<25)continue;
-                        approved.add(s);lowConfidence.add(s);
-                    }
-                    int added=approved.size()-before;
-                    evaluationNote=before+" aprobados por la IA"+(added>0?"; "+added+" más con baja confianza para llegar a "+approved.size():"")
-                        +(approved.size()<count?". No hay más fragmentos con calidad suficiente para los "+count+" pedidos":"");
-                }
-                finalClips=approved;
-            }catch(java.util.concurrent.CancellationException e){throw e;}catch(Exception|LinkageError e){evaluationNote="Evaluación profunda no disponible: "+e.getMessage();status.set(evaluationNote);}
-        }
         if(finalClips.size()>count)finalClips=new ArrayList<>(finalClips.subList(0,count));
         if(finalClips.isEmpty())throw new IOException("No se encontraron frases completas que quepan en "+limit+" s. Prueba una duración mayor.");
         org.json.JSONArray plan=new org.json.JSONArray();
         for(YouTubeEngine.Suggestion s:finalClips){
-            EditorialClipRanker.Evaluation rating=evaluation.get(s);
             org.json.JSONObject entry=new org.json.JSONObject();
-            entry.put("a",s.a);entry.put("b",s.b);
-            entry.put("title",rating!=null&&!rating.title.isEmpty()?rating.title:ClipSelector.title(s.text));
-            entry.put("reason",rating!=null?(lowConfidence.contains(s)?"Baja confianza · ":"")+rating.reason:selected.semantic?"Límites de frases y relevancia temática":"Límites de frases y pausas");
+            entry.put("a",s.a);entry.put("b",s.b);entry.put("title",ClipSelector.title(s.text));entry.put("reason","Elegido sin Gemini, por ideas completas");
             plan.put(entry);
         }
         android.util.AtomicFile atomic=new android.util.AtomicFile(planFile);
         FileOutputStream out=null;
         try{out=atomic.startWrite();out.write(plan.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));atomic.finishWrite(out);}
         catch(Exception e){if(out!=null)atomic.failWrite(out);throw e;}
-        Result prepared=preparePlan(c,local,url,count,limit,model,rules,defaults,store,status,jobId,plan);
-        if(!evaluationNote.isEmpty())prepared.errors.add(evaluationNote);
-        return prepared;
+        return preparePlan(c,local,url,count,limit,model,rules,defaults,store,status,jobId,plan);
     }
 
-    /** Who picks the moments: "gemini", "ia" (phone + AI review) or "rapido". Set by the service per job. */
     /** If the class already has its Word, its headings tell the picker the main ideas. Nothing if there is no Word. */
     static String wordTopics(Context c, String source) {
         try {
@@ -178,8 +137,6 @@ final class AutoClipEngine {
         return "";
     }
 
-    static volatile String picker="rapido";
-
     /** Adds moments to the plan until it has {@code count}, skipping any that overlaps a clip already in it. */
     static void topUp(org.json.JSONArray plan,List<YouTubeEngine.Suggestion> more,int count)throws Exception{
         for(YouTubeEngine.Suggestion m:more){
@@ -189,7 +146,7 @@ final class AutoClipEngine {
             if(overlap)continue;
             org.json.JSONObject entry=new org.json.JSONObject();
             entry.put("a",m.a);entry.put("b",m.b);entry.put("title",ClipSelector.title(m.text));
-            entry.put("reason","Elegido en el teléfono para completar lo pedido");
+            entry.put("reason","Para completar los clips que pediste");
             plan.put(entry);
         }
     }

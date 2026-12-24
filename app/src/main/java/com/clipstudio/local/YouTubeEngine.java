@@ -27,14 +27,9 @@ final class YouTubeEngine  {
     static final class Search  {
         final double duration;
         final List<Suggestion> suggestions;
-        final boolean semantic;
-        Search(double d,List<Suggestion>s) {
-            this(d, s, false);
-        }
-        Search(double d, List<Suggestion> s, boolean semantic) {
+        Search(double d, List<Suggestion> s) {
             duration=d;
             suggestions=s;
-            this.semantic=semantic;
         }
     }
     private static boolean initialized=false;
@@ -88,13 +83,13 @@ final class YouTubeEngine  {
         } catch (Exception e) { return null; }
     }
 
-    static synchronized Search search(Context c,String url,boolean useSemantic,String focus,Status status)throws Exception {
+    static synchronized Search search(Context c,String url,Status status)throws Exception {
         EditorialProject.Timeline saved = EditorialProject.savedTimeline(c, url);
         if (saved != null) {
             status.set("Reutilizando transcripción completa guardada…");
             // A subtitles-only source does not reliably contain the full media duration.
             // Use its available timed speech for ranking; manual range falls back to metadata.
-            return rank(c, saved.duration, saved.cues, null, useSemantic, focus, status);
+            return rank(saved.duration, saved.cues, 4, 60);
         }
         init(c);
         File dir=new File(c.getCacheDir(),"search-"+System.nanoTime());
@@ -112,14 +107,12 @@ final class YouTubeEngine  {
             req.addOption("-o",new File(dir,"source.%(ext)s").getAbsolutePath());
             YoutubeDL.getInstance().execute(req);
             double duration=0;
-            JSONArray chapters=null;
             File[] fs=dir.listFiles();
             List<Suggestion> cues=new ArrayList<>();
             if(fs!=null)for(File f:fs) {
                 if(f.getName().endsWith(".info.json")) {
                     JSONObject info=new JSONObject(read(f));
                     duration=info.optDouble("duration",0);
-                    chapters=info.optJSONArray("chapters");
                 }
             }
             if(!Double.isFinite(duration)||duration<=0)throw new IOException("No se pudo determinar la duración.");
@@ -143,20 +136,15 @@ final class YouTubeEngine  {
                 }
                 if(!cues.isEmpty())break;
             }
-            return rank(c, duration, cues, chapters, useSemantic, focus, status);
+            return rank(duration, cues, 4, 60);
         }finally {
             File[] fs=dir.listFiles();
             if(fs!=null)for(File f:fs)f.delete();
             dir.delete();
         }
     }
-    static Search rank(Context c, double duration, List<Suggestion> cues, JSONArray chapters,
-                       boolean useSemantic, String focus, Status status) throws Exception {
-        return rank(c,duration,cues,useSemantic,focus,4,60,status);
-    }
-
-    static Search rank(Context c,double duration,List<Suggestion> cues,boolean useSemantic,
-                       String focus,int count,int limit,Status status) throws Exception {
+    /** The moments of a class by its pauses and complete ideas (when Gemini doesn't choose them). */
+    static Search rank(double duration,List<Suggestion> cues,int count,int limit) throws Exception {
         List<Captions.Cue> speech=new ArrayList<>();
         // JSON3 rolling captions can repeat prior text. Keep timestamp order, drop exact repeats.
         List<Suggestion> ordered=new ArrayList<>(cues);
@@ -170,22 +158,12 @@ final class YouTubeEngine  {
         List<Suggestion> candidates=new ArrayList<>();
         for(ClipSelector.Moment m:ClipSelector.candidates(speech,duration,limit))
             candidates.add(new Suggestion(m.start,m.end,m.text,m.score));
-        boolean semantic=false;
-        if(useSemantic&&!candidates.isEmpty()) {
-            try {
-                candidates=SemanticRanker.rank(c,candidates,focus,status);
-                semantic=true;
-            } catch(Exception|LinkageError e) {
-                android.util.Log.w("Derashtudio","Clasificación semántica no disponible",e);
-                status.set("Clasificando por límites de ideas y pausas.");
-            }
-        }
         List<ClipSelector.Moment> moments=new ArrayList<>();
         for(Suggestion s:candidates)moments.add(new ClipSelector.Moment(s.a,s.b,s.text,s.score));
         List<Suggestion> picked=new ArrayList<>();
         for(ClipSelector.Moment m:ClipSelector.select(moments,count))
             picked.add(new Suggestion(m.start,m.end,m.text,m.score));
-        return new Search(duration,picked,semantic);
+        return new Search(duration,picked);
     }
 
     static synchronized File download(Context c,String url,double a,double b,Status status)throws Exception {

@@ -214,13 +214,6 @@ final class MainLayout {
                 i->{act.clipCount.setSelection(act.COUNT_POS[i]);act.saveWizard();});
         act.durationPills=StudioUi.choice(clipsCard,"Duración máxima","Cada clip dura como mucho esto.",act.DURATION_LABELS,act.pillFor(act.DURATION_POS,3),
                 i->{act.clipDuration.setSelection(act.DURATION_POS[i]);act.saveWizard();});
-        // Who finds the moments. Gemini is the best when there is a key and internet.
-        String savedPicker=act.getSharedPreferences("wizard",act.MODE_PRIVATE).getString("picker",GeminiWriter.key(act).isEmpty()?"rapido":"gemini");
-        act.pickerChoice=savedPicker;
-        StudioUi.choice(clipsCard,"Quién elige los momentos","Gemini: el mejor, con internet. IA del teléfono: sin internet, más lenta. Rápido: por pausas y temas, al instante.",
-                act.PICKER_LABELS,Math.max(0,java.util.Arrays.asList(act.PICKER_KEYS).indexOf(savedPicker)),
-                i->{act.pickerChoice=act.PICKER_KEYS[i];act.getSharedPreferences("wizard",act.MODE_PRIVATE).edit().putString("picker",act.pickerChoice).apply();
-                    if(i==0&&GeminiWriter.key(act).isEmpty()){act.note("Para usar Gemini, pon tu clave en Ajustes → Redacción con Gemini.");act.editGemini();}});
         // Optional extras, in one card like the rest of the screen.
         LinearLayout moreWrap=act.page(act.createPage);
         LinearLayout more=StudioUi.section(moreWrap,"Opcional",null);
@@ -245,6 +238,8 @@ final class MainLayout {
             if(act.planBuilt)act.saveWizard();};
         for(CheckBox b:new CheckBox[]{act.wantClips,act.wantMp4,act.wantWord,act.wantBrief})b.setOnCheckedChangeListener(planChanged);
         act.paintWritten.run();
+        // Said before he starts, when Gemini can't work right now.
+        act.geminiHint=new TextView(act);act.geminiHint.setTextSize(14);act.geminiHint.setTextColor(StudioUi.MUTED);act.geminiHint.setPadding(act.dp(4),act.dp(18),act.dp(4),0);act.geminiHint.setLineSpacing(0,1.15f);act.createPage.addView(act.geminiHint);
         Button go=new Button(act);go.setText("Empezar");StudioUi.button(go,true);go.setOnClickListener(v->{if(!act.working)act.generateAutomatic();});
         LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,act.dp(56));gp.topMargin=act.dp(20);act.createPage.addView(go,gp);act.controls.add(go);act.createButton=go;
         act.planFromBits(act.getSharedPreferences("wizard",act.MODE_PRIVATE).getInt("plan",15));
@@ -276,45 +271,16 @@ final class MainLayout {
         }
         act.model.setSelection(3); // a single Whisper: the large one
 
-        // Order: what people change most first, related things together.
-        LinearLayout lookCard=StudioUi.section(act.settingsPage,"Apariencia",null);
-        StudioUi.choice(lookCard,"Tema","Automático sigue a tu teléfono.",new String[]{"Automático","Oscuro","Claro"},StudioUi.appearance(act),
-            i->{if(i==StudioUi.appearance(act))return;StudioUi.setAppearance(act,i);
-                // Same place in Ajustes after the colors change: remember where we were.
-                act.restoreSettingsScroll=act.scroll.getScrollY();act.getWindow().getDecorView().postDelayed(act::recreate,180);});
-        Switch haptics=new Switch(act);haptics.setChecked(StudioUi.hapticsOn(act));
-        haptics.setOnCheckedChangeListener((v,checked)->{StudioUi.setHaptics(act,checked);if(checked)StudioUi.haptic(v,true);});
-        StudioUi.toggle(lookCard,"Vibración al tocar",null,haptics);
+        // Four groups: what it needs, how it writes, his projects, the app.
+        LinearLayout gemini=StudioUi.section(act.settingsPage,"Gemini","Escucha, escribe y traduce.");
+        StudioUi.item(gemini,"Clave de Gemini","…",act::editGemini);
+        act.geminiRow=(LinearLayout)gemini.getChildAt(gemini.getChildCount()-1);act.paintGemini();
 
-        LinearLayout help=StudioUi.section(act.settingsPage,"Ayuda",null);
-        StudioUi.item(help,"Enviar diagnóstico","Si algo falló, mándalo: dice exactamente qué pasó y dónde.",()->Diag.share(act));
-        LinearLayout subs=StudioUi.section(act.settingsPage,"Subtítulos","Cómo se escucha la clase.");
-        StudioUi.item(subs,"Diccionario de palabras","Enséñale cómo se escriben tus palabras.",act::editDictionary);
-        StudioUi.item(subs,"Aprender de un Word tuyo","Elige un Word que ya corregiste: la app toma de ahí cómo escribes tus términos.",act::learnFromWord);
+        LinearLayout word=StudioUi.section(act.settingsPage,"Cómo escribe","Para tus libros, Word y folletos.");
+        StudioUi.item(word,"Mi redacción","Tus libros, tus palabras y tus instrucciones.",()->BooksScreen.writing(act));
+        StudioUi.item(word,"Diseño del folleto","Hojas, logo, fondo, márgenes y letra.",()->BookletEditor.open(act));
 
-        LinearLayout clipsGroup=StudioUi.section(act.settingsPage,"Clips","Cómo se eligen los momentos.");
-        act.semanticSearch=new Switch(act);act.semanticSearch.setChecked(act.getPreferences(act.MODE_PRIVATE).getBoolean("semantic",true));
-        act.semanticSearch.setOnCheckedChangeListener((v,checked)->act.getPreferences(act.MODE_PRIVATE).edit().putBoolean("semantic",checked).apply());
-        StudioUi.toggle(clipsGroup,"Buscar por tema","Descarga 135 MB una vez.",act.semanticSearch);
-        act.editorialRanking=new Switch(act);act.editorialRanking.setChecked(act.getPreferences(act.MODE_PRIVATE).getBoolean("editorialRanking",false));
-        act.editorialRanking.setOnCheckedChangeListener((v,checked)->act.getPreferences(act.MODE_PRIVATE).edit().putBoolean("editorialRanking",checked).apply());
-
-        LinearLayout word=StudioUi.section(act.settingsPage,"Word y folleto","Cómo se escribe la clase.");
-        StudioUi.choice(word,"IA del teléfono","Gemma 4 si tu teléfono lo aguanta.",
-            new String[]{"Automática","Gemma 4","Ligera"},GemmaWriter.choice(act),i->GemmaWriter.setChoice(act,i));
-        StudioUi.item(word,"Redacción con Gemini","…",act::editGemini);
-        act.geminiRow=(LinearLayout)word.getChildAt(word.getChildCount()-1);act.paintGemini();
-        StudioUi.item(word,"Mi redacción","Cómo escribes: tus libros, tus palabras y tus instrucciones.",()->BooksScreen.writing(act));
-        StudioUi.item(word,"Motor de traducción","La IA que traduce tus libros.",()->TranslateSheet.engine(act));
-        StudioUi.item(word,"Diseño del folleto","Logo, fondo, márgenes, hoja y letra.",()->BookletEditor.open(act));
-
-        LinearLayout downloads=StudioUi.section(act.settingsPage,"Descargas",null);
-        Switch mobile=new Switch(act);mobile.setChecked(NetworkGate.mobileAllowed(act));
-        mobile.setOnCheckedChangeListener((v,checked)->NetworkGate.setMobileAllowed(act,checked));
-        StudioUi.toggle(downloads,"Descargar IA con datos móviles","Apagado: las descargas grandes (más de 150 MB) esperan a que tengas Wi-Fi.",mobile);
-        StudioUi.item(downloads,"IA descargadas",null,act::manageModels);
-
-        LinearLayout sync=StudioUi.section(act.settingsPage,"Sincronización y respaldo","Tus proyectos en el teléfono y la tablet.");
+        LinearLayout sync=StudioUi.section(act.settingsPage,"Tus proyectos",null);
         // One switch: on = connect (asks for the Google account the first time); off = stop syncing here.
         act.driveSwitch=new Switch(act);act.driveSwitch.setChecked(DriveSync.enabled(act));
         act.driveSwitch.setOnCheckedChangeListener((v,checked)->{
@@ -326,12 +292,20 @@ final class MainLayout {
         StudioUi.toggle(sync,"Sincronizar con Google Drive","…",act.driveSwitch);
         act.syncRow=(LinearLayout)sync.getChildAt(sync.getChildCount()-1);
         act.paintSync(null);
-        StudioUi.item(sync,"Respaldar o transferir","Guarda tus proyectos en un archivo o pásalos a otro teléfono.",act::backupMenu);
+        StudioUi.item(sync,"Respaldar o transferir","Guárdalos en un archivo o pásalos a otro teléfono.",act::backupMenu);
         // Nothing is lost for good: what sync replaced or deleted, and what you deleted, can be brought back.
-        LinearLayout trash=StudioUi.section(act.settingsPage,"Papelera","Lo que borras se guarda aquí 60 días.");
-        StudioUi.item(trash,"Abrir la papelera","Recupera un clip, Word o folleto borrado",act::showHistory);
-        LinearLayout about=StudioUi.section(act.settingsPage,"Versión","Derashtudio se actualiza solo.");
-        StudioUi.item(about,"Buscar actualización","Tienes la versión "+Updater.installedName(act)+".",()->Updater.check(act,true));
+        StudioUi.item(sync,"Papelera","Lo que borras se queda aquí 60 días.",act::showHistory);
+
+        LinearLayout app=StudioUi.section(act.settingsPage,"La app",null);
+        StudioUi.choice(app,"Tema","Automático sigue a tu teléfono.",new String[]{"Automático","Oscuro","Claro"},StudioUi.appearance(act),
+            i->{if(i==StudioUi.appearance(act))return;StudioUi.setAppearance(act,i);
+                // Same place in Ajustes after the colors change: remember where we were.
+                act.restoreSettingsScroll=act.scroll.getScrollY();act.getWindow().getDecorView().postDelayed(act::recreate,180);});
+        Switch haptics=new Switch(act);haptics.setChecked(StudioUi.hapticsOn(act));
+        haptics.setOnCheckedChangeListener((v,checked)->{StudioUi.setHaptics(act,checked);if(checked)StudioUi.haptic(v,true);});
+        StudioUi.toggle(app,"Vibración al tocar",null,haptics);
+        StudioUi.item(app,"Buscar actualización","Tienes la versión "+Updater.installedName(act)+".",()->Updater.check(act,true));
+        StudioUi.item(app,"Enviar diagnóstico","Si algo falló: dice qué pasó y dónde.",()->Diag.share(act));
 
         LinearLayout back=StudioUi.back(act,"Proyecto",()->{if(act.working)return;act.autosave();act.backFromClip();});
         act.editPage.addView(back,new LinearLayout.LayoutParams(-2,-2));

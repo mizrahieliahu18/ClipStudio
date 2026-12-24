@@ -1025,7 +1025,7 @@ final class BookTranslation {
     private void runPro(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(c);
         if (key.isEmpty()) throw new IOException("Para traducir, pon tu clave de Gemini en Ajustes.");
-        String style = WritingStyle.editorialHints(c);
+        String style = WritingStyle.get(c);
         JSONArray pages = state.getJSONArray("pages"), done = state.getJSONArray("done");
         JSONObject glossary = state.getJSONObject("glossary");
         fixTitles();

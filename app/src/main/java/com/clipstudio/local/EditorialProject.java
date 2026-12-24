@@ -48,7 +48,6 @@ final class EditorialProject {
         }
     }
 
-    static final String GEMINI_STOPPED = "Gemini se detuvo (cuota o error).";
     static String projectId(String source, String method, WhisperEngine.Model model) throws Exception {
         return projectId(source, method, model, "es");
     }
@@ -95,7 +94,7 @@ final class EditorialProject {
             while (versions.length() > 5) versions.remove(0);
             state.put("versions_" + kind, versions);
         }
-        if ("brief".equals(output)) { state.put("brief", ""); state.put("briefs", new JSONArray()); state.remove("briefEdited"); }
+        if ("brief".equals(output)) { state.put("brief", ""); state.put("briefs", new JSONArray()); state.remove("briefEdited"); state.remove("reviewfolleto"); state.remove("cutfolleto"); }
         else { state.put("full", ""); state.put("drafts", new JSONArray()); state.remove("fullEdited");
             state.remove("editorialProtocol"); state.remove("reviewWord"); state.remove("cutWord"); state.remove("editorialWork"); state.remove("later"); }
         save();
@@ -204,6 +203,16 @@ final class EditorialProject {
     void hear(YouTubeEngine.Status status, boolean twice) throws Exception {
         forWord = twice;
         boolean es = language().equals("es") && !state.optString("method").equals("captions");
+        // Said before anything is downloaded.
+        if (twice && !state.optString("method").equals("captions") && !state.optBoolean("transcribed")) needGemini(GeminiWriter.key(context), "");
+        // Its clips were made with what the phone heard: a Word needs Gemini's ear (unless he has already corrected it).
+        if (twice && state.optBoolean("transcribed") && !state.optString("method").equals("captions") && !corrected() && text("full").trim().isEmpty()
+                && ("phone".equals(state.optString("transcriber")) || !state.optString("geminiFailed").isEmpty() && !"gemini".equals(state.optString("transcriber")))) {
+            JSONObject parts = state.optJSONObject("parts"); java.util.List<String> all = new java.util.ArrayList<>();
+            if (parts != null) for (java.util.Iterator<String> k = parts.keys(); k.hasNext(); ) all.add(k.next());
+            for (String k : all) if (k.startsWith("by") && "whisper".equals(parts.optString(k))) { String p = k.substring(2); parts.remove(k); parts.remove("wide" + p); parts.remove(p); }
+            state.put("transcribed", false).put("blocks", new JSONArray()); for (String k : new String[]{"geminiFailed", "transcriber", "crossChecked", "doubts", "unheard"}) state.remove(k); save();
+        }
         // The class is heard three times for a Word: the first one is half of the way, so the number does not stop at the end of it.
         if (!state.optBoolean("transcribed")) listen(!twice || !es || GeminiWriter.key(context).isEmpty() ? status : s -> {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\((\\d{1,3})%\\)").matcher(s); status.set(m.find() ? s.substring(0, m.start(1)) + Integer.parseInt(m.group(1)) / 2 + s.substring(m.end(1)) : s); });
@@ -229,7 +238,28 @@ final class EditorialProject {
     }
 
     /** Writing the Word again also hears the class again: its last hearing was never finished (and he corrected nothing by ear). */
-    boolean hearsAgain() { return "es".equals(language()) && !"captions".equals(state.optString("method")) && !"phone".equals(state.optString("writerChoice")) && !"ok".equals(state.optString("lastEar")) && !corrected(); }
+    boolean hearsAgain() { return "es".equals(language()) && !"captions".equals(state.optString("method")) && !"ok".equals(state.optString("lastEar")) && !corrected(); }
+    /** What only he can decide in this document: words not heard clearly, red paragraphs, ideas that may be missing, quotes to compare, minutes nobody could write. */
+    int toReview(String kind) {
+        int n = 0; for (String l : (state.has(kind + "Edited") ? text(kind + "Edited") : text(kind)).split("\\r?\\n")) if (l.trim().startsWith("!! ")) n++;
+        JSONObject rv = review(kind);
+        if (kind.equals("brief")) { JSONArray a = rv == null ? null : rv.optJSONArray("invented"); return n + (a == null ? 0 : a.length()); }
+        n += openDoubts();
+        if (rv != null) for (String k : REVIEW) { JSONArray a = rv.optJSONArray(k); n += a == null ? 0 : a.length(); }
+        return n;
+    }
+    /** (A place that does not exist and a sentence the class never said already have their paragraph in red.) */
+    static final String[] REVIEW = {"missing", "quotes", "unheard"};
+    JSONObject review(String kind) { return state.optJSONObject(kind.equals("brief") ? "reviewfolleto" : "reviewWord"); }
+    /** What could not be checked: a check that did not run is never shown as passed. Empty when all of it was. */
+    String unchecked(String kind) {
+        String what = kind.equals("brief") ? "folleto" : "Word"; JSONObject rv = review(kind);
+        if (state.has("cut" + what)) return "Gemini cortó el " + what + " antes del final: toca Rehacer, Escribirlo de nuevo.";
+        int n = rv == null ? 0 : rv.optInt("unread"); if (n > 0) return n == 1 ? "1 sección no se pudo comparar con la clase: léela con calma." : n + " secciones no se pudieron comparar con la clase: léelas con calma.";
+        return rv != null && !rv.optBoolean("complete", true) ? "No se pudo comparar entero con la clase: léelo con calma." : "";
+    }
+    int openDoubts() { JSONArray d = state.optJSONArray("doubts"); int n = 0; for (int i = 0; d != null && i < d.length(); i++) if (d.optJSONObject(i) != null && !d.optJSONObject(i).optBoolean("done")) n++; return n; }
+
     /** The class is heard for a Word: only by the good Geminis. */
     private boolean forWord;
     /**
@@ -245,6 +275,12 @@ final class EditorialProject {
             throw new WakeUp.Tomorrow(at, "Se acabó Gemini gratis por hoy · sigo solo a las " + hour + " · " + where);
         }
         if (GeminiWriter.passing(m)) BookTranslation.rest(context, m, where);
+    }
+
+    /** A Word is only made with Gemini: without his key it says so; without internet it waits and tries again alone. */
+    private void needGemini(String key, String where) throws IOException {
+        if (key.isEmpty()) throw new IOException(Situation.NO_KEY);
+        if (!GeminiWriter.online(context)) WakeUp.offline(context, where);
     }
 
     /** Compares the transcript with YouTube's subtitles: sure fixes go in, the rest are kept as doubts to review. */
@@ -360,19 +396,6 @@ final class EditorialProject {
     }
     /** Whisper's own number for the piece it is hearing. */
     private static final java.util.regex.Pattern BLOCK = java.util.regex.Pattern.compile("Whisper: transcribiendo bloque \\((\\d+)%\\)");
-    /** The lines the phone already heard between a and b, or null when it did not get that far. */
-    static JSONArray heardBefore(JSONArray blocks, double a, double b) throws JSONException {
-        if (blocks == null || blocks.length() == 0 || blocks.getJSONObject(blocks.length() - 1).optDouble("end") < b - .5) return null;
-        JSONArray out = new JSONArray();
-        for (int i = 0; i < blocks.length(); i++) {
-            JSONArray timed = blocks.getJSONObject(i).optJSONArray("timed");
-            for (int k = 0; timed != null && k < timed.length(); k++) {
-                JSONObject cue = timed.getJSONObject(k);
-                if (cue.optDouble("a") >= a && cue.optDouble("a") < b) out.put(new JSONArray().put(cue.optDouble("a")).put(cue.optString("text")));
-            }
-        }
-        return out;
-    }
 
     /** The names this class is likely to have, in his spelling. {@code heard}: what is already written of it, or "". */
     private java.util.List<String> names(String heard, int max) {
@@ -429,11 +452,11 @@ final class EditorialProject {
      * The whole class is heard again by another model; then the Pesukim it quotes are looked for and brought from Sefaria; and
      * a last ear hears each part with the two texts and those Pesukim in front, and writes what is really said. (Up to 1.9.72
      * only sixty places of a class were heard again, and a single word left out was not even one of them: the Hebrew came out
-     * as nonsense, "Dodí shalaj yadó" as "Dodi shalaje adón", and the Word guessed.) What nobody can tell stays in "Revisar dudas".
+     * as nonsense, "Dodí shalaj yadó" as "Dodi shalaje adón", and the Word guessed.) What nobody can tell stays in "Revisar".
      */
     private void secondEar(YouTubeEngine.Status status) throws Exception {
         String key = GeminiWriter.key(context); double duration = state.optDouble("duration", 0);
-        if (key.isEmpty() || "phone".equals(state.optString("writerChoice")) || !GeminiWriter.online(context) || duration <= 0) return;
+        if (key.isEmpty() || !GeminiWriter.online(context) || duration <= 0) return;
         JSONArray blocks = state.getJSONArray("blocks"); StringBuilder all = new StringBuilder();
         for (int i = 0; i < blocks.length(); i++) { if (blocks.getJSONObject(i).optJSONArray("timed") == null) return; all.append(STAMP.matcher(blocks.getJSONObject(i).optString("raw")).replaceAll("")).append(' '); } // null: a class of an older version
         if (all.toString().trim().isEmpty()) return;
@@ -623,7 +646,7 @@ final class EditorialProject {
     private void listen(YouTubeEngine.Status status) throws Exception {
         if (state.optString("method").equals("captions")) {
             List<YouTubeEngine.Suggestion> cues = YouTubeEngine.editorialCaptions(context, key, status);
-            if (cues.isEmpty()) throw new IOException("No se encontraron subtítulos en español. Elige Whisper.");
+            if (cues.isEmpty()) throw new IOException("Este video no tiene subtítulos en español.");
             JSONArray blocks = new JSONArray();
             double a = -1, b = 0;
             StringBuilder text = new StringBuilder();
@@ -662,22 +685,13 @@ final class EditorialProject {
         JSONArray blocks = state.getJSONArray("blocks");
         state.put("duration", duration);
         state.put("durationVerified", true);
-        // Gemini listens to the class (much faster, better with Hebrew) when there is a key and internet,
-        // unless the user chose the phone. Any failure falls back to Whisper below.
+        // Gemini hears the class (minutes, and right with Hebrew names): with no internet or no free use left it waits with all
+        // it has. The phone takes four minutes for each minute of class: only for clips, and only without his key.
         String geminiKey = GeminiWriter.key(context);
-        // Gemini hears the class (minutes instead of the phone's ~2 hours), at temperature 0 with a fixed seed so the
-        // same class comes out the same; the large Whisper on the phone fills whatever part Gemini could not hear.
-        boolean geminiOk = !geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context);
-        // Gemini hears the class in five-minute parts; each part is saved the moment it is ready, so a pause, a crash
-        // or a quota stop never makes it hear the same minutes again. Parts Gemini could not hear are heard by the
-        // phone (Whisper), only those.
-        android.content.SharedPreferences ear = context.getSharedPreferences("ear", android.content.Context.MODE_PRIVATE);
-        // Up to 1.9.70 a busy Gemini sent a podcast to the phone without asking. Gemini hears the class from the start
-        // (minutes, and better with Hebrew names); what the phone heard is kept in case he chooses the phone later.
-        if (geminiOk && blocks.length() > 0 && !state.optString("geminiFailed").isEmpty() && !"phone".equals(state.optString("ear"))
-                && !ear.getBoolean("phoneOnce", false)) {
-            state.put("phoneHeard", blocks); blocks = new JSONArray(); state.put("blocks", blocks); state.remove("geminiFailed"); save();
-        }
+        if (forWord || !geminiKey.isEmpty()) needGemini(geminiKey, "escuchando la clase");
+        boolean geminiOk = !geminiKey.isEmpty() && GeminiWriter.online(context);
+        // Half heard by the phone (for clips, or by an older version): for the Word, Gemini hears it from the start.
+        if (forWord && blocks.length() > 0) { blocks = new JSONArray(); state.put("blocks", blocks); state.remove("geminiFailed"); save(); }
         // What it is told to expect: the names of this class's subject, instead of the same list for every class.
         final String expected = language().equals("es") ? String.join(", ", names("", 150)) : glossary();
         org.json.JSONObject saved = state.optJSONObject("parts");
@@ -702,7 +716,7 @@ final class EditorialProject {
                         }
                     });
                     cuttable |= missing != null;
-                } catch (java.io.InterruptedIOException e) { throw e;
+                } catch (java.io.InterruptedIOException | WakeUp.Tomorrow e) { throw e;
                 } catch (Exception e) { state.put("geminiFailed", String.valueOf(e.getMessage())); }
             }
             int count = GeminiWriter.parts(duration);
@@ -711,15 +725,12 @@ final class EditorialProject {
             else {
             if (missing == null) { missing = new java.util.TreeSet<>(); for (int p = 0; p < count; p++) if (!parts.has(String.valueOf(p))) missing.add(p); }
             {
-                // The phone hears only what is still missing.
-                if (!missing.isEmpty() && !GeminiWriter.LAST_PART_ERROR.isEmpty()) state.put("geminiFailed", GeminiWriter.LAST_PART_ERROR);
-                // Gemini stopped halfway: the parts it heard are saved; the user chooses Whisper or waiting for Gemini.
-                if (!missing.isEmpty() && geminiOk && !ear.getBoolean("phoneOnce", false)) {
-                    save();
-                    if (forWord) waitIfFull(new IOException(GeminiWriter.LAST_PART_ERROR), "escuchando la clase");
-                    throw new IOException(GEMINI_STOPPED + " Ya quedaron guardadas " + (count - missing.size()) + " de " + count + " partes.");
+                // Gemini stopped halfway: the parts it heard are saved, and it goes on from there when it is back.
+                if (!missing.isEmpty() && !geminiKey.isEmpty()) { save(); waitIfFull(new IOException(GeminiWriter.LAST_PART_ERROR), "escuchando la clase"); }
+                if (!missing.isEmpty() && forWord) {
+                    throw new IOException("Gemini no pudo escuchar " + (missing.size() == 1 ? "una parte" : missing.size() + " partes") + " de la clase (" + GeminiWriter.LAST_PART_ERROR + ").");
                 }
-                ear.edit().remove("phoneOnce").apply();
+                // Clips: the phone hears only what is still missing.
                 // The phone's ear for what Gemini could not hear is the big Whisper (large-v3 turbo): in a test on an
                 // old class it wrote "pogroms, minián, Yeshivot, Sanhedrín" where the small one wrote nonsense.
                 WhisperEngine.Model model = WhisperEngine.Model.TURBO;
@@ -728,17 +739,14 @@ final class EditorialProject {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
                     // With the seconds it shares with the parts beside it, like Gemini: the texts are sewn below.
                     double a = Math.max(0, GeminiWriter.partStart(p) - GeminiWriter.OVERLAP), b = Math.min(duration, GeminiWriter.partEnd(p, duration) + GeminiWriter.OVERLAP);
-                    final String prefix = "Escuchando en el teléfono la parte " + (++n) + " de " + missing.size() + " que Gemini no pudo"
-                            + (state.optString("geminiFailed").isEmpty() ? "" : " (" + state.optString("geminiFailed") + ")") + " ";
+                    final String prefix = "Escuchando en el teléfono la parte " + (++n) + " de " + missing.size() + " ";
                     // The number is of the whole class (that of each piece made the bar jump to the end and stay there).
                     final double before = count - missing.size() + n - 1;
                     status.set(prefix + "(" + (int) (100 * before / count) + "%)");
                     // Whisper takes at most three minutes at a time: the five-minute part is heard in pieces of up to 90
                     // seconds (asking for the whole part used to fail), each cut at a pause of the voice.
-                    org.json.JSONArray arr = heardBefore(state.optJSONArray("phoneHeard"), a, b);
-                    boolean ready = arr != null;
-                    if (!ready) arr = new org.json.JSONArray();
-                    for (double next = a; !ready && next + .02 < b; ) {
+                    org.json.JSONArray arr = new org.json.JSONArray();
+                    for (double next = a; next + .02 < b; ) {
                         final double x0 = next, x1 = pause(uri, x0, b); next = x1;
                         final double from = (x0 - a) / (b - a), wide = (x1 - x0) / (b - a);
                         String raw = WhisperEngine.transcribe(context, uri, x0, x1, model, language(), x -> {
@@ -762,9 +770,8 @@ final class EditorialProject {
             }
             }
         }
-        // Audio that can't be cut: the whole-file way (Gemini), then the phone.
-        boolean phone = ear.getBoolean("phoneOnce", false);
-        if (blocks.length() == 0 && geminiOk && state.optJSONObject("parts") == null && !phone) {
+        // Audio that can't be cut goes to Gemini whole.
+        if (blocks.length() == 0 && geminiOk && state.optJSONObject("parts") == null) {
             try {
                 java.util.List<GeminiWriter.Line> lines = GeminiWriter.transcribe(context, geminiKey, uri, duration, expected, language(), status);
                 double a0 = -1, last = 0;
@@ -787,21 +794,18 @@ final class EditorialProject {
                 return;
             } catch (java.io.InterruptedIOException e) { throw e; }
             catch (Exception e) {
-                // Like with the parts: the phone (hours, and worse with Hebrew names) only if he chooses it.
-                state.put("blocks", new JSONArray()); state.put("geminiFailed", String.valueOf(e.getMessage())); save();
-                throw new IOException(GEMINI_STOPPED + " " + e.getMessage());
+                blocks = new JSONArray(); state.put("blocks", blocks); state.put("geminiFailed", String.valueOf(e.getMessage())); save();
+                waitIfFull(e, "escuchando la clase"); if (forWord) { throw new IOException("Gemini no pudo escuchar la clase (" + e.getMessage() + ")."); }
             }
         }
-        if (phone && blocks.length() == 0 && state.optJSONArray("phoneHeard") != null) { blocks = state.getJSONArray("phoneHeard"); state.put("blocks", blocks); }
-        if (phone) { state.put("ear", "phone"); save(); ear.edit().remove("phoneOnce").apply(); }
+        // Only for clips: the phone hears it.
         if (blocks.length() == 0) state.put("timelineVersion", 1);
         double a = blocks.length() == 0 ? 0 : blocks.getJSONObject(blocks.length() - 1).getDouble("end");
         WhisperEngine.Model model = WhisperEngine.Model.valueOf(state.getString("model"));
         while (a + .02 < duration) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
             double b = pause(uri, a, duration);
-            String why = state.optString("geminiFailed");
-            String prefix = "Escuchando la clase en el teléfono" + (why.isEmpty() ? "" : " (Gemini: " + why + ")") + " · " + shortTime(a, duration) + " de " + shortTime(duration, duration) + " ";
+            String prefix = "Escuchando la clase en el teléfono · " + shortTime(a, duration) + " de " + shortTime(duration, duration) + " ";
             final int done = (int)Math.floor(100 * a / duration);
             status.set(prefix + "(" + done + "%)");
             final double blockStart = a, blockEnd = b;
@@ -825,6 +829,7 @@ final class EditorialProject {
             a = b;
             status.set("Transcripción guardada (" + (int)Math.floor(100 * a / duration) + "%)");
         }
+        state.put("transcriber", "phone");
         state.put("transcribed", true);
         save();
     }
@@ -939,179 +944,52 @@ final class EditorialProject {
             state.put("full", ""); state.put("brief", ""); save(); cached = "";
         }
         if (!cached.trim().isEmpty()) return cached;
-        if ("es".equals(language()) && state.has("editorialWork") && !"phone".equals(state.optString("writerChoice"))
-                && (GeminiWriter.key(context).isEmpty() || !GeminiWriter.online(context)))
-            throw new EditorialProtocol.IncompleteException("sin conexión o clave de Gemini; se conserva el avance");
-        // Optional: the user's own Gemini key writes the whole class at once (book quality).
-        String geminiKey = GeminiWriter.key(context);
-        if (!geminiKey.isEmpty() && !"phone".equals(state.optString("writerChoice")) && GeminiWriter.online(context)) {
-            try {
-                String full = text("full");
-                if (full.trim().isEmpty()) {
-                    StringBuilder all = new StringBuilder();
-                    JSONArray bl = state.getJSONArray("blocks");
-                    for (int i = 0; i < bl.length(); i++) all.append(prose(bl.getJSONObject(i).optString("raw"))).append("\n\n");
-                    final boolean editorialSpanish = "es".equals(language());
-                    final String source = editorialSpanish ? transcript() : all.toString();
-                    if (editorialSpanish) full = draftSpanishWord(geminiKey, source, status);
-                    else {
-                        full = clean(ticking(status, "Redactando el Word con Gemini", Math.round(source.length() * .8f), () -> GeminiWriter.full(geminiKey, source, glossary(),
-                                WritingStyle.get(context) + "\n" + WordFeedback.hints(context), state.optString("title"), language())));
-                        full = completed(geminiKey, source, full, "Word", status);
-                    }
-                    state.put("full", full); state.put("writer", "gemini");
-                    if (editorialSpanish) { state.put("editorialProtocol", 1); keepForLater(full, 0); state.remove("editorialWork"); }
-                    save();
+        String geminiKey = GeminiWriter.key(context); needGemini(geminiKey, brief ? "haciendo el folleto" : "redactando el Word");
+        try {
+            String full = text("full");
+            if (full.trim().isEmpty()) {
+                StringBuilder all = new StringBuilder();
+                JSONArray bl = state.getJSONArray("blocks");
+                for (int i = 0; i < bl.length(); i++) all.append(prose(bl.getJSONObject(i).optString("raw"))).append("\n\n");
+                final boolean editorialSpanish = "es".equals(language());
+                final String source = editorialSpanish ? transcript() : all.toString();
+                if (editorialSpanish) full = draftSpanishWord(geminiKey, source, status);
+                else {
+                    full = clean(ticking(status, "Redactando el Word con Gemini", Math.round(source.length() * .8f), () -> GeminiWriter.full(geminiKey, source, glossary(),
+                            WritingStyle.get(context), state.optString("title"), language())));
+                    full = completed(geminiKey, source, full, "Word", status);
                 }
-                if (!brief) return full;
-                final String written = full;
-                int target = briefWords() > 0 ? briefWords() : Math.max(500, Math.round(written.trim().split("\\s+").length * .45f));
-                String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords(), "es".equals(language()) ? BookTranslation.voiceFor(context, 0, written.substring(0, Math.min(written.length(), SECTION_CHARS))) + "\nDICCIONARIO (grafías):\n" + glossary() : "")));
-                if ("es".equals(language())) try {
-                    String[] one = {EditorialProtocol.typography(BookTranslation.commas(b))};
-                    BookTranslation.lastHand(context, geminiKey, one, "", written, glossary(), "", briefWords() > 0, status, "del folleto");
-                    b = BookTranslation.polish(one[0]).replaceAll("(?m)^# ", "## ");
-                } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
-                catch (Exception e) { Diag.note("Folleto sin pulir: " + e.getMessage()); }
-                // The page limit is a limit: Gemini took "about N words" as a suggestion (7 pages for 3). Over by more
-                // than 10%, it is asked to bring it down to the number, keeping the most important teachings.
-                for (int tries = 0; briefWords() > 0 && tries < 2 && b.trim().split("\\s+").length > briefWords() * 1.1; tries++) {
-                    final String longer = b; final int max = briefWords();
-                    b = clean(ticking(status, "Ajustando el folleto a las hojas elegidas", max * 6, () -> GeminiWriter.shorten(geminiKey, longer, max, language())));
-                }
-                // Without a page limit the folleto must keep every teaching too (with a limit, what doesn't fit goes red).
-                if (briefWords() <= 0) b = completed(geminiKey, written, b, "folleto", status);
-                if ("es".equals(language())) notSaid(geminiKey, written, b, status);
-                state.put("brief", b); save();
-                return b;
-            } catch (java.util.concurrent.CancellationException e) { throw e; }
-            catch (Exception e) {
-                if ("es".equals(language()) && e instanceof EditorialProtocol.IncompleteException) throw e;
-                waitIfFull(e, brief ? "haciendo el folleto" : "redactando el Word");
-                status.set("Gemini no disponible (" + e.getMessage() + "). Se redacta en el teléfono…");
-            }
-        }
-        JSONArray blocks = state.getJSONArray("blocks");
-        JSONArray drafts = state.getJSONArray("drafts");
-        JSONArray briefs = state.getJSONArray("briefs");
-        String dictionary = state.optString("dictionary");
-        android.content.SharedPreferences writing = context.getSharedPreferences("writing", Context.MODE_PRIVATE);
-        // Light writer (Qwen 1.7B) by default: ~2.5x faster and far less battery than the 4B model.
-        boolean fine = writing.getBoolean("fineWriter", false);
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (int i = 0; i < drafts.length(); i++) DraftCleaner.clean(drafts.optString(i), drafts.optString(i), seen);
-        try (EditorialModel editor = EditorialModel.forWriting(context, status, !fine)) {
-            state.put("writerEngine", editor.usesGemma() ? "gemma" : "qwen");
-            // Faithful mode: the small AI only polishes short pieces; each answer is checked and,
-            // if it strays, the cleaned words of the class are kept instead. Headings every ~4-5 minutes.
-            String lang = language(), langWord = ClassLanguage.word(lang);
-            String feedback = WordFeedback.shortHints(context);
-            String carry = state.optString("carry", "");
-            for (int i = drafts.length(); i < blocks.length(); i++) {
-                // Blocks are cut every 90 s, often mid-sentence: the unfinished end moves to the next block.
-                String joined = (carry + " " + prose(blocks.getJSONObject(i).optString("raw"))).trim();
-                carry = "";
-                if (i + 1 < blocks.length()) {
-                    int cut = Math.max(Math.max(joined.lastIndexOf(". "), joined.lastIndexOf("? ")), Math.max(joined.lastIndexOf("! "), joined.lastIndexOf("… ")));
-                    if (joined.matches("(?s).*[.!?…]['\"»”)]*$")) cut = -1;
-                    else if (cut > 0 && joined.length() - cut < 600) { carry = joined.substring(cut + 2); joined = joined.substring(0, cut + 1); }
-                }
-                String raw = FaithfulWriter.tidy(joined, lang);
-                final int section = i, sections = blocks.length();
-                StringBuilder out = new StringBuilder();
-                if (!raw.trim().isEmpty()) {
-                    if (i % 3 == 0) {
-                        StringBuilder topic = new StringBuilder(raw);
-                        for (int k = i + 1; k < Math.min(blocks.length(), i + 3) && topic.length() < 2400; k++)
-                            topic.append(' ').append(prose(blocks.getJSONObject(k).optString("raw")));
-                        String src = topic.length() > 2400 ? topic.substring(0, 2400) : topic.toString();
-                        status.set("Redactando el Word · sección " + (i + 1) + " de " + sections);
-                        editor.onProgress(p -> { }, 20);
-                        try {
-                            String h = FaithfulWriter.heading(src, editor.polish("Escribe un subtítulo de 3 a 7 palabras, en " + langWord
-                                    + ", que nombre el tema principal de este fragmento. Usa solo palabras e ideas del fragmento. Responde solo el subtítulo.", src, 24, lang));
-                            if (!h.isEmpty()) out.append("## ").append(h).append("\n\n");
-                        } catch (java.util.concurrent.CancellationException e) { throw e; }
-                        catch (java.io.InterruptedIOException e) { throw e; }
-                        catch (Exception ignored) { }
-                    }
-                    List<String> pieces = FaithfulWriter.chunks(raw, 110);
-                    for (int c = 0; c < pieces.size(); c++) {
-                        String piece = pieces.get(c);
-                        final int pc = c, pn = pieces.size();
-                        editor.onProgress(p -> status.set("Redactando el Word · sección " + (section + 1) + " de " + sections
-                                + " (" + (100 * section + (100 * pc + p) / pn) / sections + "%)"), piece.length() / 3);
-                        String polished = piece;
-                        try {
-                            String got = clean(editor.polish("Corrige este fragmento de una clase hablada para que se lea bien escrito, en " + langWord + ": "
-                                    + "puntuación, mayúsculas, quita muletillas, repeticiones y frases cortadas. "
-                                    + "NO resumas, NO agregues nada, NO cambies el sentido ni el orden, NO traduzcas. "
-                                    + "Respeta estas grafías: " + dictionary + ". " + (feedback.isEmpty() ? "" : "Ten en cuenta: " + feedback + ". ")
-                                    + "Devuelve solo el texto corregido.", piece, piece.length() / 3 + 60, lang));
-                            if (FaithfulWriter.faithful(piece, got)) { polished = got.replaceAll("\\s*\\n+\\s*", " "); state.put("piecesPolished", state.optInt("piecesPolished") + 1); }
-                            else state.put("piecesKept", state.optInt("piecesKept") + 1);
-                        } catch (java.util.concurrent.CancellationException e) { throw e; }
-                        catch (java.io.InterruptedIOException e) { throw e; }
-                        catch (Exception ignored) { }
-                        out.append(polished).append("\n\n");
-                    }
-                }
-                drafts.put(DraftCleaner.clean(out.toString().trim(), raw, seen));
-                state.put("carry", carry);
+                state.put("full", full); state.put("writer", "gemini");
+                if (editorialSpanish) { state.put("editorialProtocol", 1); keepForLater(full, 0); state.remove("editorialWork"); }
                 save();
-                status.set("Redactando el Word · sección " + (i + 1) + " de " + blocks.length() + " lista (" + (100 * drafts.length() / blocks.length()) + "%)");
             }
-            String full = FaithfulWriter.onlyScript(join(drafts), lang);
-            state.put("full", full);
-            state.put("reviewedByModel", true);
-            save();
             if (!brief) return full;
-            // Each part keeps its ideas WITH their explanations. With a page limit, every part gets its share;
-            // without one, about 40% of its length. No second "merge" pass that would squeeze it again.
-            int budget = briefWords();
-            int totalWords = 0;
-            for (int i = 0; i < drafts.length(); i++) totalWords += FaithfulWriter.count(drafts.optString(i));
-            for (int i = briefs.length(); i < drafts.length(); i++) {
-                final int part = i, parts = drafts.length();
-                status.set("Preparando el folleto · parte " + (i + 1) + " de " + parts);
-                editor.onProgress(p -> status.set("Preparando el folleto · parte " + (part + 1) + " de " + parts
-                        + " (" + (100 * part + p) / parts + "%)"), 120);
-                String value = drafts.optString(i);
-                String body = value.replaceAll("(?m)^##.*$", "").trim();
-                int words = FaithfulWriter.count(body);
-                int share = budget > 0 ? Math.max(40, (int) Math.round((double) budget * words / Math.max(1, totalWords))) : 0;
-                int target = Math.max(70, Math.min(260, Math.round(words * 0.4f)));
-                String summary = body.isEmpty() ? "" : clean(editor.generate(
-                        "Escribe en " + ClassLanguage.word(language()) + " un resumen de hasta " + target + " palabras de esta parte de una clase. "
-                                + "Cada enseñanza va con su explicación: el porqué, la prueba o el ejemplo que la sostiene, para que se entienda sin haber escuchado la clase. "
-                                + "Si no cabe todo, quita ideas secundarias completas; nunca la explicación de una idea que sí incluyes. "
-                                + "No agregues información ni citas. Responde solo el texto.", body, target * 2 + 60));
-                java.util.regex.Matcher heading = java.util.regex.Pattern.compile("(?m)^##\\s*(.+)$").matcher(value);
-                // Over the page limit: nothing is dropped; what does not fit goes in red ("!! ") for the person to decide.
-                if (share > 0 && FaithfulWriter.count(summary) > share * 1.1) {
-                    String[] sentences = summary.split("(?<=[.!?…])\\s+");
-                    StringBuilder keep = new StringBuilder(), extra = new StringBuilder();
-                    int n = 0;
-                    for (String sentence : sentences) {
-                        if (n < share || keep.length() == 0) { keep.append(sentence).append(' '); n += FaithfulWriter.count(sentence); }
-                        else extra.append(sentence).append(' ');
-                    }
-                    summary = keep.toString().trim() + (extra.length() > 0 ? "\n\n!! " + extra.toString().trim() : "");
-                }
-                String withHeading = heading.find() && !summary.isEmpty() ? "## " + heading.group(1).trim() + "\n\n" + summary : summary;
-                briefs.put(withHeading);
-                save();
+            // From the Word as he left it, with his corrections.
+            final String written = text("fullEdited").trim().isEmpty() ? full : text("fullEdited");
+            int target = briefWords() > 0 ? briefWords() : Math.max(500, Math.round(written.trim().split("\\s+").length * .45f));
+            String b = clean(ticking(status, "Preparando el folleto con Gemini", target * 6, () -> GeminiWriter.brief(geminiKey, written, language(), briefWords(), "es".equals(language()) ? BookTranslation.voiceFor(context, 0, written.substring(0, Math.min(written.length(), SECTION_CHARS))) + "\nDICCIONARIO (grafías):\n" + glossary() : "")));
+            if ("es".equals(language())) try {
+                String[] one = {EditorialProtocol.typography(BookTranslation.commas(b))};
+                BookTranslation.lastHand(context, geminiKey, one, "", written, glossary(), "", briefWords() > 0, status, "del folleto");
+                b = BookTranslation.polish(one[0]).replaceAll("(?m)^# ", "## ");
+            } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
+            catch (Exception e) { Diag.note("Folleto sin pulir: " + e.getMessage()); }
+            // The page limit is a limit: Gemini took "about N words" as a suggestion (7 pages for 3). Over by more
+            // than 10%, it is asked to bring it down to the number, keeping the most important teachings.
+            for (int tries = 0; briefWords() > 0 && tries < 2 && b.trim().split("\\s+").length > briefWords() * 1.1; tries++) {
+                final String longer = b; final int max = briefWords();
+                b = clean(ticking(status, "Ajustando el folleto a las hojas elegidas", max * 6, () -> GeminiWriter.shorten(geminiKey, longer, max, language())));
             }
-            StringBuilder joined = new StringBuilder();
-            for (int i = 0; i < briefs.length(); i++) {
-                String part = briefs.optString(i).trim();
-                if (!part.isEmpty()) joined.append(part).append("\n\n");
-            }
-            if (joined.length() == 0) throw new IOException("No hay contenido para el folleto.");
-            String result = FaithfulWriter.onlyScript(DraftCleaner.clean(joined.toString().trim(), join(drafts), new java.util.HashSet<>(), 6), language());
-            state.put("brief", result);
-            save();
-            return result;
+            // Without a page limit the folleto must keep every teaching too (with a limit, what doesn't fit goes red).
+            if (briefWords() <= 0) b = completed(geminiKey, written, b, "folleto", status);
+            if ("es".equals(language())) notSaid(geminiKey, written, b, status);
+            state.put("brief", b); save();
+            return b;
+        } catch (java.util.concurrent.CancellationException e) { throw e; }
+        catch (Exception e) {
+            if ("es".equals(language()) && e instanceof EditorialProtocol.IncompleteException) throw e;
+            waitIfFull(e, brief ? "haciendo el folleto" : "redactando el Word");
+            throw e;
         }
     }
 
@@ -1195,7 +1073,7 @@ final class EditorialProject {
      */
     private String draftSpanishWord(String key, String source, YouTubeEngine.Status status) throws Exception {
         try {
-            String style = WritingStyle.editorialHints(context), title = state.optString("title"), dictionary = glossary();
+            String style = WritingStyle.get(context), title = state.optString("title"), dictionary = glossary();
             JSONArray blocks = state.getJSONArray("blocks");
             java.util.List<String> parts = new java.util.ArrayList<>();
             StringBuilder cur = new StringBuilder(); java.util.List<double[]> when = new java.util.ArrayList<>(); // when each section begins and ends in the class
@@ -1453,7 +1331,7 @@ final class EditorialProject {
         JSONObject l = state.optJSONObject("later"); if (l == null) return "No había nada pendiente.";
         String was = state.optString("full");
         if (state.has("fullEdited") || !was.equals(l.optString("text"))) { state.remove("later"); save(); return "Ya lo habías editado, así que no lo toqué."; }
-        String key = GeminiWriter.key(context); if (key.isEmpty() || !GeminiWriter.online(context)) throw new IOException("Sin conexión o sin clave de Gemini.");
+        String key = GeminiWriter.key(context); needGemini(key, "terminando de pulir");
         int had = laterSections(), still; String full; state.put("editorialWork", new JSONObject(l.getJSONObject("work").toString())); aside = true;
         try { full = draftSpanishWord(key, transcript(), status); keepForLater(full, l.optInt("tries") + 1); still = laterSections(); } catch (EditorialProtocol.IncompleteException e) {
             if (!String.valueOf(e.getMessage()).contains(CHANGED)) throw e;
@@ -1466,7 +1344,7 @@ final class EditorialProject {
         if (!full.equals(was)) { now.keepVersion("full", was); now.state.put("full", full); }
         now.state.put("reviewWord", state.opt("reviewWord")); if (state.has("later")) now.state.put("later", state.get("later")); else now.state.remove("later");
         now.save();
-        return still == 0 ? "Word terminado: ya están pulidas todas sus secciones." : (had - still) + " de " + had + " secciones pulidas; sigo solo con las demás.";
+        return still == 0 ? "Ya están pulidas todas sus secciones. No tienes que hacer nada." : "Van " + (had - still) + " de " + had + " secciones pulidas. Las demás se terminan solas.";
     }
     /** His word is Pasuk: in his nine books "versículo" is not written once. */
     static String pasuk(String t) { return t.replaceAll("\\bversículos\\b", "Pesukim").replaceAll("\\bversículo\\b", "Pasuk").replaceAll("\\bVersículos\\b", "Pesukim").replaceAll("\\bVersículo\\b", "Pasuk"); }

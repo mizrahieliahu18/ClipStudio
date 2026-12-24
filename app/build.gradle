@@ -51,12 +51,9 @@ android {
 dependencies {
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
-    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'
     implementation 'androidx.media3:media3-transformer:1.5.1'
     implementation 'androidx.media3:media3-effect:1.5.1'
     implementation 'com.google.android.gms:play-services-auth:21.2.0'
-    // Gemma 4 on the phone (CPU or GPU), same runtime as on iPhone
-    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.19.1'
     // Follows the chosen person's whole body (profile, back, walking), like a DJI ActiveTrack
     implementation 'com.google.mediapipe:tasks-vision:0.10.21'
     androidTestImplementation 'androidx.test:runner:1.6.2'

@@ -210,7 +210,7 @@ final class ClipActions {
     static String cleanSummary(String summary){
         if(summary==null)return "";
         java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+) de (\\d+) clips preparados").matcher(summary);
-        if(!m.find())return summary.length()>160?summary.substring(0,summary.indexOf('·')>0?summary.indexOf('·'):160).trim():summary;
+        if(!m.find())return summary.length()>400?summary.substring(0,summary.indexOf('·')>0?summary.indexOf('·'):400).trim():summary;
         int done=Integer.parseInt(m.group(1)),asked=Integer.parseInt(m.group(2));
         String head=summary.substring(0,m.start()).trim();
         StringBuilder out=new StringBuilder();

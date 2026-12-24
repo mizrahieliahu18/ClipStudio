@@ -6,7 +6,6 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +22,7 @@ final class SettingsSheets {
         return e;
     }
     /** Two clear boxes (how it is heard / how it is written) and the saved list below. */
-    static void dictionary(Activity a,android.content.SharedPreferences prefs,Runnable changed) {
+    static void dictionary(Activity a,android.content.SharedPreferences prefs,Runnable changed,Runnable fromWord) {
         List<String[]> rules=new ArrayList<>();
         for(String line:prefs.getString("dictionary","").split("\\r?\\n")){int i=line.indexOf('=');
             if(i>0&&!line.substring(i+1).trim().isEmpty())rules.add(new String[]{line.substring(0,i).trim(),line.substring(i+1).trim()});}
@@ -42,7 +41,7 @@ final class SettingsSheets {
         LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.bottomMargin=StudioUi.dp(a,10);form.addView(find,fp);
         LinearLayout list=new LinearLayout(a);list.setOrientation(LinearLayout.VERTICAL);form.addView(list);
         TextView foot=new TextView(a);foot.setTextSize(13);foot.setTextColor(StudioUi.MUTED);foot.setPadding(0,StudioUi.dp(a,14),0,0);
-        foot.setText("Tus correcciones se aplican también a los clips que ya tienes.");form.addView(foot);
+        foot.setText("Valen para clases, clips y libros, también los que ya tienes.");form.addView(foot);
         Runnable persist=()->{List<String> lines=new ArrayList<>();for(String[] r:rules)lines.add(r[0]+" = "+r[1]);prefs.edit().putString("dictionary",String.join("\n",lines)).apply();};
         refresh[0]=()->{
             list.removeAllViews();
@@ -81,77 +80,36 @@ final class SettingsSheets {
         });
         refresh[0].run();
         Sheet sheet=new Sheet(a);
-        sheet.setTitle("Diccionario");
-        sheet.setMessage("Si los subtítulos escriben mal una palabra, enséñale cómo va.")
-            .setView(form).setPositiveButton("Listo",null);
+        sheet.setTitle("Nombres y términos");
+        sheet.setMessage("Si escribe mal una palabra, enséñale cómo va. También puede sacarlas de un Word que ya corregiste.")
+            .setView(form).setNegativeButton("Sacarlas de un Word",(d,w)->fromWord.run()).setPositiveButton("Listo",null);
         sheet.setOnDismissListener(d->{if(!prefs.getString("dictionary","").equals(before))changed.run();});
         sheet.show();
     }
-    /** By default the app's base style is used (hidden). A switch lets each person write in their own style. */
+    /** What he always wants in a Word or a folleto, in his words. Empty = the app's own rules only. */
     static void writingStyle(Activity a,java.util.function.Consumer<String> saved) {
         LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout card=new LinearLayout(a);card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,20));
-        Switch own=new Switch(a);own.setChecked(WritingStyle.usesOwn(a));
-        StudioUi.toggle(card,"Mis instrucciones adicionales","El protocolo de fidelidad sigue activo aunque desactives estas preferencias.",own);
-        if(card.getChildCount()>0&&!(card.getChildAt(0)instanceof LinearLayout))card.getChildAt(0).setVisibility(android.view.View.GONE);
-        StudioUi.item(form,"Protocolo editorial maestro","Siempre activo para el Word en español con Gemini",()->new Sheet(a)
-                .setTitle("Protocolo editorial maestro").setMessage(EditorialProtocol.RULES)
-                .setPositiveButton("Cerrar",null).show());
-        form.addView(card,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout mine=new LinearLayout(a);mine.setOrientation(LinearLayout.VERTICAL);
-        TextView l=new TextView(a);l.setText("Instrucciones adicionales");l.setTextSize(13);l.setTextColor(StudioUi.MUTED);l.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,18),0,StudioUi.dp(a,8));mine.addView(l);
         EditText text=StudioUi.edit(a);text.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        text.setMinLines(6);text.setGravity(Gravity.TOP);text.setText(WritingStyle.own(a));
-        text.setHint("Cómo quieres que escriba: tono, si habla de «nosotros» o «yo», cómo citar, largo de los párrafos…");
-        StudioUi.field(text);mine.addView(text);
+        text.setMinLines(6);text.setGravity(Gravity.TOP);text.setText(WritingStyle.usesOwn(a)?WritingStyle.own(a):"");
+        text.setHint("Ej.: habla de «nosotros», párrafos cortos, cada cita con su lugar al final…");
+        StudioUi.field(text);form.addView(text);
         TextView help=new TextView(a);help.setTextSize(13);help.setTextColor(StudioUi.MUTED);help.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,10),0,0);help.setLineSpacing(0,1.2f);
-        help.setText("¿No sabes cómo describirlo? Escribe unas ideas sueltas y toca «Mejorar con IA»: Gemini las convierte en instrucciones claras.");
-        mine.addView(help);
-        TextView improve=new TextView(a);improve.setText(StudioUi.withIcon(a,"Mejorar con IA  ",R.drawable.ic_improve,20,StudioUi.ACCENT));improve.setTextSize(15);improve.setGravity(Gravity.CENTER);
-        improve.setTextColor(StudioUi.ACCENT);improve.setBackground(StudioUi.shape(a,0x00000000,StudioUi.ACCENT,24));
-        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,StudioUi.dp(a,48));ip.topMargin=StudioUi.dp(a,12);mine.addView(improve,ip);StudioUi.pressable(improve);
+        help.setText("Escribe ideas sueltas y toca «Ordenar con Gemini»: las convierte en instrucciones claras. Si lo dejas vacío, solo usa lo que aprendió de tus libros.");
+        form.addView(help);
+        TextView improve=ReaderKit.pill(a,"Ordenar con Gemini",false,()->{});form.addView(improve,ReaderKit.wide(a,48,14));
         improve.setOnClickListener(v->{
             String notes=text.getText().toString().trim();
             if(notes.length()<5){help.setTextColor(Sheet.DANGER);help.setText("Escribe primero algunas ideas de cómo quieres que escriba.");return;}
             String key=GeminiWriter.key(a);
-            if(key.isEmpty()){help.setTextColor(Sheet.DANGER);help.setText("Para esto necesitas tu clave de Gemini (Ajustes → Redacción con Gemini).");return;}
-            help.setTextColor(StudioUi.MUTED);help.setText("Mejorando con Gemini…");improve.setEnabled(false);
+            if(key.isEmpty()){help.setTextColor(Sheet.DANGER);help.setText("Para esto falta tu clave de Gemini: Ajustes, Clave de Gemini.");return;}
+            help.setTextColor(StudioUi.MUTED);help.setText("Ordenando tus ideas…");improve.setEnabled(false);
             new Thread(()->{String out=null,err=null;try{out=GeminiWriter.improveStyle(key,notes);}catch(Exception e){err=e.getMessage();}
                 final String o=out,er=err;a.runOnUiThread(()->{improve.setEnabled(true);
                     if(o!=null){text.setText(o);help.setTextColor(StudioUi.ACCENT);help.setText("Listo. Revísalo y ajústalo si quieres.");}
-                    else{help.setTextColor(Sheet.DANGER);help.setText(er==null?"No se pudo mejorar.":er);}});},"style").start();
+                    else{help.setTextColor(Sheet.DANGER);help.setText(er==null?"No se pudo.":er);}});},"style").start();
         });
-        form.addView(mine);
-        Runnable paint=()->{boolean on=own.isChecked();mine.setAlpha(on?1f:0.35f);text.setEnabled(on);improve.setEnabled(on);
-            mine.setVisibility(on?android.view.View.VISIBLE:android.view.View.GONE);};
-        own.setOnCheckedChangeListener((b,c)->{paint.run();if(c)text.requestFocus();});
-        paint.run();
-        TextView sampleLabel=new TextView(a);sampleLabel.setText("Ejemplos de tus libros (solo de referencia: Gemini no los recibe, porque copiaba sus historias)");sampleLabel.setTextSize(13);
-        sampleLabel.setTextColor(StudioUi.MUTED);sampleLabel.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,18),0,StudioUi.dp(a,8));form.addView(sampleLabel);
-        EditText examples=StudioUi.edit(a);examples.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        examples.setMinLines(5);examples.setGravity(Gravity.TOP);examples.setText(WritingStyle.examples(a));StudioUi.field(examples);
-        examples.setHint("Pega fragmentos que tú hayas aprobado. Solo se usan como ejemplo de estilo.");form.addView(examples);
-        TextView sampleHelp=new TextView(a);sampleHelp.setText("Hasta 8,000 caracteres. Selecciona ejemplos variados, no libros enteros. Se envían a Gemini como referencia de estilo.");
-        sampleHelp.setTextSize(13);sampleHelp.setTextColor(StudioUi.MUTED);form.addView(sampleHelp);
-        Switch learn=new Switch(a);learn.setChecked(WritingStyle.learns(a));
-        LinearLayout learnCard=new LinearLayout(a);learnCard.setOrientation(LinearLayout.VERTICAL);
-        StudioUi.toggle(learnCard,"Aprender de mis correcciones","Usa las notas que decides guardar al valorar un Word. No entrena un modelo nuevo.",learn);
-        form.addView(learnCard);
-        StudioUi.item(form,"Ver correcciones guardadas","Consulta lo que se enviará como preferencia de redacción",()->{
-            String notes=WordFeedback.hints(a);
-            new Sheet(a).setTitle("Correcciones guardadas").setMessage(notes.isEmpty()?"Aún no hay notas.":notes).setPositiveButton("Cerrar",null).show();
-        });
-        Sheet sheet=new Sheet(a);sheet.setTitle("Estilo editorial");
-        sheet.setView(form).setNegativeButton("Cancelar",null).setPositiveManual("Guardar",()->{
-            String t=text.getText().toString().trim();
-            if(own.isChecked()&&t.isEmpty()){help.setTextColor(Sheet.DANGER);help.setText("Escribe tu estilo o apaga el switch para usar el de la app.");return;}
-            String samples=examples.getText().toString().trim();
-            if(samples.length()>WritingStyle.EXAMPLE_LIMIT){examples.setError("Reduce los ejemplos a 8,000 caracteres.");return;}
-            WritingStyle.setOwn(a,own.isChecked(),t);WritingStyle.setEditorial(a,samples,learn.isChecked());sheet.dismiss();
-            saved.accept("Tu estilo editorial quedó guardado.");
-        });
-        sheet.show();
+        new Sheet(a).setTitle("Instrucciones para Word y folletos").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{
+            String t=text.getText().toString().trim();WritingStyle.setOwn(a,!t.isEmpty(),t);saved.accept(t.isEmpty()?"Quitaste tus instrucciones.":"Instrucciones guardadas.");}).show();
     }
     /** Only one key test at a time. */
     private static boolean testingKey;
@@ -162,14 +120,13 @@ final class SettingsSheets {
         key.setText(GeminiWriter.key(a));
         TextView how=new TextView(a);how.setTextSize(13);how.setTextColor(StudioUi.MUTED);how.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);how.setLineSpacing(0,1.2f);
         how.setText("Cómo obtenerla (gratis, 2 min): entra a aistudio.google.com con tu cuenta de Google → «Get API key» → «Create API key» → cópiala y pégala aquí.\n\n"
-            +"Sin internet, o si se acaba el uso gratuito, la app usa sola la IA del teléfono. La clave se guarda solo en este aparato. "
-            +"El texto de la clase pasa por Google para redactarlo.");
+            +"El uso gratis se renueva cada día a las 2:00. Si se acaba, tus tareas esperan y siguen solas. La clave se guarda solo en este aparato.");
         form.addView(how);
         TextView state=new TextView(a);state.setTextSize(14);state.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);state.setVisibility(android.view.View.GONE);
         form.addView(state,1+form.indexOfChild(key));
-        Sheet sheet=new Sheet(a);sheet.setTitle("Redacción con Gemini");
-        sheet.setMessage("El Word sale como en NotebookLM: completo, ordenado y con estructura de libro.").setView(form)
-            .setNegativeButton(GeminiWriter.key(a).isEmpty()?"Cancelar":"Quitar clave",(d,w)->{if(!GeminiWriter.key(a).isEmpty()){GeminiWriter.setKey(a,"");changed.run();note.accept("Gemini desactivado.");}})
+        Sheet sheet=new Sheet(a);sheet.setTitle("Clave de Gemini");
+        sheet.setMessage("Gemini escucha tus clases, las escribe y traduce tus libros. Sin la clave, solo funcionan los clips.").setView(form)
+            .setNegativeButton(GeminiWriter.key(a).isEmpty()?"Cancelar":"Quitar clave",(d,w)->{if(!GeminiWriter.key(a).isEmpty()){GeminiWriter.setKey(a,"");changed.run();note.accept("Clave quitada.");}})
             .setPositiveManual("Guardar",()->{
                 String k=key.getText().toString().trim().replaceAll("\\s+","");
                 state.setVisibility(android.view.View.VISIBLE);
@@ -184,7 +141,7 @@ final class SettingsSheets {
                         testingKey=false;
                         if(err!=null&&!err.contains("gratuito")){state.setTextColor(Sheet.DANGER);state.setText(err+(err.contains("respuesta")||err.contains("timeout")?" Revisa tu internet.":""));return;}
                         GeminiWriter.setKey(a,k);changed.run();
-                        state.setTextColor(StudioUi.ACCENT);state.setText(err==null?"¡Listo! Gemini quedó activado.":"Clave guardada. "+err);
+                        state.setTextColor(StudioUi.ACCENT);state.setText(err==null?"Listo: Gemini ya funciona.":"Clave guardada. "+err);
                         state.postDelayed(sheet::dismiss,1400);
                     });
                 },"gemini-check").start();

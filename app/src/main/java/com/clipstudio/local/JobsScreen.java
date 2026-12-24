@@ -18,13 +18,14 @@ final class JobsScreen {
         if(act.isDestroyed()||act.jobStatus==null)return;
         ProcessingJob j=ProcessingJob.read(act);
         String state=j==null?"":j.data.optString("state"),message=j==null?"":j.data.optString("message");
+        Situation at=j==null?null:JobLabels.now(j.data,ProcessingService.running);
         // While it runs, the top bar shows it (tap to pause). The row only appears when it needs a decision.
         paintReady(j);
         boolean needsAction=j!=null&&!ProcessingService.running&&j.pending();
         act.jobRow.setVisibility(needsAction?android.view.View.VISIBLE:android.view.View.GONE);
         String jobName=j==null?"":JobLabels.label(j.data);
-        if(needsAction)StudioUi.rowDetail(act.jobRow,(jobName.isEmpty()?"":jobName+" · ")+(state.equals("error")?"Toca para ver qué pasó":"Toca para reanudar"));
-        ((TextView)((LinearLayout)act.jobRow.getChildAt(0)).getChildAt(0)).setText(state.equals("error")?"Se detuvo una tarea":"Tarea en pausa");
+        if(needsAction)StudioUi.rowDetail(act.jobRow,jobName);
+        ((TextView)((LinearLayout)act.jobRow.getChildAt(0)).getChildAt(0)).setText(at==null?"":at.title);
         int partial=j==null?0:j.clips().size();
         boolean showReady=j!=null&&ProcessingService.running&&partial>0;
         act.readyRow.setVisibility(showReady&&act.activePage==act.homePage?android.view.View.VISIBLE:android.view.View.GONE);
@@ -55,20 +56,13 @@ final class JobsScreen {
             // A job stopped by an error also stays on screen with its way back (it used to vanish after an update).
             int pct=j.data.optInt("overallPercent",-1);
             act.progressPanel.cancelVisible(true);
-            // Waiting for tomorrow's free quota: it goes on by itself, nothing to tap.
-            long wake=state.equals("paused")?j.data.optLong("wakeAt"):0;
-            if(wake>0)act.progressPanel.paused("Esperando a que vuelva la IA gratis · sigo solo a las "+new java.text.SimpleDateFormat("H:mm",java.util.Locale.US).format(new java.util.Date(wake))+(pct>=0?" · "+pct+"%":"")+" · o toca para seguir ya"+queueNote(),Math.max(0,pct));
-            else
-            act.progressPanel.paused((state.equals("error")?"Se detuvo por un error":state.equals("paused")?"En pausa":"Se interrumpió")+(pct>=0?" · "+pct+"%":"")+" · toca para reanudar"+queueNote(),Math.max(0,pct));}
+            String stop=at.title+(pct>=0?" · "+pct+"%":"")+(at.what==Situation.Do.NOTHING?" · sigue sola a las "+WakeUp.hour(j.data.optLong("wakeAt")):at.what==Situation.Do.KEY?" · toca para poner la clave":" · toca para reanudar")+queueNote();
+            if(at.what==Situation.Do.NOTHING)act.progressPanel.waiting(stop,Math.max(0,pct));else act.progressPanel.paused(stop,Math.max(0,pct));}
         else if(!act.working){act.progressPanel.busy(false);act.progressPanel.clearStopped();act.progressPanel.cancelVisible(false);}
         if(state.equals("error")&&!act.working&&!("err"+j.id+j.data.optString("message")).equals(act.lastErrorShown)){
             act.lastErrorShown="err"+j.id+j.data.optString("message");
-            Notices.add(act,"err-"+j.id,JobLabels.label(j.data),"Se detuvo por un error: "+message.replace(" · Puedes reanudar desde Inicio.","")+" · toca para reanudar",true,j.data);paintBell();
-            if(message.contains(EditorialProject.GEMINI_STOPPED))
-                Popup.show(act,false,"Gemini se detuvo",message.replace(" · Puedes reanudar desde Inicio.","")+"\n\n¿Sigo con Whisper en el teléfono o esperas a que Gemini vuelva? (Reanudar luego sigue con Gemini.)","Seguir con Whisper",
-                        ()->{act.getSharedPreferences("ear",act.MODE_PRIVATE).edit().putBoolean("phoneOnce",true).apply();try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}},"Esperar a Gemini",null);
-            else Popup.show(act,false,"Se detuvo por un error",message.replace(" · Puedes reanudar desde Inicio.",""),"Reanudar",
-                    ()->{try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}},"Después",null);
+            Notices.add(act,"err-"+j.id,JobLabels.label(j.data),at.line(),true,j.data);paintBell();
+            Popup.show(act,false,at.title,at.text,at.button(),()->solve(at),"Después",null);
         }
         // A finished job is shown once, not every time the app opens.
         if(act.lastJobResult==null)act.lastJobResult=act.getSharedPreferences("home",act.MODE_PRIVATE).getString("lastShownJob","");
@@ -83,46 +77,12 @@ final class JobsScreen {
                 return;
             }
             if(!j.clips().isEmpty()&&!act.working&&act.activePage==act.homePage)act.showResults(j.clips(),message);
-            else if(!act.working){String kind=j.data.optString("kind");
-                String what=kind.equals("word")?(j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",true)?"Tu folleto está listo":"Tu Word está listo"):"Listo";
-                Popup.show(act,true,what,act.cleanSummary(message),"Ver",()->{if(j.data.optString("editorialFolder").isEmpty())return;
-                    Intent i=new Intent(act,EditorialActivity.class);i.putExtra("completedFolder",j.data.optString("editorialFolder"));act.startActivity(i);},"Cerrar",null);}
+            else if(!act.working){
+                Popup.show(act,true,JobLabels.done(j.data),said(j),"Abrir",()->openJob(j.data),"Después",null);}
         }
     }
-    void manageModels(){
-        if(act.working||ProcessingService.running){act.note("Pausa el procesamiento antes de administrar los modelos.");return;}
-        java.io.File[] candidates=ModelStorage.files(act);
-        if(candidates.length==0){act.note("Todavía no hay modelos descargados.");return;}
-        String[] names=new String[candidates.length];boolean[] checked=new boolean[names.length];
-        int quality=act.getPreferences(act.MODE_PRIVATE).getInt("model",2);
-        for(int i=0;i<names.length;i++){
-            String n=candidates[i].getName(),size=android.text.format.Formatter.formatFileSize(act,candidates[i].length()),label,note;boolean obsolete=false;
-            if(n.contains("tiny")){label="Transcripción · Español e inglés · Rápida";note=quality==0?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=0;}
-            else if(n.contains("base")){label="Transcripción · Español e inglés · Normal";note=quality==1?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=1;}
-            else if(n.contains("ivrit")){label="Transcripción · Hebreo";note="Solo para clases en hebreo · si no las haces, puedes borrarla";}
-            else if(n.contains("turbo")){label="Transcripción · Español e inglés · Máxima";note=quality==3?"La que usas ahora":"No la usas · puedes borrarla";obsolete=quality!=3;}
-            else if(n.contains("small")){label="Transcripción · Español e inglés · Precisa";note=quality==2?"La que usas ahora · recomendada":"Recomendada para nombres hebreos";}
-            else if(n.startsWith("gemma-4")){label="Redacción del Word · todos los idiomas";note="Escribe el Word y el folleto sin internet";}
-            else if(n.startsWith("Qwen3-")){label="Redacción anterior";note="Ya no se usa · bórrala";obsolete=true;}
-            else if(n.contains("2B")){label="Redacción en el teléfono";note="Escribe el Word sin internet y revisa clips";}
-            else if(n.contains("4B")){label="Redacción fina";note="Solo si activas «Redacción fina»";}
-            else if(n.endsWith(".onnx")||n.startsWith("tokenizer")){label="Buscar por tema"+(n.endsWith(".onnx")?"":" (diccionario)");note="Ayuda a elegir clips sin internet";}
-            else{label=n;note="";}
-            names[i]=label+" · "+size+(note.isEmpty()?"":"\n"+note);
-            checked[i]=obsolete;
-        }
-        new Sheet(act).setTitle("IA descargadas").setMessage("Marca las que quieras borrar. Si después la necesitas, se descarga otra vez sola.")
-            .setMultiChoiceItems(names,checked,(d,i,value)->checked[i]=value)
-            .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{
-                if(ProcessingService.running||act.working){act.note("Hay procesamiento activo.");return;}
-                new Sheet(act).setTitle("Liberar almacenamiento").setMessage("Se eliminarán únicamente los modelos seleccionados. Tus videos, Word y proyectos se conservarán. Se descargarán otra vez si los necesitas.")
-                    .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(x,y)->{
-                        if(ProcessingService.running||act.working)return;
-                        try{long freed=ModelStorage.remove(act,candidates,checked);act.note("Espacio liberado: "+android.text.format.Formatter.formatFileSize(act,freed));}
-                        catch(Exception|LinkageError e){act.note("Almacenamiento: "+e.getMessage());}
-                    }).show();
-            }).show();
-    }
+    /** What a finished job made, and what is left for him to look at. */
+    private String said(ProcessingJob j){String c=act.cleanSummary(j.data.optString("message")),r=j.data.optString("ready");return r.isEmpty()||c.contains(r)?c:c+"\n"+r;}
     void sharePublished(ProcessingJob job){
         org.json.JSONObject items=job.data.optJSONObject("published");
         if(items==null||items.length()==0){act.note("Aún no hay archivos exportados.");return;}
@@ -154,6 +114,11 @@ final class JobsScreen {
         if(!ProcessingService.running&&j.data.optJSONObject("published")!=null&&!j.pending())d.setNeutralButton("Compartir archivos",(x,w)->sharePublished(j));
         d.show();
     }
+    /** The button of a stopped job: puts the key first when that is what is missing. */
+    void solve(Situation at){
+        if(at.what==Situation.Do.KEY){SettingsSheets.gemini(act,()->{act.paintGemini();if(!GeminiWriter.key(act).isEmpty())try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}},act::note);return;}
+        if(at.what==Situation.Do.RESUME)try{act.startProcessing();}catch(Exception e){act.note(e.getMessage());}
+    }
     void confirmCancel(){
         new Sheet(act).setTitle("¿Cancelar esta tarea?").setMessage("Se detiene y se quita. Lo que ya quedó guardado en el proyecto se conserva."+(ProcessingJob.queue(act).length()>0?" Luego empieza la siguiente de la fila.":""))
             .setNegativeButton("Seguir",null).setPositiveButton("Cancelar tarea",(d,w)->{
@@ -165,7 +130,7 @@ final class JobsScreen {
     void taskPanel(){
         TaskPanel.show(act,new TaskPanel.Host(){
             public void pause(){ProcessingService.pause(act);act.progressPanel.paused("En pausa · toca para reanudar",act.progressPanel.bar.getProgress());act.progressPanel.cancelVisible(true);}
-            public void start(){act.startProcessing();}
+            public void start(){ProcessingJob p=ProcessingJob.read(act);Situation at=p==null||!p.pending()?null:JobLabels.now(p.data,false);if(at!=null&&at.what==Situation.Do.KEY)solve(at);else act.startProcessing();}
             public void cancel(){confirmCancel();}
             public void refresh(){refreshJob();}
             public void again(){act.handler.postDelayed(act::taskPanel,220);}
@@ -176,9 +141,8 @@ final class JobsScreen {
         org.json.JSONArray q=ProcessingJob.queue(act);
         if(q.length()==0){act.note("No hay nada en la fila.");return;}
         CharSequence[] items=new CharSequence[q.length()];
-        for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);String k=o==null?"":o.optString("kind");
-            String what=k.equals("export")?"Exportar clips":k.equals("word")?"Word":k.equals("finish")?"Terminar de pulir":"Clase";
-            items[i]=(i+1)+". "+(o==null?"Tarea":o.optString("title",what))+" · "+what;}
+        for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);
+            items[i]=(i+1)+". "+(o==null?"Tarea":JobLabels.label(o));}
         new Sheet(act).setTitle("En la fila").setMessage("Se hacen en este orden, una tras otra. Toca una para quitarla.").setItems(items,(x,w)->
             new Sheet(act).setTitle("¿Quitar de la fila?").setMessage(items[w].toString()).setNegativeButton("Cancelar",null)
                 .setPositiveButton("Quitar",(y,z)->{try{ProcessingJob.unqueue(act,w);refreshJob();}catch(Exception e){act.note(e.getMessage());}}).show())
@@ -191,8 +155,8 @@ final class JobsScreen {
         // It finished after all: its old error notice no longer applies.
         for(int k=0;k<Notices.all(act).length();k++)if(("err-"+j.id).equals(Notices.all(act).optJSONObject(k).optString("id"))){Notices.remove(act,"err-"+j.id);break;}
         if(!j.data.optString("kind").equals("redo")){
-            String text=act.cleanSummary(j.data.optString("message"));
-            Notices.add(act,"done-"+j.id,JobLabels.label(j.data),(text.isEmpty()?"Listo":text)+" · toca para abrir",false,j.data);
+            String text=said(j);
+            Notices.add(act,"done-"+j.id,JobLabels.label(j.data),text.isEmpty()?"Listo":text,false,j.data);
         }
         paintBell();
     }
@@ -207,6 +171,7 @@ final class JobsScreen {
     /** Where a finished job's notice leads: its Word or folleto, or its project. */
     void openJob(org.json.JSONObject d){
         String kind=d.optString("kind");
+        if(kind.equals("translate")){try{BookReader.open(act,BookTranslation.open(new java.io.File(d.getString("book"))));}catch(Exception e){BooksScreen.open(act);}return;}
         if((kind.equals("word")||kind.equals("finish")||(kind.equals("batch")&&!d.optBoolean("wantClips",true)))&&!d.optString("editorialFolder").isEmpty()){
             Intent i=new Intent(act,EditorialActivity.class);i.putExtra("completedFolder",d.optString("editorialFolder"));
             if(d.optBoolean("brief")&&(!d.optBoolean("wantWord",true)||!d.has("wantWord")&&kind.equals("word")))i.putExtra("completedOutput","brief");

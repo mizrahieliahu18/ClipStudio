@@ -41,8 +41,6 @@ jobs:
           mkdir -p app/src/androidTest/assets
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i "gradients=s=1280x720:c0=0x2b4a3e:c1=0xc9a46b:c2=0x3a2a1e:speed=0.02:duration=70" \
             -f lavfi -i "sine=frequency=180:beep_factor=6:duration=70" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest app/src/androidTest/assets/demo.mp4
-      - name: Build editorial engine for the emulator
-        run: EDITOR_ABI=x86_64 bash scripts/build-editor-native.sh
       - name: Build x86 instrumentation package
         run: gradle --no-daemon assembleDebug assembleDebugAndroidTest
       - name: Enable emulator hardware virtualization

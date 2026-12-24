@@ -69,8 +69,7 @@ public class MainActivity extends Activity {
     static final String[] DURATION_LABELS={"30 s","45 s","1 min","90 s","2 min"};
     static final int[] DURATION_POS={1,2,3,4,5};
     java.util.function.IntConsumer countPills, durationPills;
-    static final String[] PICKER_LABELS={"Gemini","IA del teléfono","Rápido"},PICKER_KEYS={"gemini","ia","rapido"};
-    String pickerChoice="rapido";
+    TextView geminiHint;
     static int pillFor(int[] positions,int position){int best=0;for(int i=0;i<positions.length;i++)if(Math.abs(positions[i]-position)<Math.abs(positions[best]-position))best=i;return best;}
     void syncPills(){
         if(countPills!=null){clipCount.setSelection(COUNT_POS[pillFor(COUNT_POS,clipCount.getSelectedItemPosition())]);countPills.accept(pillFor(COUNT_POS,clipCount.getSelectedItemPosition()));}
@@ -98,12 +97,10 @@ public class MainActivity extends Activity {
     boolean planBuilt;CheckBox wantClips,wantMp4,wantWord,wantBrief;TextView planAll;Button createButton;
     EditText batchTitle;
     final Runnable jobPoll=new Runnable(){public void run(){refreshJob();handler.postDelayed(this,1000);}};
-    Switch editorialRanking;
     LinearLayout activePage;
     String openProjectName;
     String activeTitle = "", activeReason = "", activeGroup = "";
     List<String> generatedNames = new ArrayList<>();
-    Switch semanticSearch;
     EditText semanticFocus;
     static final int AUDIO_DELAY_MS = 120;
     long playGuard;
@@ -158,6 +155,9 @@ public class MainActivity extends Activity {
         if(Onboarding.needed(this))getWindow().getDecorView().post(()->Onboarding.show(this));
         else getWindow().getDecorView().post(()->handleShared(getIntent()));
         getWindow().getDecorView().setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        // The AIs that lived in the phone are gone: their files are erased once, and he is told how much came free.
+        new Thread(()->{long freed=ModelStorage.clean(this);if(freed>50_000_000L)runOnUiThread(()->{if(!isDestroyed())
+            Popup.show(this,true,"Liberé "+ModelStorage.size(freed),"Borré las IA que vivían en el teléfono: ya no se usan. Tus clases, libros y clips están igual.","Entendido",null,null,null);});},"clean-models").start();
         exporter = new ExportEngine(this);
         drafts = new DraftStore(this);
         buildUi();
@@ -277,7 +277,6 @@ public class MainActivity extends Activity {
     void askBatteryExemption(){home.askBatteryExemption();}
     void refreshJob(){jobs.refreshJob();}
     String lastErrorShown="";
-    void manageModels(){jobs.manageModels();}
     void sharePublished(ProcessingJob job){jobs.sharePublished(job);}
     void jobMenu(){jobs.jobMenu();}
     void showLibrary(){ showFolders(); }
@@ -747,7 +746,7 @@ public class MainActivity extends Activity {
         if(geminiRow==null)return;
         LinearLayout texts=(LinearLayout)geminiRow.getChildAt(0);
         if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(GeminiWriter.key(this).isEmpty()
-            ?"Opcional · calidad tipo NotebookLM con internet":"Activada · con internet el Word lo escribe Gemini");
+            ?"Falta. Sin ella no se escribe ni se traduce: toca para ponerla.":WakeUp.spentUntil(this)>0?"Puesta. Hoy ya se acabó el uso gratis: vuelve a las "+WakeUp.hour(WakeUp.spentUntil(this))+".":"Puesta y lista para usarse.");
     }
     void editGemini(){SettingsSheets.gemini(this,this::paintGemini,this::note);}
 
@@ -1028,15 +1027,9 @@ public class MainActivity extends Activity {
     }
 
     /** By default the app's base style is used (hidden). A switch lets each person write in their own style. */
-    void editWritingStyle() {SettingsSheets.writingStyle(this,m->{paintStyleRow();note(m);});}
-    LinearLayout styleRow;
-    void paintStyleRow(){
-        if(styleRow==null)return;LinearLayout t=(LinearLayout)styleRow.getChildAt(0);
-        if(t.getChildCount()>1)((TextView)t.getChildAt(1)).setText(WritingStyle.usesOwn(this)?"Protocolo maestro + tus instrucciones":"Protocolo maestro · ejemplos y preferencias");
-    }
-
+    void editWritingStyle() {SettingsSheets.writingStyle(this,this::note);}
     /** Two clear boxes (how it is heard / how it is written) and the saved list below. */
-    void editDictionary() {SettingsSheets.dictionary(this,getPreferences(MODE_PRIVATE),this::applyDictionaryToClips);}
+    void editDictionary() {SettingsSheets.dictionary(this,getPreferences(MODE_PRIVATE),this::applyDictionaryToClips,this::learnFromWord);}
 
     EditText dictionaryField(LinearLayout form,String label,String hint){return SettingsSheets.field(this,form,label,hint);}
 
@@ -1127,7 +1120,6 @@ public class MainActivity extends Activity {
         if (searchResult != null) {
             out.putString("activeUrl", activeUrl);
             out.putDouble("duration", searchResult.duration);
-            out.putBoolean("semanticResult", searchResult.semantic);
             ArrayList<Bundle> list = new ArrayList<>();
             for (YouTubeEngine.Suggestion x : searchResult.suggestions) {
                 Bundle b = new Bundle();
@@ -1168,7 +1160,7 @@ public class MainActivity extends Activity {
                 suggestions.add(new YouTubeEngine.Suggestion(b.getDouble("a"), b.getDouble("b"),
                         b.getString("text", ""), b.getDouble("score")));
             }
-            searchResult = new YouTubeEngine.Search(state.getDouble("duration"), suggestions, state.getBoolean("semanticResult"));
+            searchResult = new YouTubeEngine.Search(state.getDouble("duration"), suggestions);
         }
         String saved = state.getString("source");
         if (saved != null && !available(Uri.parse(saved))) { recoverSource(state); restoring = false; return; }

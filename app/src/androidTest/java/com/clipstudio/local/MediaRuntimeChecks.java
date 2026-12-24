@@ -19,7 +19,7 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 @UnstableApi
 public class MediaRuntimeChecks {
-    private Context target(){Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();NetworkGate.setMobileAllowed(c,true);return c;}
+    private Context target(){Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();c.getSharedPreferences("network",Context.MODE_PRIVATE).edit().putBoolean("mobileData",true).commit();return c;}
     private File asset(String name,File dest)throws Exception{
         try(InputStream in=InstrumentationRegistry.getInstrumentation().getContext().getAssets().open(name);
             OutputStream out=new FileOutputStream(dest)){

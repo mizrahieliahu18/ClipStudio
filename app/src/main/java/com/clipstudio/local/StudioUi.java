@@ -413,7 +413,7 @@ final class StudioUi {
         void cancelVisible(boolean on) { action.setVisibility(on && onAction != null ? VISIBLE : GONE); }
         private void paintIcons() {
             // Paused: the pause sign; only an error gets the warning triangle (a paused job looked like a failure).
-            boolean failed = alerting && message != null && message.getText().toString().toLowerCase(java.util.Locale.ROOT).matches("(?s).*(error|se interrumpi).*");
+            boolean failed = alerting && message != null && message.getText().toString().toLowerCase(java.util.Locale.ROOT).matches("(?s).*(falló|falta tu|no sirve|no hay espacio|se interrumpi).*");
             icon.setImageResource(!alerting ? R.drawable.ic_sync : failed ? R.drawable.ic_alert : R.drawable.ic_pause);
             icon.setImageTintList(ColorStateList.valueOf(alerting ? ALERT : ACCENT));
             action.setImageResource(alerting ? R.drawable.ic_play : R.drawable.ic_pause);
@@ -432,7 +432,7 @@ final class StudioUi {
             } else if (!on && spinner != null) { spinner.cancel(); spinner = null; icon.setRotation(0); }
         }
         /** Nothing left to show (the job was discarded or finished): the red stopped card goes away. */
-        void clearStopped() { if (alerting) { alert(false); cancelVisible(false); if (!busy) setVisibility(GONE); } }
+        void clearStopped() { if (alerting || waits) { waits = false; alert(false); cancelVisible(false); if (!busy) setVisibility(GONE); } }
         private boolean busy;
         private static final Pattern PERCENT = Pattern.compile("(?<!\\d)(\\d{1,3})\\s*%");
         ProgressPanel(Context c) {
@@ -483,7 +483,7 @@ final class StudioUi {
         private final Runnable hide = () -> { if (!busy && !com.clipstudio.local.ProcessingService.running) setVisibility(GONE); };
         void busy(boolean active) {
             if(busy==active)return;
-            busy = active;
+            busy = active; waits = false;
             spin();
             removeCallbacks(hide);
             if (active) setVisibility(VISIBLE); else postDelayed(hide, 4000);
@@ -502,7 +502,7 @@ final class StudioUi {
         }
         /** Paused job: stays on screen, grey bar frozen at its percent, until resumed or discarded. */
         void paused(String text, int percent) {
-            busy = false;
+            busy = false; waits = false;
             spin();
             removeCallbacks(hide);
             setVisibility(VISIBLE);
@@ -516,6 +516,12 @@ final class StudioUi {
             bar.setProgressTintList(ColorStateList.valueOf(ALERT));
             bar.setProgress(Math.max(0, Math.min(100, percent)));
         }
+        /** Stopped until its hour, and nothing to do about it: calm, not red. */
+        void waiting(String text, int percent) {
+            paused(text, percent); alert(false); waits = true; bar.setProgressTintList(ColorStateList.valueOf(MUTED)); icon.setImageTintList(ColorStateList.valueOf(MUTED));
+            action.setVisibility(GONE); // nothing to pause; the panel it opens has "Intentar ya"
+        }
+        private boolean waits;
         /** The clip editor wants the room: there the bar only shows for the editor's own work. */
         private int wanted = GONE;
         private java.util.function.BooleanSupplier hiddenWhen;
@@ -524,7 +530,7 @@ final class StudioUi {
         void recheck() { setVisibility(wanted); }
         private long noteAt = -10000;
         /** A short message just said (like "MP4 guardado"): it shows even in the editor. */
-        boolean noting() { return !busy && !alerting && android.os.SystemClock.uptimeMillis() - noteAt < 4500; }
+        boolean noting() { return !busy && !alerting && !waits && android.os.SystemClock.uptimeMillis() - noteAt < 4500; }
         private boolean alerting;
         private void alert(boolean on) {
             if (alerting == on) return;
@@ -538,7 +544,7 @@ final class StudioUi {
         void show(String text, int percent) {
             if ((text == null || text.trim().isEmpty()) && !busy) { setVisibility(GONE); return; }
             if (!busy) noteAt = android.os.SystemClock.uptimeMillis();
-            alert(false);
+            alert(false); if (waits) { waits = false; paintIcons(); }
             icon.setVisibility(busy ? VISIBLE : GONE);
             bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
             setVisibility(VISIBLE);

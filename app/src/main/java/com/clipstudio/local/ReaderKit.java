@@ -174,6 +174,11 @@ final class ReaderKit {
         t.setTextColor(main ? StudioUi.ON_ACCENT : StudioUi.TEXT); t.setBackground(StudioUi.shape(c, main ? StudioUi.ACCENT : StudioUi.SURFACE_HI, 0, 27));
         StudioUi.pressable(t, main); t.setOnClickListener(v -> go.run()); return role(t);
     }
+    /** The rounded box for the lines of a sheet (a section's own box has the sheet's colour and is not seen there). */
+    static LinearLayout list(LinearLayout parent, String title) {
+        Context c = parent.getContext(); if (title != null) { TextView t = words(c, title, 15, StudioUi.MUTED, 600); t.setPadding(StudioUi.dp(c, 4), StudioUi.dp(c, 22), 0, StudioUi.dp(c, 10)); parent.addView(t); }
+        LinearLayout l = new LinearLayout(c); l.setOrientation(LinearLayout.VERTICAL); l.setBackground(StudioUi.shape(c, StudioUi.SURFACE_HI, 0, 20)); l.setClipToOutline(true); parent.addView(l, new LinearLayout.LayoutParams(-1, -2)); return l;
+    }
     static LinearLayout.LayoutParams wide(Context c, int height, int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, StudioUi.dp(c, height)); p.topMargin = StudioUi.dp(c, top); return p; }
     static TextView words(Context c, String s, float size, int color, int weight) { TextView t = new TextView(c); t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setTypeface(StudioUi.weight(c, weight)); return t; }
 
@@ -298,7 +303,7 @@ final class ReaderKit {
         int m = StudioUi.dp(a, 16); box.removeAllViews(); box.setOrientation(LinearLayout.VERTICAL); box.setBackgroundColor(StudioUi.BG); box.setClickable(true); box.setPadding(m, StudioUi.dp(a, 8), m, m + bottom);
         LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL); top.addView(words(a, title, 15, StudioUi.TEXT, 700), new LinearLayout.LayoutParams(0, -2, 1));
         TextView x = role(words(a, "Cerrar", 14, StudioUi.MUTED, 600)); x.setGravity(Gravity.CENTER); x.setPadding(m, 0, 0, 0); x.setOnClickListener(v -> close.run()); top.addView(x, new LinearLayout.LayoutParams(-2, StudioUi.dp(a, 44))); box.addView(top);
-        if (better != null) box.addView(pill(a, "Mejorar este párrafo", true, () -> { close.run(); better.run(); }), wide(a, 52, 2));
+        if (better != null) box.addView(pill(a, "Rehacer este párrafo", true, () -> { close.run(); better.run(); }), wide(a, 52, 2));
         LinearLayout two = new LinearLayout(a); two.addView(pill(a, "Corregir a mano", false, () -> { close.run(); fix.run(); }), new LinearLayout.LayoutParams(0, StudioUi.dp(a, 48), 1));
         LinearLayout.LayoutParams r = new LinearLayout.LayoutParams(0, StudioUi.dp(a, 48), 1); r.leftMargin = StudioUi.dp(a, 10); two.addView(pill(a, kindName, false, () -> { close.run(); kind.run(); }), r);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2); tp.topMargin = StudioUi.dp(a, 10); box.addView(two, tp); box.setVisibility(View.VISIBLE);

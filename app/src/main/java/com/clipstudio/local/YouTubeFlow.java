@@ -29,18 +29,16 @@ final class YouTubeFlow {
             act.note(e.getMessage());
             return;
         }
-        final boolean useAi = act.semanticSearch.isChecked();
         final String focus = act.semanticFocus.getText().toString();
-        act.getPreferences(act.MODE_PRIVATE).edit().putBoolean("semantic", useAi)
-                .putString("semanticFocus", focus).apply();
+        act.getPreferences(act.MODE_PRIVATE).edit().putString("semanticFocus", focus).apply();
         act.task(() -> {
             try {
-                YouTubeEngine.Search result = YouTubeEngine.search(act, url, useAi, focus, act::note);
+                YouTubeEngine.Search result = YouTubeEngine.search(act, url, act::note);
                 act.runOnUiThread(() -> {
                     if (act.isDestroyed()) return;
                     act.activeUrl = url;
                     act.searchResult = result;
-                    act.progressPanel.show(result.semantic ? "Búsqueda semántica terminada." : "Búsqueda por reglas/capítulos terminada.");
+                    act.progressPanel.show("Estos son los momentos que encontré.");
                     showSuggestions();
                 });
             } catch (Exception e) {
@@ -63,7 +61,7 @@ final class YouTubeFlow {
         items[list.size()] = "Elegir intervalo manual";
         if (!list.isEmpty()) items[list.size() + 1] = "Preparar todos los clips y transcribir";
         new Sheet(act)
-                .setTitle(list.isEmpty() ? "No hay subtítulos/capítulos utilizables" : act.searchResult.semantic ? "Fragmentos sugeridos por IA local" : "Fragmentos sugeridos por reglas de texto")
+                .setTitle(list.isEmpty() ? "Este video no tiene subtítulos: elige tú el momento" : "Momentos sugeridos")
                 .setItems(items, (d, i) -> {
                     if (act.working) return;
                     if (i == list.size()) manualYouTube();
@@ -182,7 +180,7 @@ final class YouTubeFlow {
                     act.progressPanel.show(text.isEmpty() ? "No se detectaron palabras" : "Transcripción lista. Corrige el texto si es necesario.");
                 });
             } catch (Throwable e) {
-                act.note("Whisper: " + e.getMessage());
+                act.note("No se pudieron hacer los subtítulos: " + e.getMessage());
             }
         });
     }

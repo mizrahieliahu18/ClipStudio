@@ -24,7 +24,7 @@ final class TaskPanel {
         Runnable again=()->{if(sheet[0]!=null)sheet[0].dismiss();host.again();};
         if(j!=null&&(running||pending)){
             LinearLayout card=new LinearLayout(a);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(StudioUi.dp(a,14),StudioUi.dp(a,12),StudioUi.dp(a,14),StudioUi.dp(a,10));
-            boolean stopped=!running||ProcessingService.stopping;
+            boolean stopped=(!running||ProcessingService.stopping)&&JobLabels.now(j.data,running).what!=Situation.Do.NOTHING;
             card.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,stopped?StudioUi.ALERT:0,16));
             LinearLayout top=new LinearLayout(a);top.setGravity(Gravity.CENTER_VERTICAL);
             TextView name=new TextView(a);name.setText(JobLabels.label(j.data));name.setTextSize(15);name.setTextColor(StudioUi.TEXT);
@@ -38,10 +38,11 @@ final class TaskPanel {
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,StudioUi.dp(a,4));bp.topMargin=StudioUi.dp(a,8);bp.bottomMargin=StudioUi.dp(a,8);card.addView(bar,bp);
             TextView detail=new TextView(a);
             String msg=j.data.optString("message").replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","");
-            detail.setText(running?(j.data.optString("eta","").isEmpty()?msg:j.data.optString("eta")+" · "+msg):(j.data.optString("state").equals("error")?"Se detuvo por un error":"En pausa"));
-            detail.setTextSize(13);detail.setTextColor(StudioUi.MUTED);detail.setMaxLines(2);card.addView(detail);
+            Situation at=JobLabels.now(j.data,running);
+            detail.setText(running?(j.data.optString("eta","").isEmpty()?msg:j.data.optString("eta")+" · "+msg)+"\n"+at.text:at.text);
+            detail.setTextSize(14);detail.setTextColor(StudioUi.MUTED);detail.setLineSpacing(0,1.15f);card.addView(detail);
             LinearLayout buttons=new LinearLayout(a);buttons.setGravity(Gravity.END);buttons.setPadding(0,StudioUi.dp(a,6),0,0);
-            TextView pause=new TextView(a);pause.setText(running?"Pausar":"Reanudar");pause.setTextSize(14);pause.setTextColor(StudioUi.TEXT);pause.setPadding(StudioUi.dp(a,12),StudioUi.dp(a,10),StudioUi.dp(a,12),StudioUi.dp(a,10));
+            TextView pause=new TextView(a);pause.setText(running?"Pausar":at.what==Situation.Do.KEY?"Poner la clave":at.what==Situation.Do.NOTHING?"Intentar ya":"Reanudar");pause.setTextSize(14);pause.setTextColor(StudioUi.TEXT);pause.setPadding(StudioUi.dp(a,12),StudioUi.dp(a,10),StudioUi.dp(a,12),StudioUi.dp(a,10));
             StudioUi.pressable(pause);pause.setMinHeight(StudioUi.dp(a,44));pause.setOnClickListener(v->{if(ProcessingService.running)host.pause();
                 else try{host.start();}catch(Exception e){host.note(e.getMessage());}
                 if(sheet[0]!=null)sheet[0].dismiss();});
@@ -93,7 +94,7 @@ final class TaskPanel {
             if(!running&&!pending){TextView start=new TextView(a);start.setText("Empezar la fila");start.setTextSize(14);start.setTextColor(StudioUi.ACCENT);start.setPadding(StudioUi.dp(a,2),StudioUi.dp(a,14),0,StudioUi.dp(a,4));
                 start.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();host.start();});box.addView(start);}
         }
-        sheet[0]=new Sheet(a).setTitle(running?"Trabajando ahora":pending?"Tarea detenida":"En la fila").setView(box).setNegativeButton("Cerrar",null);
+        sheet[0]=new Sheet(a).setTitle(running?"Trabajando ahora":pending?JobLabels.now(j.data,false).title:"En la fila").setView(box).setNegativeButton("Cerrar",null);
         sheet[0].show();
     }
 }

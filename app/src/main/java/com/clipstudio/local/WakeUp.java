@@ -19,6 +19,24 @@ public final class WakeUp extends BroadcastReceiver {
         Tomorrow(long at, String message) { super(message); this.at = at; }
     }
 
+    /** No internet: it stops here with all it has and tries again by itself in a quarter of an hour (then half, then an hour). */
+    static void offline(Context c, String where) throws Tomorrow {
+        android.content.SharedPreferences p = c.getSharedPreferences("offline", Context.MODE_PRIVATE); long now = System.currentTimeMillis();
+        int round = now - p.getLong("last", 0) < 3 * 60 * 60_000L ? p.getInt("round", 0) : 0; long at = now + (round == 0 ? 15 : round == 1 ? 30 : 60) * 60_000L;
+        p.edit().putLong("last", now).putInt("round", round + 1).apply();
+        throw new Tomorrow(at, Situation.OFFLINE + " · sigo solo a las " + hour(at) + (where.isEmpty() ? "" : " · " + where));
+    }
+    static String hour(long at) { return new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(at)); }
+    /** Until when there is no free Gemini today (0 = there is): said before he starts something that would only wait. */
+    static long spentUntil(Context c) { long at = c.getSharedPreferences("offline", Context.MODE_PRIVATE).getLong("spent", 0); return at > System.currentTimeMillis() ? at : 0; }
+    static void spent(Context c, long until) { c.getSharedPreferences("offline", Context.MODE_PRIVATE).edit().putLong("spent", until).apply(); }
+    /** One line about Gemini for the screens where he asks for something; empty when it is ready. */
+    static String geminiNow(Context c) {
+        if (GeminiWriter.key(c).isEmpty()) return "Falta tu clave de Gemini: ponla en Ajustes, Gemini.";
+        long at = spentUntil(c); if (at > 0) return "Hoy ya no queda Gemini gratis. Si lo pides ahora, empieza solo a las " + hour(at) + ".";
+        return GeminiWriter.online(c) ? "" : "No tienes internet. Si lo pides ahora, empieza solo cuando vuelva.";
+    }
+
     static void schedule(Context c, long at) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = intent(c);

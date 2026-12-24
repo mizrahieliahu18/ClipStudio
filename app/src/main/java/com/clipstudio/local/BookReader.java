@@ -69,7 +69,7 @@ final class BookReader {
         dock = ReaderKit.dock(a, new Object[][]{
                 {R.drawable.ic_index, "Índice", (Runnable) this::index},
                 {R.drawable.ic_search, "Buscar", (Runnable) () -> self[0].search()},
-                {R.drawable.ic_improve, "Mejorar", (Runnable) this::improve},
+                {R.drawable.ic_improve, "Rehacer", (Runnable) this::improve},
                 {R.drawable.ic_edit, "Editar", (Runnable) () -> self[0].start()}});
         frame.addView(dock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         chosen = new ReaderKit.Dock(a, 16); chosen.setOrientation(LinearLayout.VERTICAL); chosen.setBackgroundColor(StudioUi.BG); chosen.setClickable(true); chosen.setElevation(dp(8)); chosen.setVisibility(View.GONE); frame.addView(chosen, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -262,7 +262,7 @@ final class BookReader {
         }, 60);
     }
 
-    // ---- Mejorar ----------------------------------------------------------------------------------------------------
+    // ---- Rehacer ----------------------------------------------------------------------------------------------------
     private void three() { ThreeWays.open(a, b, () -> { classes(); redraw(); }); }
     private void improve() {
         if (done.length() == 0) return; if (b.trialReady()) { three(); return; }
@@ -273,8 +273,8 @@ final class BookReader {
             boolean three = what[0] == 2; where[0].setVisibility(three ? View.GONE : View.VISIBLE); some.setVisibility(!three && scope[0] == 1 ? View.VISIBLE : View.GONE);
             go[0].setText(three ? "Escribir tres versiones de la página " + page : (what[0] == 0 ? "Pulir " : "Traducir de nuevo ") + (scope[0] == 0 ? "la página " + page : scope[0] == 1 ? "esas páginas" : "todo el libro"));
         };
-        box.addView(ReaderKit.answers(a, new String[][]{{"Suena mal", "Dice lo correcto, pero está seco o cortado. Se reescribe con tu estilo."}, {"Está mal traducido", "Se vuelve a leer el hebreo y se traduce de nuevo."},
-                {"No suena a mí", "Escribe esta página de tres maneras. Tú eliges una y todo el libro sigue así."}}, 0, k -> { what[0] = k; paint.run(); }));
+        box.addView(ReaderKit.answers(a, new String[][]{{"Pulir la redacción", "Dice lo mismo, mejor escrito y con tu estilo."}, {"Traducir de nuevo", "Vuelve a leer el hebreo. Para cuando está mal traducido."},
+                {"Elegir otro estilo", "Escribe esta página de tres maneras. Eliges una y todo el libro sigue así."}}, 0, k -> { what[0] = k; paint.run(); }));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = dp(14); where[0] = ReaderKit.segments(a, new String[]{"Esta página", "Algunas", "Todo"}, 0, k -> { scope[0] = k; paint.run(); }); box.addView(where[0], sp);
         LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, dp(52)); ep.topMargin = dp(12); box.addView(some, ep);
         go[0] = ReaderKit.pill(a, "", true, () -> {
@@ -285,7 +285,7 @@ final class BookReader {
             if (ps.size() < 30) start.run(); else Popup.show(a, false, what[0] == 0 ? "¿Pulo " + ps.size() + " páginas?" : "¿Traduzco otra vez " + ps.size() + " páginas?", "Puede tardar varios días con Gemini gratis. Lo que ya está no se pierde: se guarda para comparar.", "Empezar", start, "Cancelar", null);
         });
         box.addView(go[0], ReaderKit.wide(a, 54, 16)); TextView keep = ReaderKit.words(a, "La versión de ahora se guarda para comparar.", 13, StudioUi.MUTED, 500); keep.setGravity(Gravity.CENTER); keep.setPadding(0, dp(12), 0, 0); box.addView(keep, new LinearLayout.LayoutParams(-1, -2));
-        paint.run(); sheet[0] = new Sheet(a).setTitle("¿Qué le falta?").setView(box); sheet[0].show();
+        paint.run(); sheet[0] = new Sheet(a).setTitle("Rehacer").setView(box); sheet[0].show();
     }
 
     // ---- search -----------------------------------------------------------------------------------------------------

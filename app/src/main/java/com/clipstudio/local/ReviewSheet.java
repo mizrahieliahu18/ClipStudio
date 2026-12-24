@@ -14,7 +14,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * "Revisar dudas": only the spots where the two ears did not agree. Each one plays its own seconds of the class, and
+ * "Palabras por oír": only the spots where the two ears did not agree. Each one plays its own seconds of the class, and
  * is settled with one tap (leave it, take the other version) or a correction typed in. A correction goes into the
  * transcript and into the dictionary, so the next classes already come out right: the app learns from each review.
  */
@@ -22,19 +22,14 @@ final class ReviewSheet {
     private ReviewSheet() { }
 
     /** Calls {@code changed} when anything was corrected, so the Word can be written again. */
-    static void show(Activity a, EditorialProject project, Runnable changed) {
+    static void show(Activity a, EditorialProject project, Runnable changed, Runnable closed) {
         JSONArray doubts = project.state.optJSONArray("doubts");
-        if (doubts == null || doubts.length() == 0) {
-            String why = project.state.optString("secondEar", project.state.optString("crossChecked", ""));
-            Snack.show(a, why.isEmpty() ? "Las dudas salen al oír la clase dos veces. Esta es de antes: rehazla para tenerlas."
-                    : why.equals("ok") ? "No quedan dudas por revisar." : "No se pudo comparar: " + why, null, null);
-            return;
-        }
+        if (doubts == null || doubts.length() == 0) { closed.run(); return; }
         final MediaPlayer[] player = new MediaPlayer[1];
         final boolean[] edited = {false};
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
         TextView help = new TextView(a);
-        help.setText("Lo que un oído escuchó distinto que el otro. Toca Oír para escuchar ese momento. Lo que corrijas se guarda en tu diccionario para las próximas clases.");
+        help.setText("Toca Oír y elige lo que se dijo. Lo que corrijas se aprende para las próximas clases.");
         help.setTextColor(StudioUi.MUTED); help.setTextSize(13); help.setPadding(0, 0, 0, StudioUi.dp(a, 10));
         box.addView(help);
         final Sheet[] sheet = new Sheet[1];
@@ -46,7 +41,7 @@ final class ReviewSheet {
             row.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 12));
             TextView what = new TextView(a);
             String theirs = d.optString("theirs");
-            what.setText(clock(d.optDouble("t")) + "   «" + d.optString("ours") + "»" + (theirs.isEmpty() ? "" : "\nOtro oído: «" + theirs + "»"));
+            what.setText(clock(d.optDouble("t")) + "   «" + d.optString("ours") + "»" + (theirs.isEmpty() ? "" : "\nO tal vez: «" + theirs + "»"));
             what.setTextColor(StudioUi.TEXT); what.setTextSize(15);
             row.addView(what);
             LinearLayout buttons = new LinearLayout(a);
@@ -81,12 +76,8 @@ final class ReviewSheet {
             box.addView(row, rp);
         }
         ScrollView scroll = new ScrollView(a); scroll.addView(box);
-        sheet[0] = new Sheet(a).setTitle("Revisar dudas").setView(scroll)
-                .setPositiveButton("Listo", (x, y) -> {
-                    stop(player);
-                    if (edited[0]) changed.run();
-                });
-        sheet[0].setOnDismissListener(x -> stop(player));
+        sheet[0] = new Sheet(a).setTitle("Palabras por oír").setView(scroll).setPositiveButton("Listo", null);
+        sheet[0].setOnDismissListener(x -> { stop(player); if (edited[0]) changed.run(); else closed.run(); });
         sheet[0].show();
     }
 
@@ -177,7 +168,7 @@ final class ReviewSheet {
         } catch (Exception ignored) { }
     }
 
-    private static void play(Activity a, EditorialProject p, double t, MediaPlayer[] player) {
+    static void play(Activity a, EditorialProject p, double t, MediaPlayer[] player) {
         stop(player);
         File audio = new File(p.folder, "conference.audio"), local = new File(p.folder, "local.media");
         Uri uri = audio.isFile() ? Uri.fromFile(audio) : local.isFile() ? Uri.fromFile(local) : p.state.optBoolean("youtube") ? null : Uri.parse(p.key);
@@ -193,7 +184,7 @@ final class ReviewSheet {
         } catch (Exception e) { Snack.show(a, "No se pudo reproducir: " + e.getMessage(), null, null); }
     }
 
-    private static void stop(MediaPlayer[] player) {
+    static void stop(MediaPlayer[] player) {
         MediaPlayer m = player[0]; player[0] = null;
         if (m != null) try { m.release(); } catch (Exception ignored) { }
     }

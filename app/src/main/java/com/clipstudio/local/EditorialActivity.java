@@ -14,7 +14,7 @@ import java.util.concurrent.*;
 public final class EditorialActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private EditText link, title, author, date, body;
-    private Spinner model, method, output;
+    private Spinner output;
     private TextView status, sourceLabel;
     private StudioUi.ProgressPanel progressPanel;
     private LinearLayout layout, setupPage, documentPage, advancedPage;
@@ -88,29 +88,18 @@ public final class EditorialActivity extends Activity {
         View line2 = new View(this); line2.setBackgroundColor(StudioUi.BORDER); card.addView(line2, new LinearLayout.LayoutParams(-1, 1));
         View lang = ClassLanguage.row(this); card.addView(lang); controls.add(lang);
         StudioUi.add(layout, card);
-        TextView library = new TextView(this); library.setText("Ver clases ya transcritas"); library.setTextSize(14); library.setTextColor(StudioUi.ACCENT);
-        library.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 10), 0, 0); library.setMinHeight(StudioUi.dp(this, 48)); library.setGravity(android.view.Gravity.CENTER_VERTICAL); StudioUi.pressable(library); library.setOnClickListener(v -> { if (!working) openLibrary(); });
-        layout.addView(library);
-
         LinearLayout choices = new LinearLayout(this); choices.setOrientation(LinearLayout.VERTICAL);
         choices.setBackground(StudioUi.shape(this, StudioUi.SURFACE, 0, 20)); choices.setClipToOutline(true);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.topMargin = StudioUi.dp(this, 22); layout.addView(choices, cp);
-        output = new StudioUi.Picker(this, null, new String[]{"Documento completo", "Folleto semanal", "Ambos"}); layout.addView(output); controls.add(output);
+        output = new StudioUi.Picker(this, null, new String[]{"Word", "Folleto", "Ambos"}); layout.addView(output); controls.add(output);
         if ("brief".equals(getIntent().getStringExtra("output"))) output.setSelection(1);
         // Opened to create a Word or folleto (not to watch a job): the form shows even while another job runs; what you
         // start then waits in line. It used to show the other job's loading screen instead.
         if (getIntent().hasExtra("output") && getIntent().getStringExtra("completedFolder") == null) newWhileBusy = true;
-        java.util.function.IntConsumer outputPills = StudioUi.choice(choices, "Qué quieres", "El Word completo de la clase, el folleto corto, o ambos.",
+        java.util.function.IntConsumer outputPills = StudioUi.choice(choices, "Qué quieres", "El Word tiene la clase completa. El folleto es un resumen para imprimir.",
                 new String[]{"Word", "Folleto", "Ambos"}, output.getSelectedItemPosition(), i -> {
-                    output.setSelection(i);
+                    output.setSelection(i); paintGenerate();
                     AdapterView.OnItemSelectedListener l = output.getOnItemSelectedListener(); if (l != null) l.onItemSelected(output, null, i, i);
-                });
-        // Who writes it: required before generating.
-        StudioUi.choice(choices, "Quién redacta", "Gemini: como NotebookLM, con internet. IA del teléfono: sin internet, más sencilla.",
-                new String[]{"Gemini", "IA del teléfono"}, -1, i -> {
-                    writerChoice = i == 0 ? "gemini" : "phone";
-                    if (i == 0 && GeminiWriter.key(this).isEmpty()) note("Para usar Gemini, pon tu clave en Ajustes → Redacción con Gemini. Sin clave se usará la IA del teléfono.");
-                    paintGenerate();
                 });
         if (choices.getChildCount() > 0 && !(choices.getChildAt(0) instanceof LinearLayout)) choices.getChildAt(0).setVisibility(View.GONE);
 
@@ -121,36 +110,21 @@ public final class EditorialActivity extends Activity {
             public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
                 if (loading || working || body == null) return;
                 // Whoever already moved to this one loads its text itself. Saving here wrote the Word over the folleto (and back).
-                if (selectedOutput.equals(i == 1 ? "brief" : "full")) { paintDesignRow(); return; }
+                if (selectedOutput.equals(i == 1 ? "brief" : "full")) return;
                 saveEdit();
                 selectedOutput = i == 1 ? "brief" : "full";
                 if (project != null) body.setText(editedText(project, selectedOutput));
-                paintDesignRow();
             }
             public void onNothingSelected(AdapterView<?> p) {}
         });
-        TextView adv = new TextView(this); adv.setText(StudioUi.withIcon(this, "Ajustes de transcripción ", R.drawable.ic_chevron, 16, StudioUi.MUTED)); adv.setTextSize(14); adv.setTextColor(StudioUi.MUTED);
-        adv.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 18), 0, StudioUi.dp(this, 6)); layout.addView(adv);
-        advancedPage=new LinearLayout(this);advancedPage.setOrientation(LinearLayout.VERTICAL);layout.addView(advancedPage);
-        adv.setOnClickListener(v -> advancedPage.setVisibility(advancedPage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-        LinearLayout setup=layout;layout=advancedPage;
-        method=spinner(new String[]{"Whisper","Usar subtítulos de YouTube","Automático: reutilizar transcripción o procesar audio"});method.setSelection(2);
-        model=spinner(new String[]{"Tiny · rápido","Base · equilibrado","Small · precisión (recomendado)","Turbo · máxima precisión"});model.setSelection(3);
-        // A single Whisper (the large one): there is nothing to choose.
-        model.setVisibility(View.GONE); ((StudioUi.Picker) model).selector.setVisibility(View.GONE);
-        button("Solo transcribir (sin redacción)",()->process(false));advancedPage.setVisibility(View.GONE);
-        layout=setup;
+        geminiHint = new TextView(this); geminiHint.setTextSize(14); geminiHint.setTextColor(StudioUi.MUTED); geminiHint.setLineSpacing(0, 1.15f); geminiHint.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 20), StudioUi.dp(this, 4), 0); layout.addView(geminiHint);
         // Generate is always last.
-        generate = new TextView(this); generate.setText("Generar documento"); generate.setTextSize(17); generate.setGravity(android.view.Gravity.CENTER);
+        generate = new TextView(this); generate.setTextSize(17); generate.setGravity(android.view.Gravity.CENTER);
         generate.setTypeface(StudioUi.medium());
         generate.setTextColor(StudioUi.ON_ACCENT); generate.setBackground(StudioUi.shape(this, StudioUi.ACCENT, 0, 28));
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, StudioUi.dp(this, 56)); gp.topMargin = StudioUi.dp(this, 24);
         layout.addView(generate, gp); StudioUi.pressable(generate);
-        generate.setOnClickListener(v -> {
-            if (working) return;
-            if (writerChoice == null) { note("Elige quién redacta: Gemini o la IA del teléfono."); return; }
-            process(true);
-        });
+        generate.setOnClickListener(v -> { if (!working) process(); });
         paintGenerate();
         layout=documentPage;
         // Document: shown as a printed page; "Editar" swaps it for the editable text.
@@ -197,15 +171,15 @@ public final class EditorialActivity extends Activity {
         redCard.addView(redText);
         LinearLayout redButtons = new LinearLayout(this); redButtons.setPadding(0, StudioUi.dp(this, 10), 0, 0);
         redCard.addView(redButtons);
-        String[] rl = {"Revisar una por una", "Dejar todas", "Quitar todas"};
+        String[] rl = {"Revisar", "Dejar todas", "Quitar todas"};
         for (int i = 0; i < rl.length; i++) {
             TextView b = new TextView(this); b.setText(rl[i]); b.setTextSize(13); b.setGravity(android.view.Gravity.CENTER);
             b.setTextColor(i == 0 ? StudioUi.ON_ACCENT : StudioUi.TEXT);
             b.setBackground(StudioUi.shape(this, i == 0 ? StudioUi.ALERT : StudioUi.SURFACE_HI, 0, 16));
             b.setPadding(StudioUi.dp(this, 8), 0, StudioUi.dp(this, 8), 0); StudioUi.pressable(b);
             final int k = i;
-            b.setOnClickListener(v -> { if (working) return; if (k == 0) reviewReds(); else allReds(k == 1); });
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 40), k == 0 ? 1.4f : 1f);
+            b.setOnClickListener(v -> { if (working) return; if (k == 0) review(); else allReds(k == 1); });
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 46), k == 0 ? 1.4f : 1f);
             if (i > 0) bp.leftMargin = StudioUi.dp(this, 6);
             redButtons.addView(b, bp);
         }
@@ -227,63 +201,8 @@ public final class EditorialActivity extends Activity {
             public void onTextChanged(CharSequence x, int a, int b, int c) { }
             public void afterTextChanged(android.text.Editable e) { if (!editing) renderPaper(); }
         });
-        // Which saved folleto design this class uses (only when the folleto is shown).
-        LinearLayout dr = new LinearLayout(this); dr.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        dr.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 20));
-        dr.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 12), StudioUi.dp(this, 12), StudioUi.dp(this, 12));
-        TextView dl = new TextView(this); dl.setText("Diseño del folleto"); dl.setTextSize(15); dl.setTextColor(StudioUi.TEXT);
-        dr.addView(dl, new LinearLayout.LayoutParams(0, -2, 1));
-        designRowText = new TextView(this); designRowText.setTextSize(15); designRowText.setTextColor(StudioUi.ACCENT);
-        designRowText.setTypeface(StudioUi.medium());
-        dr.addView(designRowText);
-        dr.setClickable(true); dr.setOnClickListener(v -> { reader.closeMore(); chooseDesign(); }); StudioUi.pressable(dr);
-        LinearLayout.LayoutParams drp = new LinearLayout.LayoutParams(-1, -2); drp.topMargin = StudioUi.dp(this, 8);
-        reader.more.addView(dr, drp);
-        // Bien / Mal: what this person thinks of the Word; a "Mal" note becomes an instruction for the next one.
-        LinearLayout rate = new LinearLayout(this); rate.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        rate.setBackground(StudioUi.shape(this, StudioUi.SURFACE, StudioUi.BORDER, 20));
-        rate.setPadding(StudioUi.dp(this, 16), StudioUi.dp(this, 6), StudioUi.dp(this, 8), StudioUi.dp(this, 6));
-        TextView rq = new TextView(this); rq.setText("¿Cómo quedó este Word?"); rq.setTextSize(15); rq.setTextColor(StudioUi.TEXT);
-        rate.addView(rq, new LinearLayout.LayoutParams(0, -2, 1));
-        thumbUp = thumb("Bien"); thumbDown = thumb("Mal");
-        rate.addView(thumbUp, new LinearLayout.LayoutParams(StudioUi.dp(this, 60), StudioUi.dp(this, 48)));
-        rate.addView(thumbDown, new LinearLayout.LayoutParams(StudioUi.dp(this, 60), StudioUi.dp(this, 48)));
-        thumbUp.setOnClickListener(v -> { if (project == null) return; StudioUi.haptic(v, false);
-            WordFeedback.rate(this, project.folder.getName(), 1, ""); paintThumbs(); Snack.show(this, "Gracias. Se tomará en cuenta.", null, null); });
-        thumbDown.setOnClickListener(v -> { if (project == null) return; StudioUi.haptic(v, false);
-            EditText why = StudioUi.edit(this); StudioUi.field(why);
-            why.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES); why.setMinLines(2);
-            new Sheet(this).setTitle("¿Qué estuvo mal?").setMessage("Opcional. Se usa como instrucción en los próximos Word, con Gemini y con la IA del teléfono.")
-                .setView(why).setNegativeButton("Omitir", (d, w) -> { WordFeedback.rate(this, project.folder.getName(), -1, ""); paintThumbs(); })
-                .setPositiveButton("Guardar", (d, w) -> { WordFeedback.rate(this, project.folder.getName(), -1, why.getText().toString()); paintThumbs(); }).show(); });
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.topMargin = StudioUi.dp(this, 8); rp.bottomMargin = StudioUi.dp(this, 12);
-        reader.more.addView(rate, rp);
-        // Three clear actions: save or open it, make it again, delete it.
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.VERTICAL);
-        Button saveOpen = new Button(this); saveOpen.setText("Guardar o abrir"); StudioUi.button(saveOpen, true); StudioUi.pressable(saveOpen, true);
-        saveOpen.setOnClickListener(v -> { reader.closeMore(); if (!working) saveOrOpen(); });
-        LinearLayout pair = new LinearLayout(this);
-        Button remove = new Button(this); remove.setText("Eliminar"); StudioUi.button(remove, false); StudioUi.pressable(remove);
-        remove.setTextColor(StudioUi.ALERT);
-        remove.setOnClickListener(v -> { reader.closeMore(); if (!working) deleteMenu(); });
-        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, StudioUi.dp(this, 52), 1); pair.addView(remove, half2); // "Rehacer" is "Mejorar" in the bar
-        actions.addView(saveOpen, new LinearLayout.LayoutParams(-1, StudioUi.dp(this, 54)));
-        LinearLayout.LayoutParams pairP = new LinearLayout.LayoutParams(-1, -2); pairP.topMargin = StudioUi.dp(this, 10);
-        actions.addView(pair, pairP);
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2); ap.topMargin = StudioUi.dp(this, 4);
-        reader.more.addView(actions, ap);
-        controls.add(saveOpen); controls.add(remove);
-        // Other tools, each with a line that says what it does.
-        LinearLayout tools = StudioUi.section(reader.more, "Más herramientas", null);
-        StudioUi.item(tools, "Ver lo que se dijo", "La transcripción tal cual, sin redactar.", () -> { reader.closeMore(); if (!working) showTranscript(); });
-        StudioUi.item(tools, "Revisar dudas", "Solo los momentos donde los dos oídos escucharon distinto: los oyes y los corriges con un toque.", () -> { reader.closeMore(); if (!working) ReviewSheet.show(this, project, () ->
-                Popup.show(this, true, "¿Rehago el " + what() + "?", "Con tus correcciones ya puestas en la transcripción.", "Rehacer", () -> redo(null, null, -1), "Después", () -> { })); });
-        StudioUi.item(tools, "Comprobar fidelidad", "Cada parte de la clase: si quedó en el documento y cómo se redactó frente a lo que se dijo.", () -> { reader.closeMore(); if (!working) reviewSections(); });
-        StudioUi.item(tools, "Probar el oído de Google", "Prueba: el reconocedor de voz de Android escucha 5 minutos y lo ves junto a Whisper.", () -> { if (!working && project != null) GoogleEar.test(this, project); });
-        StudioUi.item(tools, "Versiones anteriores", "Lo que había antes de cada cambio (las últimas cinco): léelas y vuelve a una con un toque.", () -> { reader.closeMore(); if (!working) showVersions(); });
-        StudioUi.item(tools, "Guardar la transcripción en Word", "Lo que se dijo, sin redactar, en un archivo .docx.", () -> { reader.closeMore(); if (!working) exportSource(); });
-        StudioUi.item(tools, "Hacer clips de esta clase", "Busca los mejores momentos para Shorts y Reels.", () -> { reader.closeMore(); if (!working) sendToClips(); });
+        // "Más": six lines at most, each one thing. (Guardar is above, Rehacer and Editar below.)
+        moreList = ReaderKit.list(reader.more, null);
         setEditing(false);
         showDocument(false);
         jobHandler.post(poll);
@@ -310,8 +229,6 @@ public final class EditorialActivity extends Activity {
                     project = p; currentKey = p.key; break;
                 }
             }
-            model.setSelection(state.getInt("model", 1));
-            method.setSelection(state.getInt("method", 2));
             selectedOutput = state.getString("output", "full");
             output.setSelection(selectedOutput.equals("brief") ? 1 : 0);
             if (project != null) body.setText(editedText(project, selectedOutput));
@@ -325,18 +242,19 @@ public final class EditorialActivity extends Activity {
         }
     }
 
-    private TextView paper, editToggle, editHint, thumbUp, thumbDown;
-    private TextView thumb(String face) {
-        TextView t = new TextView(this); t.setText(face); t.setTextSize(14); t.setTextColor(StudioUi.TEXT); t.setTypeface(StudioUi.weight(this, 600)); t.setGravity(android.view.Gravity.CENTER);
-        StudioUi.pressable(t); return t;
+    private TextView paper, editToggle, editHint; private LinearLayout moreList;
+    /** Drawn when it is opened: it depends on what is shown and on what is pending. */
+    void fillMore() {
+        moreList.removeAllViews(); if (project == null) return; boolean brief = briefShown(); int n = project.toReview(brief ? "brief" : "full");
+        more(n > 0 ? "Revisar · " + n : "Revisar", n > 0 ? "Lo que solo tú puedes decidir." : project.unchecked(brief ? "brief" : "full").isEmpty() ? "No hay nada pendiente. Aquí comparas con la clase." : "Compara cada parte con la clase.", this::review);
+        if (brief) more("Diseño del folleto", design().name, this::chooseDesign);
+        more("Ver lo que se dijo", "La clase palabra por palabra.", this::showTranscript);
+        more("Versiones anteriores", "Lo que había antes de cada cambio.", this::showVersions);
+        more("Hacer clips de esta clase", "Los mejores momentos, en video vertical.", this::sendToClips);
+        more("Eliminar el " + what(), "La clase se queda: puedes volver a hacerlo.", this::deleteMenu);
+        ((TextView) ((LinearLayout) ((LinearLayout) moreList.getChildAt(moreList.getChildCount() - 1)).getChildAt(0)).getChildAt(0)).setTextColor(StudioUi.ALERT);
     }
-    private void paintThumbs() {
-        if (thumbUp == null) return;
-        int v = project == null ? 0 : WordFeedback.vote(this, project.folder.getName());
-        thumbUp.setBackground(v > 0 ? StudioUi.shape(this, StudioUi.SURFACE_HI, StudioUi.ACCENT, 24) : null);
-        thumbDown.setBackground(v < 0 ? StudioUi.shape(this, StudioUi.SURFACE_HI, StudioUi.ACCENT, 24) : null);
-        thumbUp.setAlpha(v < 0 ? 0.45f : 1f); thumbDown.setAlpha(v > 0 ? 0.45f : 1f);
-    }
+    private void more(String title, String what, Runnable go) { StudioUi.item(moreList, title, what, () -> { reader.closeMore(); if (!working) go.run(); }); }
     private boolean editing;
     private void setEditing(boolean on) {
         if (!on && editing) saveEdit();
@@ -480,50 +398,35 @@ public final class EditorialActivity extends Activity {
                 line -> { if (!working) redMenu(line, false); });
         DocPages.onPara = null;
         reader.render();
-        // Red parts: explained first, before the document, with what you can do.
-        int reds = redLines().size();
-        if (reds > 0 && !editing) {
+        // What only he can decide is said once, before the document, with the way to it. Nothing pending = nothing shown.
+        int reds = redLines().size(); String say = "";
+        if (brief && reds > 0) {
             int limit = d != null ? d.maxPages : 0;
-            redCard.getChildAt(1).setVisibility(brief ? View.VISIBLE : View.GONE);
-            if (!brief) {
-                redText.setText("Hay " + reds + (reds == 1 ? " fragmento" : " fragmentos") + " en rojo para revisión editorial. Tócalos o abre Comprobar fidelidad.");
-                redCard.setVisibility(View.VISIBLE);
-                return;
-            }
-            redText.setText((reds == 1 ? "Hay 1 parte en rojo" : "Hay " + reds + " partes en rojo") + ": no cupieron en el límite"
-                    + (limit > 0 ? " de " + limit + (limit == 1 ? " hoja" : " hojas") : "") + ". Tócalas para dejarlas, quitarlas o acortarlas."
-                    + "\nAhora: " + pageCount + (pageCount == 1 ? " hoja" : " hojas") + (limit > 0 ? " · límite: " + limit : ""));
-            redCard.setVisibility(View.VISIBLE);
-        } else if (!brief && project != null && project.state.optJSONObject("reviewWord") != null
-                && project.state.optJSONObject("reviewWord").has("verified")
-                && (!project.state.optJSONObject("reviewWord").optBoolean("verified") || project.state.optJSONObject("reviewWord").optInt("unpolished") > 0
-                || project.state.optJSONObject("reviewWord").optJSONArray("quotes") != null && project.state.optJSONObject("reviewWord").optJSONArray("quotes").length() > 0)) {
-            redCard.getChildAt(1).setVisibility(View.GONE);
-            redText.setText(pending(project.state.optJSONObject("reviewWord")));
-            redCard.setVisibility(View.VISIBLE);
-        } else redCard.setVisibility(View.GONE);
+            say = (reds == 1 ? "1 párrafo no cupo" : reds + " párrafos no cupieron") + (limit > 0 ? " en " + limit + (limit == 1 ? " hoja" : " hojas") : "") + " y quedó en rojo. Con todo ocupa " + pageCount + (pageCount == 1 ? " hoja." : " hojas.");
+            if (reds > 1) say = say.replace("y quedó en rojo", "y quedaron en rojo");
+        } else if (project != null) say = pending(project.toReview(brief ? "brief" : "full"), project.unchecked(brief ? "brief" : "full"), brief ? null : project.review("full"));
+        LinearLayout row = (LinearLayout) redCard.getChildAt(1); boolean decide = project != null && project.toReview(brief ? "brief" : "full") > 0;
+        row.setVisibility(decide ? View.VISIBLE : View.GONE); for (int i = 1; i < row.getChildCount(); i++) row.getChildAt(i).setVisibility(brief && reds > 0 ? View.VISIBLE : View.GONE);
+        // Red only for what did not fit in the folleto; the rest is a notice, not an alarm.
+        boolean alarm = brief && reds > 0; android.graphics.drawable.GradientDrawable g = StudioUi.shape(this, alarm ? StudioUi.LIGHT ? 0xffffecec : 0xff3a1416 : StudioUi.SURFACE, 0, 20);
+        g.setStroke(StudioUi.dp(this, alarm ? 2 : 1), alarm ? StudioUi.ALERT : StudioUi.BORDER); redCard.setBackground(g);
+        TextView first = (TextView) row.getChildAt(0); first.setBackground(StudioUi.shape(this, alarm ? StudioUi.ALERT : StudioUi.ACCENT, 0, 20)); first.setTextColor(alarm ? 0xffffffff : StudioUi.ON_ACCENT); first.setTypeface(StudioUi.medium()); first.setTextSize(15);
+        redText.setText(say); redCard.setVisibility(say.isEmpty() || editing ? View.GONE : View.VISIBLE);
     }
 
-    /** Why a Word is not ready yet, in words: what may be missing, what nobody could check, what was left without polishing. */
-    static String pending(org.json.JSONObject rv) {
-        org.json.JSONArray m = rv.optJSONArray("missing"); int lost = m == null ? 0 : m.length(), unread = rv.optInt("unread"), rough = rv.optInt("unpolished"); StringBuilder b = new StringBuilder();
-        org.json.JSONArray dark = rv.optJSONArray("unheard"); StringBuilder when = new StringBuilder();
-        for (int i = 0; dark != null && i < dark.length(); i++) when.append(i == 0 ? "" : i == dark.length() - 1 ? " y " : ", ").append(GeminiWriter.clock(dark.optJSONArray(i).optDouble(0)));
-        if (when.length() > 0) b.append("En el minuto ").append(when).append(" se oye algo que no se pudo escribir: escúchalo. ");
-        if (lost > 0) b.append(lost == 1 ? "Puede faltar 1 idea que se dijo en la clase. " : "Pueden faltar " + lost + " ideas que se dijeron en la clase. ");
-        if (unread > 0) b.append(unread == 1 ? "1 sección no se pudo revisar. " : unread + " secciones no se pudieron revisar. ");
-        org.json.JSONArray quotes = rv.optJSONArray("quotes"); int off = quotes == null ? 0 : quotes.length();
-        if (off > 0) b.append(off == 1 ? "1 cita no parece decir lo que dice el Pasuk. " : off + " citas no parecen decir lo que dice el Pasuk. ");
-        org.json.JSONArray places = rv.optJSONArray("wrongSources"); int no = places == null ? 0 : places.length();
-        if (no > 0) b.append(no == 1 ? "1 lugar citado no existe. " : no + " lugares citados no existen. ");
-        org.json.JSONArray took = rv.optJSONArray("unsaid"); int gone = took == null ? 0 : took.length();
-        if (gone > 0) b.append(gone == 1 ? "Quité 1 lugar citado que el Rab no dijo. " : "Quité " + gone + " lugares citados que el Rab no dijo. ");
-        if (lost + unread + off + no + gone > 0) b.append("Míralo en Comprobar fidelidad. ");
-        if (rough > 0 && rv.optBoolean("alone")) b.append(rough == 1 ? "1 sección quedó sin pulir: toca Mejorar, Suena mal." : rough + " secciones quedaron sin pulir: toca Mejorar, Suena mal.");
-        else if (rough > 0) b.append(rough == 1 ? "1 sección quedó sin pulir porque Gemini estaba lleno: se termina sola." : rough + " secciones quedaron sin pulir porque Gemini estaba lleno: se terminan solas.").append(" Si editas el Word antes, se queda como lo dejes.");
-        return b.length() == 0 ? "Word pendiente de revisión. Consulta las posibles omisiones en Comprobar fidelidad." : b.toString().trim();
+    /** The card over a Word: how many things wait for him, and what finishes by itself. Empty when there is nothing to say. */
+    static String pending(int review, String unchecked, org.json.JSONObject rv) {
+        String s = review <= 0 ? "" : review == 1 ? "Hay 1 cosa que solo tú puedes decidir." : "Hay " + review + " cosas que solo tú puedes decidir.";
+        s = (s + "\n" + unchecked).trim(); int rough = rv == null ? 0 : rv.optInt("unpolished"); if (rough <= 0) return s;
+        boolean alone = rv.optBoolean("alone"); String some = rough == 1 ? "1 sección quedó sin pulir" : rough + " secciones quedaron sin pulir";
+        return (s + "\n" + some + (alone ? ": toca Rehacer, Pulir la redacción." : rough == 1 ? " y se termina sola. No lo rehagas; si lo editas antes, se queda como lo dejes." : " y se terminan solas. No lo rehagas; si lo editas antes, se queda como lo dejes.")).trim();
     }
-    private java.util.List<Integer> redLines() {
+    private void review() { if (project != null) { saveEdit(); Review.open(this, project, briefShown() ? "brief" : "full"); } }
+    /** He corrected words by ear: they are already in the class, and the Word can be written with them. */
+    void corrected(Runnable later) {
+        Popup.show(this, true, "¿Escribo de nuevo el Word?", "Tus correcciones ya están en la clase. El Word de ahora se guarda en Versiones anteriores.", "Escribirlo de nuevo", () -> redo(false, false), "Después", later);
+    }
+    java.util.List<Integer> redLines() {
         java.util.List<Integer> out = new java.util.ArrayList<>();
         String[] lines = body.getText().toString().split("\\r?\\n", -1);
         for (int i = 0; i < lines.length; i++) if (lines[i].trim().startsWith("!! ")) out.add(i);
@@ -535,22 +438,21 @@ public final class EditorialActivity extends Activity {
         String[] lines = body.getText().toString().split("\\r?\\n", -1);
         if (line < 0 || line >= lines.length || !lines[line].trim().startsWith("!! ")) { if (oneByOne) reviewReds(); return; }
         String text = lines[line].trim().substring(3);
-        if (!briefShown()) {
-            new Sheet(this).setTitle("Duda editorial").setMessage(text)
-                    .setPositiveButton("Comprobar fidelidad", (d, w) -> reviewSections())
-                    .setNegativeButton("Cerrar", null).show();
-            return;
-        }
-        int left = redLines().size();
-        new Sheet(this).setTitle(oneByOne && left > 1 ? "Parte en rojo · faltan " + left : "Parte en rojo")
-                .setMessage(text.length() > 400 ? text.substring(0, 400) + "…" : text)
-                .setItems(new CharSequence[]{"Dejar (pasa a negro)", "Quitar", "Acortar"}, (d, w) -> {
+        int left = redLines().size(); boolean word = !briefShown();
+        new Sheet(this).setTitle(left > 1 && oneByOne ? "Párrafo en rojo · faltan " + left : "Párrafo en rojo")
+                .setMessage((word ? whyRed(text) + "\n\n" : "") + "\"" + (text.length() > 400 ? text.substring(0, 400) + "…" : text) + "\"")
+                .setItems(word ? new CharSequence[]{"Está bien, dejarlo", "Quitarlo"} : new CharSequence[]{"Dejarlo", "Quitarlo", "Acortarlo"}, (d, w) -> {
                     if (w == 2) { shortenRed(line, text, oneByOne); return; }
                     String[] now = body.getText().toString().split("\\r?\\n", -1);
                     if (line < now.length) now[line] = w == 0 ? now[line].trim().substring(3) : "";
-                    setBodyLines(now);
-                    if (oneByOne && !redLines().isEmpty()) editorialScroll.postDelayed(this::reviewReds, 250);
-                }).setNegativeButton(oneByOne ? "Terminar" : "Cerrar", null).show();
+                    setBodyLines(now); if (oneByOne) editorialScroll.postDelayed(this::reviewReds, 250);
+                }).setNegativeButton("Cerrar", null).show();
+    }
+    /** Why that paragraph of the Word is red. */
+    private String whyRed(String text) {
+        org.json.JSONObject rv = project == null ? null : project.state.optJSONObject("reviewWord"); org.json.JSONArray places = rv == null ? null : rv.optJSONArray("wrongSources");
+        for (int i = 0; places != null && i < places.length(); i++) if (text.contains(places.optString(i).replaceAll("^\\[|\\]$", ""))) return "Cita un lugar que no existe: " + places.optString(i) + ".";
+        return "Esto no lo encontré en lo que se dijo en la clase.";
     }
 
     private void shortenRed(int line, String text, boolean oneByOne) {
@@ -575,7 +477,7 @@ public final class EditorialActivity extends Activity {
         String[] now = body.getText().toString().split("\\r?\\n", -1);
         if (line < now.length) now[line] = text;
         setBodyLines(now);
-        if (oneByOne && !redLines().isEmpty()) editorialScroll.postDelayed(this::reviewReds, 250);
+        if (oneByOne) editorialScroll.postDelayed(this::reviewReds, 250);
     }
 
     private void setBodyLines(String[] lines) {
@@ -587,16 +489,16 @@ public final class EditorialActivity extends Activity {
     }
 
     /** Goes to the first red part and asks; after each answer, the next one. */
-    private void reviewReds() {
+    void reviewReds() {
         java.util.List<Integer> reds = redLines();
-        if (reds.isEmpty()) { Snack.show(this, "Ya no hay partes en rojo", null, null); return; }
+        if (reds.isEmpty()) { if (project.toReview(briefShown() ? "brief" : "full") > 0) review(); else Snack.show(this, "Ya no queda nada por revisar.", null, null); return; }
         redMenu(reds.get(0), true);
     }
 
     private void allReds(boolean keep) {
-        new Sheet(this).setTitle(keep ? "¿Dejar todas las partes en rojo?" : "¿Quitar todas las partes en rojo?")
-                .setMessage(keep ? "Pasan a negro y se quedan en el documento (puede ocupar más hojas)." : "Se borran del documento.")
-                .setNegativeButton("Cancelar", null).setPositiveButton(keep ? "Dejar todas" : "Quitar todas", (d, w) -> {
+        new Sheet(this).setTitle(keep ? "¿Dejar todos los párrafos en rojo?" : "¿Quitar todos los párrafos en rojo?")
+                .setMessage(keep ? "Se quedan en el folleto y puede ocupar más hojas." : "Se borran del folleto.")
+                .setNegativeButton("Cancelar", null).setPositiveButton(keep ? "Dejarlos" : "Quitarlos", (d, w) -> {
                     String[] now = body.getText().toString().split("\\r?\\n", -1);
                     for (int i = 0; i < now.length; i++) if (now[i].trim().startsWith("!! ")) now[i] = keep ? now[i].trim().substring(3) : "";
                     setBodyLines(now);
@@ -645,7 +547,6 @@ public final class EditorialActivity extends Activity {
     }
     void showDocument(boolean visible){
         if (visible && paper != null) setEditing(false);
-        if (visible) { paintThumbs(); paintDesignRow(); }
         setupPage.setVisibility(visible?View.GONE:View.VISIBLE);documentPage.setVisibility(visible?View.VISIBLE:View.GONE);
         editorialScroll.post(()->{if(visible&&reader!=null)reader.restore();else editorialScroll.scrollTo(0,0);});
         if(reader!=null)reader.chrome();
@@ -658,7 +559,7 @@ public final class EditorialActivity extends Activity {
         boolean pod = PodcastSource.isPodcast(u), yt = ProjectFolders.youtubeId(u) != null;
         if (!pod && !yt) return;
         titleFor = u;
-        if (pod) { local = null; sourceLabel.setText(PodcastSource.service(u) + " · se transcribe con tu sistema"); sourceLabel.setTextColor(StudioUi.ACCENT); }
+        if (pod) { local = null; sourceLabel.setText("Episodio de " + PodcastSource.service(u)); sourceLabel.setTextColor(StudioUi.ACCENT); }
         new Thread(() -> {
             String t = null;
             try { t = pod ? PodcastSource.resolve(u).title : CreateDrafts.youtubeTitle(u); }
@@ -667,9 +568,12 @@ public final class EditorialActivity extends Activity {
             runOnUiThread(() -> { if (!isDestroyed() && found != null && title.getText().toString().trim().isEmpty() && u.equals(link.getText().toString().trim())) title.setText(found); });
         }, "title").start();
     }
-    private String writerChoice;
-    private TextView generate;
-    private void paintGenerate() { if (generate != null) generate.setAlpha(writerChoice == null ? 0.4f : 1f); }
+    private TextView generate, geminiHint;
+    /** The button says what it will make; above it, only when Gemini can't work right now, what will happen. */
+    private void paintGenerate() {
+        if (generate == null) return; int k = output.getSelectedItemPosition(); generate.setText(k == 1 ? "Hacer el folleto" : k == 2 ? "Hacer Word y folleto" : "Hacer el Word");
+        String now = WakeUp.geminiNow(this); geminiHint.setText(now); geminiHint.setVisibility(now.isEmpty() ? View.GONE : View.VISIBLE);
+    }
     private void small(String text) {
         TextView t = new TextView(this); t.setText(text); t.setTextSize(13); t.setTextColor(StudioUi.MUTED);
         t.setTypeface(StudioUi.medium());
@@ -695,13 +599,6 @@ public final class EditorialActivity extends Activity {
         StudioUi.add(layout, e);
         controls.add(e);
         return e;
-    }
-    private Spinner spinner(String[] options) {
-        StudioUi.Picker s = new StudioUi.Picker(this, null, options);
-        StudioUi.add(layout, s.selector);
-        layout.addView(s);
-        controls.add(s);
-        return s;
     }
     private void button(String title, Runnable action) {
         Button b = new Button(this);
@@ -746,8 +643,13 @@ public final class EditorialActivity extends Activity {
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(i, 50);
     }
-    private void process(boolean redact) {
-        if (working) return;
+    /** Without his key nothing can be written: it is asked for right here, and then what he wanted begins. */
+    private boolean needsKey(Runnable then) {
+        if (!GeminiWriter.key(this).isEmpty()) return false;
+        SettingsSheets.gemini(this, () -> { paintGenerate(); if (!GeminiWriter.key(this).isEmpty()) then.run(); }, this::note); return true;
+    }
+    private void process() {
+        if (working || needsKey(this::process)) return;
         String url = link.getText().toString().trim();
         final boolean podcast = PodcastSource.isPodcast(url);
         final boolean youtube = !url.isEmpty() && !podcast;
@@ -756,10 +658,7 @@ public final class EditorialActivity extends Activity {
             source = podcast ? PodcastSource.localUri(this, url) : youtube ? YouTubeEngine.checkUrl(url) : local == null ? "" : local.toString();
             if (source.isEmpty()) throw new IllegalArgumentException("Selecciona una conferencia.");
         } catch (Exception e) { note(e.getMessage()); return; }
-        final int chosenMethod=method.getSelectedItemPosition();
-        final String mode = podcast ? "whisper" : chosenMethod == 1 ? "captions" : chosenMethod==2&&youtube?"auto":"whisper";
-        if (!youtube && mode.equals("captions")) { note("Para archivo local utiliza Whisper."); return; }
-        final WhisperEngine.Model selected = WhisperEngine.Model.values()[model.getSelectedItemPosition()];
+        final String mode = youtube ? "auto" : "whisper";
         final String kind = output.getSelectedItemPosition() == 1 ? "brief" : output.getSelectedItemPosition() == 2 ? "both" : "full";
         if (title.getText().toString().trim().isEmpty()) { note("Escribe el nombre del proyecto."); title.requestFocus(); return; }
         final String heading = title.getText().toString().trim(), speaker = author.getText().toString(), when = date.getText().toString();
@@ -768,15 +667,15 @@ public final class EditorialActivity extends Activity {
             org.json.JSONObject options=new org.json.JSONObject();
             options.put("kind","word");options.put("url",youtube?source:"");options.put("local",youtube?"":source);
             if(podcast)options.put("podcast",url);
-            options.put("method",mode);options.put("model",selected.name());options.put("brief",!kind.equals("full"));if(kind.equals("both"))options.put("wantWord",true);
-            options.put("redact",redact);options.put("dictionary",dictionary);options.put("title",heading);
+            options.put("method",mode);options.put("model",WhisperEngine.Model.TURBO.name());options.put("brief",!kind.equals("full"));if(kind.equals("both"))options.put("wantWord",true);
+            options.put("redact",true);options.put("dictionary",dictionary);options.put("title",heading);
             getSharedPreferences("writing", MODE_PRIVATE).edit().putString("lastAuthor", speaker.trim()).apply();
-            options.put("author",speaker);options.put("date",when);options.put("writer",writerChoice==null?"gemini":writerChoice);
+            options.put("author",speaker);options.put("date",when);
             ProjectFolders.ensure(this,source,heading);
             if(ProcessingJob.occupied(this)){
                 // Another job is running or waiting: this one goes in line and starts by itself after.
                 int place=ProcessingJob.enqueue(this,options);
-                Popup.show(this,true,"Quedó en la fila",place==1?"Empieza en cuanto termine la tarea de ahora.":"Va en el lugar "+place+". Empieza cuando terminen las de antes.",
+                Popup.show(this,true,"Quedó en la fila",(place==1?"Empieza sola en cuanto termine la tarea de ahora.":"Va en el lugar "+place+": empieza sola.")+" Puedes cerrar la app.",
                         "Ir al inicio",this::finish,null,null);
                 return;
             }
@@ -790,7 +689,7 @@ public final class EditorialActivity extends Activity {
     // ---------- one clear card while the class is processed in the background ----------
     /** "Hacer otra": the form stays open to put another class in line while one is running. */
     private boolean newWhileBusy;
-    private LinearLayout progressCard,cardButtons;private TextView cardTitle,cardStage,cardPercent,cardEta;private ProgressBar cardBar;
+    private LinearLayout progressCard,cardButtons;private TextView cardTitle,cardStage,cardPercent,cardEta,cardHint;private ProgressBar cardBar;
     private void buildProgressCard(LinearLayout root){
         progressCard=new LinearLayout(this);progressCard.setOrientation(LinearLayout.VERTICAL);
         progressCard.setBackground(StudioUi.shape(this,StudioUi.SURFACE,0,22));
@@ -807,7 +706,7 @@ public final class EditorialActivity extends Activity {
         progressCard.addView(cardBar,new LinearLayout.LayoutParams(-1,StudioUi.dp(this,6)));
         cardButtons=new LinearLayout(this);cardButtons.setPadding(0,StudioUi.dp(this,22),0,0);progressCard.addView(cardButtons);
         TextView hint=new TextView(this);hint.setTextSize(13);hint.setTextColor(StudioUi.MUTED);hint.setPadding(0,StudioUi.dp(this,14),0,0);
-        hint.setText("Puedes salir de la app. Seguirá trabajando en segundo plano.");progressCard.addView(hint);
+        hint.setText("Puedes cerrar la app: sigue sola y te aviso cuando termine.");progressCard.addView(hint);cardHint=hint;
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=StudioUi.dp(this,16);
         root.addView(progressCard,lp);progressCard.setVisibility(View.GONE);
     }
@@ -825,20 +724,20 @@ public final class EditorialActivity extends Activity {
         progressPanel.setVisibility(View.GONE);
         String msg=j.data.optString("message"),low=msg.toLowerCase(java.util.Locale.ROOT);
         int pct=j.data.optInt("overallPercent",-1);
-        String title=!running?"En pausa":low.contains("bajando")?"Bajando la IA · solo la primera vez":low.contains("abriendo la ia")?"Abriendo la IA del teléfono":low.contains("folleto")?"Preparando el folleto":low.contains("redact")?"Redactando el Word"
+        Situation at=JobLabels.now(j.data,running);
+        String title=!running?at.title:low.contains("bajando")?"Bajando lo necesario · solo la primera vez":low.contains("folleto")?"Preparando el folleto":low.contains("redact")?"Redactando el Word"
             :low.contains("escuchando")||low.contains("transcrib")?"Escuchando la clase":low.contains("descarg")?"Descargando el audio":"Preparando…";
         // You opened the folleto while both are being made: the Word comes first, the folleto is made from it.
         if(running&&j.data.optBoolean("brief")&&!low.contains("folleto")&&briefShown())title="Primero el Word, luego el folleto";
-        // Stopped to wait for Gemini, not by him: it says until when.
-        boolean waits=!running&&j.data.optLong("wakeAt")>System.currentTimeMillis();if(waits)title="Esperando a Gemini";
         cardTitle.setText(title);
-        cardStage.setText(waits?msg+". Puedes cerrar la app.":running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():"Lo avanzado está guardado. Reanuda cuando quieras.");
+        cardStage.setText(running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():at.text);
+        cardHint.setVisibility(running?View.VISIBLE:View.GONE);
         cardPercent.setText(pct>=0?pct+"%":"…");
         cardEta.setText(running?j.data.optString("eta",""):"");
         cardBar.setIndeterminate(pct<0&&running);
         if(pct>=0)cardBar.setProgress(pct);
         cardBar.setProgressTintList(android.content.res.ColorStateList.valueOf(running?StudioUi.ACCENT:StudioUi.MUTED));
-        String mode=running?"run":"pause";
+        String mode=running?"run":"stop"+at.what;
         if(!mode.equals(cardMode)){
             cardMode=mode;cardButtons.removeAllViews();
             if(running){
@@ -847,11 +746,16 @@ public final class EditorialActivity extends Activity {
                 cardButton("Hacer otra",false,()->{newWhileBusy=true;hideCard();setupPage.setVisibility(View.VISIBLE);});
                 cardButton("Ir al inicio",true,this::finish);
             }else{
-                cardButton("Descartar",false,()->new Sheet(this).setTitle("¿Descartar esta tarea?").setMessage("Se detiene por completo. Lo ya transcrito se queda guardado en el proyecto.")
-                    .setNegativeButton("Cancelar",null).setPositiveButton("Descartar",(d,w)->{try{ProcessingService.cancel(this);}catch(Exception e){note(e.getMessage());}hideCard();progressPanel.clearStopped();}).show());
-                cardButton("Reanudar",true,()->{ProcessingService.start(this);cardTitle.setText("Reanudando…");});
+                cardButton("Cancelar",false,()->new Sheet(this).setTitle("¿Cancelar esta tarea?").setMessage("Se detiene y se quita. Lo que ya se escuchó de la clase se queda guardado.")
+                    .setNegativeButton("Seguir",null).setPositiveButton("Cancelar tarea",(d,w)->{try{ProcessingService.cancel(this);}catch(Exception e){note(e.getMessage());}hideCard();progressPanel.clearStopped();}).show());
+                cardButton(at.what==Situation.Do.NOTHING?"Intentar ya":at.button(),true,()->solve(at));
             }
         }
+    }
+    /** The button of a stopped class: the key first, when that is what is missing. */
+    private void solve(Situation at){
+        Runnable go=()->{ProcessingService.start(this);cardTitle.setText("Reanudando…");};
+        if(at.what==Situation.Do.KEY)SettingsSheets.gemini(this,()->{if(!GeminiWriter.key(this).isEmpty())go.run();},this::note);else go.run();
     }
     private void hideCard(){
         if(progressCard==null||progressCard.getVisibility()!=View.VISIBLE)return;
@@ -895,7 +799,7 @@ public final class EditorialActivity extends Activity {
                         output.setSelection(1);body.setText(editedText(p,"brief"));showDocument(true);break;}};
                 Runnable openWord=()->{for(EditorialProject p:EditorialProject.byFolder(this,folder)){saveEdit();project=p;currentKey=p.key;selectedOutput="full";
                         output.setSelection(0);body.setText(editedText(p,"full"));showDocument(true);break;}};
-                Popup.show(this,true,brief?"Tu folleto está listo":"Listo",null,brief?"Ver folleto":"Ver",brief?openBrief:openWord,"Ir al inicio",this::finish);
+                Popup.show(this,true,JobLabels.done(j.data),j.data.optString("ready"),brief?"Ver folleto":"Ver",brief?openBrief:openWord,"Ir al inicio",this::finish);
                 return;
             }
         }
@@ -915,8 +819,7 @@ public final class EditorialActivity extends Activity {
             showCard(j,false);
             // Stopped by an error while you were here: said in the middle of the screen, with the way back.
             if("error".equals(st)&&j.id.equals(observedJob)){observedJob="";
-                Popup.show(this,false,"Se detuvo por un error",j.data.optString("message").replace(" · Puedes reanudar desde Inicio.",""),
-                        "Reanudar",()->{ProcessingService.start(this);cardTitle.setText("Reanudando…");},"Cerrar",null);}
+Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,at.button(),()->solve(at),"Después",null);}
             return;}
         hideCard();
         if(working)busy(false);
@@ -928,8 +831,7 @@ public final class EditorialActivity extends Activity {
                 body.setText(editedText(p,selectedOutput));showDocument(true);break;
             }
             // Finished: the document opens and a card in the middle says so (the form never stays on screen).
-            boolean brief=j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",true);
-            Popup.show(this,true,brief?"Tu folleto está listo":"Tu Word está listo",null,"Ver",null,"Ir al inicio",this::finish);
+            Popup.show(this,true,JobLabels.done(j.data),j.data.optString("ready"),"Ver",null,"Ir al inicio",this::finish);
         }
     }
     /** The Word (or folleto) as it was before each redo; one can be put back. */
@@ -967,44 +869,12 @@ public final class EditorialActivity extends Activity {
         return p.state.has(key) ? p.text(key) : p.text(kind);
     }
 
-    private void openLibrary() {
-        saveEdit();
-        java.util.List<EditorialProject> entries = EditorialProject.library(this);
-        if (entries.isEmpty()) { note("Aún no hay conferencias guardadas."); return; }
-        String[] names = new String[entries.size()];
-        for (int i = 0; i < names.length; i++) {
-            EditorialProject p = entries.get(i);
-            String heading = p.text("title").trim();
-            names[i] = (heading.isEmpty() ? p.key : heading) + "\n"
-                    + (p.state.optBoolean("transcribed") ? "Transcripción lista" : "Transcripción pendiente")
-                    + " · " + p.state.optJSONArray("drafts").length() + " secciones redactadas";
-        }
-        new Sheet(this).setTitle("Biblioteca editorial").setItems(names, (d,i) -> {
-            loading = true;
-            project = entries.get(i);
-            currentKey = project.key;
-            boolean fromYoutube = project.state.optBoolean("youtube");
-            link.setText(fromYoutube ? project.key : "");
-            local = fromYoutube ? null : Uri.parse(project.key);
-            sourceLabel.setText(fromYoutube ? "Conferencia de YouTube" : "Archivo local seleccionado");
-            method.setSelection(project.text("method").equals("captions") ? 1 : 0);
-            model.setSelection(WhisperEngine.Model.valueOf(project.text("model")).ordinal());
-            title.setText(project.text("title"));
-            author.setText(project.text("author"));
-            date.setText(project.text("date"));
-            body.setText(editedText(project, selectedOutput));
-            loading = false;
-            showDocument(project.state.optBoolean("transcribed"));
-            note("Conferencia abierta. Continúa la transcripción o redacción cuando quieras.");
-        }).show();
-    }
-
     /**
      * Comprobar fidelidad: every part of the class with a mark — ✓ in the document, ring = not used (the folleto
      * summarizes), red = in red because it did not fit. Tapping one opens the screen split in two: how it was written
      * (top) and what was said in the class (bottom).
      */
-    private void reviewSections() {
+    void reviewSections() {
         if (project == null) { note("Abre una conferencia primero."); return; }
         org.json.JSONArray blocks = project.state.optJSONArray("blocks");
         if (blocks == null || blocks.length() == 0) { note("Todavía no hay secciones."); return; }
@@ -1014,63 +884,9 @@ public final class EditorialActivity extends Activity {
         String[] docLines = body.getText().toString().split("\\r?\\n");
         LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
         TextView legend = new TextView(this); legend.setTextSize(13); legend.setTextColor(StudioUi.MUTED);
-        legend.setText("✓ la mayor parte está en el " + what() + " · vacío: casi no se usó · rojo: no cupo. El % dice cuánto de esa parte quedó. Toca una para comparar.");
+        legend.setText("Con palomita: esa parte quedó en el " + what() + ". Vacía: casi no se usó. Toca una para ver cómo quedó y qué se dijo.");
         legend.setPadding(0, 0, 0, StudioUi.dp(this, 10));
         list.addView(legend);
-        // How the last check went: what was put back, if it could not finish, and sentences the class never said.
-        org.json.JSONObject rv = project.state.optJSONObject("review" + what());
-        StringBuilder say = new StringBuilder();
-        if (project.state.has("cut" + what())) say.append("Atención: Gemini cortó la redacción antes del final. Conviene rehacer el ").append(what()).append(".\n");
-        if (rv != null) {
-            if (rv.has("verified") && !rv.optBoolean("verified"))
-                say.append("Word pendiente de revisión editorial. No se considera comprobado.\n");
-            if (rv.optInt("unread") > 0) say.append(rv.optInt("unread") == 1 ? "1 sección no se pudo comparar con el audio.\n" : rv.optInt("unread") + " secciones no se pudieron comparar con el audio.\n");
-            if (rv.optInt("unpolished") > 0) say.append(rv.optInt("unpolished") == 1 ? "1 sección quedó sin pulir.\n" : rv.optInt("unpolished") + " secciones quedaron sin pulir.\n");
-            org.json.JSONArray missing = rv.optJSONArray("missing"), doubts = rv.optJSONArray("doubts");
-            if (missing != null && missing.length() > 0) {
-                say.append("\nPosibles enseñanzas omitidas:\n");
-                for (int k = 0; k < missing.length(); k++) {
-                    org.json.JSONObject item = missing.optJSONObject(k);
-                    if (item != null) say.append(item.optString("time")).append(": ").append(item.optString("reason"))
-                            .append("\n").append(item.optString("source")).append("\n");
-                }
-            }
-            org.json.JSONArray places = rv.optJSONArray("wrongSources");
-            if (places != null && places.length() > 0) { say.append("\nLugares citados que no existen (revísalos):\n"); for (int k = 0; k < places.length(); k++) say.append(places.optString(k)).append("\n"); }
-            org.json.JSONArray gone = rv.optJSONArray("unsaid");
-            if (gone != null && gone.length() > 0) { say.append("\nLugares que quité: el Rab no los dijo y no se pudieron comprobar:\n"); for (int k = 0; k < gone.length(); k++) say.append(gone.optString(k)).append("\n"); }
-            org.json.JSONArray quotes = rv.optJSONArray("quotes");
-            if (quotes != null && quotes.length() > 0) {
-                say.append("\nCitas que no parecen decir lo que dice el Pasuk (compáralas):\n");
-                for (int k = 0; k < quotes.length(); k++) { org.json.JSONObject q = quotes.optJSONObject(k); if (q != null) say.append(q.optString("place")).append(": \"").append(q.optString("quote")).append("\"\n").append(q.optString("pasuk")).append("\n"); }
-            }
-            if (doubts != null && doubts.length() > 0) {
-                say.append("\nDudas editoriales:\n");
-                for (int k = 0; k < doubts.length(); k++) {
-                    org.json.JSONObject item = doubts.optJSONObject(k);
-                    if (item != null) say.append(item.optString("time")).append(": ").append(item.optString("reason"))
-                            .append("\n").append(item.optString("paragraph").replaceFirst("^!! ", "")).append("\n");
-                }
-            }
-            if (!rv.optBoolean("complete", true)) say.append("Atención: la revisión de enseñanzas no se completó: puede faltar algo.\n");
-            int added = rv.optInt("added"), dropped = rv.optInt("dropped");
-            if (added > 0) say.append("Se agregaron ").append(added).append(added == 1 ? " parte que faltaba.\n" : " partes que faltaban.\n");
-            if (dropped > 0) say.append(dropped).append(dropped == 1 ? " propuesta no se agregó: no coincidía con la clase.\n" : " propuestas no se agregaron: no coincidían con la clase.\n");
-            org.json.JSONArray inv = rv.optJSONArray("invented");
-            if (inv != null && inv.length() > 0) {
-                say.append("Frases que la clase no dijo (revísalas):");
-                for (int k = 0; k < inv.length(); k++) say.append("\n• ").append(inv.optString(k));
-                say.append("\n");
-            }
-        }
-        if (say.length() > 0) {
-            TextView rvText = new TextView(this); rvText.setTextSize(14); rvText.setTextColor(StudioUi.TEXT);
-            rvText.setText(say.toString().trim()); rvText.setTextIsSelectable(true);
-            rvText.setBackground(StudioUi.shape(this, StudioUi.SURFACE_HI, 0, 12));
-            rvText.setPadding(StudioUi.dp(this, 12), StudioUi.dp(this, 10), StudioUi.dp(this, 12), StudioUi.dp(this, 10));
-            LinearLayout.LayoutParams rvp = new LinearLayout.LayoutParams(-1, -2); rvp.bottomMargin = StudioUi.dp(this, 12);
-            list.addView(rvText, rvp);
-        }
         // A document written in one go (Gemini) keeps no text per part: each paragraph of the document is matched to
         // the part of the class whose words it shares most.
         Object[] cov = coverage(blocks, docLines);
@@ -1100,7 +916,7 @@ public final class EditorialActivity extends Activity {
             TextView t = new TextView(this); t.setTextSize(15); t.setTextColor(StudioUi.TEXT);
             // What the part is about (its first words) and how much of it is in the document, so the list says something.
             String about = head.isEmpty() ? gist(b.optString("raw")) : head;
-            String amount = probe.isEmpty() ? " · " + Math.round(cover[i] * 100) + "%" : "";
+            String amount = "";
             android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder(clock(b.optDouble("start")) + " – " + clock(b.optDouble("end")) + amount);
             if (!about.isEmpty()) {
                 int from = line.length();
@@ -1119,7 +935,7 @@ public final class EditorialActivity extends Activity {
             list.addView(row);
         }
         ScrollView sc = new ScrollView(this); sc.addView(list);
-        new Sheet(this).setTitle("Comprobar fidelidad").setView(sc).setPositiveButton("Cerrar", null).show();
+        new Sheet(this).setTitle("Comparar con la clase").setView(sc).setPositiveButton("Cerrar", null).show();
     }
 
     /** Pantalla dividida: arriba cómo quedó, abajo lo que se dijo. */
@@ -1129,7 +945,7 @@ public final class EditorialActivity extends Activity {
         int p = StudioUi.dp(this, 16);
         box.setPadding(p, StudioUi.dp(this, 20), p, p);
         LinearLayout top = new LinearLayout(this); top.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        top.addView(StudioUi.back(this, "Fidelidad", d::dismiss), new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(StudioUi.back(this, "Comparar", d::dismiss), new LinearLayout.LayoutParams(0, -2, 1));
         TextView w = new TextView(this); w.setText(when); w.setTextSize(14); w.setTextColor(StudioUi.MUTED); top.addView(w);
         box.addView(top);
         box.addView(half("Cómo quedó en el " + what(), written.isEmpty() ? "Esta parte no se usó en el " + what() + "." : written, state == 2), new LinearLayout.LayoutParams(-1, 0, 1));
@@ -1331,16 +1147,16 @@ public final class EditorialActivity extends Activity {
         if (body.getText().toString().trim().isEmpty()) { note("No hay documento todavía."); return; }
         int reds = redLines().size();
         if (!briefShown() && reds > 0) {
-            new Sheet(this).setTitle("Word con dudas editoriales")
-                    .setMessage("Los fragmentos en rojo se conservarán para revisión; no se convertirán automáticamente en texto aprobado.")
-                    .setPositiveButton("Guardar en rojo", (d,w) -> saveOrOpenChoice())
-                    .setNegativeButton("Revisar", (d,w) -> reviewSections()).show();
+            new Sheet(this).setTitle(reds == 1 ? "Queda 1 párrafo en rojo" : "Quedan " + reds + " párrafos en rojo")
+                    .setMessage("En el archivo salen también en rojo, para que no se te pasen.")
+                    .setPositiveButton("Guardar así", (d,w) -> saveOrOpenChoice())
+                    .setNegativeButton("Revisarlos", (d,w) -> reviewReds()).show();
             return;
         }
         if (reds > 0) {
-            new Sheet(this).setTitle(reds == 1 ? "Queda 1 parte en rojo" : "Quedan " + reds + " partes en rojo")
+            new Sheet(this).setTitle(reds == 1 ? "Queda 1 párrafo en rojo" : "Quedan " + reds + " párrafos en rojo")
                     .setMessage("¿Qué hago con ellas antes de guardar?")
-                    .setItems(new CharSequence[]{"Dejarlas (en negro)", "Quitarlas", "Guardar así, en rojo, para revisarlas después"}, (d, w) -> {
+                    .setItems(new CharSequence[]{"Dejarlos en negro", "Quitarlos", "Guardar así, en rojo"}, (d, w) -> {
                         if (w < 2) {
                             String[] now = body.getText().toString().split("\\r?\\n", -1);
                             for (int i = 0; i < now.length; i++) if (now[i].trim().startsWith("!! ")) now[i] = w == 0 ? now[i].trim().substring(3) : "";
@@ -1354,37 +1170,45 @@ public final class EditorialActivity extends Activity {
     }
 
     private void saveOrOpenChoice() {
-        new Sheet(this).setTitle("Guardar o abrir").setItems(new CharSequence[]{"Guardar en el teléfono (Word)", "Abrir en Google Docs"}, (d, w) -> {
+        new Sheet(this).setTitle("Guardar el " + what()).setItems(new CharSequence[]{"Guardar en el teléfono (Word)", "Abrir en Google Docs"}, (d, w) -> {
             if (w == 0) export(); else openInDocs();
         }).show();
     }
 
+    /** "Rehacer": what is on screen, one of two ways; a tap begins. */
     void redoMenu() {
         if (project == null) return;
-        if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar la transcripción."); return; }
-        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); int[] what = {0}; Sheet[] sheet = {null}; TextView[] go = {null};
-        box.addView(ReaderKit.answers(this, new String[][]{{"Suena mal", "Dice lo que se dijo, pero está seco o cortado. Se pule con tu estilo."}, {"Está mal o incompleto", !project.hearsAgain() ? "Se escribe otra vez a partir de la clase. No se transcribe de nuevo." : "Se vuelve a oír la clase y se escribe otra vez. Si hoy ya no hay Gemini gratis, espera solo a que vuelva."}}, 0,
-                k -> { what[0] = k; go[0].setText(k == 0 ? "Pulir el " + what() : "Escribirlo otra vez"); }));
-        go[0] = ReaderKit.pill(this, "Pulir el " + what(), true, () -> {
-            sheet[0].dismiss(); if (what[0] == 0) { polish(); return; }
-            // What to redo, asked in the middle of the screen.
-            Popup.show(this, true, "¿Qué rehago?", "El folleto se escribe a partir del Word.", "Word y folleto", this::askPagesThenBoth, briefShown() ? "Solo el folleto" : "Solo el Word", () -> redo(null, null, -1));
-        });
-        box.addView(go[0], ReaderKit.wide(this, 54, 16));
-        box.addView(ReaderKit.pill(this, "Escribirlo con otros ajustes", false, () -> { sheet[0].dismiss(); redoSettings(); }), ReaderKit.wide(this, 48, 10));
-        sheet[0] = new Sheet(this).setTitle("¿Qué le falta?").setView(box); sheet[0].show();
+        if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar de escucharse la clase."); return; }
+        boolean brief = briefShown(); LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); Sheet[] sheet = {null}; int[] pages = {design().maxPages}, had = {pages[0]};
+        String now = WakeUp.geminiNow(this); if (!now.isEmpty()) { TextView t = ReaderKit.words(this, now, 15, StudioUi.ALERT, 600); t.setLineSpacing(0, 1.15f); t.setPadding(0, 0, 0, StudioUi.dp(this, 14)); box.addView(t); }
+        LinearLayout card = ReaderKit.list(box, null);
+        StudioUi.item(card, "Pulir la redacción", "Dice lo mismo, mejor escrito. Tarda unos minutos.", () -> { sheet[0].dismiss(); polish(); });
+        StudioUi.item(card, "Escribirlo de nuevo", brief ? "Se hace otra vez a partir del Word." : project.hearsAgain() ? "Vuelve a escuchar la clase y la escribe desde cero. Es lo más completo y lo que más tarda."
+                : "Se escribe desde cero con lo que se dijo en la clase.", () -> { sheet[0].dismiss(); if (pages[0] != had[0]) { BookletDesign.Design ds = design(); ds.maxPages = pages[0]; BookletDesign.save(this, ds); } redo(brief, false); });
+        if (brief) { LinearLayout size = new LinearLayout(this); size.setOrientation(LinearLayout.VERTICAL); size.setPadding(0, StudioUi.dp(this, 10), 0, 0); StudioUi.pages(size, "Hojas del folleto", pages[0], v -> pages[0] = v); box.addView(size); }
+        TextView keep = ReaderKit.words(this, "El " + what() + " de ahora se guarda en Más, Versiones anteriores." + (!brief && hasOutput("brief") ? " El folleto no cambia." : ""), 14, StudioUi.MUTED, 500);
+        keep.setPadding(StudioUi.dp(this, 4), StudioUi.dp(this, 14), StudioUi.dp(this, 4), 0); keep.setLineSpacing(0, 1.15f); box.addView(keep);
+        sheet[0] = new Sheet(this).setTitle("Rehacer el " + what()).setView(box).setNegativeButton("Cancelar", null); sheet[0].show();
+    }
+    /** The one this class does not have yet: a folleto asks how many sheets, a Word just begins. */
+    void make(boolean brief) {
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); int[] pages = {design().maxPages}, had = {pages[0]};
+        String now = WakeUp.geminiNow(this); TextView t = ReaderKit.words(this, (brief ? "Un resumen de la clase, para imprimir." : "La clase completa, ordenada y bien escrita.") + (now.isEmpty() ? "" : "\n\n" + now), 15, StudioUi.MUTED, 500); t.setLineSpacing(0, 1.15f); box.addView(t);
+        if (brief) StudioUi.pages(box, "Hojas del folleto", pages[0], v -> pages[0] = v);
+        new Sheet(this).setTitle(brief ? "Hacer el folleto" : "Hacer el Word").setView(box).setNegativeButton("Ahora no", null).setPositiveButton("Hacerlo", (d, w) -> {
+            if (pages[0] != had[0]) { BookletDesign.Design ds = design(); ds.maxPages = pages[0]; BookletDesign.save(this, ds); } redo(brief, false); }).show();
     }
 
-    /** "Suena mal": only the writing changes, paragraph by paragraph; the version there was goes to Versiones anteriores. */
+    /** "Pulir la redacción": only the writing changes, paragraph by paragraph; the version there was goes to Versiones anteriores. */
     private void polish() {
-        String key = GeminiWriter.key(this); if (key.isEmpty()) { note("Para pulirlo, pon tu clave de Gemini en Ajustes."); return; }
+        if (needsKey(this::polish)) return; String key = GeminiWriter.key(this);
         if (!"es".equals(project.language())) { note("Por ahora solo se pule en español."); return; }
         saveEdit(); String was = body.getText().toString(), kind = selectedOutput; EditorialProject p = project; boolean limit = briefShown() && design().maxPages > 0; Context app = getApplicationContext();
         busy(true); pauseButton.setVisibility(View.GONE); note("Puliendo el " + what() + "…");
         new Thread(() -> {
             String[] one = {was}; String problem = null; int n = 0;
             try { n = BookTranslation.lastHand(app, key, one, "", p.transcript(), p.spelling(), "", limit, this::note, "del " + (kind.equals("brief") ? "folleto" : "Word")); }
-            catch (Exception ex) { String m = String.valueOf(ex.getMessage()); problem = m.startsWith(GeminiWriter.DAILY) ? "Se acabó el Gemini gratis de hoy. Vuelve a las 2:05." : m; }
+            catch (Exception ex) { String m = String.valueOf(ex.getMessage()); boolean spent = m.startsWith(GeminiWriter.DAILY); if (spent) WakeUp.spent(app, BookTranslation.nextGeminiDay()); problem = spent ? "Se acabó el Gemini gratis de hoy: vuelve a pedirlo después de las 2:05." : m; }
             // Gemini filled up halfway: the paragraphs already polished are good and stay.
             String half = null;
             if (problem != null && !one[0].equals(was)) { half = problem; problem = null; String[] x = was.split("\n", -1), y = one[0].split("\n", -1); for (int k = 0; k < Math.min(x.length, y.length); k++) if (!x[k].equals(y[k])) n++; }
@@ -1402,51 +1226,6 @@ public final class EditorialActivity extends Activity {
         }, "pulir-word").start();
     }
 
-    /** "Word y folleto": the folleto's page limit is asked first (it was missing on this path). */
-    private void askPagesThenBoth() {
-        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
-        final String designId = design().id;
-        final int[] pages = {BookletDesign.load(this, designId).maxPages};
-        StudioUi.pages(box, "Hojas del folleto", pages[0], v -> pages[0] = v);
-        new Sheet(this).setTitle("Word y folleto").setView(box).setNegativeButton("Cancelar", null)
-                .setPositiveButton("Rehacer", (d, w) -> {
-                    BookletDesign.Design ds = BookletDesign.load(this, designId);
-                    if (ds.maxPages != pages[0]) { ds.maxPages = pages[0]; BookletDesign.save(this, ds); }
-                    redoBoth = true; redo(null, designId, pages[0]);
-                }).show();
-    }
-
-    /** Different settings before writing again: what to redo, who writes, folleto design and page limit. */
-    void redoSettings() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        final String[] target = {briefShown() ? "brief" : "full"};
-        final String[] writer = {project.state.optString("writerChoice", "gemini")};
-        final String[] designId = {design().id};
-        final int[] pages = {BookletDesign.load(this, designId[0]).maxPages};
-        LinearLayout card = StudioUi.section(box, null, null);
-        StudioUi.choice(card, "Qué rehacer", null, new String[]{"Folleto", "Word completo", "Ambos"}, target[0].equals("brief") ? 0 : 1, i -> target[0] = i == 0 ? "brief" : i == 1 ? "full" : "both");
-        StudioUi.choice(card, "Quién escribe", null, new String[]{"Gemini", "IA del teléfono"}, writer[0].equals("phone") ? 1 : 0, i -> writer[0] = i == 1 ? "phone" : "gemini");
-        java.util.List<String[]> all = BookletDesign.list(this);
-        String[] names = new String[all.size()];
-        int chosen = 0;
-        for (int i = 0; i < all.size(); i++) { names[i] = all.get(i)[1]; if (all.get(i)[0].equals(designId[0])) chosen = i; }
-        if (names.length > 1) StudioUi.choice(card, "Diseño del folleto", null, names, chosen, i -> designId[0] = all.get(i)[0]);
-        StudioUi.pages(card, "Hojas del folleto", pages[0], v -> pages[0] = v);
-        ScrollView sc = new ScrollView(this); sc.addView(box);
-        new Sheet(this).setTitle("Rehacer con otros ajustes").setView(sc).setNegativeButton("Cancelar", null)
-                .setPositiveButton("Rehacer", (d, w) -> {
-                    // The page limit belongs to the design: saved there, so the next folletos use it too.
-                    BookletDesign.Design ds = BookletDesign.load(this, designId[0]);
-                    if (ds.maxPages != pages[0]) { ds.maxPages = pages[0]; BookletDesign.save(this, ds); }
-                    if (target[0].equals("both")) redoBoth = true; else selectedOutput = target[0];
-                    redo(writer[0], designId[0], pages[0]);
-                }).show();
-    }
-
-    /** Clears the chosen text (and its edits) and writes it again from the saved transcription. */
-    /** "Ambos": the Word and the folleto are written again together. */
-    private boolean redoBoth;
     /** The transcription repeats itself: the same sentences in several parts (a loop, not the class). */
     private static boolean repeats(org.json.JSONArray blocks) {
         if (blocks == null || blocks.length() < 4) return false;
@@ -1464,8 +1243,9 @@ public final class EditorialActivity extends Activity {
         }
         return lines > 0 && dup > Math.max(3, lines / 12);
     }
-    private void redo(String writer, String designId, int pages) {
-        final boolean both = redoBoth; redoBoth = false;
+    /** Clears the Word or the folleto (what there was goes to the versions) and writes it again from the class. */
+    private void redo(boolean onlyBrief, boolean both) {
+        if (needsKey(() -> redo(onlyBrief, both))) return;
         // A transcription with repeated stretches (Gemini looping) is not reused: the class is listened to again.
         final boolean again = repeats(project.state.optJSONArray("blocks"));
         try {
@@ -1475,16 +1255,14 @@ public final class EditorialActivity extends Activity {
             // The class is listened to again: the old transcription (with its repeated stretches) goes.
             if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); project.state.remove("phoneHeard"); project.state.remove("secondEar"); project.state.remove("lastEar"); project.state.remove("passages"); project.state.remove("passagesRead"); project.state.remove("ear2"); project.state.remove("ear3"); project.state.remove("patched"); project.state.remove("crossChecked"); project.state.remove("unheard"); }
             else if (project.state.optString("secondEar").startsWith("no") || project.state.has("lastEar") && !"ok".equals(project.state.optString("lastEar"))) { project.state.remove("secondEar"); project.state.remove("lastEar"); project.state.remove("passages"); project.state.remove("passagesRead"); project.state.remove("earRests"); } // it could not be heard again whole that day: now it may
-            boolean brief = both || briefShown();
-            if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
+            boolean brief = both || onlyBrief; selectedOutput = onlyBrief ? "brief" : "full";
+            if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); project.state.remove("reviewfolleto"); project.state.remove("cutfolleto"); }
             else {
                 project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited"); project.state.remove("later");
                 project.state.remove("editorialProtocol"); project.state.remove("reviewWord"); project.state.remove("cutWord"); project.state.remove("editorialWork");
                 // Only "Ambos" redoes the folleto too; redoing the Word alone keeps the folleto you have.
-                if (both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
+                if (both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); project.state.remove("reviewfolleto"); project.state.remove("cutfolleto"); }
             }
-            if (writer != null) project.state.put("writerChoice", writer);
-            if (designId != null) project.state.put("design", designId);
             project.save();
             org.json.JSONObject options = new org.json.JSONObject();
             boolean yt = project.state.optBoolean("youtube");
@@ -1494,19 +1272,18 @@ public final class EditorialActivity extends Activity {
             if (both) options.put("wantWord", true); options.put("dictionary", project.state.optString("dictionary"));
             options.put("title", title.getText().toString().trim().isEmpty() ? "Conferencia" : title.getText().toString().trim());
             options.put("author", author.getText().toString()); options.put("date", date.getText().toString());
-            options.put("writer", project.state.optString("writerChoice", "gemini"));
             if (!project.state.optString("design").isEmpty()) options.put("design", project.state.optString("design"));
             if (ProcessingJob.occupied(this)) {
                 int place = ProcessingJob.enqueue(this, options);
                 // Nothing to show here meanwhile: back to the project; the mini bar shows the line.
-                Popup.show(this, true, "Quedó en la fila", (place == 1 ? "Se rehace en cuanto termine la tarea de ahora." : "Va en el lugar " + place + ".")
-                        + " Lo ves en la barra de abajo.", "Entendido", this::finish, null, null);
+                Popup.show(this, true, "Quedó en la fila", (place == 1 ? "Empieza solo en cuanto termine la tarea de ahora." : "Va en el lugar " + place + ": empieza solo.")
+                        + " Puedes cerrar la app.", "Entendido", this::finish, null, null);
                 return;
             }
             ProcessingJob j = ProcessingJob.create(this, options); observedJob = j.id;
             ProcessingService.start(this);
             body.setText("");
-            j.data.put("message", "Rehaciendo el " + what() + "…"); showCard(j, true);
+            j.data.put("message", (briefShown() ? "Preparando el folleto" : "Preparando la clase") + "…"); showCard(j, true);
         } catch (Exception e) { note(e.getMessage()); }
     }
 
@@ -1533,7 +1310,7 @@ public final class EditorialActivity extends Activity {
     }
 
     private void showTranscript() {
-        if (project == null) { note("Primero transcribe o reabre la conferencia."); return; }
+        if (project == null) { note("Primero hay que escuchar la clase."); return; }
         try {
             TextView t = new TextView(this);
             t.setText(project.transcript());
@@ -1542,8 +1319,7 @@ public final class EditorialActivity extends Activity {
             t.setPadding(20, 12, 20, 12);
             ScrollView s = new ScrollView(this);
             s.addView(t);
-            new Sheet(this).setTitle("Fuente original · sin edición").setView(s)
-                    .setPositiveButton("Cerrar", null).show();
+            new Sheet(this).setTitle("Lo que se dijo").setView(s).setNegativeButton("Guardar en Word", (d, w) -> exportSource()).setPositiveButton("Cerrar", null).show();
         } catch (Exception e) { note(e.getMessage()); }
     }
     private String exportBody = "";
@@ -1575,15 +1351,7 @@ public final class EditorialActivity extends Activity {
         new Sheet(this).setTitle("Diseño del folleto").setChoices(all.size(), chosen).setItems(items, (d, w) -> {
             if (w == all.size()) { BookletEditor.open(this); return; }
             try { project.state.put("design", all.get(w)[0]); project.save(); } catch (Exception ignored) { }
-            paintDesignRow();
         }).show();
-    }
-    private TextView designRowText;
-    private void paintDesignRow() {
-        if (designRowText == null) return;
-        boolean brief = selectedOutput.equals("brief");
-        ((View) designRowText.getParent()).setVisibility(brief && BookletDesign.list(this).size() > 0 ? View.VISIBLE : View.GONE);
-        designRowText.setText(design().name);
     }
     private void openInDocs() {
         if (body.getText().toString().trim().isEmpty()) { note("No hay documento todavía."); return; }
@@ -1603,12 +1371,12 @@ public final class EditorialActivity extends Activity {
         } catch (Exception e) { note("No se pudo preparar el documento."); }
     }
     private void exportSource() {
-        if (project == null) { note("Primero transcribe la conferencia."); return; }
+        if (project == null) { note("Primero hay que escuchar la clase."); return; }
         try {
             exportBody = project.transcript();
             exportBooklet = false;
             exportEditorial = false;
-            exportTitle = "Transcripción original · " + title.getText().toString();
+            exportTitle = "Lo que se dijo · " + title.getText().toString();
             createWord();
         } catch (Exception e) { note(e.getMessage()); }
     }
@@ -1660,8 +1428,6 @@ public final class EditorialActivity extends Activity {
         if (!working) saveEdit();
         if (project != null) out.putString("projectFolder", project.folder.getName());
         else if (body.length() < 50000) out.putString("body", body.getText().toString());
-        out.putInt("model", model.getSelectedItemPosition());
-        out.putInt("method", method.getSelectedItemPosition());
         out.putString("output", selectedOutput);
         out.putString("exportBody", exportBody.length() < 50000 ? exportBody : "");
         out.putBoolean("exportBooklet", exportBooklet);
@@ -1669,7 +1435,7 @@ public final class EditorialActivity extends Activity {
         out.putString("exportTitle", exportTitle);
     }
     @Override protected void onPause() { super.onPause(); if (reader != null) reader.remember(); StudioUi.cancelAutofill(this); }
-    @Override protected void onResume() { super.onResume(); paintDesignRow(); }
+    @Override protected void onResume() { super.onResume(); paintGenerate(); }
     @Override protected void onStop() { saveEdit(); super.onStop(); }
     // ---- what the reader asks of this screen ----
     boolean isWorking() { return working; }

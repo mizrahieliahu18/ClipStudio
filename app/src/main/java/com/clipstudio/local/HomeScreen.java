@@ -147,6 +147,8 @@ final class HomeScreen {
         return BookletDesign.active(act);
     }
     void paintPlanDesign(){
+        if(act.geminiHint!=null){String now=act.wantWord!=null&&(act.wantWord.isChecked()||act.wantBrief.isChecked())?WakeUp.geminiNow(act):"";act.geminiHint.setText(now);act.geminiHint.setVisibility(now.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);}
+        act.paintGemini();
         if(act.planDesignRow==null||act.wantBrief==null)return;
         act.planDesignRow.setVisibility(act.wantBrief.isChecked()?android.view.View.VISIBLE:android.view.View.GONE);
         StudioUi.rowDetailIn(act.planDesignRow,BookletDesign.name(act,chosenDesign()));
@@ -178,6 +180,8 @@ final class HomeScreen {
         act.startActivityForResult(intent,11);
     }
     void generateAutomatic() {
+        if((act.wantWord.isChecked()||act.wantBrief.isChecked())&&GeminiWriter.key(act).isEmpty()){
+            SettingsSheets.gemini(act,()->{act.paintPlanDesign();if(!GeminiWriter.key(act).isEmpty())generateAutomatic();},act::note);return;}
         final Uri uri=act.automaticLocal;
         String entered=act.youtube.getText().toString().trim();
         final String url;
@@ -192,10 +196,8 @@ final class HomeScreen {
         final int limit=new int[]{15,30,45,60,90,120,180}[act.clipDuration.getSelectedItemPosition()];
         final String focus=act.semanticFocus.getText().toString();
         final String rules=act.getPreferences(act.MODE_PRIVATE).getString("dictionary","");
-        final boolean ai=act.semanticSearch.isChecked();
-        final boolean deep="ia".equals(act.pickerChoice);
         final WhisperEngine.Model selected=WhisperEngine.Model.values()[act.model.getSelectedItemPosition()];
-        act.getPreferences(act.MODE_PRIVATE).edit().putInt("model",act.model.getSelectedItemPosition()).putBoolean("semantic",ai).apply();
+        act.getPreferences(act.MODE_PRIVATE).edit().putInt("model",act.model.getSelectedItemPosition()).apply();
         try{
             org.json.JSONObject options=new org.json.JSONObject();
             if(!act.wantClips.isChecked()&&!act.wantWord.isChecked()&&!act.wantBrief.isChecked()){act.note("Marca al menos una opción: clips, Word o folleto.");return;}
@@ -207,7 +209,7 @@ final class HomeScreen {
             options.put("title",act.batchTitle.getText().toString().trim().isEmpty()?"Conferencia":act.batchTitle.getText().toString().trim());
             options.put("local",uri==null?"":uri.toString());options.put("url",url);
             options.put("count",count);options.put("limit",limit);options.put("focus",focus);
-            options.put("dictionary",rules);options.put("semantic",ai);options.put("deep",deep);options.put("picker",act.pickerChoice);
+            options.put("dictionary",rules);
             options.put("model",selected.name());
             act.autosave();submit(options);
             CreateDrafts.delete(act,act.editingDraftId);clearCreateForm();act.showPage(act.homePage);
@@ -217,7 +219,7 @@ final class HomeScreen {
     void submit(org.json.JSONObject options)throws Exception{
         if(ProcessingJob.occupied(act)){
             int place=ProcessingJob.enqueue(act,options);
-            Popup.show(act,true,"Quedó en la fila",place==1?"Empieza en cuanto termine la tarea de ahora.":"Va en el lugar "+place+". Empieza cuando terminen las de antes.","Entendido",null,null,null);
+            Popup.show(act,true,"Quedó en la fila",(place==1?"Empieza sola en cuanto termine la tarea de ahora.":"Va en el lugar "+place+": empieza sola.")+" Puedes cerrar la app.","Entendido",null,null,null);
             act.refreshJob();return;
         }
         ProcessingJob.create(act,options);startProcessing();

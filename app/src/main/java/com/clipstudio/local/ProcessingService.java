@@ -70,14 +70,16 @@ public final class ProcessingService extends Service {
         done.enableVibration(true);done.setVibrationPattern(new long[]{0,420,160,120,160,420});
         manager.createNotificationChannel(done);
     }
-    private Notification notification(String message,boolean active){
+    private Notification notification(String message,boolean active){return notification("¡Listo!",message,active);}
+    private Notification notification(String title,String message,boolean active){
         Intent open=new Intent(this,MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=new Notification.Builder(this,active?CHANNEL:DONE_CHANNEL)
-            .setContentTitle(active?"Derashtudio está trabajando":doneTitle(message))
+            .setContentTitle(active?"Derashtudio está trabajando":title)
             .setContentText(active?stage(message)+(overall==null?"":" · "+(int)Math.floor(overall.fraction()*100)+"% · "+JobProgress.eta(overall.minutesLeft(SystemClock.elapsedRealtime()),overall.elapsedMinutes(SystemClock.elapsedRealtime()))):message)
             .setSmallIcon(R.drawable.ic_stat_derash).setContentIntent(pi).setOnlyAlertOnce(active).setOngoing(active)
             .setAutoCancel(!active).setShowWhen(!active);
+        if(!active)b.setStyle(new Notification.BigTextStyle().bigText(message));
         if(active){
             b.setCategory(Notification.CATEGORY_PROGRESS);
             PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,ProcessingService.class).setAction(PAUSE),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -92,12 +94,6 @@ public final class ProcessingService extends Service {
         String s=(cut>0?m.substring(0,cut):m).trim();
         return s.isEmpty()?"Procesando":s;
     }
-    private static String doneTitle(String message){
-        String m=message==null?"":message.toLowerCase(java.util.Locale.ROOT);
-        if(m.contains("paus"))return "Derashtudio en pausa";
-        if(m.contains("error")||m.contains("no se")||m.contains("falló"))return "Derashtudio se detuvo";
-        return "¡Listo!";
-    }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&PAUSE.equals(intent.getAction())){
             pause=true;YouTubeEngine.stopDownloads();
@@ -110,7 +106,7 @@ public final class ProcessingService extends Service {
             // Waiting the minute before a retry: stop now instead of at the end of the minute.
             Runnable waiting=retryRun;if(waiting!=null){main.removeCallbacks(waiting);main.post(waiting);}
             // The notification says it at once: tapping Pausar used to look like nothing happened until the work stopped.
-            if(running)try{getSystemService(NotificationManager.class).notify(NOTIFICATION,notification("En pausa · lo avanzado queda guardado",false));}catch(Exception ignored){}
+            if(running)try{getSystemService(NotificationManager.class).notify(NOTIFICATION,notification("En pausa","Lo avanzado está guardado. Abre la app y toca Reanudar cuando quieras.",false));}catch(Exception ignored){}
             return START_NOT_STICKY;
         }
         if(running)return START_STICKY;
@@ -159,6 +155,12 @@ public final class ProcessingService extends Service {
         recordTiming(null,now,true);
         try{job.update("running",text);}catch(Exception e){throw new IllegalStateException("No se pudo guardar el avance.",e);}
         if(!stage.equals(lastStage)||!eta.equals(lastEta)){lastStage=stage;lastEta=eta;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification(text,true));}
+    }
+    /** The alarm that starts it again, and until when there is no free Gemini. */
+    private String waitUntil(WakeUp.Tomorrow e){
+        if(!pause&&!timeout)try{job.data.put("wakeAt",e.at);WakeUp.schedule(this,e.at);}catch(Exception x){Diag.log("No se pudo programar la alarma",x);}
+        if(String.valueOf(e.getMessage()).startsWith(Situation.SPENT+"Gemini"))WakeUp.spent(this,e.at);
+        return e.getMessage();
     }
     private volatile Thread workThread;
     private JobTiming timing;
@@ -230,7 +232,7 @@ public final class ProcessingService extends Service {
                     d.getJSONObject("redone").put(name,text);
                     job.save();
                 }
-                message=n==1?"Clip rehecho: subtítulos nuevos y a tiempo.":n+" clips rehechos.";
+                message=n==1?"Tu clip ya tiene los subtítulos nuevos.":n+" clips ya tienen los subtítulos nuevos.";
                 kind="__done";
             }
             // A Word given with sections that Gemini had no room to polish: only those are done now.
@@ -245,9 +247,10 @@ public final class ProcessingService extends Service {
                 BookTranslation book=BookTranslation.open(new java.io.File(d.getString("book")));
                 String dictionary=getSharedPreferences("MainActivity",MODE_PRIVATE).getString("dictionary","");
                 book.run(this,dictionary,this::status);
-                message=book.trialReady()?"Ya están las tres versiones de la página "+book.trialPage()+" de «"+book.title()+"». Abre el libro y elige la tuya.":"Traducción lista: "+book.title()+" ("+book.pages()+" páginas)";
+                message=book.trialReady()?"Ya están las tres versiones de la página "+book.trialPage()+". Abre el libro y elige la que suena a ti.":book.done()>=book.pages()?"El libro está completo: "+book.pages()+" páginas. Ya lo puedes leer.":"Van "+book.done()+" de "+book.pages()+" páginas. Ya las puedes leer.";
                 kind="__done";
             }
+            if(kind.equals("word")&&GeminiWriter.key(this).isEmpty())throw new IOException(Situation.NO_KEY);
             // Spotify / Apple Podcasts: find the episode's original audio and keep it as a local file.
             String podcast=d.optString("podcast");
             if(!podcast.isEmpty()&&!new java.io.File(PodcastSource.folderFor(this,podcast),"episode.audio").isFile()){
@@ -280,11 +283,10 @@ public final class ProcessingService extends Service {
                 Bundle defaults=new Bundle();
                 defaults.putInt("style",3);defaults.putInt("font",3);defaults.putInt("model",model.ordinal());
                 final JSONObject live=d;final ProcessingJob liveJob=job;
-                AutoClipEngine.picker=d.optString("picker",d.optBoolean("deep")?"ia":"rapido");
                 AutoClipEngine.partial=names->{try{live.put("clips",new JSONArray(names));liveJob.save();}catch(Exception ignored){}};
                 AutoClipEngine.Result r;
                 try{r=AutoClipEngine.generate(this,uri,url,d.optInt("count",4),d.optInt("limit",60),
-                    d.optString("focus"),d.optBoolean("semantic",true),d.optBoolean("deep",false),model,rules,defaults,new DraftStore(this),this::status,job.id);}
+                    d.optString("focus"),model,rules,defaults,new DraftStore(this),this::status,job.id);}
                 finally{AutoClipEngine.partial=null;}
                 check();d.put("clips",new JSONArray(r.names));d.put("clipsSummary",r.summary());
                 if(r.names.isEmpty())throw new IOException(r.summary());
@@ -299,7 +301,7 @@ public final class ProcessingService extends Service {
                 EditorialProject project=new EditorialProject(this,online?url:local,online,method,speech,rules);
                 project.state.put("title",d.optString("title","Conferencia"));
                 project.state.put("author",d.optString("author",""));
-                project.state.put("date",d.optString("date"));project.state.put("writerChoice",d.optString("writer","gemini"));
+                project.state.put("date",d.optString("date"));
                 if(!d.optString("design").isEmpty())project.state.put("design",d.optString("design"));project.save();
                 timingStage("Transcripción");
                 project.hear(this::status,d.optBoolean("redact",true));
@@ -310,10 +312,9 @@ public final class ProcessingService extends Service {
                     else{if(wantWord)project.draft(false,this::status);if(wantBrief){timingStage("Folleto");project.draft(true,this::status);}}
                 }
                 d.put("editorialFolder",project.folder.getName());
-                if(project.later()>0){
-                    ProcessingJob.finishLater(this,project);int left=project.laterSections();
-                    d.put("left",(left==1?"Falta pulir 1 sección: se termina sola a las ":"Faltan por pulir "+left+" secciones: se terminan solas a las ")+new java.text.SimpleDateFormat("H:mm",java.util.Locale.US).format(new java.util.Date(project.later()))+".");
-                }else d.remove("left");
+                String hour="";
+                if(project.later()>0){ProcessingJob.finishLater(this,project);hour=WakeUp.hour(project.later());}
+                String made=JobLabels.onlyBrief(d)?"brief":"full";d.put("ready",Situation.ready(project.toReview(made),project.unchecked(made),project.laterSections(),hour));
                 d.put("wordDone",true);job.save();
             }
             if(batch||kind.equals("export")){
@@ -355,20 +356,30 @@ public final class ProcessingService extends Service {
                     if(!names.isEmpty())m.append(names.size()).append(" MP4 guardados en Galería/Derashtudio");
                     else if(wantClips)m.append("Clips listos para revisar");
                     if(!formats.isEmpty())m.append(m.length()>0?" · ":"").append(formats.size()==2?"Word y folleto":formats.contains("brief")?"Folleto":"Word").append(" en Descargas/Derashtudio");
-                    message=m+". "+d.optString("clipsSummary");
+                    message=m+". "+d.optString("clipsSummary")+(wordStage&&!d.optString("ready").isEmpty()?" "+d.optString("ready"):"");
                 }
                 else message=names.size()+" MP4 guardados en Galería/Derashtudio.";
             }
-            else if(kind.equals("word"))message=d.optBoolean("redact",true)?"Borrador editorial listo para revisión."+(d.optString("left").isEmpty()?"":" "+d.optString("left")):"Transcripción guardada.";
-        }catch(CancellationException e){state="paused";message="Tarea pausada. Reanuda desde Inicio.";}
-        // Today's free quota is used up: the job stops (no battery, no 6-hour Android limit) and an alarm starts it
-        // again on its own when the quota is back. Reanudar before that works too.
-        catch(WakeUp.Tomorrow e){state="paused";message=e.getMessage();
-            if(!pause&&!timeout)try{job.data.put("wakeAt",e.at);WakeUp.schedule(this,e.at);}catch(Exception x){Diag.log("No se pudo programar la alarma",x);}}
-        catch(Exception|LinkageError e){if(!pause&&!timeout)Diag.log("Falló la tarea "+job.data.optString("kind")+" ("+JobLabels.label(job.data)+")",e);state=pause||timeout?"paused":"error";message=(state.equals("paused")?"Tarea pausada.":"Error: "+e.getMessage())+" · Puedes reanudar desde Inicio.";}
+            else if(kind.equals("word"))message=d.optString("ready");
+        }catch(CancellationException e){state="paused";message="En pausa";}
+        // It can't go on now (today's free use, Google's servers, the internet): the job stops (no battery, no 6-hour
+        // Android limit) and an alarm starts it again on its own. Reanudar before that works too.
+        catch(WakeUp.Tomorrow e){state="paused";message=waitUntil(e);}
+        catch(Exception|LinkageError e){
+            String kind=job.data.optString("kind"),where=e instanceof Exception?JobLabels.label(job.data):"";
+            // Without internet nothing that needs it can work: it is not an error, it waits.
+            WakeUp.Tomorrow wait=null;
+            if(!pause&&!timeout&&!kind.equals("redo")&&!kind.equals("export")&&!GeminiWriter.online(this)&&!Situation.onlyHim(e.getMessage()))
+                try{WakeUp.offline(this,"");}catch(WakeUp.Tomorrow w){wait=w;}
+            if(wait!=null){state="paused";message=waitUntil(wait);}
+            else{
+                if(!pause&&!timeout)Diag.log("Falló la tarea "+kind+" ("+where+")",e);
+                state=pause||timeout?"paused":"error";message=state.equals("paused")?"En pausa":"Error: "+e.getMessage();
+            }
+        }
         finally{
             if(cancelAfterStop&&state.equals("paused")){state="discarded";message="Tarea cancelada. Lo ya guardado en el proyecto se conserva.";ProcessingJob.forgetRedo(job.data);}
-            if(timeout){state="paused";message="Android limitó el tiempo de procesamiento. Abre Derashtudio para reanudar.";}
+            if(timeout){state="paused";message="Android limitó el tiempo";}
             final String elapsed=finishTiming();
             try{job.update(state,message);}catch(Exception ignored){}
             final String result=message,finalState=state;
@@ -378,18 +389,18 @@ public final class ProcessingService extends Service {
                 // a minute apart, so the job is not left stopped until morning. Everything done so far is kept.
                 // Only failures in a row count: if this try ran over 5 minutes (it was advancing), the count starts again.
                 if(finalState.equals("error")&&System.currentTimeMillis()-runStartedAt>5*60_000L)retries=0;
-                if(finalState.equals("error")&&!pause&&!timeout&&retries<3){
+                if(finalState.equals("error")&&!pause&&!timeout&&retries<3&&!Situation.onlyHim(result)){
                     retries++;
-                    try{job.update("running","Hubo un problema; se vuelve a intentar en un minuto ("+retries+" de 3)…");}catch(Exception ignored){}
+                    try{job.update("running","Algo falló. Lo intento otra vez en un minuto ("+retries+" de 3): no toques nada");}catch(Exception ignored){}
                     NotificationManager nm=getSystemService(NotificationManager.class);
-                    nm.notify(NOTIFICATION,notification("Hubo un problema; se vuelve a intentar en un minuto…",true));
+                    nm.notify(NOTIFICATION,notification("Algo falló. Lo intento otra vez en un minuto",true));
                     retryRun=()->{
                         retryRun=null;
                         // Paused or cancelled while waiting to retry: it ends here (before, "Cancelando…" never ended).
                         if(pause||timeout){
                             boolean cancel=cancelAfterStop;
                             running=false; // discard refuses while running
-                            try{if(cancel)ProcessingJob.discard(this);else job.update("paused",timeout?"Android limitó el tiempo de procesamiento. Abre Derashtudio para reanudar.":"Tarea pausada · Puedes reanudar desde Inicio.");}catch(Exception ignored){}
+                            try{if(cancel)ProcessingJob.discard(this);else job.update("paused",timeout?"Android limitó el tiempo":"En pausa");}catch(Exception ignored){}
                             stopping=false;cancelAfterStop=false;running=false;
                             stopForeground(STOP_FOREGROUND_REMOVE);
                             try{getSystemService(NotificationManager.class).cancel(NOTIFICATION);}catch(Exception ignored){}
@@ -412,11 +423,11 @@ public final class ProcessingService extends Service {
                     if((finalState.equals("done")||finalState.equals("error"))&&!elapsed.isEmpty())
                         Notices.rememberTiming(this,job.id,JobLabels.label(job.data),elapsed);
                     if(finalState.equals("done")&&!job.data.optString("kind").equals("redo"))
-                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),result+(elapsed.isEmpty()?"":"\n\n"+elapsed)+" · toca para abrir",false,job.data);
+                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),result,false,job.data);
                     else if(finalState.equals("error"))
-                        Notices.add(this,"err-"+job.id,JobLabels.label(job.data),"Se detuvo por un error: "+result.replace(" · Puedes reanudar desde Inicio.","")+(elapsed.isEmpty()?"":"\n\n"+elapsed)+" · toca para reanudar",true,job.data);
+                        Notices.add(this,"err-"+job.id,JobLabels.label(job.data),JobLabels.now(job.data,false).line(),true,job.data);
                     else if(finalState.equals("done")&&job.data.optString("kind").equals("redo"))
-                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),"Subtítulos rehechos"+(elapsed.isEmpty()?"":"\n\n"+elapsed),false,job.data);
+                        Notices.add(this,"done-"+job.id,JobLabels.label(job.data),"Subtítulos rehechos.",false,job.data);
                 }catch(Exception ignored){}
                 MainActivity.bellChanged();
                 stopping=false;cancelAfterStop=false;
@@ -427,7 +438,7 @@ public final class ProcessingService extends Service {
                         if(next!=null){
                             job=next;overall=null;lastStage="";lastEta="";
                             NotificationManager nm=getSystemService(NotificationManager.class);
-                            if(!cancelled)nm.notify(DONE_NOTIFICATION,notification(result,false));
+                            if(!cancelled)nm.notify(DONE_NOTIFICATION,notification(JobLabels.done(job.data),result,false));
                             nm.notify(NOTIFICATION,notification("Empezando la siguiente tarea de la fila…",true));
                             try{PowerManager pm=getSystemService(PowerManager.class);wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Derashtudio:processing");
                                 wake.setReferenceCounted(false);wake.acquire(6*60*60*1000L);}catch(Exception ignored){}
@@ -442,7 +453,11 @@ public final class ProcessingService extends Service {
                 NotificationManager nm=getSystemService(NotificationManager.class);
                 nm.cancel(NOTIFICATION);
                 // A pause you asked for needs no notification; only results and real stops do.
-                if(!(finalState.equals("paused")&&!timeout)&&!cancelled)nm.notify(DONE_NOTIFICATION,notification(result,false));
+                boolean waits=finalState.equals("paused")&&job.data.optLong("wakeAt")>0;
+                if((waits||timeout||!finalState.equals("paused"))&&!cancelled){
+                    if(finalState.equals("done"))nm.notify(DONE_NOTIFICATION,notification(JobLabels.done(job.data),result,false));
+                    else{Situation at=JobLabels.now(job.data,false);nm.notify(DONE_NOTIFICATION,notification(at.title,at.text,false));}
+                }
                 stopSelf();
             });
         }
@@ -453,7 +468,7 @@ public final class ProcessingService extends Service {
     private synchronized void releaseWake(){if(wake!=null&&wake.isHeld())wake.release();wake=null;}
     @Override public void onTimeout(int startId,int fgsType){
         timeout=true;pause=true;
-        try{if(job!=null)job.update("paused","Android limitó el tiempo de procesamiento. Reanuda desde Inicio.");}catch(Exception ignored){}
+        try{if(job!=null)job.update("paused","Android limitó el tiempo");}catch(Exception ignored){}
         releaseWake();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){pause=true;YouTubeEngine.stopDownloads();releaseWake();worker.shutdownNow();super.onDestroy();}

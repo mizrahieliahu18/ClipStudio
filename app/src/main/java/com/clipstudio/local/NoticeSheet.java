@@ -48,7 +48,7 @@ final class NoticeSheet {
             d.setVisibility(android.view.View.GONE);row.addView(d);
             final String id=n.optString("id");final org.json.JSONObject job=n.optJSONObject("job");
             LinearLayout actions=new LinearLayout(a);actions.setVisibility(android.view.View.GONE);actions.setPadding(0,StudioUi.dp(a,10),0,0);
-            android.widget.Button go=new android.widget.Button(a);go.setText(error?"Reanudar":"Abrir");go.setAllCaps(false);StudioUi.button(go,true);
+            android.widget.Button go=new android.widget.Button(a);go.setText(error?"Ver qué hacer":"Abrir");go.setAllCaps(false);StudioUi.button(go,true);
             android.widget.Button drop=new android.widget.Button(a);drop.setText("Quitar");drop.setAllCaps(false);StudioUi.button(drop,false);
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.rightMargin=StudioUi.dp(a,8);
             if(error||job!=null)actions.addView(go,bp);actions.addView(drop,new LinearLayout.LayoutParams(-2,-2));row.addView(actions);

@@ -1,34 +1,28 @@
 package com.clipstudio.local;
-import android.content.Context;
-import java.io.*;
-import java.util.*;
 
+import android.content.Context;
+import java.io.File;
+
+/**
+ * The writers that lived in the phone (Gemma, Qwen), the finder by topic and the small Whispers are not used any more:
+ * Gemini writes and hears. Their files (up to 7 GB) are erased by themselves. Whisper Turbo stays: it times the subtitles.
+ */
 final class ModelStorage {
-    static File[] files(Context c){
-        List<File> out=new ArrayList<>();
-        File root=c.getFilesDir();
-        for(WhisperEngine.Model m:WhisperEngine.Model.values())add(out,new File(root,m.fileName));
-        for(String name:new String[]{GemmaWriter.FILE,EditorialModel.CLIP_FILE,EditorialModel.FILE,"Qwen3-1.7B-Q4_K_M.gguf","Qwen3-4B-Q4_K_M.gguf"}){
-            add(out,new File(root,name));add(out,new File(root,name+".part"));
-        }
-        File semantic=new File(root,"semantic");
-        add(out,new File(semantic,"model.onnx"));add(out,new File(semantic,"tokenizer.json"));
-        return out.toArray(new File[0]);
-    }
-    private static void add(List<File> out,File f){if(f.isFile())out.add(f);}
-    static long remove(Context c,File[] selected,boolean[] checked)throws Exception{
-        if(ProcessingService.running)throw new IllegalStateException("Hay procesamiento activo.");
-        WhisperEngine.release();
-        Set<String> allowed=new HashSet<>();
-        for(File f:files(c))allowed.add(f.getCanonicalPath());
-        long freed=0;
-        for(int i=0;i<selected.length&&i<checked.length;i++){
-            File f=selected[i];
-            if(!checked[i]||!allowed.contains(f.getCanonicalPath()))continue;
-            long size=f.length();
-            if(!f.delete()&&f.exists())throw new IOException("No se pudo eliminar "+f.getName());
-            freed+=size;
-        }
+    private ModelStorage() { }
+    private static final String[] GONE = {"gemma-4-E2B-it.litertlm", "Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5-2B-Q4_K_M.gguf", "Qwen3-4B-Q4_K_M.gguf", "Qwen3-1.7B-Q4_K_M.gguf"};
+
+    /** Erases what is left of them; how many bytes it freed. Touches nothing else: only these names. */
+    static long clean(Context c) {
+        long freed = 0; File root = c.getFilesDir();
+        for (String name : GONE) freed += drop(new File(root, name)) + drop(new File(root, name + ".part"));
+        for (WhisperEngine.Model m : new WhisperEngine.Model[]{WhisperEngine.Model.TINY, WhisperEngine.Model.BASE, WhisperEngine.Model.SMALL}) freed += drop(new File(root, m.fileName));
+        File semantic = new File(root, "semantic"); File[] in = semantic.listFiles();
+        if (in != null) { for (File f : in) freed += drop(f); semantic.delete(); }
+        // What the phone's Gemma kept ready to open faster, and Google's test.
+        File[] cache = c.getCacheDir().listFiles();
+        if (cache != null) for (File f : cache) if (f.isFile() && (f.getName().startsWith("gemma-4-E2B-it") || f.getName().equals("google-ear.pcm"))) freed += drop(f);
         return freed;
     }
+    private static long drop(File f) { long size = f.isFile() ? f.length() : 0; return size > 0 && f.delete() ? size : 0; }
+    static String size(long bytes) { return bytes >= 1_000_000_000L ? String.format(java.util.Locale.US, "%.1f GB", bytes / 1e9) : Math.round(bytes / 1e6) + " MB"; }
 }

@@ -84,16 +84,16 @@ final class TranslateSheet {
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
         TextView l1 = new TextView(a); l1.setText("Nombre del libro"); l1.setTextColor(StudioUi.MUTED); l1.setTextSize(13); box.addView(l1);
         android.widget.EditText title = StudioUi.edit(a); title.setText(name); title.setSingleLine(true); box.addView(title);
-        TextView l2 = new TextView(a); l2.setText("Prompt"); l2.setTextColor(StudioUi.MUTED); l2.setTextSize(13); l2.setPadding(0, StudioUi.dp(a, 14), 0, 0); box.addView(l2);
+        TextView l2 = new TextView(a); l2.setText("Instrucciones"); l2.setTextColor(StudioUi.MUTED); l2.setTextSize(13); l2.setPadding(0, StudioUi.dp(a, 14), 0, 0); box.addView(l2);
         java.util.List<Prompts.Prompt> all = Prompts.all(a);
-        java.util.List<String> names = new java.util.ArrayList<>(); names.add("Sin prompt (solo las reglas de la app)");
+        java.util.List<String> names = new java.util.ArrayList<>(); names.add("Solo lo que aprendió de tus libros");
         int sel = 0; String act = Prompts.activeId(a);
         for (int k = 0; k < all.size(); k++) { names.add(all.get(k).name); if (all.get(k).id.equals(act)) sel = k + 1; }
         android.widget.Spinner sp = new android.widget.Spinner(a);
         sp.setAdapter(new android.widget.ArrayAdapter<>(a, android.R.layout.simple_spinner_dropdown_item, names)); sp.setSelection(sel); box.addView(sp);
         TextView info = new TextView(a);
-        info.setText(pages + " páginas · se traducen de " + BookTranslation.BLOCK + " en " + BookTranslation.BLOCK + " · " + Usage.line(a));
-        info.setTextColor(StudioUi.MUTED); info.setTextSize(12); info.setPadding(0, StudioUi.dp(a, 14), 0, 0); box.addView(info);
+        String now = WakeUp.geminiNow(a); info.setText(now.isEmpty() ? pages + " páginas. Tarda varios días con Gemini gratis: avanza sola y puedes leer lo que ya esté." : now);
+        info.setTextColor(StudioUi.MUTED); info.setTextSize(14); info.setLineSpacing(0, 1.15f); info.setPadding(0, StudioUi.dp(a, 14), 0, 0); box.addView(info);
         new Sheet(a).setTitle("Nueva traducción").setView(box).setNegativeButton("Cancelar", null).setPositiveButton("Traducir", (d, w) -> {
             int p = sp.getSelectedItemPosition();
             Prompts.setActive(a, p == 0 ? null : all.get(p - 1).id);
@@ -120,12 +120,13 @@ final class TranslateSheet {
     }
 
     private static void menu(MainActivity a, BookTranslation b, Sheet parent) {
-        CharSequence[] what = b.finished() ? new CharSequence[]{"Leer y editar", "Guardar el Word", "Cambiar nombre"}
-                : new CharSequence[]{"Leer y editar (lo traducido hasta ahora)", "Guardar el Word (lo traducido hasta ahora)", "Cambiar nombre", "Seguir traduciendo"};
+        CharSequence[] what = b.finished() ? new CharSequence[]{"Leer y editar", "Guardar en Word", "Cambiar nombre", "IA que traduce"}
+                : new CharSequence[]{"Leer y editar", "Guardar en Word lo que va", "Cambiar nombre", "IA que traduce", "Seguir traduciendo"};
         new Sheet(a).setTitle(b.title()).setItems(what, (d, w) -> {
             if (w == 0) BookReader.open(a, b);
             else if (w == 1) { pendingSave = b.folder; save(a, b); }
             else if (w == 2) renameAsk(a, b);
+            else if (w == 3) engine(a);
             else { if (parent != null) parent.dismiss(); start(a, b); }
         }).show();
     }
@@ -212,7 +213,7 @@ final class TranslateSheet {
         for (String[] m : rm) items.add(m[1] + " (gratis, OpenRouter)");
         items.add("Mezcla: Gemini + " + GeminiWriter.routerName(GeminiWriter.routerModel(a)) + " (toma lo mejor de cada uno)");
         if (has) items.add("Cambiar o quitar la clave de OpenRouter");
-        new Sheet(a).setTitle("Motor de traducción").setItems(items.toArray(new CharSequence[0]), (d, w) -> {
+        new Sheet(a).setTitle("IA que traduce tus libros").setItems(items.toArray(new CharSequence[0]), (d, w) -> {
             if (w == 0) { GeminiWriter.setBookEngine(a, "gemini"); a.note("Los libros se traducen con Gemini Flash."); return; }
             if (w == rm.length + 1) {
                 if (!has) { askRouterKey(a, null, null, false); return; }
@@ -249,17 +250,17 @@ final class TranslateSheet {
     static void instructions(MainActivity a) {
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
         TextView help = new TextView(a);
-        help.setText("El prompt en uso se envía primero con cada página y tiene prioridad. Toca uno para usarlo, editarlo, cambiarle el nombre o borrarlo.");
+        help.setText("Las que están en uso van con cada página y mandan sobre todo lo demás. Toca una para usarla, editarla o borrarla.");
         help.setTextColor(StudioUi.MUTED); help.setTextSize(13); help.setPadding(0, 0, 0, StudioUi.dp(a, 10));
         box.addView(help);
         final Sheet[] sheet = new Sheet[1];
         String active = Prompts.activeId(a);
         java.util.List<Prompts.Prompt> all = Prompts.all(a);
-        if (all.isEmpty()) { TextView none = new TextView(a); none.setText("Todavía no tienes prompts."); none.setTextColor(StudioUi.MUTED); box.addView(none); }
+        if (all.isEmpty()) { TextView none = new TextView(a); none.setText("Todavía no tienes instrucciones."); none.setTextColor(StudioUi.MUTED); box.addView(none); }
         for (Prompts.Prompt p : all) {
             TextView row = new TextView(a);
             String first = p.text.trim().replace('\n', ' ');
-            row.setText((p.id.equals(active) ? "✓ " : "") + p.name + "\n" + (first.length() > 80 ? first.substring(0, 80) + "…" : first));
+            row.setText(p.name + (p.id.equals(active) ? " · en uso" : "") + "\n" + (first.length() > 80 ? first.substring(0, 80) + "…" : first));
             row.setTextColor(StudioUi.TEXT); row.setTextSize(15);
             row.setPadding(StudioUi.dp(a, 12), StudioUi.dp(a, 10), StudioUi.dp(a, 12), StudioUi.dp(a, 10));
             row.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 12));
@@ -272,7 +273,7 @@ final class TranslateSheet {
                     else if (w == 2) name(a, p);
                     else new Sheet(a).setTitle("¿Borrar «" + p.name + "»?").setMessage("Se va a la papelera; de ahí lo puedes recuperar.")
                             .setNegativeButton("Cancelar", null).setPositiveButton("Borrar", (x, y) -> {
-                                try { Prompts.delete(a, p); a.note("Prompt en la papelera."); } catch (Exception e) { a.note(e.getMessage()); }
+                                try { Prompts.delete(a, p); a.note("Quedaron en la papelera."); } catch (Exception e) { a.note(e.getMessage()); }
                                 instructions(a); }).show();
                 } catch (Exception e) { a.note(e.getMessage()); }
             }).show());
@@ -281,8 +282,8 @@ final class TranslateSheet {
             box.addView(row, rp);
         }
         ScrollView scroll = new ScrollView(a); scroll.addView(box);
-        sheet[0] = new Sheet(a).setTitle("Mis prompts para traducir").setView(scroll)
-                .setPositiveButton("Nuevo prompt", (d, w) -> { Prompts.Prompt p = new Prompts.Prompt(); p.name = ""; p.text = ""; name(a, p); })
+        sheet[0] = new Sheet(a).setTitle("Instrucciones para libros").setView(scroll)
+                .setPositiveButton("Escribir nuevas", (d, w) -> { Prompts.Prompt p = new Prompts.Prompt(); p.name = ""; p.text = ""; name(a, p); })
                 .setNegativeButton("Cerrar", null);
         sheet[0].show();
     }
@@ -291,7 +292,7 @@ final class TranslateSheet {
     private static void name(MainActivity a, Prompts.Prompt p) {
         android.widget.EditText field = StudioUi.edit(a);
         field.setText(p.name); field.setHint("Por ejemplo: Libros de Musar"); field.setSingleLine(true);
-        new Sheet(a).setTitle(p.id == null ? "Nombre del prompt" : "Cambiar nombre").setView(field).setNegativeButton("Cancelar", null)
+        new Sheet(a).setTitle(p.id == null ? "Nombre" : "Cambiar nombre").setView(field).setNegativeButton("Cancelar", null)
                 .setPositiveButton(p.id == null ? "Siguiente" : "Guardar", (d, w) -> {
                     String n = field.getText().toString().trim();
                     if (n.isEmpty()) { a.note("Ponle un nombre."); return; }
@@ -305,14 +306,14 @@ final class TranslateSheet {
     private static void edit(MainActivity a, Prompts.Prompt p) {
         android.widget.EditText field = StudioUi.edit(a);
         field.setText(p.text);
-        field.setHint("Pega tu prompt o escribe cómo traduces.");
+        field.setHint("Escribe cómo quieres que traduzca.");
         field.setMinLines(8); field.setGravity(android.view.Gravity.TOP);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         new Sheet(a).setTitle(p.name).setView(field).setNegativeButton("Cancelar", null)
                 .setPositiveButton("Guardar", (d, w) -> {
                     boolean fresh = p.id == null;
                     p.text = field.getText().toString();
-                    try { Prompts.save(a, p); if (fresh) Prompts.setActive(a, p.id); a.note(fresh ? "Prompt guardado y en uso." : "Prompt guardado."); }
+                    try { Prompts.save(a, p); if (fresh) Prompts.setActive(a, p.id); a.note(fresh ? "Guardadas y en uso." : "Guardadas."); }
                     catch (Exception e) { a.note(e.getMessage()); }
                     instructions(a);
                 }).show();

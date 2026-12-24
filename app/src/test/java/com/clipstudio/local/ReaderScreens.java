@@ -34,6 +34,12 @@ public class ReaderScreens {
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { TextView t = text(((ViewGroup) v).getChildAt(i), starts); if (t != null) return t; }
         return null;
     }
+    /** The words anywhere in a text that is on screen. */
+    private static boolean says(View v, String words) {
+        if (v instanceof TextView && v.isShown() && ((TextView) v).getText().toString().contains(words)) return true;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (says(((ViewGroup) v).getChildAt(i), words)) return true;
+        return false;
+    }
     private static void tapExact(View root, String what) {
         java.util.ArrayList<View> all = new java.util.ArrayList<>(); root.findViewsWithText(all, what, View.FIND_VIEWS_WITH_TEXT);
         for (View v : all) if (((TextView) v).getText().toString().equals(what)) { v.performClick(); idle(); return; }
@@ -57,7 +63,7 @@ public class ReaderScreens {
     @Test public void theBook() throws Exception {
         MainActivity a = Robolectric.buildActivity(MainActivity.class).get(); a.getTheme(); BookTranslation b = book(a);
         BookReader.open(a, b); android.app.Dialog d = ShadowDialog.getLatestDialog(); View root = d.getWindow().getDecorView();
-        shot(root, "libro-1-lectura"); assertNotNull(text(root, "1 / 29")); assertNotNull(text(root, "Mejorar"));
+        shot(root, "libro-1-lectura"); assertNotNull(text(root, "1 / 29")); assertNotNull(text(root, "Rehacer"));
         tap(root, "Corto y claro"); shot(root, "libro-2-parrafo"); assertNotNull(text(root, "Es un título"));
         tap(root, "Es un título"); shot(top(), "libro-3-que-es"); tap(top(), "Subtítulo");
         assertTrue(b.state.getJSONArray("done").getString(0).contains("\n\n## Corto y claro."));
@@ -65,7 +71,7 @@ public class ReaderScreens {
         shot(root, "libro-3b-deshacer"); tapExact(root, "Deshacer"); assertFalse("deshacer devuelve la página", b.state.getJSONArray("done").getString(0).contains("## Corto y claro."));
         tap(root, "Índice"); shot(top(), "libro-4-indice"); tap(top(), "Clase de la página 14"); shot(root, "libro-5-pagina-14"); assertNotNull(text(root, "14 / 29"));
         tap(root, "14 / 29"); tap(top(), "2"); tap(top(), "1"); shot(top(), "libro-6-ir"); tapExact(top(), "Ir"); idle(); assertNotNull(text(root, "21 / 29"));
-        tap(root, "Mejorar"); shot(top(), "libro-7-mejorar"); assertNotNull(text(top(), "Pulir la página 21")); tap(top(), "Está mal traducido"); assertNotNull(text(top(), "Traducir de nuevo la página 21")); ShadowDialog.getLatestDialog().dismiss(); idle();
+        tap(root, "Rehacer"); shot(top(), "libro-7-rehacer"); assertNotNull(text(top(), "Pulir la página 21")); tap(top(), "Traducir de nuevo"); assertNotNull(text(top(), "Traducir de nuevo la página 21")); ShadowDialog.getLatestDialog().dismiss(); idle();
         tap(root, "Aa"); shot(top(), "libro-8-letra"); tap(top(), "Ver como hoja"); shot(root, "libro-9-hoja"); assertNotNull(text(root, "21 / 29"));
         new ReaderKit.Look(a).p.edit().clear().commit();
         d.dismiss(); idle(); BookReader.open(a, b); d = ShadowDialog.getLatestDialog(); root = d.getWindow().getDecorView(); idle(); assertNotNull("abre donde se quedó", text(root, "21 / 29")); shot(root, "libro-11-sigue");
@@ -80,7 +86,7 @@ public class ReaderScreens {
     /** One page in three ways: asked for, read, chosen; the book goes on in the chosen way and what it had can come back. */
     @Test public void threeWays() throws Exception {
         MainActivity a = Robolectric.buildActivity(MainActivity.class).get(); BookTranslation b = book(a); b.queuePolish(java.util.Arrays.asList(1, 2, 3)); assertEquals(BookWays.HANDS, b.way());
-        BookReader.open(a, b); View root = top(); tap(root, "Mejorar"); tap(top(), "No suena a mí"); shot(top(), "tres-1-pedir"); assertNotNull(text(top(), "Escribir tres versiones de la página 1")); assertNull("solo esta página", text(top(), "Algunas")); ShadowDialog.getLatestDialog().dismiss(); idle();
+        BookReader.open(a, b); View root = top(); tap(root, "Rehacer"); tap(top(), "Elegir otro estilo"); shot(top(), "tres-1-pedir"); assertNotNull(text(top(), "Escribir tres versiones de la página 1")); assertNull("solo esta página", text(top(), "Algunas")); ShadowDialog.getLatestDialog().dismiss(); idle();
         b.queueTrial(2); assertTrue(b.trialWaiting()); assertFalse(b.finished()); assertEquals("Escribiendo tres versiones de la página 2", b.pendingWork());
         org.json.JSONObject t = b.state.getJSONObject("trial"); int n = 0; for (String w : BookWays.ALL) t.getJSONObject("texts").put(w, "## Subtítulo 2\n\nEscrita " + w + ". " + PROSE + "\n\n" + PROSE + (n++ == 1 ? "\n\n" + PROSE : "")); t.put("model", "gemini-4-hydrogen"); b.save();
         b.state.getJSONArray("flags").put(new org.json.JSONObject().put("page", 2).put("why", "Faltan subtítulos: el original tiene 4 y la traducción 3.")); b.save();
@@ -102,13 +108,42 @@ public class ReaderScreens {
         EditorialActivity a = Robolectric.buildActivity(EditorialActivity.class, in).setup().get(); View root = a.getWindow().getDecorView();
         shot(root, "word-1-lectura"); assertNotNull(text(root, "Bueno X3")); assertNotNull(text(root, "Guardar"));
         tap(root, "Índice"); tap(top(), "Tema 5"); shot(root, "word-2-tema-5");
-        tap(root, "Más"); shot(top(), "word-3-mas"); ShadowDialog.getLatestDialog().dismiss(); idle();
-        tap(root, "Mejorar"); shot(top(), "word-4-mejorar"); ShadowDialog.getLatestDialog().dismiss(); idle();
+        tap(root, "Más"); shot(top(), "word-3-mas"); assertNotNull("nada pendiente", text(top(), "No hay nada pendiente")); assertNull("Guardar ya está arriba", text(top(), "Guardar o abrir")); ShadowDialog.getLatestDialog().dismiss(); idle();
+        tap(root, "Rehacer"); shot(top(), "word-4-rehacer"); assertNotNull(text(top(), "Rehacer el Word")); assertNotNull(text(top(), "Pulir la redacción")); assertNotNull(text(top(), "Escribirlo de nuevo")); assertNotNull("la clave falta y lo dice", text(top(), "Falta tu clave de Gemini")); ShadowDialog.getLatestDialog().dismiss(); idle();
         tap(root, "Tema 1"); shot(root, "word-5-parrafo"); tap(root, "Es texto normal"); assertTrue(a.docText().startsWith("Tema 1"));
         tap(root, "Editar"); tap(root, "Tema 2"); shot(root, "word-6-editar"); a.onBackPressed(); idle();
         tap(root, "Folleto"); shot(root, "word-7-folleto"); assertTrue("el folleto muestra su propio texto", a.docText().startsWith("## Folleto"));
         tapExact(root, "Word"); assertTrue("y el Word el suyo", a.docText().startsWith("Tema 1") && !a.docText().contains("Folleto"));
         EditorialProject saved = EditorialProject.byFolder(c, p.folder.getName()).get(0); assertFalse("nada se guardó encima del folleto", saved.text("briefEdited").contains("Tema")); assertEquals("full", a.selectedOutput);
+    }
+    /** Everything only he can decide is in one list, and what he settles goes off it. */
+    @Test public void whatIsLeftToDecide() throws Exception {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
+        EditorialProject p = new EditorialProject(c, "https://youtu.be/xyz", true, "whisper", WhisperEngine.Model.TURBO, "");
+        org.json.JSONObject rv = new org.json.JSONObject().put("verified", false).put("unpolished", 2)
+                .put("missing", new org.json.JSONArray().put(new org.json.JSONObject().put("time", "00:12:03 a 00:12:40").put("reason", "La pregunta del Rab sobre Yom Kipur.").put("source", "¿Y si Yom Kipur ya nos perdonó, qué falta?")))
+                .put("quotes", new org.json.JSONArray().put(new org.json.JSONObject().put("place", "[Bereshit 1, 1]").put("quote", "En el fin").put("pasuk", "En el principio creó Hashem los cielos y la tierra.")))
+                .put("unsaid", new org.json.JSONArray().put("[Eyob 11, 17]"));
+        p.state.put("title", "Elul").put("author", "Rab Shaul Maleh").put("transcribed", true).put("lastEar", "ok").put("reviewWord", rv).put("blocks", new org.json.JSONArray().put(new org.json.JSONObject().put("raw", "[00:00:01] hola")))
+                .put("doubts", new org.json.JSONArray().put(new org.json.JSONObject().put("t", 30).put("ours", "Dodi").put("theirs", "Dodí").put("block", 0)).put(new org.json.JSONObject().put("t", 50).put("ours", "x").put("done", true)))
+                .put("full", "## Uno\n\n" + PROSE + "\n\n!! Un relato que nadie contó en la clase.\n\n" + PROSE); p.save();
+        assertEquals("oír, rojo, idea y cita", 4, p.toReview("full"));
+        EditorialActivity a = Robolectric.buildActivity(EditorialActivity.class, new android.content.Intent(c, EditorialActivity.class).putExtra("completedFolder", p.folder.getName())).setup().get(); View root = a.getWindow().getDecorView();
+        shot(root, "revisar-1-aviso"); assertNotNull(text(root, "Hay 4 cosas que solo tú puedes decidir")); assertTrue(says(root, "se terminan solas"));
+        tap(root, "Más"); shot(top(), "revisar-2-mas"); tap(top(), "Revisar · 4"); shot(top(), "revisar-3-lista"); assertNotNull(text(top(), "Palabras por oír · 1")); assertNotNull(text(top(), "Lugares que quité · 1"));
+        tap(top(), "Ideas que pueden faltar · 1"); shot(top(), "revisar-4-ideas"); tap(top(), "Ya lo vi"); idle(); assertNull("ya no está en la lista", text(top(), "Ideas que pueden faltar")); assertNotNull(text(top(), "Citas por comparar · 1"));
+        tap(top(), "Párrafos en rojo · 1"); shot(top(), "revisar-5-rojo"); assertTrue(says(top(), "no lo encontré en lo que se dijo")); tap(top(), "Quitarlo"); idle();
+        assertFalse(a.docText().contains("nadie contó")); assertEquals(2, EditorialProject.byFolder(c, p.folder.getName()).get(0).toReview("full"));
+    }
+    /** What a stopped job says, in the panel he opens by tapping the bar. */
+    @Test public void whatAStoppedJobSays() throws Exception {
+        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("home", 0).edit().putBoolean("onboarded", true).commit();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get(); long at = System.currentTimeMillis() + 3 * 60 * 60_000L;
+        ProcessingJob j = ProcessingJob.create(a, new org.json.JSONObject().put("kind", "word").put("title", "Elul").put("overallPercent", 42));
+        j.data.put("wakeAt", at); j.update("paused", "Se acabó Gemini gratis por hoy · sigo solo a las 2:05 · redactando el Word (3 secciones listas)");
+        a.refreshJob(); shot(a.getWindow().getDecorView(), "aviso-1-inicio-espera"); a.taskPanel(); idle(); shot(top(), "aviso-2-espera"); assertNotNull(text(top(), "Esperando a Gemini")); assertTrue(says(top(), "No toques nada")); assertNotNull(text(top(), "Intentar ya")); ShadowDialog.getLatestDialog().dismiss(); idle();
+        j.data.remove("wakeAt"); j.update("error", "Error: " + Situation.NO_KEY); a.refreshJob(); idle(); shot(top(), "aviso-3-sin-clave"); assertNotNull(text(top(), "Falta tu clave de Gemini")); assertNotNull(text(top(), "Poner la clave")); ShadowDialog.getLatestDialog().dismiss(); idle();
+        ProcessingJob.discard(a);
     }
     @Test @Config(sdk = 34, qualifiers = "w1280dp-h800dp-land-night-xhdpi") public void theTablet() throws Exception {
         MainActivity a = Robolectric.buildActivity(MainActivity.class).get(); BookTranslation b = book(a);

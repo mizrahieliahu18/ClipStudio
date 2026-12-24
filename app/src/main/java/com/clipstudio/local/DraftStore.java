@@ -33,7 +33,6 @@ final class DraftStore {
         }
         json.put("duration", state.getDouble("duration"));
         json.put("interrupted", state.getBoolean("interrupted"));
-        json.put("semanticResult", state.getBoolean("semanticResult"));
         JSONArray suggestions = new JSONArray();
         ArrayList<Bundle> list = state.getParcelableArrayList("suggestions");
         if (list != null) {
@@ -85,7 +84,6 @@ final class DraftStore {
         }
         state.putDouble("duration", json.optDouble("duration", 0));
         state.putBoolean("interrupted", json.optBoolean("interrupted"));
-        state.putBoolean("semanticResult", json.optBoolean("semanticResult"));
         JSONArray values = json.optJSONArray("suggestions");
         if (values != null && state.containsKey("activeUrl")) {
             ArrayList<Bundle> list = new ArrayList<>();

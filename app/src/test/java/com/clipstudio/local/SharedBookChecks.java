@@ -56,11 +56,12 @@ public class SharedBookChecks {
 
     /** The notice over a Word says what is really pending; a check that could not run is never shown as passed. */
     @org.junit.Test public void whatIsPending() throws Exception {
-        org.json.JSONObject r = new org.json.JSONObject().put("missing", new org.json.JSONArray().put(new org.json.JSONObject().put("source", "x"))).put("unread", 2).put("unpolished", 1);
-        String s = EditorialActivity.pending(r);
-        org.junit.Assert.assertTrue(s, s.contains("Puede faltar 1 idea") && s.contains("2 secciones no se pudieron revisar") && s.contains("1 sección quedó sin pulir"));
-        org.junit.Assert.assertTrue(EditorialActivity.pending(new org.json.JSONObject()).startsWith("Word pendiente"));
-        String dark = EditorialActivity.pending(new org.json.JSONObject().put("unheard", new org.json.JSONArray().put(new org.json.JSONArray().put(750).put(790)).put(new org.json.JSONArray().put(1500).put(1530))));
-        org.junit.Assert.assertEquals("En el minuto 12:30 y 25:00 se oye algo que no se pudo escribir: escúchalo.", dark);
+        String s = EditorialActivity.pending(4, "2 secciones no se pudieron comparar con la clase: léelas con calma.", new org.json.JSONObject().put("unpolished", 1));
+        org.junit.Assert.assertTrue(s, s.startsWith("Hay 4 cosas que solo tú puedes decidir.") && s.contains("2 secciones no se pudieron comparar") && s.contains("1 sección quedó sin pulir y se termina sola"));
+        org.junit.Assert.assertEquals("nada que decir, no hay aviso", "", EditorialActivity.pending(0, "", null));
+        org.junit.Assert.assertTrue(EditorialActivity.pending(0, "", new org.json.JSONObject().put("unpolished", 2).put("alone", true)).contains("toca Rehacer, Pulir la redacción"));
+        android.content.Context c = RuntimeEnvironment.getApplication(); EditorialProject p = new EditorialProject(c, "https://youtu.be/rev", true, "whisper", WhisperEngine.Model.TURBO, "");
+        p.state.put("reviewWord", new org.json.JSONObject().put("complete", false)); org.junit.Assert.assertTrue(p.unchecked("full").contains("No se pudo comparar")); org.junit.Assert.assertEquals("", p.unchecked("brief"));
+        p.state.put("cutWord", "x"); org.junit.Assert.assertTrue(p.unchecked("full").contains("antes del final"));
     }
 }

@@ -175,7 +175,7 @@ final class WhisperEngine {
                         int percent = (int)Math.min(100, 100 * received / total);
                         if (percent != previous) {
                             status.set("Bajando el modelo para escuchar " + (m == Model.HEBREW ? "en hebreo" : "la clase") + " (solo la primera vez) · "
-                                    + EditorialModel.size(received) + " de " + EditorialModel.size(total));
+                                    + ModelStorage.size(received) + " de " + ModelStorage.size(total));
                             previous = percent;
                         }
                     }

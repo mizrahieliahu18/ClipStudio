@@ -10,7 +10,6 @@ final class NetworkGate {
     static final long BIG = 150L * 1024 * 1024;
 
     static boolean mobileAllowed(Context c) { return c.getSharedPreferences("network", Context.MODE_PRIVATE).getBoolean("mobileData", false); }
-    static void setMobileAllowed(Context c, boolean on) { c.getSharedPreferences("network", Context.MODE_PRIVATE).edit().putBoolean("mobileData", on).apply(); }
 
     static void waitForWifi(Context c, long bytes, YouTubeEngine.Status status) throws InterruptedIOException {
         if (bytes < BIG) return;
@@ -19,8 +18,7 @@ final class NetworkGate {
         boolean told = false;
         while (cm.isActiveNetworkMetered() && !mobileAllowed(c)) {
             if (!told) {
-                status.set("Esperando Wi-Fi para descargar la IA (" + Math.round(bytes / 1_000_000.0) + " MB). "
-                        + "Puedes permitir datos móviles en Ajustes.");
+                status.set("Esperando Wi-Fi para bajar lo que escucha los subtítulos (" + Math.round(bytes / 1_000_000.0) + " MB, solo la primera vez). Sigue sola al conectarte.");
                 told = true;
             }
             try { Thread.sleep(4000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new InterruptedIOException("Pausado."); }

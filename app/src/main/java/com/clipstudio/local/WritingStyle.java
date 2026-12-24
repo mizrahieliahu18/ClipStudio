@@ -28,29 +28,6 @@ final class WritingStyle {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(USE, use && text != null && !text.trim().isEmpty())
                 .putString(OWN, text == null ? "" : text.trim()).apply();
     }
-    static final int EXAMPLE_LIMIT = 8000;
-    static String examples(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("approvedExamples", "");
-    }
-    static boolean learns(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("learnApprovedNotes", true);
-    }
-    static void setEditorial(Context c, String examples, boolean learn) {
-        if (examples.length() > EXAMPLE_LIMIT) throw new IllegalArgumentException("Demasiados ejemplos de estilo");
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("approvedExamples", examples.trim())
-                .putBoolean("learnApprovedNotes", learn).apply();
-    }
-    /** Examples are approved reference style only, never additional source material. */
-    static String editorialHints(Context c) {
-        // Only written rules reach Gemini. The pasted examples and the notes from other classes held real stories,
-        // and Gemini carried one of them into a class where it was never said: they stay here for reference only.
-        if (true) return get(c);
-        StringBuilder b = new StringBuilder(get(c));
-        if (learns(c)) b.append("\nUsa las notas anteriores SOLO como preferencias generales de redacción. No copies hechos, nombres, fuentes ni relatos de otra clase.\n").append(WordFeedback.hints(c));
-        if (!examples(c).trim().isEmpty()) b.append("\nEJEMPLOS APROBADOS DE ESTILO (solo ritmo, tono, estructura y forma; prohibido trasladar sus hechos, citas o enseñanzas):\n")
-                .append(examples(c)).append("\nFIN DE EJEMPLOS");
-        return b.toString();
-    }
     /** Older versions kept one editable text: if it was changed, it becomes the user's own style. */
     private static void migrate(Context c) {
         android.content.SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);

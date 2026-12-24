@@ -38,18 +38,6 @@ public class TranscriptionChecks {
         assertFalse(GeminiWriter.passing(null));
     }
 
-    /** What the phone heard before is used again, only where it covers the whole part. */
-    @Test public void whatThePhoneHeardIsNotHeardAgain() throws Exception {
-        org.json.JSONArray blocks = new org.json.JSONArray();
-        for (int i = 0; i < 5; i++) blocks.put(new org.json.JSONObject().put("start", i * 90).put("end", (i + 1) * 90)
-                .put("timed", new org.json.JSONArray().put(new org.json.JSONObject().put("a", i * 90 + 10).put("b", i * 90 + 15).put("text", "frase " + i))));
-        org.json.JSONArray first = EditorialProject.heardBefore(blocks, 0, 300);
-        assertEquals(4, first.length());
-        assertEquals("frase 3", first.getJSONArray(3).getString(1));
-        assertNull(EditorialProject.heardBefore(blocks, 300, 600));
-        assertNull(EditorialProject.heardBefore(null, 0, 300));
-    }
-
     @Test public void partsCoverTheWholeClass() {
         double duration = 3509; // 58:29
         int n = GeminiWriter.parts(duration);

@@ -475,11 +475,26 @@ final class CaptionDictionary {
             text = FuzzyTerms.apply(text);
             for (int i = 0; i < patterns.size(); i++) text = patterns.get(i).matcher(text).replaceAll(replacements.get(i));
             if (!"he".equals(classLanguage)) text = capitalizeTerms(text, user);
-            else text = FaithfulWriter.onlyScript(text, "he");
+            else text = onlyScript(text, "he");
             double[] times = Captions.words(cue.text).length == Captions.words(text).length
                     ? cue.wordStarts : null;
             result.add(new Captions.Cue(cue.start, cue.end, text, times));
         }
         return Captions.serialize(result);
+    }
+
+    private static Character.UnicodeScript script(int cp) {
+        Character.UnicodeScript sc = Character.UnicodeScript.of(cp);
+        return sc == Character.UnicodeScript.COMMON || sc == Character.UnicodeScript.INHERITED ? null : sc;
+    }
+    /** A Hebrew class keeps only Hebrew (and Latin) letters: stray Arabic or other letters are removed. */
+    static String onlyScript(String text, String language) {
+        if (!"he".equals(language) || text == null) return text;
+        StringBuilder b = new StringBuilder(text.length());
+        text.codePoints().forEach(cp -> {
+            Character.UnicodeScript s = Character.isLetter(cp) || Character.getType(cp) == Character.NON_SPACING_MARK ? script(cp) : null;
+            if (s == null || s == Character.UnicodeScript.HEBREW || s == Character.UnicodeScript.LATIN) b.appendCodePoint(cp);
+        });
+        return b.toString();
     }
 }

@@ -41,7 +41,7 @@ final class WordReader {
         rail = new ReaderKit.Rail(a); LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(48)); rp.topMargin = -dp(6); rp.leftMargin = rp.rightMargin = dp(12); top.addView(rail, rp);
         dock = ReaderKit.dock(a, new Object[][]{
                 {R.drawable.ic_index, "Índice", (Runnable) () -> ReaderKit.index(a, heads, page(), "Este documento no tiene subtítulos.", this::toHead)},
-                {R.drawable.ic_improve, "Mejorar", (Runnable) () -> { if (free()) a.redoMenu(); }},
+                {R.drawable.ic_improve, "Rehacer", (Runnable) () -> { if (free()) a.redoMenu(); }},
                 {R.drawable.ic_more, "Más", (Runnable) this::openMore},
                 {R.drawable.ic_edit, "Editar", (Runnable) () -> { if (free()) a.bar().start(); }}});
         dock.setVisibility(View.GONE); chosen = new ReaderKit.Dock(a, 16); chosen.setVisibility(View.GONE);
@@ -75,7 +75,7 @@ final class WordReader {
             String kind = k == 1 ? "brief" : "full"; tabsFor = ""; if (kind.equals(a.selectedOutput)) return;
             if (!free()) { tabs(); return; }
             if (a.hasOutput(kind)) { a.showOutput(kind); return; }
-            tabs(); new Sheet(a).setTitle(k == 1 ? "Todavía no hay folleto" : "Todavía no hay Word").setPositiveButton("Hacerlo", (d, w) -> a.redoSettings()).setNegativeButton("Ahora no", null).show();
+            tabs(); a.make(k == 1);
         }), new LinearLayout.LayoutParams(0, -2, 1));
         TextView save = ReaderKit.pill(a, "Guardar", false, () -> { if (free()) a.saveOrOpen(); }); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(48)); p.leftMargin = dp(10); save.setPadding(dp(20), 0, dp(20), 0); tabs.addView(save, p);
     }
@@ -153,8 +153,8 @@ final class WordReader {
 
     // ---- Más --------------------------------------------------------------------------------------------------------
     private void openMore() {
-        unpick(); if (more.getParent() instanceof ViewGroup) ((ViewGroup) more.getParent()).removeView(more); ScrollView s = new ScrollView(a); s.addView(more); s.setVerticalScrollBarEnabled(false); ReaderKit.letter(more);
-        s.setLayoutParams(new ViewGroup.LayoutParams(-1, Math.round(a.getResources().getDisplayMetrics().heightPixels * .66f))); moreSheet = new Sheet(a).setTitle("Más").setView(s); moreSheet.show();
+        unpick(); a.fillMore(); if (more.getParent() instanceof ViewGroup) ((ViewGroup) more.getParent()).removeView(more); ScrollView s = new ScrollView(a); s.addView(more); s.setVerticalScrollBarEnabled(false); ReaderKit.letter(more);
+        moreSheet = new Sheet(a).setTitle("Más").setView(s); moreSheet.show();
     }
     /** Called before anything in there runs: what it opens is not left behind the sheet. */
     void closeMore() { if (moreSheet != null) { moreSheet.dismiss(); moreSheet = null; } }

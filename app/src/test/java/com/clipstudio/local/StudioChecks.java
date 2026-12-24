@@ -45,20 +45,15 @@ public class StudioChecks {
         ProcessingJob.discard(a);
         assertFalse(ProcessingJob.read(a).pending());
     }
-    @Test public void modelCleanupCannotDeleteProjectFiles() throws Exception {
-        Activity a=Robolectric.buildActivity(Activity.class).setup().get();
-        java.io.File model=new java.io.File(a.getFilesDir(),"Qwen3-1.7B-Q4_K_M.gguf.part");
-        try(java.io.FileOutputStream out=new java.io.FileOutputStream(model)){out.write(new byte[100]);}
-        java.io.File protectedFile=new java.io.File(a.getFilesDir(),"project.json");
-        try(java.io.FileOutputStream out=new java.io.FileOutputStream(protectedFile)){out.write(1);}
-        assertEquals(100L,ModelStorage.remove(a,new java.io.File[]{model,protectedFile},new boolean[]{true,true}));
-        assertFalse(model.exists());assertTrue(protectedFile.exists());
-    }
-    @Test public void editorialEvaluationRejectsInvalidScore() throws Exception {
-        EditorialClipRanker.Evaluation e=EditorialClipRanker.parse("{\"score\":85,\"standalone\":true,\"title\":\"La enseñanza\",\"reason\":\"Idea completa\"}");
-        assertEquals(85,e.score);assertTrue(e.standalone);assertEquals("La enseñanza",e.title);
-        try { EditorialClipRanker.parse("{\"score\":101,\"standalone\":true,\"title\":\"X\",\"reason\":\"Y\"}");fail("score invalid"); }
-        catch(IllegalArgumentException expected){}
+    /** The phone's old AIs are erased; Whisper Turbo (subtitles) and his projects are not touched. */
+    @Test public void onlyTheOldPhoneAisAreErased() throws Exception {
+        Activity a=Robolectric.buildActivity(Activity.class).setup().get();java.io.File root=a.getFilesDir(),semantic=new java.io.File(root,"semantic");semantic.mkdirs();
+        java.io.File[] gone={new java.io.File(root,"gemma-4-E2B-it.litertlm"),new java.io.File(root,"Qwen3.5-4B-Q4_K_M.gguf.part"),new java.io.File(root,"ggml-small-q5_1.bin"),new java.io.File(semantic,"model.onnx")};
+        java.io.File[] stay={new java.io.File(root,WhisperEngine.Model.TURBO.fileName),new java.io.File(root,WhisperEngine.Model.HEBREW.fileName),new java.io.File(root,"project.json")};
+        for(java.io.File[] all:new java.io.File[][]{gone,stay})for(java.io.File f:all)try(java.io.FileOutputStream out=new java.io.FileOutputStream(f)){out.write(new byte[100]);}
+        assertEquals(400L,ModelStorage.clean(a));
+        for(java.io.File f:gone)assertFalse(f.getName(),f.exists());for(java.io.File f:stay)assertTrue(f.getName(),f.exists());
+        assertEquals("la segunda vez no hay nada",0L,ModelStorage.clean(a));
     }
     @Test public void brandWordmarkUsesApprovedLettersAndColors() {
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
