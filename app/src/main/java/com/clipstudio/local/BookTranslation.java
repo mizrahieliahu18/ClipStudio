@@ -571,6 +571,10 @@ final class BookTranslation {
      */
     private static void restIfFull(Context c, String m, int wait, String where) throws IOException {
         if (wait < 2 || limited(m)) return;
+        rest(c, m, where);
+    }
+    /** Stops here and comes back alone in half an hour (then an hour, then two). */
+    static void rest(Context c, String m, String where) throws IOException {
         android.content.SharedPreferences p = c.getSharedPreferences("gemini_full", Context.MODE_PRIVATE); long now = System.currentTimeMillis();
         int round = now - p.getLong("last", 0) < 6 * 60 * 60_000L ? p.getInt("round", 0) : 0;
         long until = now + restMinutes(round) * 60_000L; p.edit().putLong("last", now).putInt("round", round + 1).apply();
@@ -578,7 +582,7 @@ final class BookTranslation {
         throw new WakeUp.Tomorrow(until, "Los servidores de Gemini están saturados · sigo solo a las " + new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until)) + " · " + where);
     }
     /** It answered: the next time it is full starts again from half an hour. */
-    private static void answered(Context c) { c.getSharedPreferences("gemini_full", Context.MODE_PRIVATE).edit().clear().apply(); }
+    static void answered(Context c) { c.getSharedPreferences("gemini_full", Context.MODE_PRIVATE).edit().clear().apply(); }
     private static boolean busy(IOException e) {
         String m = String.valueOf(e.getMessage());
         return m.contains("Límite") || m.contains("429") || m.contains("cuota") || m.contains("503") || m.contains("ocupado") || m.contains("no respondió") || m.contains("tardó demasiado");

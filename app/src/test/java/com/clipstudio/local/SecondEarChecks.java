@@ -70,6 +70,18 @@ public class SecondEarChecks {
         assertTrue(ask, ask.contains("דודי שלח ידו") && ask.contains("[00:01] Dodi shalaje adón") && ask.contains("Rab Maleh"));
     }
 
+    @Test public void aClassWaitsForTheGoodGemini() throws Exception {
+        EditorialProject p = new EditorialProject(RuntimeEnvironment.getApplication(), "file:///clase4.mp3", false, "whisper", WhisperEngine.Model.TURBO, "");
+        long now = System.currentTimeMillis();
+        try { p.waitIfFull(new java.io.IOException(GeminiWriter.DAILY), "redactando el Word"); org.junit.Assert.fail("debe esperar"); }
+        catch (WakeUp.Tomorrow e) { assertTrue(e.at > now && e.at < now + 25 * 3_600_000L); assertTrue(e.getMessage(), e.getMessage().contains("sigo solo a las") && e.getMessage().contains("redactando el Word")); }
+        try { p.waitIfFull(new java.io.IOException("Gemini ocupado (503)"), "última escucha"); org.junit.Assert.fail("debe descansar"); }
+        catch (WakeUp.Tomorrow e) { assertTrue(e.at >= now + 29 * 60_000L && e.at < now + 125 * 60_000L); }
+        p.waitIfFull(new java.io.IOException("No se pudo cortar el audio."), "x"); // any other error is still an error
+        assertTrue(p.hearsAgain()); p.state.put("lastEar", "ok"); assertTrue(!p.hearsAgain()); p.state.put("lastEar", "0 de 11"); assertTrue(p.hearsAgain());
+        assertEquals("Este Pasuk y los Pesukim. Pasuk", EditorialProject.pasuk("Este versículo y los versículos. Versículo"));
+    }
+
     @Test public void aWordLeftHalfPolishedComesBackAlone() throws Exception {
         android.content.Context c = RuntimeEnvironment.getApplication();
         EditorialProject p = new EditorialProject(c, "file:///clase3.mp3", false, "whisper", WhisperEngine.Model.TURBO, "");

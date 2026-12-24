@@ -202,6 +202,7 @@ final class EditorialProject {
     void transcribe(YouTubeEngine.Status status) throws Exception { hear(status, false); }
     /** {@code twice}: a second ear goes over it, for what is going to be written and published. */
     void hear(YouTubeEngine.Status status, boolean twice) throws Exception {
+        forWord = twice;
         boolean es = language().equals("es") && !state.optString("method").equals("captions");
         // The class is heard three times for a Word: the first one is half of the way, so the number does not stop at the end of it.
         if (!state.optBoolean("transcribed")) listen(!twice || !es || GeminiWriter.key(context).isEmpty() ? status : s -> {
@@ -215,7 +216,7 @@ final class EditorialProject {
         }
         if (twice && state.optBoolean("transcribed") && es && ears && !corrected()) {
             try { secondEar(status); }
-            catch (java.util.concurrent.CancellationException | InterruptedIOException e) { throw e; }
+            catch (java.util.concurrent.CancellationException | InterruptedIOException | WakeUp.Tomorrow e) { throw e; }
             catch (Exception e) { state.put("secondEar", "no: " + e.getMessage()); Diag.note("Segundo oído: " + e.getMessage()); save(); }
         }
         // A class from YouTube gets a second ear (also classes heard before this existed, on their next redo): YouTube's own subtitles, compared line by line.
@@ -225,6 +226,25 @@ final class EditorialProject {
             catch (java.util.concurrent.CancellationException | InterruptedIOException e) { throw e; }
             catch (Exception e) { state.put("crossChecked", "sin subtítulos: " + e.getMessage()); save(); }
         }
+    }
+
+    /** Writing the Word again also hears the class again: its last hearing was never finished (and he corrected nothing by ear). */
+    boolean hearsAgain() { return "es".equals(language()) && !"captions".equals(state.optString("method")) && !"phone".equals(state.optString("writerChoice")) && !"ok".equals(state.optString("lastEar")) && !corrected(); }
+    /** The class is heard for a Word: only by the good Geminis. */
+    private boolean forWord;
+    /**
+     * The good Gemini can't go on now (the day's free use, or its servers full). The class is not heard or written by the weak
+     * one instead: it stops with all it has and goes on alone when the good one is back. Any other error goes on being an error.
+     */
+    void waitIfFull(Throwable e, String where) throws IOException {
+        if (e instanceof WakeUp.Tomorrow) throw (WakeUp.Tomorrow) e;
+        String m = String.valueOf(e.getMessage());
+        if (m.startsWith(GeminiWriter.DAILY)) {
+            long at = BookTranslation.nextGeminiDay(); String hour = new java.text.SimpleDateFormat("H:mm", Locale.US).format(new java.util.Date(at));
+            Diag.note("Se acabó Gemini gratis por hoy, " + where + ": la clase sigue sola a las " + hour);
+            throw new WakeUp.Tomorrow(at, "Se acabó Gemini gratis por hoy · sigo solo a las " + hour + " · " + where);
+        }
+        if (GeminiWriter.passing(m)) BookTranslation.rest(context, m, where);
     }
 
     /** Compares the transcript with YouTube's subtitles: sure fixes go in, the rest are kept as doubts to review. */
@@ -371,9 +391,9 @@ final class EditorialProject {
 
     /** One part of the class, already cut into {@code f} (with five seconds more at each end). */
     private interface Part { void hear(int p, double a, double b, File f, String type) throws Exception; }
-    /** The parts not in {@code have} yet, three at a time. @return how many failed, and why the last one did. */
+    /** The parts not in {@code have} yet, three at a time. @return how many failed, why the last one did, and what Gemini said if it was full (else ""). */
     private Object[] each(JSONObject have, int count, double duration, Uri uri, File dir, String says, int base, YouTubeEngine.Status status, Part task) throws Exception {
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3); int bad = 0; String why = "";
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3); int bad = 0; String why = "", full = "";
         try {
             java.util.concurrent.ExecutorCompletionService<Integer> done = new java.util.concurrent.ExecutorCompletionService<>(pool); int todo = 0;
             for (int p0 = 0; p0 < count; p0++) {
@@ -396,12 +416,13 @@ final class EditorialProject {
                 if (f == null) continue;
                 n++; try { f.get(); } catch (java.util.concurrent.ExecutionException e) {
                     bad++; why = String.valueOf(e.getCause() == null ? e : e.getCause().getMessage());
+                    if (why.startsWith(GeminiWriter.DAILY) || full.isEmpty() && GeminiWriter.passing(why)) full = why;
                     // Nothing more today, or it fails every time: the rest are not asked for nothing.
                     if (why.startsWith(GeminiWriter.DAILY) || bad >= 4 && have.length() == 0) { bad = count - have.length(); break; }
                 }
             }
         } finally { pool.shutdownNow(); }
-        return new Object[]{bad, why};
+        return new Object[]{bad, why, full};
     }
 
     /**
@@ -476,7 +497,7 @@ final class EditorialProject {
             Diag.note("Pesukim de la clase: " + out.length() + " traídos de Sefaria" + (not > 0 ? ", " + not + " que no existen o no respondió" : ""));
             state.put("passages", out); save();
         } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
-        catch (Exception e) { if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada."); Diag.note("Pesukim de la clase: " + e.getMessage()); }
+        catch (Exception e) { if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada."); waitIfFull(e, "buscando los Pesukim de la clase"); Diag.note("Pesukim de la clase: " + e.getMessage()); }
         return out;
     }
     /** Now that the class is well written, a judge says which of those Pesukim it really quotes: one that is only like the subject would end up between brackets in the Word. */
@@ -513,6 +534,12 @@ final class EditorialProject {
             synchronized (EditorialProject.this) { last.put(String.valueOf(p), t.toString()); save(); }
         });
         Diag.note("Última escucha: " + last.length() + " de " + count + " partes" + ((int) went[0] > 0 ? " (" + went[1] + ")" : ""));
+        // This hearing is what the Word depends on: it waits for it. After many times with the servers full, it goes on with what there is.
+        String full = String.valueOf(went[2]);
+        if (last.length() < count && !full.isEmpty() && (full.startsWith(GeminiWriter.DAILY) || last.length() > state.optInt("earHad") || state.optInt("earRests") < 5)) {
+            state.put("earRests", last.length() > state.optInt("earHad") || full.startsWith(GeminiWriter.DAILY) ? 0 : state.optInt("earRests") + 1).put("earHad", last.length()); save(); waitIfFull(new IOException(full), "última escucha de la clase (" + last.length() + " de " + count + " partes)");
+        }
+        state.remove("earRests"); state.remove("earHad"); if (last.length() > 0) BookTranslation.answered(context);
         return last;
     }
     /** He already settled doubts of this class by ear: nobody goes over what he heard. */
@@ -669,6 +696,7 @@ final class EditorialProject {
                             for (GeminiWriter.Line l : lines) arr.put(new org.json.JSONArray().put(l.start).put(l.text));
                             synchronized (EditorialProject.this) { parts.put(String.valueOf(p), arr); parts.put("by" + p, "gemini"); parts.put("wide" + p, true); save(); }
                         }
+                        @Override public boolean onlyGood() { return forWord; }
                         @Override public void unheard(double from, double to) {
                             synchronized (EditorialProject.this) { try { EditorialProject.this.unheard(from, to); } catch (JSONException ignored) { } }
                         }
@@ -688,6 +716,7 @@ final class EditorialProject {
                 // Gemini stopped halfway: the parts it heard are saved; the user chooses Whisper or waiting for Gemini.
                 if (!missing.isEmpty() && geminiOk && !ear.getBoolean("phoneOnce", false)) {
                     save();
+                    if (forWord) waitIfFull(new IOException(GeminiWriter.LAST_PART_ERROR), "escuchando la clase");
                     throw new IOException(GEMINI_STOPPED + " Ya quedaron guardadas " + (count - missing.size()) + " de " + count + " partes.");
                 }
                 ear.edit().remove("phoneOnce").apply();
@@ -958,6 +987,7 @@ final class EditorialProject {
             } catch (java.util.concurrent.CancellationException e) { throw e; }
             catch (Exception e) {
                 if ("es".equals(language()) && e instanceof EditorialProtocol.IncompleteException) throw e;
+                waitIfFull(e, brief ? "haciendo el folleto" : "redactando el Word");
                 status.set("Gemini no disponible (" + e.getMessage() + "). Se redacta en el teléfono…");
             }
         }
@@ -1196,15 +1226,15 @@ final class EditorialProject {
             for (int i = done.length(); i < parts.size(); i++) {
                 final int n = i;
                 final String before = i == 0 ? "" : lastParagraph(done.getString(i - 1));
-                String piece = EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, "Redactando sección " + (i + 1) + " de " + parts.size(),
+                String piece = pasuk(EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, "Redactando sección " + (i + 1) + " de " + parts.size(),
                         Math.round(parts.get(i).length() * .8f),
                         () -> GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n, parts.get(n)), title, n, parts.size(), before, ideas == null ? "" : ClassWays.forSection(ideas, n, ClassWays.examples(speech, ideas[n], n, 3)),
-                                ClassWays.sources(passagesOf(state.optJSONArray("passages"), (int) (when.get(n)[0] / 300), (int) (Math.max(0, when.get(n)[1] - 1) / 300), (int) (when.get(n)[0] / 300), 9000)))))));
+                                ClassWays.sources(passagesOf(state.optJSONArray("passages"), (int) (when.get(n)[0] / 300), (int) (Math.max(0, when.get(n)[1] - 1) / 300), (int) (when.get(n)[0] / 300), 9000))))))));
                 // Old habit of the model: & + = in front of titles, subtitles and pesukim. A subtitle stays a subtitle
                 // (##), and the signs go.
                 piece = piece.replaceAll("(?m)^[&=]\\s*", "## ").replaceAll("(?m)^\\+\\s*", "").replaceAll("(?m)^## ## ", "## ").replaceAll("(?m)^# ", "## ");
                 if (piece.trim().isEmpty()) throw new IOException("La sección " + (i + 1) + " quedó vacía.");
-                done.put(piece); save();
+                done.put(piece); save(); BookTranslation.answered(context);
             }
             polishSections(key, work, done, parts, source, dictionary, status);
             // The meaning check: only sentences whose content the class did not say turn their paragraph red.
@@ -1235,6 +1265,7 @@ final class EditorialProject {
             }
             // Quoted sources checked against Sefaria: a page or verse that does not exist turns its paragraph red.
             status.set("Comprobando las fuentes citadas en Sefaria…");
+            unsaid(key, doc, source, status);
             java.util.List<String> wrongSources = new java.util.ArrayList<>();
             try { Sources.check(doc, wrongSources); } catch (Exception ignored) { }
             JSONArray missing = work.optJSONArray("missing"); if (missing == null) missing = new JSONArray(); unread = Math.max(unread, work.optInt("unread"));
@@ -1242,7 +1273,7 @@ final class EditorialProject {
             JSONArray unheard = state.optJSONArray("unheard"), quotes = wrongQuotes(key, doc.toString(), status);
             state.put("reviewWord", new JSONObject().put("complete", unread == 0).put("verified", unread == 0 && missing.length() == 0 && flagged == 0 && wrongSources.isEmpty() && (unheard == null || unheard.length() == 0))
                     .put("unread", unread).put("unpolished", work.optInt("unpolished")).put("unheard", unheard)
-                    .put("wrongSources", new JSONArray(wrongSources)).put("quotes", quotes)
+                    .put("wrongSources", new JSONArray(wrongSources)).put("unsaid", work.optJSONArray("unsaid")).put("quotes", quotes)
                     .put("sections", parts.size()).put("paragraphs", paragraphs).put("flagged", flagged)
                     .put("missing", missing).put("invented", invented));
             return doc.toString().replaceAll("\n{3,}", "\n\n").trim();
@@ -1251,8 +1282,30 @@ final class EditorialProject {
         catch (EditorialProtocol.IncompleteException ex) { throw ex; }
         catch (Exception ex) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+            JSONObject at = state.optJSONObject("editorialWork"); waitIfFull(ex, "redactando el Word (" + (at == null || at.optJSONArray("sections") == null ? 0 : at.optJSONArray("sections").length()) + " secciones listas)");
             throw new EditorialProtocol.IncompleteException(String.valueOf(ex.getMessage()));
         }
+    }
+    /**
+     * A place between brackets that is neither one of the Pesukim found for this class nor said by the Rab was put there by
+     * Gemini, from memory. The page is read: if it does say that, it stays; if not, or it can't be read, the brackets go (the
+     * sentence stays) and he is told. In "ELUL" they were [Eyob 11, 17], [Yoma 20B] and [Bamidbar Rabá 1, 7].
+     */
+    private void unsaid(String key, StringBuilder doc, String said, YouTubeEngine.Status status) throws Exception {
+        java.util.List<String> known = new java.util.ArrayList<>(); JSONArray all = state.optJSONArray("passages"); for (int i = 0; all != null && i < all.length(); i++) known.add(all.getJSONObject(i).optString("ref"));
+        Judge judge = new Judge((text, q) -> GeminiWriter.decide(key, text, q, "he"), null); JSONArray out = new JSONArray(); int n = 0;
+        for (String[] p : Sources.unsaid(doc.toString(), said, known)) {
+            if (n++ >= 25) break;
+            status.set("Comprobando los lugares que el Rab no dijo · " + n); Boolean there = null;
+            try { String page = p[1] == null ? null : Sources.pasuk(p[1]); if (page != null && !page.isEmpty()) there = judge.says(page, p[2]); }
+            catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; } catch (Exception e) { Diag.note("Lugar " + p[0] + ": " + e.getMessage()); }
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+            if (there != null && there) continue;
+            for (int at; (at = doc.indexOf(" " + p[0])) >= 0; ) doc.delete(at, at + p[0].length() + 1); for (int at; (at = doc.indexOf(p[0])) >= 0; ) doc.delete(at, at + p[0].length());
+            out.put(p[0]);
+        }
+        JSONObject work = state.optJSONObject("editorialWork"); if (work != null) work.put("unsaid", out);
+        if (n > 0) Diag.note("Lugares que el Rab no dijo: " + n + "; quitados " + out.length() + (out.length() > 0 ? ": " + out.join(" ").replace("\"", "") : ""));
     }
     /**
      * The Rab quotes by heart, and a poor recording does the rest: each Pasuk quoted with its place is compared with the
@@ -1415,6 +1468,8 @@ final class EditorialProject {
         now.save();
         return still == 0 ? "Word terminado: ya están pulidas todas sus secciones." : (had - still) + " de " + had + " secciones pulidas; sigo solo con las demás.";
     }
+    /** His word is Pasuk: in his nine books "versículo" is not written once. */
+    static String pasuk(String t) { return t.replaceAll("\\bversículos\\b", "Pesukim").replaceAll("\\bversículo\\b", "Pasuk").replaceAll("\\bVersículos\\b", "Pesukim").replaceAll("\\bVersículo\\b", "Pasuk"); }
     /** About ten minutes of speech: short enough that Gemini keeps to it, long enough to keep a story whole. */
     static final int SECTION_CHARS = 9000;
     private static String lastParagraph(String text) {

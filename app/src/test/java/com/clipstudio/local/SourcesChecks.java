@@ -32,6 +32,13 @@ public class SourcesChecks {
         assertEquals("אֲנִי יְשֵׁנָה וְלִבִּי עֵר קוֹל דּוֹדִי", Sources.vowels("אֲנִ֥י יְשֵׁנָ֖ה וְלִבִּ֣י עֵ֑ר ק֣וֹל&thinsp;<b>׀</b> דּוֹדִ֣י"));
         assertEquals("מִן הַחֹר", Sources.vowels("מִן־הַחֹ֔ר׃"));
     }
+    @Test public void placesNobodySaidAreFound() {
+        String said = "Como dice la Guemará en Masejet Yoma 20, el Satán no tiene permiso. Dijo Iyob...", doc = "El amado llama [Shir Hashirim 5, 4].\n!! El pasado ya no está [Eyob 11, 17], y así [Bamidbar Rabá 1, 7].\nNo acusa [Yoma 20A]. Otra vez [Shir Hashirim 5, 4] y [Shir Hashirim 6, 3].";
+        java.util.List<String[]> x = Sources.unsaid(doc, said, java.util.Arrays.asList("Song of Songs 5:2-8", "Isaiah 51:12"));
+        assertEquals(3, x.size()); assertEquals("[Eyob 11, 17]", x.get(0)[0]); assertEquals("Job 11:17", x.get(0)[1]); assertEquals("El pasado ya no está [Eyob 11, 17], y así [Bamidbar Rabá 1, 7].", x.get(0)[2]);
+        assertEquals("[Bamidbar Rabá 1, 7]", x.get(1)[0]); assertNull(x.get(1)[1]); assertEquals("[Shir Hashirim 6, 3]", x.get(2)[0]);
+        org.junit.Assert.assertTrue(Sources.covers("Song of Songs 5:2-8", "Song of Songs 5:8") && !Sources.covers("Song of Songs 5:2-8", "Song of Songs 5:9") && !Sources.covers("Isaiah 5:2", "Song of Songs 5:2"));
+    }
     @Test public void aBookWrittenWrongIsNoticed() {
         org.junit.Assert.assertNotNull(Sources.meant("Elijá")); assertNull(Sources.meant("Mishná Berurá")); assertNull(Sources.meant("Tehilim")); assertNull(Sources.meant("Mesilat Yesharim")); assertNull(Sources.meant("Zohar")); assertNull(Sources.meant("Rambam")); assertNull(Sources.meant("Shuljan Aruj")); assertNull(Sources.meant("Midrash Tehilim"));
     }

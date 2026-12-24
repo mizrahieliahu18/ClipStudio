@@ -33,7 +33,7 @@ final class Sources {
             "najum", "Nahum", "jabakuk", "Habakkuk", "tzefania", "Zephaniah", "jagai", "Haggai", "zejaria", "Zechariah", "malaji", "Malachi",
             "tehilim", "Psalms", "salmos", "Psalms", "mishle", "Proverbs", "proverbios", "Proverbs", "iyob", "Job", "job", "Job", "eyob", "Job", "iyov", "Job", "vaikra", "Leviticus", "yeshaya", "Isaiah", "yirmiyahu", "Jeremiah", "yirmeya", "Jeremiah", "yejeskel", "Ezekiel", "shmuel 1", "I Samuel", "shmuel 2", "II Samuel", "dibre hayamim 1", "I Chronicles", "dibre hayamim 2", "II Chronicles",
             "shir hashirim", "Song of Songs", "rut", "Ruth", "eja", "Lamentations", "kohelet", "Ecclesiastes", "eclesiastes", "Ecclesiastes",
-            "eija", "Lamentations", "kohelet", "Ecclesiastes", "shir ashirim", "Song of Songs", "ester", "Esther", "daniel", "Daniel", "ezra", "Ezra", "nejemia", "Nehemiah", "dibre hayamim", "I Chronicles",
+            "pirkei abot", "Pirkei Avot", "pirkei avot", "Pirkei Avot", "eija", "Lamentations", "kohelet", "Ecclesiastes", "shir ashirim", "Song of Songs", "ester", "Esther", "daniel", "Daniel", "ezra", "Ezra", "nejemia", "Nehemiah", "dibre hayamim", "I Chronicles",
             "berajot", "Berakhot", "shabat", "Shabbat", "erubin", "Eruvin", "pesajim", "Pesachim", "shekalim", "Shekalim", "yoma", "Yoma",
             "suka", "Sukkah", "beitza", "Beitzah", "betza", "Beitzah", "rosh hashana", "Rosh Hashanah", "taanit", "Taanit", "meguila", "Megillah",
             "moed katan", "Moed Katan", "jaguiga", "Chagigah", "yebamot", "Yevamot", "ketubot", "Ketubot", "nedarim", "Nedarim", "nazir", "Nazir",
@@ -87,6 +87,32 @@ final class Sources {
     }
     /** "quote" [place], and [place]: "quote" (also with some words in between: [place] y dice: "quote"). */
     private static final Pattern BEFORE = Pattern.compile("\"([^\"\\n]{12,500})\"[.,;:]?\\s*$"), AFTER = Pattern.compile("^[^\"\\n\\[.]{0,90}\"([^\"\\n]{12,500})\"");
+
+    /**
+     * The places between brackets that come neither from the class nor from the Pesukim found for it ({@code known}, Sefaria's
+     * form, may be a range): {as written, Sefaria's form or null, the paragraph}. Said by the Rab: the book's name with that
+     * number right after it.
+     */
+    static java.util.List<String[]> unsaid(String doc, String said, java.util.List<String> known) {
+        java.util.List<String[]> out = new java.util.ArrayList<>(); java.util.Set<String> seen = new java.util.HashSet<>(); String heard = " " + FuzzyTerms.strip(said.replaceAll("\\[[\\d:. –-]+\\]", " ").toLowerCase(Locale.ROOT)).replaceAll("[^a-z0-9]+", " ") + " ";
+        for (String para : doc.split("\\n")) {
+            Matcher m = REF.matcher(para);
+            while (m.find()) {
+                String ref = sefaria(m.group(1), m.group(2), m.group(3)); if (!seen.add(m.group()) || ref == null && m.group(3) != null && meant(m.group(1)) != null) continue; // a book written wrong is told by check()
+                boolean ok = false; for (String k : known) if (ref != null && covers(k, ref)) ok = true;
+                String book = FuzzyTerms.strip(m.group(1).toLowerCase(Locale.ROOT)).replaceAll("[^a-z0-9]+", " ").trim(), number = m.group(2).replaceAll("\\D", "");
+                if (!ok && Pattern.compile(" " + book + " (?:[a-z0-9]+ ){0,6}" + number + " ").matcher(heard).find()) ok = true;
+                if (!ok) out.add(new String[]{m.group(), ref, para.replaceFirst("^!! ", "").trim()});
+            }
+        }
+        return out;
+    }
+    /** "Song of Songs 5:2-8" covers "Song of Songs 5:4". */
+    static boolean covers(String range, String ref) {
+        Matcher a = VERSE.matcher(range), b = VERSE.matcher(ref); if (!a.matches() || !b.matches() || !a.group(1).equals(b.group(1)) || !a.group(2).equals(b.group(2))) return false;
+        int from = Integer.parseInt(a.group(3)), to = a.group(4) == null ? from : Integer.parseInt(a.group(4)), v = Integer.parseInt(b.group(3)); return v >= from && v <= to;
+    }
+    private static final Pattern VERSE = Pattern.compile("(.+) (\\d+):(\\d+)(?:-(\\d+))?");
 
     /** The book it must be, when what is written is one letter or two away from it ("Elijá" is Ejá); null when it is known or like none. */
     static String meant(String book) {

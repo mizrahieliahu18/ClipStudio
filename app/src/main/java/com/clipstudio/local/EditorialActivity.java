@@ -516,7 +516,9 @@ public final class EditorialActivity extends Activity {
         if (off > 0) b.append(off == 1 ? "1 cita no parece decir lo que dice el Pasuk. " : off + " citas no parecen decir lo que dice el Pasuk. ");
         org.json.JSONArray places = rv.optJSONArray("wrongSources"); int no = places == null ? 0 : places.length();
         if (no > 0) b.append(no == 1 ? "1 lugar citado no existe. " : no + " lugares citados no existen. ");
-        if (lost + unread + off + no > 0) b.append("Míralo en Comprobar fidelidad. ");
+        org.json.JSONArray took = rv.optJSONArray("unsaid"); int gone = took == null ? 0 : took.length();
+        if (gone > 0) b.append(gone == 1 ? "Quité 1 lugar citado que el Rab no dijo. " : "Quité " + gone + " lugares citados que el Rab no dijo. ");
+        if (lost + unread + off + no + gone > 0) b.append("Míralo en Comprobar fidelidad. ");
         if (rough > 0 && rv.optBoolean("alone")) b.append(rough == 1 ? "1 sección quedó sin pulir: toca Mejorar, Suena mal." : rough + " secciones quedaron sin pulir: toca Mejorar, Suena mal.");
         else if (rough > 0) b.append(rough == 1 ? "1 sección quedó sin pulir porque Gemini estaba lleno: se termina sola." : rough + " secciones quedaron sin pulir porque Gemini estaba lleno: se terminan solas.").append(" Si editas el Word antes, se queda como lo dejes.");
         return b.length() == 0 ? "Word pendiente de revisión. Consulta las posibles omisiones en Comprobar fidelidad." : b.toString().trim();
@@ -827,8 +829,10 @@ public final class EditorialActivity extends Activity {
             :low.contains("escuchando")||low.contains("transcrib")?"Escuchando la clase":low.contains("descarg")?"Descargando el audio":"Preparando…";
         // You opened the folleto while both are being made: the Word comes first, the folleto is made from it.
         if(running&&j.data.optBoolean("brief")&&!low.contains("folleto")&&briefShown())title="Primero el Word, luego el folleto";
+        // Stopped to wait for Gemini, not by him: it says until when.
+        boolean waits=!running&&j.data.optLong("wakeAt")>System.currentTimeMillis();if(waits)title="Esperando a Gemini";
         cardTitle.setText(title);
-        cardStage.setText(running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():"Lo avanzado está guardado. Reanuda cuando quieras.");
+        cardStage.setText(waits?msg+". Puedes cerrar la app.":running?msg.replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","").replaceAll("\\s*\\d{1,3}\\s*%","").trim():"Lo avanzado está guardado. Reanuda cuando quieras.");
         cardPercent.setText(pct>=0?pct+"%":"…");
         cardEta.setText(running?j.data.optString("eta",""):"");
         cardBar.setIndeterminate(pct<0&&running);
@@ -1033,6 +1037,8 @@ public final class EditorialActivity extends Activity {
             }
             org.json.JSONArray places = rv.optJSONArray("wrongSources");
             if (places != null && places.length() > 0) { say.append("\nLugares citados que no existen (revísalos):\n"); for (int k = 0; k < places.length(); k++) say.append(places.optString(k)).append("\n"); }
+            org.json.JSONArray gone = rv.optJSONArray("unsaid");
+            if (gone != null && gone.length() > 0) { say.append("\nLugares que quité: el Rab no los dijo y no se pudieron comprobar:\n"); for (int k = 0; k < gone.length(); k++) say.append(gone.optString(k)).append("\n"); }
             org.json.JSONArray quotes = rv.optJSONArray("quotes");
             if (quotes != null && quotes.length() > 0) {
                 say.append("\nCitas que no parecen decir lo que dice el Pasuk (compáralas):\n");
@@ -1357,7 +1363,7 @@ public final class EditorialActivity extends Activity {
         if (project == null) return;
         if (!project.state.optBoolean("transcribed")) { note("Primero tiene que terminar la transcripción."); return; }
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); int[] what = {0}; Sheet[] sheet = {null}; TextView[] go = {null};
-        box.addView(ReaderKit.answers(this, new String[][]{{"Suena mal", "Dice lo que se dijo, pero está seco o cortado. Se pule con tu estilo."}, {"Está mal o incompleto", "Se escribe otra vez a partir de la clase. No se transcribe de nuevo."}}, 0,
+        box.addView(ReaderKit.answers(this, new String[][]{{"Suena mal", "Dice lo que se dijo, pero está seco o cortado. Se pule con tu estilo."}, {"Está mal o incompleto", !project.hearsAgain() ? "Se escribe otra vez a partir de la clase. No se transcribe de nuevo." : "Se vuelve a oír la clase y se escribe otra vez. Si hoy ya no hay Gemini gratis, espera solo a que vuelva."}}, 0,
                 k -> { what[0] = k; go[0].setText(k == 0 ? "Pulir el " + what() : "Escribirlo otra vez"); }));
         go[0] = ReaderKit.pill(this, "Pulir el " + what(), true, () -> {
             sheet[0].dismiss(); if (what[0] == 0) { polish(); return; }
@@ -1468,7 +1474,7 @@ public final class EditorialActivity extends Activity {
                 throw new java.io.IOException("No se pudo respaldar el documento anterior. No se modificó.");
             // The class is listened to again: the old transcription (with its repeated stretches) goes.
             if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); project.state.remove("phoneHeard"); project.state.remove("secondEar"); project.state.remove("lastEar"); project.state.remove("passages"); project.state.remove("passagesRead"); project.state.remove("ear2"); project.state.remove("ear3"); project.state.remove("patched"); project.state.remove("crossChecked"); project.state.remove("unheard"); }
-            else if (project.state.optString("secondEar").startsWith("no") || project.state.has("lastEar") && !"ok".equals(project.state.optString("lastEar"))) { project.state.remove("secondEar"); project.state.remove("lastEar"); } // it could not be heard again whole that day: now it may
+            else if (project.state.optString("secondEar").startsWith("no") || project.state.has("lastEar") && !"ok".equals(project.state.optString("lastEar"))) { project.state.remove("secondEar"); project.state.remove("lastEar"); project.state.remove("passages"); project.state.remove("passagesRead"); project.state.remove("earRests"); } // it could not be heard again whole that day: now it may
             boolean brief = both || briefShown();
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {

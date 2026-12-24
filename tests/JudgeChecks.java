@@ -75,6 +75,9 @@ public final class JudgeChecks {
         check(new Judge((x, q) -> new double[]{.9, .05}, null).quotes("בראשית ברא", "En el principio"), "la cita corresponde");
         check(!new Judge((x, q) -> new double[]{.1, .05}, null).quotes("בראשית ברא", "Subió Moshé al monte"), "la cita es de otro lugar");
         check(new Judge((x, q) -> new double[]{.1, .9}, null).quotes("בראשית ברא", "x") && new Judge((x, q) -> null, null).quotes("בראשית ברא", "x"), "si no se sabe, no se acusa");
+        // A page nobody said: it stays only when it was read and says it.
+        check(new Judge((x, q) -> { check(x.contains("שטן") && q.get(0).contains("Yom Kipur"), "la página y el párrafo"); return new double[]{.9}; }, null).says("שטן ביומא דכיפורי", "En Yom Kipur no acusa"), "la página lo dice");
+        check(!new Judge((x, q) -> new double[]{.2}, null).says("א", "b") && new Judge((x, q) -> null, null).says("א", "b") == null, "no lo dice, o no se sabe");
         // The Pesukim found for a class: the ones it does not quote go; a judge that says no to nearly all is not reading.
         check(Arrays.equals(new Judge((x, q) -> { check(x.contains("Dodí shalaj") && q.size() == 2, "la clase y los pasajes"); return new double[]{.9, .1}; }, null, true).cites("Dodí shalaj yadó", Arrays.asList("דודי שלח ידו", "בראשית ברא")), new boolean[]{true, false}), "cuáles cita");
         check(new Judge((x, q) -> new double[]{.1, .1, .1, .9}, null, true).cites("clase", Arrays.asList("א", "ב", "ג", "ד")) == null && new Judge((x, q) -> null, null, true).cites("clase", Arrays.asList("א")) == null, "si no se sabe, se quedan");

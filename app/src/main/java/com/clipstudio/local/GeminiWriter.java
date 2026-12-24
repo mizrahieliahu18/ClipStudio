@@ -341,7 +341,7 @@ final class GeminiWriter {
             catch (Retry e) {
                 last = e; if (e.getMessage().startsWith(DAILY)) daily = e; else if (!e.getMessage().startsWith(GONE)) soon = e;
                 // The stronger model out of use for a while: skip it for an hour instead of asking each block.
-                if (e.getMessage().startsWith("Límite") && !model.equals(BEST[BEST.length - 1])) SPENT.put(model, System.currentTimeMillis() + 60 * 60_000L);
+                if (e.getMessage().startsWith("Límite") && !model.equals(BEST[BEST.length - 1])) SPENT.put(model, System.currentTimeMillis() + (e.getMessage().contains("por minuto") ? 70_000L : 60 * 60_000L));
             }
         }
         if (last == null) {
@@ -355,18 +355,21 @@ final class GeminiWriter {
         throw daily != null ? daily : last;
     }
 
-    /** What a class is written with: the same Geminis and the same time to think as the books. With none of them free now, the ones from before, so a Word does not wait for tomorrow. */
+    /**
+     * What a class is written with: the same Geminis and the same time to think as the books. With none of them free it says so
+     * and the class waits ({@link EditorialProject}). Up to 1.9.73 the ones in reserve wrote it instead: on 23-12-2026 a whole
+     * class came out with quotes nobody said and the same paragraph three times, worse than the Word it replaced.
+     */
     private static String good(String key, String prompt) throws Exception {
         Boolean think = THINK_HIGH.get(); String[] only = ONLY.get(); String mix = MIX.get(); THINK_HIGH.set(true); ONLY.set(BOOK_MODELS); MIX.remove();
         try {
             for (int go = 0; ; go++) try { return generateBest(key, prompt); }
             catch (Retry e) {
-                if (go == 0 && !e.getMessage().startsWith(DAILY) && !e.getMessage().startsWith(GONE)) { Thread.sleep(20000); continue; }
-                Diag.note("Clase escrita con el Gemini de reserva: " + e.getMessage()); break;
+                if (go >= 3 || e.getMessage().startsWith(DAILY) || e.getMessage().startsWith(GONE)) throw e;
+                Thread.sleep(new long[]{20000, 45000, 90000}[go]);
             }
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new java.io.InterruptedIOException("Redacción pausada."); }
         finally { if (think != null) THINK_HIGH.set(think); else THINK_HIGH.remove(); if (only != null) ONLY.set(only); else ONLY.remove(); if (mix != null) MIX.set(mix); }
-        return generate(key, prompt);
     }
 
     /** What the whole class teaches, idea by idea ({@link ClassWays}). */
@@ -630,6 +633,8 @@ final class GeminiWriter {
         void done(int part, java.util.List<Line> lines) throws Exception;
         /** There is a voice here and nobody could write what it says. */
         default void unheard(double from, double to) { }
+        /** True: it waits for the good Geminis; a part is never heard by the small one. */
+        default boolean onlyGood() { return false; }
     }
 
     /**
@@ -671,7 +676,7 @@ final class GeminiWriter {
                         String t = AudioCut.cut(c, audio, ca, cb, f);
                         if (t == null) throw new java.io.IOException("No se pudo cortar el audio.");
                         byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
-                        java.util.List<Line> heard = listenInline(key, t, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), ca, cb, terms, language);
+                        java.util.List<Line> heard = listenInline(key, t, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), ca, cb, terms, language, sink.onlyGood());
                         java.util.List<Line> got = heard == null || heard.isEmpty() ? null : fill(c, key, audio, f, dir, heard, ca, cb, terms, language, sink);
                         if (got == null || got.isEmpty()) { missing.add(p); lastError[0] = "se repitió"; }
                         else sink.done(p, got);
@@ -754,14 +759,14 @@ final class GeminiWriter {
                 float[] s = AudioDecoder.read(c, own, near - a, Math.min(b, h[1]) - a, x -> { });
                 int cut = Math.min(s.length, (int) ((h[0] - near) * 16000));
                 float[] before = java.util.Arrays.copyOf(s, cut), hole = java.util.Arrays.copyOfRange(s, cut, s.length);
-                if (!Seam.voice(hole, before.length < 16000 * 3 ? s : before, 16000)) continue; // a pause, or music
+                if (!Seam.voice(hole, before.length < 16000 * 3 ? s : before, 16000)) { Diag.note("Hueco " + clock(h[0]) + " a " + clock(h[1]) + ": no se oye voz, se dejó así"); continue; } // a pause, or music
             } catch (java.io.InterruptedIOException e) { throw e; } catch (Exception e) { /* the sound could not be measured: it is asked anyway */ }
             double x = Math.max(a, h[0] - OVERLAP), y = Math.min(b, h[1] + OVERLAP);
             java.util.List<Line> more = null;
             File f = new File(dir, part.getName() + "-" + (int) h[0]);
             if (asked++ < 3) try {
                 String t = AudioCut.cut(c, audio, x, y, f);
-                if (t != null) more = listenInline(key, t, android.util.Base64.encodeToString(java.nio.file.Files.readAllBytes(f.toPath()), android.util.Base64.NO_WRAP), x, y, terms, language);
+                if (t != null) more = listenInline(key, t, android.util.Base64.encodeToString(java.nio.file.Files.readAllBytes(f.toPath()), android.util.Base64.NO_WRAP), x, y, terms, language, sink.onlyGood());
             } catch (java.io.InterruptedIOException e) { throw e;
             } catch (java.io.IOException e) { Diag.note("Hueco sin volver a oír en " + clock(h[0]) + ": " + e.getMessage());
             } finally { f.delete(); }
@@ -783,7 +788,7 @@ final class GeminiWriter {
     static boolean passing(String m) { return m != null && !m.startsWith(DAILY) && (m.contains("ocupado") || m.contains("por minuto")); }
 
     /** One stretch sent as its own audio; times come back from its start and are moved to the class's clock. */
-    private static java.util.List<Line> listenInline(String key, String mime, String base64, double a, double b, String terms, String language) throws Exception {
+    private static java.util.List<Line> listenInline(String key, String mime, String base64, double a, double b, String terms, String language, boolean onlyGood) throws Exception {
         int tries = 0;
         for (int attempt = 0; attempt < 2; attempt++) {
             String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, todo este audio. "
@@ -799,12 +804,13 @@ final class GeminiWriter {
                     .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768).put("temperature", 0).put("seed", 7));
             String text;
             // The small Gemini mishears far more: only when the good ones are still full after waiting, and it is told.
-            boolean small = tries >= 3;
+            boolean small = tries >= 3 && !onlyGood;
             try { text = EditorialProtocol.checked(small ? generateBody(key, body) : heard(key, body, EARS), FINISH.get()); if (small) Diag.note("Escuchado con el Gemini chico: " + clock(a) + " a " + clock(b)); }
             catch (java.io.IOException e) {
                 // Gemini full, or the free allowance per minute ran out with three at once: wait a little and ask
                 // again (20, 40 and 60 seconds). The day's allowance used up is not waited for here.
-                if (String.valueOf(e.getMessage()).startsWith(DAILY) && !small) { tries = 3; attempt--; continue; }
+                // A class for a Word waits for the good ones (it is heard once and everything comes from there).
+                if (String.valueOf(e.getMessage()).startsWith(DAILY) && !small && !onlyGood) { tries = 3; attempt--; continue; }
                 if (passing(e.getMessage()) && tries < 3) {
                     WAITING.incrementAndGet();
                     try { Thread.sleep(20000L * ++tries); } finally { WAITING.decrementAndGet(); }

@@ -103,6 +103,11 @@ final class Judge implements AuthorVoice.Reader {
         return all.size() >= 5 && out.size() > all.size() * .5 ? null : out;
     }
 
+    /** Does this page say what the paragraph attributes to it? null when nobody answered. */
+    Boolean says(String page, String paragraph) throws Exception {
+        double[] y = ask.yes("PÁGINA (hebreo o arameo):\n" + (page.length() > 24000 ? page.substring(0, 24000) : page), java.util.Collections.singletonList("¿Esta página contiene el pasaje o la enseñanza que este párrafo le atribuye? Párrafo: " + quoted(paragraph)));
+        return y == null || y.length != 1 ? null : y[0] >= SURE;
+    }
     /** Which of these Pesukim the class does quote, translate or explain; null when nobody answered or the answer cannot be trusted. */
     boolean[] cites(String said, List<String> verses) throws Exception {
         if (verses.isEmpty()) return new boolean[0]; List<String> q = new ArrayList<>();
