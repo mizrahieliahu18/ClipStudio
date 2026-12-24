@@ -188,7 +188,7 @@ public final class ProcessingService extends Service {
     private void execute(){
         runStartedAt=System.currentTimeMillis();
         // A pause from the last job may have left the thread flagged; this one starts clean.
-        Thread.interrupted();workThread=Thread.currentThread();beginTiming();
+        Thread.interrupted();workThread=Thread.currentThread();beginTiming();Turns.fresh();
         String state="done",message="Procesamiento terminado.";
         try{
             JSONObject d=job.data;

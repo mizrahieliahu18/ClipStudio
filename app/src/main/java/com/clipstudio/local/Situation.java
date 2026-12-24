@@ -48,7 +48,7 @@ final class Situation {
     private static String place(String m) {
         int k = m.lastIndexOf(" · "); if (k < 0) return "";
         String p = m.substring(k + 3).trim(); if (p.isEmpty() || p.startsWith("sigo solo") || p.length() > 90) return "";
-        return " Iba " + (p.matches("(?i)(página|páginas|del |de la ).*") ? "en: " : "") + p + ".";
+        return " Iba " + (p.matches("(?i)\\p{L}+ndo\\b.*") ? "" : "en: ") + p + ".";
     }
     /** The error without the parts that were for the program, and with its full stop. */
     private static String why(String m) {

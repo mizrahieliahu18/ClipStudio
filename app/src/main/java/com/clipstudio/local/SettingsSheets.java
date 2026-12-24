@@ -120,7 +120,7 @@ final class SettingsSheets {
         key.setText(GeminiWriter.key(a));
         TextView how=new TextView(a);how.setTextSize(13);how.setTextColor(StudioUi.MUTED);how.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);how.setLineSpacing(0,1.2f);
         how.setText("Cómo obtenerla (gratis, 2 min): entra a aistudio.google.com con tu cuenta de Google → «Get API key» → «Create API key» → cópiala y pégala aquí.\n\n"
-            +"El uso gratis se renueva cada día a las 2:00. Si se acaba, tus tareas esperan y siguen solas. La clave se guarda solo en este aparato.");
+            +"El uso gratis se renueva cada día. Si se acaba, tus tareas esperan y siguen solas a las 3:10. La clave se guarda solo en este aparato.");
         form.addView(how);
         TextView state=new TextView(a);state.setTextSize(14);state.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);state.setVisibility(android.view.View.GONE);
         form.addView(state,1+form.indexOfChild(key));

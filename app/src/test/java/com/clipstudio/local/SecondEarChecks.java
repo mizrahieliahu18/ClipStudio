@@ -60,6 +60,28 @@ public class SecondEarChecks {
         assertEquals(1, open);
     }
 
+    @Test public void twoPartsHeardTogether() throws Exception {
+        EditorialProject p = new EditorialProject(RuntimeEnvironment.getApplication(), "file:///clase5.mp3", false, "whisper", WhisperEngine.Model.TURBO, "");
+        p.state.put("duration", 850).put("blocks", new JSONArray()
+                .put(block(0, 90, 2, "Dodi shalaje adón, mi amor extendió su mano por la anilla.", 8, "Antes las manillas eran un poco más grandes, y metió la mano por ahí."))
+                .put(block(290, 400, 296, "Y así termina la primera parte de lo que quería decir.", 310, "El fuego purifica el metal y lo deja limpio de toda mancha.", 320, "Así también la Torá limpia a quien la estudia con Rabí Mayer todos los días."))
+                .put(block(600, 850, 610, "Por eso en Elul se toca el Shofar cada mañana.", 620, "Porque el corazón está dormido y hay que despertarlo.")));
+        // What Gemini has in front: the minutes of its own audio, with the seconds beside it.
+        String two = p.written(1, 2, 3, 850, 295); assertTrue(two, two.startsWith("[00:01] Y así termina") && two.contains("[05:15] Por eso en Elul") && !two.contains("manillas"));
+        assertEquals("Dodi shalaje adón, mi amor extendió su mano por la anilla. Antes las manillas eran un poco más grandes, y metió la mano por ahí. Y así termina la primera parte de lo que quería decir.", p.written(0, 0, 3, 850, -1));
+        JSONObject heard = new JSONObject().put("0", "Dodí shalaj yadó mi amor extendió su mano por la manilla antes las manillas eran un poco más grandes y metió la mano por ahí y así termina la primera parte de lo que quería decir")
+                .put("1", "el fuego purifica el metal y lo deja limpio de toda mancha así también la Torá limpia a quien la estudia con Rabí Meír todos los días").put("2", "por eso en Elul se toca el Shofar cada mañana porque el corazón está dormido y hay que despertarlo");
+        JSONObject last = new JSONObject();
+        EditorialProject.keep(last, 0, 1, "Dodí shalaj yadó min hajor, mi amor extendió su mano por la manilla. Antes las manillas eran un poco más grandes y metió la mano por ahí. Y así termina la primera parte de lo que quería decir. El fuego purifica el metal y lo deja limpio de toda mancha. Así también la Torá limpia a quien la estudia con Rabí Meír todos los días.");
+        assertEquals("cuentan las dos", 2, last.length());
+        EditorialProject.keep(last, 2, 2, "Por eso en Elul se toca el Shofar cada mañana. Porque el corazón está dormido y hay que despertarlo.");
+        p.settle(heard, last, 3, 850, s -> { }, spots -> { fail("nada que preguntar"); return null; });
+        JSONArray b = p.state.getJSONArray("blocks");
+        assertTrue(b.toString(), b.getJSONObject(0).getString("raw").contains("shalaj yadó min hajor") && b.getJSONObject(1).getString("raw").contains("Meír") && !b.getJSONObject(1).getString("raw").contains("Mayer"));
+        assertEquals("Por eso en Elul se toca el Shofar cada mañana.", b.getJSONObject(2).getJSONArray("timed").getJSONObject(0).getString("text"));
+        assertFalse(b.toString(), b.toString().contains("=0"));
+    }
+
     @Test public void passagesGoWithTheirPart() throws Exception {
         JSONArray all = new JSONArray().put(new JSONObject().put("part", 5).put("place", "Shir Hashirim 5, 4").put("he", "דודי שלח ידו")).put(new JSONObject().put("part", 6).put("place", "Yeshayahu 51, 12").put("he", "אנכי אנכי"))
                 .put(new JSONObject().put("part", 9).put("place", "Tehilim 27, 8").put("he", "לך אמר לבי"));

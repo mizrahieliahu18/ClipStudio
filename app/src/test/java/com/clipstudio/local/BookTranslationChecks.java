@@ -51,7 +51,7 @@ public class BookTranslationChecks {
     }
     @Test public void geminiComesBackAfterMidnightInCalifornia() {
         long at = BookTranslation.nextGeminiDay(), now = System.currentTimeMillis();
-        assertTrue(at > now && at - now <= 24L * 3_600_000 + 6 * 60_000);
+        assertTrue(at > now && at - now <= 25L * 3_600_000 + 11 * 60_000);
     }
     @Test public void lexiconLinesAreReadAndOnlyThisPageIsSent() throws Exception {
         JSONObject e = new JSONObject();

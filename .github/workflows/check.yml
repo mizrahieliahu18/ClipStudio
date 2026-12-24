@@ -55,6 +55,8 @@ jobs:
           java -cp /tmp/t com.clipstudio.local.ClassWaysChecks
           javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/Situation.java tests/SituationChecks.java
           java -cp /tmp/t com.clipstudio.local.SituationChecks
+          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/Turns.java tests/TurnsChecks.java
+          java -cp /tmp/t com.clipstudio.local.TurnsChecks
           javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/BookEliStyle.java tests/BookEliStyleChecks.java
           java -cp /tmp/t com.clipstudio.local.BookEliStyleChecks
       - name: Compile the app (all errors at once)

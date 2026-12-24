@@ -102,7 +102,8 @@ final class TwoEars {
         for (Spot s : out) {
             List<String> x = new ArrayList<>(), y = new ArrayList<>(); for (int k = s.i; k < s.i2; k++) x.add(a.get(k).is); for (String w : s.theirs.split("\\s+")) if (!plain(w).isEmpty()) y.add(plain(w));
             // About where this is in the other text, some words to each side.
-            int mid = b.isEmpty() ? 0 : (int) (b.size() * (long) s.i / Math.max(1, a.size())); List<String> near = b.subList(Math.max(0, mid - 60 - x.size()), Math.min(b.size(), mid + 60 + x.size()));
+            // (a longer stretch may be further off, so more words are looked at)
+            int wide = Math.max(60, a.size() / 20), mid = b.isEmpty() ? 0 : (int) (b.size() * (long) s.i / Math.max(1, a.size())); List<String> near = b.subList(Math.max(0, mid - wide - x.size()), Math.min(b.size(), mid + wide + x.size()));
             if (hebrew(s.theirs)) { s.open = true; continue; } // asked for Latin letters: it goes to the doubts, not into the class
             boolean lost = y.isEmpty() || y.contains("inaudible") && y.size() <= 2;
             if (lost) {

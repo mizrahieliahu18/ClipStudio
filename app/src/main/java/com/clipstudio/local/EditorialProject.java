@@ -271,7 +271,7 @@ final class EditorialProject {
         String m = String.valueOf(e.getMessage());
         if (m.startsWith(GeminiWriter.DAILY)) {
             long at = BookTranslation.nextGeminiDay(); String hour = new java.text.SimpleDateFormat("H:mm", Locale.US).format(new java.util.Date(at));
-            Diag.note("Se acabó Gemini gratis por hoy, " + where + ": la clase sigue sola a las " + hour);
+            Diag.note("Se acabó Gemini gratis por hoy, " + where + ": la clase sigue sola a las " + hour + "\n" + Usage.report(context));
             throw new WakeUp.Tomorrow(at, "Se acabó Gemini gratis por hoy · sigo solo a las " + hour + " · " + where);
         }
         if (GeminiWriter.passing(m)) BookTranslation.rest(context, m, where);
@@ -412,33 +412,27 @@ final class EditorialProject {
         return saved.isFile() ? Uri.fromFile(saved) : Uri.parse(key);
     }
 
-    /** One part of the class, already cut into {@code f} (with five seconds more at each end). */
-    private interface Part { void hear(int p, double a, double b, File f, String type) throws Exception; }
-    /** The parts not in {@code have} yet, three at a time. @return how many failed, why the last one did, and what Gemini said if it was full (else ""). */
-    private Object[] each(JSONObject have, int count, double duration, Uri uri, File dir, String says, int base, YouTubeEngine.Status status, Part task) throws Exception {
+    /** One stretch of the class (parts {@code p} to {@code q}), already cut into {@code f} with five seconds more at each end. */
+    private interface Part { void hear(int p, int q, double a, double b, File f, String type) throws Exception; }
+    /** Google takes 20 MB in a request, and the audio grows by a third inside it. */
+    private static final long MOST = 13_500_000L;
+    /**
+     * The parts not in {@code have} yet, up to {@code together} in each request, three requests at a time.
+     * @return how many parts failed, why the last one did, and what Gemini said if it was full (else "").
+     */
+    private Object[] each(JSONObject have, int count, int together, double duration, Uri uri, File dir, String says, int base, YouTubeEngine.Status status, Part task) throws Exception {
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3); int bad = 0; String why = "", full = "";
         try {
-            java.util.concurrent.ExecutorCompletionService<Integer> done = new java.util.concurrent.ExecutorCompletionService<>(pool); int todo = 0;
-            for (int p0 = 0; p0 < count; p0++) {
-                if (have.has(String.valueOf(p0))) continue;
-                final int p = p0; todo++;
-                done.submit(() -> {
-                    File f = new File(dir, "part" + p); double a = Math.max(0, GeminiWriter.partStart(p) - 5), b = Math.min(duration, GeminiWriter.partEnd(p, duration) + 5);
-                    try {
-                        String type = AudioCut.cut(context, uri, a, b, f);
-                        if (type == null) throw new IOException("no se pudo cortar el audio");
-                        task.hear(p, a, b, f, type);
-                    } finally { f.delete(); }
-                    return p;
-                });
-            }
-            for (int n = 0; n < todo; ) {
-                status.set(says + (count - todo + n) + " de " + count + " partes (" + (base + 25 * (count - todo + n) / count) + "%)");
+            java.util.concurrent.ExecutorCompletionService<Integer> done = new java.util.concurrent.ExecutorCompletionService<>(pool); java.util.Map<java.util.concurrent.Future<Integer>, Integer> size = new java.util.HashMap<>();
+            java.util.Set<Integer> had = new java.util.HashSet<>(); for (int p = 0; p < count; p++) if (have.has(String.valueOf(p))) had.add(p); int went = had.size();
+            for (int[] r : Turns.stretches(had, count, together)) size.put(done.submit(() -> { stretch(r[0], r[1], duration, uri, dir, task); return r[1] - r[0] + 1; }), r[1] - r[0] + 1);
+            for (int n = 0; n < size.size(); ) {
+                status.set(says + went + " de " + count + " partes (" + (base + 25 * went / count) + "%)");
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Transcripción pausada.");
                 java.util.concurrent.Future<Integer> f; try { f = done.poll(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { throw new InterruptedIOException("Transcripción pausada."); }
                 if (f == null) continue;
-                n++; try { f.get(); } catch (java.util.concurrent.ExecutionException e) {
-                    bad++; why = String.valueOf(e.getCause() == null ? e : e.getCause().getMessage());
+                n++; went += size.get(f); try { f.get(); } catch (java.util.concurrent.ExecutionException e) {
+                    bad += size.get(f); why = String.valueOf(e.getCause() == null ? e : e.getCause().getMessage());
                     if (why.startsWith(GeminiWriter.DAILY) || full.isEmpty() && GeminiWriter.passing(why)) full = why;
                     // Nothing more today, or it fails every time: the rest are not asked for nothing.
                     if (why.startsWith(GeminiWriter.DAILY) || bad >= 4 && have.length() == 0) { bad = count - have.length(); break; }
@@ -446,6 +440,15 @@ final class EditorialProject {
             }
         } finally { pool.shutdownNow(); }
         return new Object[]{bad, why, full};
+    }
+    private void stretch(int p, int q, double duration, Uri uri, File dir, Part task) throws Exception {
+        File f = new File(dir, "part" + p); double a = Math.max(0, GeminiWriter.partStart(p) - 5), b = Math.min(duration, GeminiWriter.partEnd(q, duration) + 5);
+        try {
+            String type = AudioCut.cut(context, uri, a, b, f);
+            if (type == null) throw new IOException("no se pudo cortar el audio");
+            if (q == p || f.length() <= MOST) { task.hear(p, q, a, b, f, type); return; }
+        } finally { f.delete(); }
+        for (int k = p; k <= q; k++) stretch(k, k, duration, uri, dir, task); // too heavy to go together
     }
 
     /**
@@ -463,7 +466,7 @@ final class EditorialProject {
         Uri uri = audio(status); int count = GeminiWriter.parts(duration); java.util.List<String> names = names(all.toString(), 100);
         JSONObject saved = state.optJSONObject("ear2"); if (saved == null) state.put("ear2", saved = new JSONObject()); final JSONObject heard = saved;
         File dir = new File(context.getCacheDir(), "second-ear"); dir.mkdirs();
-        Object[] went = each(heard, count, duration, uri, dir, "Escuchando la clase otra vez para comparar · ", 50, status, (p, a, b, f, type) -> {
+        Object[] went = each(heard, count, 1, duration, uri, dir, "Escuchando la clase otra vez para comparar · ", 50, status, (p, q, a, b, f, type) -> {
             String t = GeminiWriter.hearAgain(key, f, type, names, language());
             synchronized (EditorialProject.this) { heard.put(String.valueOf(p), t); save(); }
         });
@@ -490,21 +493,22 @@ final class EditorialProject {
         if (whole) { state.remove("ear2"); state.remove("ear3"); }
         save();
     }
-    /** What the class says now in each part: with the minute from {@code from[p]} on, or only the words when it is null. */
-    private java.util.List<String> written(int count, double duration, double[] from) throws JSONException {
-        StringBuilder[] b = new StringBuilder[count]; for (int p = 0; p < count; p++) b[p] = new StringBuilder(); JSONArray blocks = state.getJSONArray("blocks");
+    /** What the class says now from part {@code p} to {@code q}, with the minute counted from {@code start} on, or only the words when that is negative. */
+    synchronized String written(int p, int q, int count, double duration, double start) throws JSONException {
+        StringBuilder b = new StringBuilder(); JSONArray blocks = state.getJSONArray("blocks"); double a = GeminiWriter.partStart(p), z = GeminiWriter.partEnd(q, duration);
         for (int i = 0; i < blocks.length(); i++) {
             JSONArray timed = blocks.getJSONObject(i).getJSONArray("timed");
             for (int k = 0; k < timed.length(); k++) {
                 double t = timed.getJSONObject(k).optDouble("a"); String x = timed.getJSONObject(k).optString("text").trim(); if (x.isEmpty()) continue;
-                for (int p = 0; p < count; p++) {
-                    double a = GeminiWriter.partStart(p), z = GeminiWriter.partEnd(p, duration);
-                    if (from == null ? t >= a && (t < z || p == count - 1) : t >= a - 5 && t < z + 5) b[p].append(from == null ? "" : "[" + GeminiWriter.clock(Math.max(0, t - from[p])) + "] ").append(x).append(from == null ? " " : "\n");
-                }
+                if (start < 0 ? t >= a && (t < z || q == count - 1) : t >= a - 5 && t < z + 5) b.append(start < 0 ? "" : "[" + GeminiWriter.clock(Math.max(0, t - start)) + "] ").append(x).append(start < 0 ? " " : "\n");
             }
         }
-        java.util.List<String> out = new java.util.ArrayList<>(); for (StringBuilder x : b) out.add(x.toString().trim()); return out;
+        return b.toString().trim();
     }
+    /** What the second ear heard from part {@code p} to {@code q}. */
+    private static String said(JSONObject heard, int p, int q) { StringBuilder b = new StringBuilder(); for (int k = p; k <= q; k++) b.append(b.length() > 0 ? " " : "").append(heard.optString(String.valueOf(k), "")); return b.toString().trim(); }
+    /** The last hearing keeps two parts heard together under the first one; the other only says with which ("=3"). */
+    static void keep(JSONObject last, int p, int q, String text) throws JSONException { last.put(String.valueOf(p), text); for (int k = p + 1; k <= q; k++) last.put(String.valueOf(k), "=" + p); }
     /** The Pesukim this class quotes, with their Hebrew from Sefaria: for the last ear to recognize them, and for the Word to give the right place. */
     private JSONArray passages(String key, java.util.List<String> one, java.util.List<String> two, YouTubeEngine.Status status) throws Exception {
         JSONArray kept = state.optJSONArray("passages"); if (kept != null) return kept;
@@ -548,13 +552,17 @@ final class EditorialProject {
     }
     private JSONObject lastEar(String key, Uri uri, JSONObject heard, int count, double duration, java.util.List<String> names, File dir, YouTubeEngine.Status status) throws Exception {
         JSONObject saved = state.optJSONObject("ear3"); if (saved == null) state.put("ear3", saved = new JSONObject()); final JSONObject last = saved;
-        double[] from = new double[count]; java.util.List<String> two = new java.util.ArrayList<>(); for (int p = 0; p < count; p++) { from[p] = Math.max(0, GeminiWriter.partStart(p) - 5); two.add(heard.optString(String.valueOf(p), "")); }
-        final java.util.List<String> one = written(count, duration, from); final JSONArray verses = passages(key, written(count, duration, null), two, status); final String title = state.optString("title");
-        Object[] went = each(last, count, duration, uri, dir, "Escuchando por última vez, con los Pesukim enfrente · ", 74, status, (p, a, b, f, type) -> {
-            java.util.List<GeminiWriter.Line> l = GeminiWriter.hearLast(key, java.nio.file.Files.readAllBytes(f.toPath()), type, a, b, one.get(p), two.get(p), passagesOf(verses, p - 1, p + 1, p, 6000), names, title, language());
-            if (l == null || l.isEmpty()) throw new IOException("se repitió");
-            StringBuilder t = new StringBuilder(); for (GeminiWriter.Line x : l) t.append(t.length() > 0 ? " " : "").append(x.text);
-            synchronized (EditorialProject.this) { last.put(String.valueOf(p), t.toString()); save(); }
+        java.util.List<String> one = new java.util.ArrayList<>(), two = new java.util.ArrayList<>(); for (int p = 0; p < count; p++) { one.add(written(p, p, count, duration, -1)); two.add(said(heard, p, p)); }
+        final JSONArray verses = passages(key, one, two, status); final String title = state.optString("title");
+        // Ten minutes in each request, not five: a class used eleven of the twenty that a good Gemini gives in a day only for this.
+        // (Not more: with twenty it wrote the same sentences over and over.) Two that come back wrong are heard one by one.
+        Object[] went = each(last, count, 2, duration, uri, dir, "Escuchando por última vez, con los Pesukim enfrente · ", 74, status, new Part() {
+            @Override public void hear(int p, int q, double a, double b, File f, String type) throws Exception {
+                java.util.List<GeminiWriter.Line> l = GeminiWriter.hearLast(key, java.nio.file.Files.readAllBytes(f.toPath()), type, a, b, written(p, q, count, duration, a), said(heard, p, q), passagesOf(verses, p - 1, q + 1, p, 6000 * (q - p + 1)), names, title, language());
+                if (l == null || l.isEmpty()) { if (q == p) throw new IOException("se repitió"); for (int k = p; k <= q; k++) stretch(k, k, duration, uri, dir, this); return; }
+                StringBuilder t = new StringBuilder(); for (GeminiWriter.Line x : l) t.append(t.length() > 0 ? " " : "").append(x.text);
+                synchronized (EditorialProject.this) { keep(last, p, q, t.toString()); save(); }
+            }
         });
         Diag.note("Última escucha: " + last.length() + " de " + count + " partes" + ((int) went[0] > 0 ? " (" + went[1] + ")" : ""));
         // This hearing is what the Word depends on: it waits for it. After many times with the servers full, it goes on with what there is.
@@ -579,17 +587,18 @@ final class EditorialProject {
         // Where they disagree, part by part.
         java.util.List<java.util.List<TwoEars.Word>> words = new java.util.ArrayList<>(); java.util.List<java.util.List<TwoEars.Spot>> spots = new java.util.ArrayList<>(); java.util.List<int[]> span = new java.util.ArrayList<>(); java.util.List<TwoEars.Spot> ask = new java.util.ArrayList<>(); int lost = 0;
         java.util.Set<TwoEars.Spot> sure = new java.util.HashSet<>(); int whole = 0, put = 0;
-        for (int p = 0; p < count; p++) {
-            String fin = last.optString(String.valueOf(p), ""); if (!heard.has(String.valueOf(p)) && fin.isEmpty()) continue;
-            int from = 0, to; double a = GeminiWriter.partStart(p), b = GeminiWriter.partEnd(p, duration);
-            while (from < lines.size() && lines.get(from).start < a) from++; to = from; while (to < lines.size() && (lines.get(to).start < b || p == count - 1)) to++;
+        for (int p = 0, q; p < count; p = q + 1) {
+            q = p; while (q + 1 < count && last.optString(String.valueOf(q + 1)).equals("=" + p)) q++; // heard together
+            String fin = last.optString(String.valueOf(p), ""), second = said(heard, p, q); if (!heard.has(String.valueOf(p)) && fin.isEmpty()) continue;
+            int from = 0, to; double a = GeminiWriter.partStart(p), b = GeminiWriter.partEnd(q, duration);
+            while (from < lines.size() && lines.get(from).start < a) from++; to = from; while (to < lines.size() && (lines.get(to).start < b || q == count - 1)) to++;
             if (to == from) continue;
             java.util.List<TwoEars.Word> w = TwoEars.words(lines.subList(from, to), to < lines.size() ? lines.get(to).start : duration);
-            java.util.List<TwoEars.Spot> s = fin.isEmpty() ? null : TwoEars.last(w, heard.optString(String.valueOf(p), ""), fin); boolean decided = s != null;
-            if (!decided) { if (!fin.isEmpty()) Diag.note("Última escucha: la parte " + (p + 1) + " salió muy distinta y no se usó."); s = heard.has(String.valueOf(p)) ? TwoEars.differ(w, heard.getString(String.valueOf(p))) : null; }
-            if (s == null) { lost++; continue; }
+            java.util.List<TwoEars.Spot> s = fin.isEmpty() ? null : TwoEars.last(w, second, fin); boolean decided = s != null;
+            if (!decided) { if (!fin.isEmpty()) Diag.note("Última escucha: la parte " + (p + 1) + (q > p ? " a " + (q + 1) : "") + " salió muy distinta y no se usó."); s = second.isEmpty() ? null : TwoEars.differ(w, second); }
+            if (s == null) { lost += q - p + 1; continue; }
             words.add(w); spots.add(s); span.add(new int[]{from, to});
-            if (decided) { sure.addAll(s); whole++; for (TwoEars.Spot x : s) if (x.now != null) put++; } else ask.addAll(s);
+            if (decided) { sure.addAll(s); whole += q - p + 1; for (TwoEars.Spot x : s) if (x.now != null) put++; } else ask.addAll(s);
         }
         // Names and numbers first: that is where a mistake hurts. The rest, as far as the free allowance reasonably goes.
         java.util.List<TwoEars.Spot> first = new java.util.ArrayList<>(ask); first.sort((x, y) -> Boolean.compare(y.name, x.name)); if (first.size() > 60) first = new java.util.ArrayList<>(first.subList(0, 60));

@@ -79,7 +79,7 @@ final class GeminiWriter {
      *  InterruptedIOException, which every loop treats as the user pausing, so the whole job used to fail). */
     private static java.io.IOException slow(java.net.SocketTimeoutException e) throws java.io.InterruptedIOException {
         if (Thread.currentThread().isInterrupted()) throw e;
-        return new Retry("El servidor tardó demasiado en contestar.");
+        return new Turns.Refused("El servidor tardó demasiado en contestar.");
     }
     private static String callRouterOnce(String key, String prompt) throws Exception {
         JSONArray msgs = new JSONArray();
@@ -104,21 +104,21 @@ final class GeminiWriter {
             if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
             String text = buf.toString("UTF-8");
             if (code == 401 || code == 403) throw new java.io.IOException("La clave de OpenRouter no es válida.");
-            if (code == 429) throw new Retry("Límite de solicitudes gratis de " + name + " (OpenRouter).");
+            if (code == 429) throw new Turns.Refused("Límite de solicitudes gratis de " + name + " (OpenRouter).");
             // OpenRouter's own words, so the cause is clear (a model with no free server, a privacy setting…).
             if (code == 404) throw new java.io.IOException("OpenRouter no encontró dónde correr " + name + " gratis: " + routerMessage(text));
-            if (code >= 500) throw new Retry(name + " ocupado");
+            if (code >= 500) throw new Turns.Refused(name + " ocupado");
             if (code >= 400) throw new java.io.IOException("OpenRouter respondió " + code + ": " + text.substring(0, Math.min(200, text.length())));
             JSONObject res = new JSONObject(text);
-            if (res.has("error")) throw new Retry(name + " ocupado: " + routerMessage(text));
+            if (res.has("error")) throw new Turns.Refused(name + " ocupado: " + routerMessage(text));
             JSONArray ch = res.optJSONArray("choices");
-            if (ch == null || ch.length() == 0) throw new Retry(name + " no devolvió texto");
+            if (ch == null || ch.length() == 0) throw new Turns.Refused(name + " no devolvió texto");
             JSONObject c0 = ch.getJSONObject(0);
             FINISH.set("length".equals(c0.optString("finish_reason")) ? "MAX_TOKENS" : "STOP");
             String out = c0.optJSONObject("message") == null ? "" : c0.getJSONObject("message").optString("content", "");
             // Some models put their thinking between <think> tags: only the answer stays.
             out = out.replaceAll("(?s)<think>.*?</think>", "").trim();
-            if (out.isEmpty()) throw new Retry(name + " no devolvió texto");
+            if (out.isEmpty()) throw new Turns.Refused(name + " no devolvió texto");
             return out;
         } finally { OPEN.remove(h); }
     }
@@ -301,7 +301,8 @@ final class GeminiWriter {
     }
     /** Good prose needs these: Flash-Lite writes word for word, and Pro is not in the free tier. */
     // Each one has its own free requests a day (20 on 22 Dec 2026), and when one is full the next answers. A key without one of them goes on to the next.
-    static final String[] BOOK_MODELS = {"gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"};
+    // Helium took Hydrogen's place on 18 Dec 2026 and is free too: twenty more a day, and the best of the four.
+    static final String[] BOOK_MODELS = {"gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"};
 
 
     /** The answer split back into its pages by the markers; null when the count does not match. */
@@ -315,7 +316,6 @@ final class GeminiWriter {
 
     /** The strongest model the free key allows first; a model out of its day's allowance is skipped until tomorrow. */
     static final String[] BEST = {"gemini-pro-latest", "gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"};
-    private static final java.util.Map<String, Long> SPENT = new java.util.concurrent.ConcurrentHashMap<>();
     /** Books: only these models (set on the translating thread). Pro only: the smaller ones translate word for word. */
     static final ThreadLocal<String[]> ONLY = new ThreadLocal<>();
     /** Set on the book thread: Gemini 3 Flash thinks at its highest level before translating. */
@@ -327,32 +327,9 @@ final class GeminiWriter {
         if (ROUTER.get() != null) {
             String r = callRouter(ROUTER.get(), prompt);
             String m = ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX;
-            Usage.count(m); BEST_USED.set(m); return r;
+            BEST_USED.set(m); return r;
         }
-        Exception last = null, daily = null, soon = null; // a model with only its minute limit, or full for a moment, is worth waiting for
-        String[] models = ONLY.get() != null ? ONLY.get() : BEST;
-        // Books (a short list of their own) never skip a model: skipping every one of them for an hour after one
-        // "límite" made each try fail at once without even asking Gemini ("Gemini no respondió", again and again).
-        boolean skip = ONLY.get() == null;
-        for (String model : models) {
-            Long until = SPENT.get(model);
-            if (skip && models.length > 1 && until != null && until > System.currentTimeMillis()) continue;
-            try { String r = call(key, model, prompt); Usage.count(model); BEST_USED.set(model); return r; }
-            catch (Retry e) {
-                last = e; if (e.getMessage().startsWith(DAILY)) daily = e; else if (!e.getMessage().startsWith(GONE)) soon = e;
-                // The stronger model out of use for a while: skip it for an hour instead of asking each block.
-                if (e.getMessage().startsWith("Límite") && !model.equals(BEST[BEST.length - 1])) SPENT.put(model, System.currentTimeMillis() + (e.getMessage().contains("por minuto") ? 70_000L : 60 * 60_000L));
-            }
-        }
-        if (last == null) {
-            // All of them were set aside for a while: ask the last one anyway rather than fail without asking.
-            String model = models[models.length - 1];
-            String r = call(key, model, prompt); Usage.count(model); BEST_USED.set(model); return r;
-        }
-        Usage.limited();
-        // One used up for the day and another only busy: what counts is the one that can still answer today.
-        if (soon != null) throw soon;
-        throw daily != null ? daily : last;
+        return Turns.ask(ONLY.get() != null ? ONLY.get() : BEST, model -> { String r = call(key, model, prompt); BEST_USED.set(model); return r; });
     }
 
     /**
@@ -364,9 +341,8 @@ final class GeminiWriter {
         Boolean think = THINK_HIGH.get(); String[] only = ONLY.get(); String mix = MIX.get(); THINK_HIGH.set(true); ONLY.set(BOOK_MODELS); MIX.remove();
         try {
             for (int go = 0; ; go++) try { return generateBest(key, prompt); }
-            catch (Retry e) {
-                if (go >= 3 || e.getMessage().startsWith(DAILY) || e.getMessage().startsWith(GONE)) throw e;
-                Thread.sleep(new long[]{20000, 45000, 90000}[go]);
+            catch (Turns.Refused e) {
+                if (!minute(e, go)) throw e; // with the servers full the class rests and comes back alone: asking again now only spends the day
             }
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new java.io.InterruptedIOException("Redacción pausada."); }
         finally { if (think != null) THINK_HIGH.set(think); else THINK_HIGH.remove(); if (only != null) ONLY.set(only); else ONLY.remove(); if (mix != null) MIX.set(mix); }
@@ -807,13 +783,14 @@ final class GeminiWriter {
             boolean small = tries >= 3 && !onlyGood;
             try { text = EditorialProtocol.checked(small ? generateBody(key, body) : heard(key, body, EARS), FINISH.get()); if (small) Diag.note("Escuchado con el Gemini chico: " + clock(a) + " a " + clock(b)); }
             catch (java.io.IOException e) {
-                // Gemini full, or the free allowance per minute ran out with three at once: wait a little and ask
-                // again (20, 40 and 60 seconds). The day's allowance used up is not waited for here.
-                // A class for a Word waits for the good ones (it is heard once and everything comes from there).
+                // Gemini full, or the free allowance per minute ran out with three at once: a clip waits a little and asks
+                // again. The day's allowance used up is not waited for here. A class for a Word waits for the good ones (it is
+                // heard once and everything comes from there), but not here: it stops with all it has and comes back alone.
                 if (String.valueOf(e.getMessage()).startsWith(DAILY) && !small && !onlyGood) { tries = 3; attempt--; continue; }
-                if (passing(e.getMessage()) && tries < 3) {
+                if (onlyGood && minute(e, tries)) { tries++; attempt--; continue; }
+                if (!onlyGood && passing(e.getMessage()) && tries < 3) {
                     WAITING.incrementAndGet();
-                    try { Thread.sleep(20000L * ++tries); } finally { WAITING.decrementAndGet(); }
+                    try { Thread.sleep(new long[]{30000, 60000, 70000}[tries++]); } finally { WAITING.decrementAndGet(); }
                     attempt--; continue;
                 }
                 throw e;
@@ -837,17 +814,29 @@ final class GeminiWriter {
         }
         return out;
     }
-    /** Who hears the class first, and who hears it last with the two texts in front (the newest one first there). Never the small one. */
-    private static final String[] EARS = {"gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash"}, LAST_EARS = {"gemini-4-hydrogen", "gemini-3.8-flash", "gemini-flash-latest"};
+    /**
+     * Who hears the class first, and who hears it last with the two texts in front. Never the small one. The first hearing is the
+     * longest and the last one corrects it: it begins with the older two, so the newest keep their free requests for the last one and for writing.
+     */
+    private static final String[] EARS = {"gemini-3.8-flash", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-helium"}, LAST_EARS = BOOK_MODELS;
     /** The same audio asked to these models in order. A model that doesn't take the request passes it to the next. */
     private static String heard(String key, JSONObject body, String[] models) throws Exception {
-        java.io.IOException last = null, soon = null;
-        for (String model : models) {
-            try { String t = callBody(key, model, body); HEARD_BY.set(model); return t; }
-            catch (java.io.InterruptedIOException e) { throw e; }
-            catch (java.io.IOException e) { if (!(e instanceof Retry) && !String.valueOf(e.getMessage()).endsWith(" 400")) throw e; last = e; if (passing(e.getMessage())) soon = e; }
-        }
-        throw soon != null ? soon : last;
+        return Turns.ask(models, model -> {
+            try { String t = callBody(key, model, forModel(model, body)); HEARD_BY.set(model); return t; }
+            catch (java.io.IOException e) { if (String.valueOf(e.getMessage()).endsWith(" 400")) throw new Turns.Refused(model + " no aceptó este audio"); throw e; }
+        });
+    }
+    /** From Gemini 4 on the model chooses its own temperature: it is not sent. */
+    private static JSONObject forModel(String model, JSONObject body) throws Exception {
+        JSONObject how = body.optJSONObject("generationConfig"); if (how == null || !own(model)) return body;
+        JSONObject out = new JSONObject(); for (java.util.Iterator<String> i = body.keys(); i.hasNext(); ) { String k = i.next(); out.put(k, body.get(k)); }
+        how = new JSONObject(how.toString()); how.remove("temperature"); how.remove("seed"); return out.put("generationConfig", how);
+    }
+    private static boolean own(String model) { return model.matches("gemini-(4|helium).*"); }
+    /** The limit of a minute is waited for (three times at most). Full servers are not: each time they say no is one free request less. */
+    private static boolean minute(Exception e, int go) throws InterruptedException {
+        if (go >= 3 || !Turns.MINUTE.equals(e.getMessage())) return false;
+        WAITING.incrementAndGet(); try { Thread.sleep(Turns.MINUTE_REST + 1000); } finally { WAITING.decrementAndGet(); } return true;
     }
     static final ThreadLocal<String> HEARD_BY = new ThreadLocal<>();
 
@@ -951,9 +940,10 @@ final class GeminiWriter {
                 .put("generationConfig", new JSONObject().put("maxOutputTokens", 65536).put("temperature", 0).put("seed", 5).put("thinkingConfig", new JSONObject().put("thinkingLevel", "high")));
         String text = null;
         for (int go = 0; text == null; go++) try { text = EditorialProtocol.checked(heard(key, body, LAST_EARS), FINISH.get()); }
-            catch (java.io.IOException e) { if (!passing(e.getMessage()) || go >= 3) throw e; WAITING.incrementAndGet(); try { Thread.sleep(20000L * (go + 1)); } finally { WAITING.decrementAndGet(); } }
+            catch (java.io.IOException e) { if (!minute(e, go)) throw e; }
         java.util.List<Line> lines = timed(text, a, b);
-        return looping(lines, a, b) ? null : lines;
+        // It said the same again and again, or stopped long before the end.
+        return looping(lines, a, b) || b - a > 120 && lines.get(lines.size() - 1).start < a + (b - a) * .75 ? null : lines;
     }
     static String lastPrompt(String one, String two, String passages, java.util.List<String> names, String title, String language) {
         return "Vas a oír un trozo de una clase de Torá: un Rab que habla en " + ClassLanguage.word(language) + ", mezcla muchas palabras y Pesukim en hebreo, y está grabado con ruido." + (title == null || title.trim().isEmpty() ? "" : " La clase se llama \"" + title.trim() + "\".") + "\n"
@@ -990,7 +980,7 @@ final class GeminiWriter {
                 .put("generationConfig", new JSONObject().put("maxOutputTokens", 16384).put("temperature", 0).put("seed", 7));
         String answer = null;
         for (int go = 0; answer == null; go++) try { answer = EditorialProtocol.checked(generateBody(key, body), FINISH.get()); }
-            catch (java.io.IOException e) { if (!passing(e.getMessage()) || go >= 3) throw e; Thread.sleep(20000L * (go + 1)); }
+            catch (java.io.IOException e) { if (!minute(e, go)) throw e; }
         return answers(answer, spots.size());
     }
     static String[] answers(String text, int n) {
@@ -1059,11 +1049,7 @@ final class GeminiWriter {
 
     /** generateContent with a ready body, trying the models in order. */
     private static String generateBody(String key, JSONObject body) throws Exception {
-        Exception last = null;
-        for (String model : MODELS) {
-            try { return callBody(key, model, body); } catch (Retry e) { if (last == null || !last.getMessage().startsWith("Límite de solicitudes")) last = e; }
-        }
-        throw last == null ? new java.io.IOException("Gemini no respondió") : last;
+        return Turns.ask(MODELS, model -> callBody(key, model, forModel(model, body)));
     }
 
     /** Validates the key instantly by listing models (no text generation, so no waiting on the model). */
@@ -1092,17 +1078,13 @@ final class GeminiWriter {
 
     private static String generate(String key, String prompt) throws Exception { return generate(key, prompt, true); }
     private static String generate(String key, String prompt, boolean gemma) throws Exception {
-        LAST_MODEL.remove();
-        Exception last = null;
-        for (String model : MODELS) {
-            try { return call(key, model, prompt); }
-            catch (Retry e) { if (last == null || !last.getMessage().startsWith("Límite de solicitudes")) last = e; }
-        }
+        LAST_MODEL.remove(); Exception last;
+        try { return Turns.ask(MODELS, model -> call(key, model, prompt)); } catch (Turns.Refused e) { last = e; }
         // Text work only (never listening): when every Gemini model is out of free use, Gemma, on the same key and
         // with a much larger free allowance per day, writes it, so the job keeps going instead of waiting.
         if (gemma && prompt.length() < GEMMA_MAX_CHARS) try { String r = call(key, GEMMA, prompt, 8192); LAST_MODEL.set(GEMMA); return r; }
         catch (Exception e) { if (e instanceof java.io.InterruptedIOException) throw e; }
-        throw last == null ? new java.io.IOException("Gemini no respondió") : last;
+        throw last;
     }
     static final String GEMMA = "gemma-4-31b-it"; // Gemma 3 is no longer served (it answered "not found")
     /** Gemma's free use counts 15,000 tokens a minute: a prompt has to fit well inside that. */
@@ -1115,8 +1097,6 @@ final class GeminiWriter {
 
     /** A system instruction for the next calls on this thread (his translation prompt). */
     static final ThreadLocal<String> SYSTEM = new ThreadLocal<>();
-
-    private static final class Retry extends java.io.IOException { Retry(String m) { super(m); } }
 
     /** Set by the caller on its own thread: gets how many characters Gemini has written so far (streamed answer). */
     static final ThreadLocal<java.util.function.IntConsumer> PROGRESS = new ThreadLocal<>();
@@ -1131,25 +1111,25 @@ final class GeminiWriter {
                 .put("generationConfig", model.startsWith("gemini")
                         ? new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", TEMP.get() != null ? TEMP.get() : 0.3).put("seed", TEMP.get() != null ? (int) (System.nanoTime() & 0xffff) : 7)
                         : new JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.3));
+        body = forModel(model, body);
         if (SYSTEM.get() != null && model.startsWith("gemini"))
             body.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", SYSTEM.get()))));
         // Books: Flash thinks as much as it can before writing (free: still one request, only slower). Understanding
         // the Hebrew and planning how the author would say it is what keeps it from translating word for word.
-        if (Boolean.TRUE.equals(THINK_HIGH.get()) && model.matches("gemini-[3-9].*")) {
+        if (Boolean.TRUE.equals(THINK_HIGH.get()) && model.matches("gemini-(helium|[3-9]).*")) {
             JSONObject how = body.getJSONObject("generationConfig");
             // What it thinks counts as written too: with room for 32,768 a long page could come back cut.
             how.put("thinkingConfig", new JSONObject().put("thinkingLevel", "high")).put("maxOutputTokens", 65536);
-            if (!model.startsWith("gemini-3")) how.remove("temperature"); // from Gemini 4 on it chooses its own
             try { return callBody(key, model, body); }
-            catch (Retry e) { throw e; }
+            catch (Turns.Refused e) { throw e; }
             catch (Exception e) {
                 // A model that does not take one of the settings: the same request without them.
                 String m = String.valueOf(e.getMessage()).toLowerCase();
                 if (!m.contains("think") && !m.contains("400")) throw e;
                 body.put("generationConfig", new JSONObject().put("maxOutputTokens", maxTokens));
                 try { return callBody(key, model, body); }
-                catch (Retry x) { throw x; }
-                catch (java.io.IOException x) { if (!String.valueOf(x.getMessage()).contains("400")) throw x; Diag.note(model + " no aceptó la petición."); throw new Retry(GONE); }
+                catch (Turns.Refused x) { throw x; }
+                catch (java.io.IOException x) { if (!String.valueOf(x.getMessage()).contains("400")) throw x; Diag.note(model + " no aceptó la petición."); throw new Turns.Refused(GONE); }
             }
         }
         return callBody(key, model, body);
@@ -1222,9 +1202,9 @@ final class GeminiWriter {
         } finally { FINISH.remove(); if (think != null) THINK_HIGH.set(think); if (mine != null) SYSTEM.set(mine); if (temp != null) TEMP.set(temp); if (shown != null) PROGRESS.set(shown); }
     }
 
-    static final String DAILY = "Límite diario", GONE = "modelo no disponible";
+    static final String DAILY = Turns.DAILY, GONE = Turns.GONE;
     /** Gemini says which limit it was: the one of the whole day, or the one of a minute (then trying again helps). */
-    static String limit(String body) { return body != null && body.contains("PerDay") ? DAILY + " de Gemini alcanzado." : "Límite de solicitudes por minuto de Gemini."; }
+    static String limit(String body) { return body != null && body.contains("PerDay") ? Turns.SPENT : Turns.MINUTE; }
     /** The same, for the status line. */
     static String reason(String m, String engine) {
         return m.contains("minuto") ? engine + " pide esperar un minuto" : m.contains("Límite") || m.contains("429") ? engine + " llegó a su límite" : m.contains("tardó") ? engine + " tardó demasiado" : engine + " está saturado";
@@ -1238,7 +1218,8 @@ final class GeminiWriter {
     /** The answer came back cut (too long, or blocked): the text is kept, but whoever uses it is told. */
     static boolean cutShort() { String f = FINISH.get(); return f != null && !f.isEmpty() && !f.equals("STOP"); }
     private static String callBody(String key, String model, JSONObject body) throws Exception {
-        try { return callBodyOnce(key, model, body); } catch (java.net.SocketTimeoutException e) { throw slow(e); }
+        Usage.asked(model);
+        try { String r = callBodyOnce(key, model, body); Usage.answered(model); return r; } catch (java.net.SocketTimeoutException e) { throw slow(e); }
     }
     private static String callBodyOnce(String key, String model, JSONObject body) throws Exception {
         FINISH.remove();
@@ -1260,11 +1241,11 @@ final class GeminiWriter {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
         String text = buf.toString("UTF-8");
-        if (code == 404) throw new Retry(GONE);
+        if (code == 404) throw new Turns.Refused(GONE);
         if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
         if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
-        if (code == 429) throw new Retry(limit(text));
-        if (code >= 500) throw new Retry("Gemini ocupado (" + code + ")");
+        if (code == 429) throw new Turns.Refused(limit(text));
+        if (code >= 500) throw new Turns.Refused("Gemini ocupado (" + code + ")");
         if (code >= 400) throw new java.io.IOException("Gemini respondió " + code);
         JSONObject res = new JSONObject(text);
         JSONArray candidates = res.optJSONArray("candidates");
@@ -1302,11 +1283,11 @@ final class GeminiWriter {
             InputStream in = h.getErrorStream();
             if (in != null) try (InputStream i = in) { byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
             String text = buf.toString("UTF-8");
-            if (code == 404) throw new Retry(GONE);
+            if (code == 404) throw new Turns.Refused(GONE);
             if (code == 400 && text.contains("API_KEY")) throw new java.io.IOException("La clave de Gemini no es válida.");
             if (code == 401 || code == 403) throw new java.io.IOException("La clave de Gemini no tiene permiso.");
-            if (code == 429) throw new Retry(limit(text));
-            if (code >= 500) throw new Retry("Gemini ocupado (" + code + ")");
+            if (code == 429) throw new Turns.Refused(limit(text));
+            if (code >= 500) throw new Turns.Refused("Gemini ocupado (" + code + ")");
             throw new java.io.IOException("Gemini respondió " + code);
         }
         StringBuilder out = new StringBuilder();

@@ -9,6 +9,7 @@ public final class SituationChecks {
         check(x.title.equals("Esperando a Gemini") && x.what == Situation.Do.NOTHING && x.text.contains("a las 2:05") && x.text.contains("No toques nada") && x.text.endsWith("Iba redactando el Word (3 secciones listas)."), x.line());
         check(s("paused", "Se acabó MiniMax M3 gratis por hoy · sigo solo a las 2:05 · página 3", 9).title.equals("Esperando a MiniMax M3"), "otro traductor");
         x = s("paused", "Los servidores de Gemini están saturados · sigo solo a las 2:05 · página 54", 9); check(x.text.contains("llenos") && x.text.endsWith("Iba en: página 54."), x.line());
+        x = s("paused", "Se acabó Gemini gratis por hoy · sigo solo a las 2:05 · última escucha de la clase (1 de 11 partes)", 9); check(x.text.endsWith("Iba en: última escucha de la clase (1 de 11 partes)."), x.line());
         x = s("paused", "No hay internet · sigo solo a las 2:05 · escuchando la clase", 9); check(x.title.equals("Sin internet") && x.text.contains("Wi-Fi"), x.line());
         x = Situation.of("paused", "Se acabó Gemini", false, 9, ""); check(x.title.equals("Ya puede seguir") && x.what == Situation.Do.RESUME, x.line());
         x = s("paused", "Tarea pausada. Reanuda desde Inicio.", 0); check(x.title.equals("En pausa") && x.what == Situation.Do.RESUME, x.line());

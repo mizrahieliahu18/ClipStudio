@@ -3,7 +3,10 @@ package com.clipstudio.local;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/** How much Gemini this phone has used today (Google does not say what is left, so the app counts). */
+/**
+ * What this phone asked of Gemini today, and at which hours Google answers: it doesn't say what is left, nor whether a request
+ * it turned away counts. Goes at the head of the diagnosis.
+ */
 final class Usage {
     private Usage() { }
     static Context app;
@@ -13,28 +16,28 @@ final class Usage {
         f.setTimeZone(java.util.TimeZone.getTimeZone("America/Los_Angeles"));
         return f.format(new java.util.Date());
     }
-    private static SharedPreferences prefs() { return app == null ? null : app.getSharedPreferences("gemini_usage", Context.MODE_PRIVATE); }
-    static void count(String model) {
-        SharedPreferences p = prefs(); if (p == null) return;
-        String d = today();
-        if (!d.equals(p.getString("day", ""))) p.edit().clear().putString("day", d).apply();
-        p.edit().putInt("n", p.getInt("n", 0) + 1).putInt("m." + model, p.getInt("m." + model, 0) + 1).remove("limited").apply();
+    private static SharedPreferences prefs(String name) { return app == null ? null : app.getSharedPreferences(name, Context.MODE_PRIVATE); }
+    static void asked(String model) { add(model, "a."); }
+    static void answered(String model) {
+        add(model, "ok.");
+        // One answered: the notice that today there is no Gemini left is not true any more.
+        if (app != null && Turns.good(model) && WakeUp.spentUntil(app) > 0) WakeUp.spent(app, 0);
     }
-    static void limited() {
-        SharedPreferences p = prefs(); if (p == null) return;
-        String d = today();
-        if (!d.equals(p.getString("day", ""))) p.edit().clear().putString("day", d).apply();
-        p.edit().putLong("limited", System.currentTimeMillis()).apply();
+    private static synchronized void add(String model, String what) {
+        SharedPreferences p = prefs("gemini_usage"), h = prefs("gemini_hours"); if (p == null || h == null) return;
+        String d = today(); if (!d.equals(p.getString("day", ""))) p.edit().clear().putString("day", d).commit();
+        p.edit().putInt(what + model, p.getInt(what + model, 0) + 1).apply();
+        if (!Turns.good(model)) return; // only the good ones: the small one nearly always answers
+        String hour = what + new java.util.GregorianCalendar().get(java.util.Calendar.HOUR_OF_DAY); h.edit().putInt(hour, h.getInt(hour, 0) + 1).apply();
     }
-    /** "Gemini hoy: 37 solicitudes (≈148 páginas)" / "... sin cuota por ahora: se renueva a las 2:00". */
-    static String line(Context c) {
-        app = c.getApplicationContext();
-        SharedPreferences p = prefs();
-        if (!today().equals(p.getString("day", ""))) return "Gemini hoy: sin uso todavía · cuota completa";
-        int n = p.getInt("n", 0);
-        String s = "Gemini hoy: " + n + (n == 1 ? " solicitud" : " solicitudes") + " (≈" + n * BookTranslation.BLOCK + " páginas)";
-        long l = p.getLong("limited", 0);
-        if (l > 0 && System.currentTimeMillis() - l < 30 * 60_000L) s += " · sin cuota por ahora: si es la del día, se renueva a las 2:00 (hora de México)";
-        return s;
+    /** Two lines: today by model, and by the hour since it began to count; answered of asked. */
+    static String report(Context c) {
+        if (app == null) app = c.getApplicationContext();
+        SharedPreferences p = prefs("gemini_usage"), h = prefs("gemini_hours"); StringBuilder b = new StringBuilder("Gemini hoy (contestadas de pedidas):"); boolean any = false;
+        if (today().equals(p.getString("day", ""))) for (String k : new java.util.TreeSet<>(p.getAll().keySet())) if (k.startsWith("a.")) { b.append(any ? " · " : " ").append(k.substring(2)).append(' ').append(p.getInt("ok." + k.substring(2), 0)).append(" de ").append(p.getInt(k, 0)); any = true; }
+        if (!any) b.append(" nada todavía");
+        b.append("\nPor hora, los Gemini buenos:"); any = false;
+        for (int i = 0; i < 24; i++) if (h.getInt("a." + i, 0) > 0) { b.append(any ? " · " : " ").append(i).append(":00 ").append(h.getInt("ok." + i, 0)).append(" de ").append(h.getInt("a." + i, 0)); any = true; }
+        return b.append(any ? "" : " nada todavía").toString();
     }
 }

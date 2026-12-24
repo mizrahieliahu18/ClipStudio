@@ -59,7 +59,8 @@ public final class WakeUp extends BroadcastReceiver {
     }
 
     @Override public void onReceive(Context c, Intent i) {
-        boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(i.getAction());
+        // After the phone restarts, or the app is updated, the alarm is set again.
+        boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction());
         if (boot || LINE.equals(i.getAction())) {
             long due = ProcessingJob.nextAt(c);
             // With another job going (or paused) it stays in line: it follows when that one ends.
@@ -71,7 +72,7 @@ public final class WakeUp extends BroadcastReceiver {
         long at = job == null ? 0 : job.data.optLong("wakeAt");
         // Only a job that stopped to wait for the quota (not one you paused yourself).
         if (at <= 0 || !"paused".equals(job.data.optString("state"))) return;
-        if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || System.currentTimeMillis() < at - 60_000) {
+        if (boot || System.currentTimeMillis() < at - 60_000) {
             schedule(c, Math.max(at, System.currentTimeMillis() + 60_000)); return;
         }
         try { ProcessingService.start(c); }

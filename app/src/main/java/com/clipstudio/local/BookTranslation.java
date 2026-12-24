@@ -106,6 +106,7 @@ final class BookTranslation {
     synchronized String modelOf(int i) {
         JSONObject k = state.optJSONObject("models"); String m = k == null ? "" : k.optString(String.valueOf(i));
         if (m.startsWith("mezcla")) return "Mezcla";
+        if (m.contains("helium")) return "Helium";
         if (m.contains("hydrogen")) return "Gemini 4";
         return m.contains("glm") ? "GLM" : m.contains("nemotron") ? "Nemotron" : m.contains("minimax") ? "MiniMax" : m.contains("lite") ? "Flash-Lite" : m.contains("pro") ? "Pro" : m.contains("flash") ? "Flash" : m.isEmpty() ? "" : m;
     }
@@ -127,11 +128,14 @@ final class BookTranslation {
         k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 5); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
         return k.getTimeInMillis();
     }
-    /** When Google gives the free Gemini back: midnight in California (2:00 in Mexico), plus 5 minutes. */
+    /**
+     * When to go on with the free Gemini: it comes back at midnight in California (2:00 in Mexico) for everybody at once, and it is
+     * already morning in Europe. His diagnoses show the servers full from 2:05 to 3:00; what is free lasts all day, so an hour and ten minutes later loses nothing.
+     */
     static long nextGeminiDay() {
         java.util.Calendar k = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Los_Angeles"));
         k.add(java.util.Calendar.DAY_OF_MONTH, 1);
-        k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 5); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
+        k.set(java.util.Calendar.HOUR_OF_DAY, 1); k.set(java.util.Calendar.MINUTE, 10); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
         return k.getTimeInMillis();
     }
     // ---- His lexicon ------------------------------------------------------------------------------------------------
@@ -206,7 +210,7 @@ final class BookTranslation {
                     Diag.note("Léxico, lote " + (from / per + 1) + ": " + m);
                     if (busy(e)) restIfFull(c, m, wait, "armando tu léxico");
                     if ((wait >= 14 || m.startsWith(GeminiWriter.DAILY)) && (m.contains("Límite") || m.contains("429") || m.contains("cuota"))) {
-                        // The day's free Gemini is used up: wait for it (2:05) and go on with the same batch.
+                        // The day's free Gemini is used up: wait for it (3:10) and go on with the same batch.
                         long until = nextGeminiDay();
                         String at = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until));
                         throw new WakeUp.Tomorrow(until, "Se acabó Gemini gratis por hoy · sigo solo a las " + at + " · armando tu léxico");
@@ -578,7 +582,7 @@ final class BookTranslation {
         android.content.SharedPreferences p = c.getSharedPreferences("gemini_full", Context.MODE_PRIVATE); long now = System.currentTimeMillis();
         int round = now - p.getLong("last", 0) < 6 * 60 * 60_000L ? p.getInt("round", 0) : 0;
         long until = now + restMinutes(round) * 60_000L; p.edit().putLong("last", now).putInt("round", round + 1).apply();
-        Diag.note("Gemini saturado en " + where + " (" + m + "); descanso " + restMinutes(round) + " min.");
+        Diag.note("Gemini saturado en " + where + " (" + m + "); descanso " + restMinutes(round) + " min.\n" + Usage.report(c));
         throw new WakeUp.Tomorrow(until, "Los servidores de Gemini están saturados · sigo solo a las " + new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until)) + " · " + where);
     }
     /** It answered: the next time it is full starts again from half an hour. */
@@ -1004,7 +1008,7 @@ final class BookTranslation {
     /** Translates the pages still missing. Stops cleanly when paused; what was translated stays. */
     void run(Context c, String rules, YouTubeEngine.Status status) throws Exception {
         // Books never use Flash-Lite (the smallest, it translates word for word). Pro is not in the free tier, so the
-        // free Flash models translate; when they run out for the day the book waits (2:05) instead of going on worse.
+        // free Flash models translate; when they run out for the day the book waits (3:10) instead of going on worse.
         GeminiWriter.ONLY.set(GeminiWriter.BOOK_MODELS);
         GeminiWriter.THINK_HIGH.set(true);
         // MiniMax M3 (free, through OpenRouter) when chosen and its key is there.
