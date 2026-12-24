@@ -15,6 +15,13 @@ public final class ClassWaysChecks {
         ok(s.indexOf("lo que pasó con el rey") < s.indexOf("YA QUEDÓ ESCRITO ANTES") && s.indexOf("la primera idea") > s.indexOf("YA QUEDÓ") && s.indexOf("lo que se aprende") > s.indexOf("VIENE DESPUÉS") && s.contains("EJEMPLOS"), "lo que recibe una sección");
         ok(!ClassWays.forSection(new String[]{"1. PREGUNTA: una sola"}, 0, "").contains("ANTES"), "una sola sección");
 
+        // The Pesukim a class quotes: asked with both hearings, and the answer read line by line.
+        String look = ClassWays.quoted(Arrays.asList("Dodi shalaje adón", "Anojía nojío"), Arrays.asList("Dodí shalaj yadó", ""), "ELUL");
+        ok(look.contains("=== PARTE 1 ===\n1) Dodi shalaje adón\n2) Dodí shalaj yadó") && look.contains("=== PARTE 2 ===\n1) Anojía nojío\n\n") && look.contains("TÍTULO DE LA CLASE: ELUL"), "qué cita: " + look);
+        List<String[]> f = ClassWays.found("Estos son:\n1 | Shir Hashirim 5, 2-8 | Dodi shalaje adón\n- **2** | [Yeshayahu 51, 12] | \"Anojía nojío\"\nPARTE 2 | Yeshayahu 51, 12 | otra vez\n7 | Tehilim 27, 1 | no hay parte 7\nnada", 2);
+        ok(f.size() == 2 && f.get(0)[0].equals("0") && f.get(0)[1].equals("Shir Hashirim 5, 2-8") && f.get(1)[0].equals("1") && f.get(1)[1].equals("Yeshayahu 51, 12") && f.get(1)[2].equals("Anojía nojío"), "lo que cita: " + f.size());
+        ok(ClassWays.sources(" ").isEmpty() && ClassWays.sources("[Tehilim 27, 1]\nה' אורי").endsWith("ה' אורי"), "lo que recibe la sección");
+
         String file = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/assets/del_habla.txt")), "UTF-8");
         ok(file.split("(?m)^### ").length == 17, "dieciséis ejemplos");
         String story = ClassWays.examples(file, "1. RELATO: uno\n2. RELATO: dos\n3. RELATO: tres", 0, 3), question = ClassWays.examples(file, "1. PREGUNTA: uno\n2. RESPUESTA: dos", 0, 3);

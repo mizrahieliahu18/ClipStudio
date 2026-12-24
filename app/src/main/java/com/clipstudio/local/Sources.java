@@ -31,14 +31,14 @@ final class Sources {
             "yeshayahu", "Isaiah", "isaias", "Isaiah", "yirmeyahu", "Jeremiah", "jeremias", "Jeremiah", "yejezkel", "Ezekiel", "ezequiel", "Ezekiel",
             "hoshea", "Hosea", "yoel", "Joel", "amos", "Amos", "obadia", "Obadiah", "yona", "Jonah", "jonas", "Jonah", "mija", "Micah",
             "najum", "Nahum", "jabakuk", "Habakkuk", "tzefania", "Zephaniah", "jagai", "Haggai", "zejaria", "Zechariah", "malaji", "Malachi",
-            "tehilim", "Psalms", "salmos", "Psalms", "mishle", "Proverbs", "proverbios", "Proverbs", "iyob", "Job", "job", "Job",
+            "tehilim", "Psalms", "salmos", "Psalms", "mishle", "Proverbs", "proverbios", "Proverbs", "iyob", "Job", "job", "Job", "eyob", "Job", "iyov", "Job", "vaikra", "Leviticus", "yeshaya", "Isaiah", "yirmiyahu", "Jeremiah", "yirmeya", "Jeremiah", "yejeskel", "Ezekiel", "shmuel 1", "I Samuel", "shmuel 2", "II Samuel", "dibre hayamim 1", "I Chronicles", "dibre hayamim 2", "II Chronicles",
             "shir hashirim", "Song of Songs", "rut", "Ruth", "eja", "Lamentations", "kohelet", "Ecclesiastes", "eclesiastes", "Ecclesiastes",
-            "ester", "Esther", "daniel", "Daniel", "ezra", "Ezra", "nejemia", "Nehemiah", "dibre hayamim", "I Chronicles",
+            "eija", "Lamentations", "kohelet", "Ecclesiastes", "shir ashirim", "Song of Songs", "ester", "Esther", "daniel", "Daniel", "ezra", "Ezra", "nejemia", "Nehemiah", "dibre hayamim", "I Chronicles",
             "berajot", "Berakhot", "shabat", "Shabbat", "erubin", "Eruvin", "pesajim", "Pesachim", "shekalim", "Shekalim", "yoma", "Yoma",
             "suka", "Sukkah", "beitza", "Beitzah", "betza", "Beitzah", "rosh hashana", "Rosh Hashanah", "taanit", "Taanit", "meguila", "Megillah",
             "moed katan", "Moed Katan", "jaguiga", "Chagigah", "yebamot", "Yevamot", "ketubot", "Ketubot", "nedarim", "Nedarim", "nazir", "Nazir",
             "sota", "Sotah", "guitin", "Gittin", "kidushin", "Kiddushin", "baba kama", "Bava Kamma", "baba metzia", "Bava Metzia",
-            "baba batra", "Bava Batra", "sanhedrin", "Sanhedrin", "makot", "Makkot", "shebuot", "Shevuot", "aboda zara", "Avodah Zarah",
+            "baba batra", "Bava Batra", "sanhedrin", "Sanhedrin", "makot", "Makkot", "shebuot", "Shevuot", "aboda zara", "Avodah Zarah", "avoda zara", "Avodah Zarah",
             "horayot", "Horayot", "zebajim", "Zevachim", "menajot", "Menachot", "julin", "Chullin", "bejorot", "Bekhorot", "arajin", "Arakhin",
             "temura", "Temurah", "keritot", "Keritot", "meila", "Meilah", "tamid", "Tamid", "nida", "Niddah",
             "pirke abot", "Pirkei Avot", "pirke avot", "Pirkei Avot", "abot", "Pirkei Avot", "avot", "Pirkei Avot",
@@ -47,7 +47,7 @@ final class Sources {
     }
 
     /** "[Shabat 88B]" or "[Bereshit 5, 7]": book, then numbers (and a/b for Talmud pages). */
-    static final Pattern REF = Pattern.compile("\\[([\\p{L}' ]{3,40}?)\\s+(\\d{1,3}\\s*[abAB]?)(?:\\s*[,:]\\s*(\\d{1,3}))?(?:\\s*[-–]\\s*\\d{1,3})?\\]");
+    static final Pattern REF = Pattern.compile("\\[([\\p{L}' ]{3,40}?(?: [12](?=\\s+\\d))?)\\s+(\\d{1,3}\\s*[abAB]?)(?:\\s*[,:]\\s*(\\d{1,3}))?(?:\\s*[-–]\\s*\\d{1,3})?\\]");
 
     /** Sefaria's form of a quoted source, or null when the book is not one of the known ones. */
     static String sefaria(String book, String first, String second) {
@@ -72,28 +72,67 @@ final class Sources {
         } catch (Exception e) { return null; }
     }
 
-    /** What a paragraph quotes of the Tanaj, with its place: {quote, the place as written, Sefaria's form}. */
+    /** What a paragraph quotes of the Tanaj, with its place before or after: {quote, the place as written, Sefaria's form}. */
     static java.util.List<String[]> quotes(String doc) {
-        java.util.List<String[]> out = new java.util.ArrayList<>();
-        Matcher m = QUOTED.matcher(doc.replace('“', '"').replace('”', '"'));
+        java.util.List<String[]> out = new java.util.ArrayList<>(); String t = doc.replace('“', '"').replace('”', '"');
+        Matcher m = REF.matcher(t); int last = 0;
         while (m.find()) {
             // A Pasuk has chapter and verse ([Bereshit 5, 7]); a page of Guemará is too long to compare a sentence with.
-            String ref = m.group(4) == null || m.group(3).matches(".*[abAB]") ? null : sefaria(m.group(2), m.group(3), m.group(4));
-            if (ref != null && !ref.startsWith("Pirkei")) out.add(new String[]{m.group(1).trim(), "[" + m.group(2).trim() + " " + m.group(3).trim() + ", " + m.group(4) + "]", ref});
+            String ref = m.group(3) == null || m.group(2).matches(".*[abAB]") ? null : sefaria(m.group(1), m.group(2), m.group(3));
+            Matcher before = BEFORE.matcher(t.substring(Math.max(last, m.start() - 520), m.start())), after = AFTER.matcher(t.substring(m.end(), Math.min(t.length(), m.end() + 620)));
+            String quote = before.find() ? before.group(1) : after.find() ? after.group(1) : null; last = m.end();
+            if (ref != null && quote != null && !ref.startsWith("Pirkei")) out.add(new String[]{quote.trim(), "[" + m.group(1).trim() + " " + m.group(2).trim() + ", " + m.group(3) + "]", ref});
         }
         return out;
     }
-    private static final Pattern QUOTED = Pattern.compile("\"([^\"\\n]{18,500})\"[.,;]?\\s*\\[([\\p{L}' ]{3,40}?)\\s+(\\d{1,3}\\s*[abAB]?)(?:\\s*[,:]\\s*(\\d{1,3}))?(?:\\s*[-–]\\s*\\d{1,3})?\\]");
+    /** "quote" [place], and [place]: "quote" (also with some words in between: [place] y dice: "quote"). */
+    private static final Pattern BEFORE = Pattern.compile("\"([^\"\\n]{12,500})\"[.,;:]?\\s*$"), AFTER = Pattern.compile("^[^\"\\n\\[.]{0,90}\"([^\"\\n]{12,500})\"");
+
+    /** The book it must be, when what is written is one letter or two away from it ("Elijá" is Ejá); null when it is known or like none. */
+    static String meant(String book) {
+        String b = FuzzyTerms.strip(book.toLowerCase(Locale.ROOT)).replaceAll("[^a-z0-9 ]", "").trim().replaceAll("\\s+", " "); if (b.length() < 4 || BOOKS.containsKey(b) || b.matches("(mishna|mejilta|midrash|zohar|tosefta|tanjuma|yalkut|rambam|ramban|rashi)\\b.*")) return null;
+        String best = null; int least = b.length() >= 7 ? 3 : 2 + 1;
+        for (String k : BOOKS.keySet()) { if (k.length() < 3 || Math.abs(k.length() - b.length()) >= least) continue; int d = apart(b, k); if (d < least) { least = d; best = k; } }
+        return best;
+    }
+    private static int apart(String a, String b) {
+        int[] p = new int[b.length() + 1]; for (int j = 0; j < p.length; j++) p[j] = j;
+        for (int i = 1; i <= a.length(); i++) { int diag = p[0]; p[0] = i; for (int j = 1; j <= b.length(); j++) { int up = p[j]; p[j] = Math.min(Math.min(p[j], p[j - 1]) + 1, diag + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1)); diag = up; } }
+        return p[b.length()];
+    }
+
+    /** A place as Gemini names it ("Shir Hashirim 5, 2-8"): {its form for the Word, Sefaria's form}; null when it isn't a place of the Tanaj or Pirké Abot. */
+    static String[] place(String said) {
+        Matcher m = PLACE.matcher(said.trim()); if (!m.matches()) return null;
+        String ref = sefaria(m.group(1), m.group(2), m.group(3)); if (ref == null || TALMUD.matcher(ref).find()) return null;
+        int from = Integer.parseInt(m.group(3)), to = m.group(4) == null ? from : Math.min(from + 11, Integer.parseInt(m.group(4)));
+        return new String[]{m.group(1).trim() + " " + m.group(2) + ", " + from + (to > from ? "-" + to : ""), ref + (to > from ? "-" + to : "")};
+    }
+    private static final Pattern PLACE = Pattern.compile("\\[?([\\p{L}' ]{3,40}?(?: [12])?)\\s+(\\d{1,3})\\s*[,:]\\s*(\\d{1,3})(?:\\s*[-–]\\s*(\\d{1,3}))?\\]?");
+    private static final Pattern TALMUD = Pattern.compile("^(Berakhot|Shabbat|Eruvin|Pesachim|Shekalim|Yoma|Sukkah|Beitzah|Rosh Hashanah|Taanit|Megillah|Moed Katan|Chagigah|Yevamot|Ketubot|Nedarim|Nazir|Sotah|Gittin|Kiddushin|Bava|Sanhedrin|Makkot|Shevuot|Avodah|Horayot|Zevachim|Menachot|Chullin|Bekhorot|Arakhin|Temurah|Keritot|Meilah|Tamid|Niddah)");
+    /** The verses of a place, with vowels, each on its line with its number; null when Sefaria did not answer or there is no such place. */
+    static String verses(String ref) {
+        Object text = fetch(ref); if (text == null) return null;
+        Matcher m = Pattern.compile(":(\\d+)(?:-\\d+)?$").matcher(ref); int n = m.find() ? Integer.parseInt(m.group(1)) : 1;
+        StringBuilder b = new StringBuilder(); org.json.JSONArray a = text instanceof org.json.JSONArray ? (org.json.JSONArray) text : new org.json.JSONArray().put(text);
+        for (int i = 0; i < a.length(); i++) { String v = vowels(a.opt(i)); if (v.length() > 3) b.append(b.length() > 0 ? "\n" : "").append(n + i).append(". ").append(v); }
+        return b.length() == 0 ? null : b.toString();
+    }
+    /** Without the marks for singing it: only letters and vowels. */
+    static String vowels(Object text) {
+        return String.valueOf(text).replaceAll("<[^>]*>", " ").replaceAll("&[a-z]+;", " ").replace('\u05BE', ' ').replaceAll("[\u0591-\u05AF\u05BD\u05BF\u05C0\u05C3-\u05C6]", "").replaceAll("\\{[^}]*\\}", " ").replaceAll("[^\u05B0-\u05C7\u05D0-\u05EA ]", " ").replaceAll("\\s+", " ").trim();
+    }
 
     /** The Pasuk in Hebrew, without vowels or marks; null when Sefaria did not answer. */
-    static String pasuk(String ref) {
+    static String pasuk(String ref) { Object t = fetch(ref); return t == null ? null : bare(t); }
+    private static Object fetch(String ref) {
         try {
             HttpURLConnection h = (HttpURLConnection) new URL("https://www.sefaria.org/api/v3/texts/" + URLEncoder.encode(ref.replace(' ', '_').replace(':', '.'), "UTF-8") + "?version=hebrew").openConnection();
             h.setConnectTimeout(8000); h.setReadTimeout(15000);
             if (h.getResponseCode() != 200) return null;
             java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
             try (java.io.InputStream in = h.getInputStream()) { byte[] buf = new byte[8192]; for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n); }
-            return bare(new JSONObject(body.toString("UTF-8")).getJSONArray("versions").getJSONObject(0).opt("text"));
+            return new JSONObject(body.toString("UTF-8")).getJSONArray("versions").getJSONObject(0).opt("text");
         } catch (Exception e) { return null; }
     }
     static String bare(Object text) {
@@ -111,7 +150,8 @@ final class Sources {
             boolean lineBad = false;
             while (m.find()) {
                 String ref = sefaria(m.group(1), m.group(2), m.group(3));
-                if (ref == null) continue;
+                // "[Elijá 5, 21]": no book is called that, and it is Ejá written wrong.
+                if (ref == null) { if (m.group(3) != null && meant(m.group(1)) != null) { lineBad = true; bad++; wrong.add(m.group().trim()); } continue; }
                 Boolean ok = seen.containsKey(ref) ? seen.get(ref) : exists(ref);
                 seen.put(ref, ok);
                 if (Boolean.FALSE.equals(ok)) { lineBad = true; bad++; wrong.add(m.group().trim()); }

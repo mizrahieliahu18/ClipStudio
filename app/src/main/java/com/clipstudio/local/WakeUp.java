@@ -25,6 +25,15 @@ public final class WakeUp extends BroadcastReceiver {
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
     }
+    /** The jobs in line that wait for their hour: an alarm of their own for the first one. */
+    static void scheduleQueue(Context c) {
+        long at = ProcessingJob.nextAt(c); AlarmManager am = c.getSystemService(AlarmManager.class);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 8, new Intent(c, WakeUp.class).setAction(LINE), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        if (at <= 0) { am.cancel(pi); return; }
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+    }
+    private static final String LINE = "com.clipstudio.local.LINE";
     static void cancel(Context c) { try { c.getSystemService(AlarmManager.class).cancel(intent(c)); } catch (Exception ignored) { } }
     private static PendingIntent intent(Context c) {
         return PendingIntent.getBroadcast(c, 7, new Intent(c, WakeUp.class).setAction("com.clipstudio.local.WAKE"),
@@ -32,6 +41,14 @@ public final class WakeUp extends BroadcastReceiver {
     }
 
     @Override public void onReceive(Context c, Intent i) {
+        boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(i.getAction());
+        if (boot || LINE.equals(i.getAction())) {
+            long due = ProcessingJob.nextAt(c);
+            // With another job going (or paused) it stays in line: it follows when that one ends.
+            if (due > System.currentTimeMillis() + 30_000) scheduleQueue(c);
+            else if (due > 0 && !ProcessingJob.occupied(c)) try { ProcessingService.start(c); } catch (Exception e) { Diag.log("No se pudo terminar solo un Word", e); }
+            if (!boot) return;
+        }
         ProcessingJob job = ProcessingJob.read(c);
         long at = job == null ? 0 : job.data.optLong("wakeAt");
         // Only a job that stopped to wait for the quota (not one you paused yourself).

@@ -128,7 +128,7 @@ final class ReviewSheet {
      * words that are not ordinary Spanish: correcting one "todo" must never change every "todo" of the class.
      */
     private static int everywhere(EditorialProject p, String heard, String said) {
-        if (heard.isEmpty() || said.isEmpty() || heard.equals(said) || heard.split("\\s+").length > 3) return 0;
+        if (heard.contains("[inaudible]") || heard.isEmpty() || said.isEmpty() || heard.equals(said) || heard.split("\\s+").length > 3) return 0;
         boolean foreign = false;
         for (String w : heard.split("\\s+")) if (w.length() >= 4 && !SoundAlike.isSpanish(w)) foreign = true;
         if (!foreign) return 0;
@@ -161,7 +161,7 @@ final class ReviewSheet {
 
     /** The correction goes into the dictionary (the class's and the app's), so it comes out right next time. */
     private static void learn(Activity a, EditorialProject p, String heard, String said) {
-        if (heard.isEmpty() || heard.equalsIgnoreCase(said) || heard.split("\\s+").length > 3) return;
+        if (heard.contains("[inaudible]") || heard.isEmpty() || heard.equalsIgnoreCase(said) || heard.split("\\s+").length > 3) return;
         // Only what is not ordinary Spanish: "de" → "la" would spoil every class.
         boolean foreign = false;
         for (String w : heard.split("\\s+")) if (w.length() >= 4 && !SoundAlike.isSpanish(w)) foreign = true;

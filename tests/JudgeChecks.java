@@ -75,6 +75,9 @@ public final class JudgeChecks {
         check(new Judge((x, q) -> new double[]{.9, .05}, null).quotes("בראשית ברא", "En el principio"), "la cita corresponde");
         check(!new Judge((x, q) -> new double[]{.1, .05}, null).quotes("בראשית ברא", "Subió Moshé al monte"), "la cita es de otro lugar");
         check(new Judge((x, q) -> new double[]{.1, .9}, null).quotes("בראשית ברא", "x") && new Judge((x, q) -> null, null).quotes("בראשית ברא", "x"), "si no se sabe, no se acusa");
+        // The Pesukim found for a class: the ones it does not quote go; a judge that says no to nearly all is not reading.
+        check(Arrays.equals(new Judge((x, q) -> { check(x.contains("Dodí shalaj") && q.size() == 2, "la clase y los pasajes"); return new double[]{.9, .1}; }, null, true).cites("Dodí shalaj yadó", Arrays.asList("דודי שלח ידו", "בראשית ברא")), new boolean[]{true, false}), "cuáles cita");
+        check(new Judge((x, q) -> new double[]{.1, .1, .1, .9}, null, true).cites("clase", Arrays.asList("א", "ב", "ג", "ד")) == null && new Judge((x, q) -> null, null, true).cites("clase", Arrays.asList("א")) == null, "si no se sabe, se quedan");
         System.out.println("JudgeChecks: OK");
     }
 }

@@ -61,7 +61,7 @@ final class TaskPanel {
                 // Quitar); the arrows alone were hard to notice.
                 LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(StudioUi.dp(a,12),StudioUi.dp(a,10),StudioUi.dp(a,12),StudioUi.dp(a,10));
                 row.setBackground(StudioUi.shape(a,StudioUi.SURFACE_HI,0,12));
-                TextView t=new TextView(a);t.setText((i+1)+"  "+(title.startsWith(what)?title:what+" · "+title));t.setTextSize(14);t.setTextColor(StudioUi.TEXT);
+                TextView t=new TextView(a);t.setText((i+1)+"  "+(title.startsWith(what)?title:what+" · "+title)+(o!=null&&o.optLong("notBefore")>System.currentTimeMillis()?" · a las "+new java.text.SimpleDateFormat("H:mm",java.util.Locale.US).format(new java.util.Date(o.optLong("notBefore"))):""));t.setTextSize(14);t.setTextColor(StudioUi.TEXT);
                 t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(t);
                 LinearLayout buttons=new LinearLayout(a);buttons.setPadding(0,StudioUi.dp(a,8),0,0);
                 final int at=i;

@@ -177,7 +177,7 @@ final class JobsScreen {
         if(q.length()==0){act.note("No hay nada en la fila.");return;}
         CharSequence[] items=new CharSequence[q.length()];
         for(int i=0;i<q.length();i++){org.json.JSONObject o=q.optJSONObject(i);String k=o==null?"":o.optString("kind");
-            String what=k.equals("export")?"Exportar clips":k.equals("word")?"Word":"Clase";
+            String what=k.equals("export")?"Exportar clips":k.equals("word")?"Word":k.equals("finish")?"Terminar de pulir":"Clase";
             items[i]=(i+1)+". "+(o==null?"Tarea":o.optString("title",what))+" · "+what;}
         new Sheet(act).setTitle("En la fila").setMessage("Se hacen en este orden, una tras otra. Toca una para quitarla.").setItems(items,(x,w)->
             new Sheet(act).setTitle("¿Quitar de la fila?").setMessage(items[w].toString()).setNegativeButton("Cancelar",null)
@@ -207,7 +207,7 @@ final class JobsScreen {
     /** Where a finished job's notice leads: its Word or folleto, or its project. */
     void openJob(org.json.JSONObject d){
         String kind=d.optString("kind");
-        if((kind.equals("word")||(kind.equals("batch")&&!d.optBoolean("wantClips",true)))&&!d.optString("editorialFolder").isEmpty()){
+        if((kind.equals("word")||kind.equals("finish")||(kind.equals("batch")&&!d.optBoolean("wantClips",true)))&&!d.optString("editorialFolder").isEmpty()){
             Intent i=new Intent(act,EditorialActivity.class);i.putExtra("completedFolder",d.optString("editorialFolder"));
             if(d.optBoolean("brief")&&(!d.optBoolean("wantWord",true)||!d.has("wantWord")&&kind.equals("word")))i.putExtra("completedOutput","brief");
             act.startActivity(i);return;}

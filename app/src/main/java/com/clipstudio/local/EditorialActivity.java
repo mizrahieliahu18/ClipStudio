@@ -514,8 +514,11 @@ public final class EditorialActivity extends Activity {
         if (unread > 0) b.append(unread == 1 ? "1 sección no se pudo revisar. " : unread + " secciones no se pudieron revisar. ");
         org.json.JSONArray quotes = rv.optJSONArray("quotes"); int off = quotes == null ? 0 : quotes.length();
         if (off > 0) b.append(off == 1 ? "1 cita no parece decir lo que dice el Pasuk. " : off + " citas no parecen decir lo que dice el Pasuk. ");
-        if (lost + unread + off > 0) b.append("Míralo en Comprobar fidelidad. ");
-        if (rough > 0) b.append(rough == 1 ? "1 sección quedó sin pulir" : rough + " secciones quedaron sin pulir").append(" porque Gemini estaba lleno: más tarde toca Mejorar, Suena mal.");
+        org.json.JSONArray places = rv.optJSONArray("wrongSources"); int no = places == null ? 0 : places.length();
+        if (no > 0) b.append(no == 1 ? "1 lugar citado no existe. " : no + " lugares citados no existen. ");
+        if (lost + unread + off + no > 0) b.append("Míralo en Comprobar fidelidad. ");
+        if (rough > 0 && rv.optBoolean("alone")) b.append(rough == 1 ? "1 sección quedó sin pulir: toca Mejorar, Suena mal." : rough + " secciones quedaron sin pulir: toca Mejorar, Suena mal.");
+        else if (rough > 0) b.append(rough == 1 ? "1 sección quedó sin pulir porque Gemini estaba lleno: se termina sola." : rough + " secciones quedaron sin pulir porque Gemini estaba lleno: se terminan solas.").append(" Si editas el Word antes, se queda como lo dejes.");
         return b.length() == 0 ? "Word pendiente de revisión. Consulta las posibles omisiones en Comprobar fidelidad." : b.toString().trim();
     }
     private java.util.List<Integer> redLines() {
@@ -853,9 +856,19 @@ public final class EditorialActivity extends Activity {
         if(project==null)setupPage.setVisibility(View.VISIBLE);
     }
 
+    private String finishedSeen="";
     private void refreshBackground(){
         if(isDestroyed())return;
         ProcessingJob j=ProcessingJob.read(this);
+        // This Word was finished in the background: the one on the screen is the one before, so it is read again.
+        if(j!=null&&"finish".equals(j.data.optString("kind"))&&"done".equals(j.data.optString("state"))&&!j.id.equals(finishedSeen)){
+            finishedSeen=j.id;
+            if(project!=null&&project.folder.getName().equals(j.data.optString("editorialFolder"))&&!project.state.has("fullEdited"))for(EditorialProject p:EditorialProject.byFolder(this,project.folder.getName()))
+                if(!p.state.has("fullEdited")&&!p.text("full").equals(project.text("full"))){
+                    boolean same="full".equals(selectedOutput)&&body.getText().toString().equals(project.text("full"));project=p;currentKey=p.key;
+                    if(same){body.setText(p.text("full"));showDocument(true);note(j.data.optString("message"));}
+                }
+        }
         if(j==null||!"word".equals(j.data.optString("kind"))){hideCard();return;}
         // A Word is open: keep showing it. The background job (e.g. the folleto) reports in its own small card.
         boolean docOpen=project!=null&&progressCard.getVisibility()!=View.VISIBLE&&!editedText(project,"full").trim().isEmpty();
@@ -1018,6 +1031,8 @@ public final class EditorialActivity extends Activity {
                             .append("\n").append(item.optString("source")).append("\n");
                 }
             }
+            org.json.JSONArray places = rv.optJSONArray("wrongSources");
+            if (places != null && places.length() > 0) { say.append("\nLugares citados que no existen (revísalos):\n"); for (int k = 0; k < places.length(); k++) say.append(places.optString(k)).append("\n"); }
             org.json.JSONArray quotes = rv.optJSONArray("quotes");
             if (quotes != null && quotes.length() > 0) {
                 say.append("\nCitas que no parecen decir lo que dice el Pasuk (compáralas):\n");
@@ -1452,12 +1467,12 @@ public final class EditorialActivity extends Activity {
             if (!History.keep(this, getFilesDir(), "editorial/" + project.folder.getName() + "/project.json", "rehacer"))
                 throw new java.io.IOException("No se pudo respaldar el documento anterior. No se modificó.");
             // The class is listened to again: the old transcription (with its repeated stretches) goes.
-            if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); project.state.remove("phoneHeard"); project.state.remove("secondEar"); project.state.remove("ear2"); project.state.remove("patched"); project.state.remove("crossChecked"); project.state.remove("unheard"); }
-            else if (project.state.optString("secondEar").startsWith("no")) project.state.remove("secondEar"); // it could not be heard twice that day: now it may
+            if (again) { project.state.put("blocks", new org.json.JSONArray()); project.state.put("transcribed", false); project.state.remove("transcriber"); project.state.remove("parts"); project.state.remove("phoneHeard"); project.state.remove("secondEar"); project.state.remove("lastEar"); project.state.remove("passages"); project.state.remove("passagesRead"); project.state.remove("ear2"); project.state.remove("ear3"); project.state.remove("patched"); project.state.remove("crossChecked"); project.state.remove("unheard"); }
+            else if (project.state.optString("secondEar").startsWith("no") || project.state.has("lastEar") && !"ok".equals(project.state.optString("lastEar"))) { project.state.remove("secondEar"); project.state.remove("lastEar"); } // it could not be heard again whole that day: now it may
             boolean brief = both || briefShown();
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }
             else {
-                project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited");
+                project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited"); project.state.remove("later");
                 project.state.remove("editorialProtocol"); project.state.remove("reviewWord"); project.state.remove("cutWord"); project.state.remove("editorialWork");
                 // Only "Ambos" redoes the folleto too; redoing the Word alone keeps the folleto you have.
                 if (both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); }

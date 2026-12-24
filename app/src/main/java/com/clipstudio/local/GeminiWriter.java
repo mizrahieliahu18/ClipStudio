@@ -373,12 +373,13 @@ final class GeminiWriter {
     static String ideas(String key, String prompt) throws Exception { return EditorialProtocol.checked(good(key, prompt), FINISH.get()); }
 
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
-    static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before, String ideas) throws Exception {
+    static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before, String ideas, String sources) throws Exception {
         String prompt = EditorialProtocol.RULES
                 + "\nPrimero entiende el fragmento: qué se pregunta, qué se responde, con qué se prueba y a dónde lleva. Luego escríbelo como se dice en un libro, nunca con el orden ni las vueltas de quien habla: que cada idea lleve a la siguiente, que la pregunta se prepare y la respuesta se explique.\n"
                 + AuthorVoice.EXAMPLE
                 + "\nESTA ES LA SECCIÓN " + (index + 1) + " DE " + total + " DE LA CLASE. Redacta SOLO lo que dice este fragmento, completo" + (ideas.isEmpty() ? " y en su orden. " : ". ")
                 + "No agregues nada que no esté en él: ni historias, ni personas, ni fuentes, ni conclusiones de otras partes. "
+                + ClassWays.CARE
                 + (index == 0 ? "" : "No pongas introducción: continúa el capítulo. ")
                 + (index + 1 == total ? "" : "No cierres el capítulo ni pongas conclusión: sigue otra sección. ")
                 + "\nDiccionario de grafía (no fuente de hechos):\n" + (dictionary == null ? "" : dictionary)
@@ -386,6 +387,7 @@ final class GeminiWriter {
                 + "\nTítulo de la clase: " + (title == null ? "" : title)
                 + (before == null || before.isEmpty() ? "" : "\nÚltimo párrafo ya redactado (solo para continuar con naturalidad; no lo repitas):\n" + before)
                 + (ideas.isEmpty() ? "" : "\n" + ideas)
+                + (sources.isEmpty() ? "" : "\n" + sources)
                 + "\n\nFRAGMENTO DE LA TRANSCRIPCIÓN:\n" + stretch;
         return EditorialProtocol.checked(good(key, prompt), FINISH.get());
     }
@@ -786,7 +788,8 @@ final class GeminiWriter {
         for (int attempt = 0; attempt < 2; attempt++) {
             String prompt = "Transcribe en " + ClassLanguage.word(language) + " (el idioma de la clase, sin traducir), palabra por palabra y sin resumir, todo este audio. "
                     + "Es un trozo de una clase de Torá: escribe los términos hebreos con esta grafía cuando aparezcan: " + (terms == null ? "" : terms) + ". "
-                    + "No completes lo que no se oye, ni inventes palabras o historias durante silencios. Si una palabra no se entiende, escribe [inaudible]. "
+                    + ("es".equals(language) ? "Cuando el Rab dice palabras, un Pasuk o una frase en hebreo, escríbelas como suenan, en letras latinas, completas: nunca te las saltes ni las cambies por palabras en español que suenen parecido. " : "")
+                    + "No completes lo que no se oye, ni inventes palabras o historias durante silencios. Donde se dice algo que no se entiende, aunque sea una sola palabra, escribe [inaudible] en su lugar: no lo dejes fuera sin avisar. "
                     + "Una frase por línea, cada una con su tiempo desde el inicio de ESTE audio, así: [mm:ss] texto. "
                     + "No agregues nada más: ni títulos, ni notas, ni comentarios.";
             JSONObject body = new JSONObject()
@@ -795,10 +798,13 @@ final class GeminiWriter {
                             .put(new JSONObject().put("text", prompt)))))
                     .put("generationConfig", new JSONObject().put("maxOutputTokens", 32768).put("temperature", 0).put("seed", 7));
             String text;
-            try { text = EditorialProtocol.checked(generateBody(key, body), FINISH.get()); }
+            // The small Gemini mishears far more: only when the good ones are still full after waiting, and it is told.
+            boolean small = tries >= 3;
+            try { text = EditorialProtocol.checked(small ? generateBody(key, body) : heard(key, body, EARS), FINISH.get()); if (small) Diag.note("Escuchado con el Gemini chico: " + clock(a) + " a " + clock(b)); }
             catch (java.io.IOException e) {
                 // Gemini full, or the free allowance per minute ran out with three at once: wait a little and ask
                 // again (20, 40 and 60 seconds). The day's allowance used up is not waited for here.
+                if (String.valueOf(e.getMessage()).startsWith(DAILY) && !small) { tries = 3; attempt--; continue; }
                 if (passing(e.getMessage()) && tries < 3) {
                     WAITING.incrementAndGet();
                     try { Thread.sleep(20000L * ++tries); } finally { WAITING.decrementAndGet(); }
@@ -806,27 +812,47 @@ final class GeminiWriter {
                 }
                 throw e;
             }
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
-            java.util.List<Line> these = new java.util.ArrayList<>();
-            double len = b - a;
-            while (m.find()) {
-                double t = (m.group(1) == null ? 0 : Integer.parseInt(m.group(1)) * 3600) + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
-                if (t > len + 5) continue;
-                String line = m.group(4).trim();
-                if (!line.isEmpty()) these.add(new Line(a + Math.min(t, len), line));
-            }
+            java.util.List<Line> these = timed(text, a, b);
             if (!looping(these, a, b)) return these;
             if (attempt >= 1) return null; // still in a loop: the phone hears this part instead
         }
         return null;
     }
 
-    // ---------- a second ear, and a third for where the two disagree ----------
+    /** The lines of an answer ("[mm:ss] words"), moved from the piece's clock to the class's. */
+    private static java.util.List<Line> timed(String text, double a, double b) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*\\[(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.\\d+)?\\]\\s*(.+)$", java.util.regex.Pattern.MULTILINE).matcher(text);
+        java.util.List<Line> out = new java.util.ArrayList<>(); double len = b - a;
+        while (m.find()) {
+            double t = (m.group(1) == null ? 0 : Integer.parseInt(m.group(1)) * 3600) + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
+            if (t > len + 5) continue;
+            String line = m.group(4).trim();
+            if (!line.isEmpty()) out.add(new Line(a + Math.min(t, len), line));
+        }
+        return out;
+    }
+    /** Who hears the class first, and who hears it last with the two texts in front (the newest one first there). Never the small one. */
+    private static final String[] EARS = {"gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash"}, LAST_EARS = {"gemini-4-hydrogen", "gemini-3.8-flash", "gemini-flash-latest"};
+    /** The same audio asked to these models in order. A model that doesn't take the request passes it to the next. */
+    private static String heard(String key, JSONObject body, String[] models) throws Exception {
+        java.io.IOException last = null, soon = null;
+        for (String model : models) {
+            try { String t = callBody(key, model, body); HEARD_BY.set(model); return t; }
+            catch (java.io.InterruptedIOException e) { throw e; }
+            catch (java.io.IOException e) { if (!(e instanceof Retry) && !String.valueOf(e.getMessage()).endsWith(" 400")) throw e; last = e; if (passing(e.getMessage())) soon = e; }
+        }
+        throw soon != null ? soon : last;
+    }
+    static final ThreadLocal<String> HEARD_BY = new ThreadLocal<>();
+
+    // ---------- a second ear, and a last one that hears each part again with the two texts in front ----------
     /** Google's model made only to transcribe; if it can't be reached, the small Gemini. Neither is the first ear. */
     private static final String EAR = "gemini-3.5-transcribe";
     private static final String[] EAR_RESERVE = {"gemini-3.5-flash-lite", "gemini-3.1-flash-lite"};
     /** How the ear takes the audio: 0 inside the request, 1 uploaded, 2 uploaded (the other form); 3 it can't. The first that works is kept. */
     private static volatile int earForm;
+    /** The Rab goes from Spanish to Hebrew in the same sentence: the ear is told both. False if Google doesn't take two. */
+    private static volatile boolean both = true;
     /** What the second ear hears in this piece of a class: only the words, without times. */
     static String hearAgain(String key, File f, String mime, java.util.List<String> names, String language) throws Exception {
         byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
@@ -837,7 +863,7 @@ final class GeminiWriter {
                 int form = earForm; JSONObject audio;
                 if (form == 0) audio = new JSONObject().put("type", "audio").put("data", b64).put("mime_type", type);
                 else { if (uploaded == null) uploaded = upload(key, bytes, type); audio = form == 1 ? new JSONObject().put("type", "file").put("file_uri", uploaded[1]) : new JSONObject().put("type", "audio").put("uri", uploaded[1]).put("mime_type", type); }
-                JSONObject config = new JSONObject().put("custom_vocabulary", new JSONArray(names)).put("language_codes", new JSONArray().put("es".equals(language) ? "es-419" : language));
+                JSONObject config = new JSONObject().put("custom_vocabulary", new JSONArray(names)).put("language_codes", "es".equals(language) ? both ? new JSONArray().put("es-419").put("he-IL") : new JSONArray().put("es-419") : new JSONArray().put(language)); boolean two = both && "es".equals(language);
                 JSONObject body = new JSONObject().put("model", "models/" + EAR).put("input", new JSONArray().put(audio)).put("store", false)
                         .put("generation_config", new JSONObject().put("transcription_config", config));
                 HttpURLConnection h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/interactions").openConnection();
@@ -856,6 +882,7 @@ final class GeminiWriter {
                 if (code < 400) { String t = spoken(new JSONObject(said)); if (!t.isEmpty()) return t; Diag.note("Segundo oído " + EAR + ": no escribió nada"); break; }
                 String why = "respondió " + code + " " + (said.length() > 200 ? said.substring(0, 200) : said).replaceAll("\\s+", " ");
                 if (code == 429) { Diag.note("Segundo oído " + EAR + ": " + limit(said)); break; }
+                if (code == 400 && two && why.toLowerCase(java.util.Locale.ROOT).contains("language")) { both = false; Diag.note("Segundo oído: solo un idioma a la vez (" + why + ")"); continue; }
                 Diag.note("Segundo oído " + EAR + ", forma " + form + ": " + why);
                 if (code >= 500) break;
                 synchronized (GeminiWriter.class) { if (earForm == form) earForm = code == 400 ? form + 1 : 3; }
@@ -904,6 +931,38 @@ final class GeminiWriter {
     }
     private static void forget(String key, String name) {
         try { HttpURLConnection d = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/" + name).openConnection(); d.setRequestMethod("DELETE"); d.setRequestProperty("x-goog-api-key", key); d.getResponseCode(); } catch (Exception ignored) { }
+    }
+
+    /**
+     * The last hearing: a whole part of the class, with what the two ears wrote of it and the Hebrew of the Pesukim he is
+     * talking about. With the text in front, a Pasuk said fast is recognized instead of written as Spanish that sounds alike.
+     * @return its lines, or null when it came back in a loop or cut short.
+     */
+    static java.util.List<Line> hearLast(String key, byte[] audio, String mime, double a, double b, String one, String two, String passages, java.util.List<String> names, String title, String language) throws Exception {
+        String prompt = lastPrompt(one, two, passages, names, title, language);
+        JSONObject body = new JSONObject().put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray()
+                        .put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime).put("data", android.util.Base64.encodeToString(audio, android.util.Base64.NO_WRAP)))).put(new JSONObject().put("text", prompt)))))
+                .put("generationConfig", new JSONObject().put("maxOutputTokens", 65536).put("temperature", 0).put("seed", 5).put("thinkingConfig", new JSONObject().put("thinkingLevel", "high")));
+        String text = null;
+        for (int go = 0; text == null; go++) try { text = EditorialProtocol.checked(heard(key, body, LAST_EARS), FINISH.get()); }
+            catch (java.io.IOException e) { if (!passing(e.getMessage()) || go >= 3) throw e; WAITING.incrementAndGet(); try { Thread.sleep(20000L * (go + 1)); } finally { WAITING.decrementAndGet(); } }
+        java.util.List<Line> lines = timed(text, a, b);
+        return looping(lines, a, b) ? null : lines;
+    }
+    static String lastPrompt(String one, String two, String passages, java.util.List<String> names, String title, String language) {
+        return "Vas a oír un trozo de una clase de Torá: un Rab que habla en " + ClassLanguage.word(language) + ", mezcla muchas palabras y Pesukim en hebreo, y está grabado con ruido." + (title == null || title.trim().isEmpty() ? "" : " La clase se llama \"" + title.trim() + "\".") + "\n"
+                + "Abajo están dos transcripciones del mismo trozo. Las dos traen errores, sobre todo en el hebreo: palabras que no significan nada, español que solo suena parecido, frases cortadas y cosas que faltan. "
+                + "Oye el audio completo con ellas delante, frase por frase, las veces que haga falta, y escribe la transcripción definitiva.\n"
+                + "- Palabra por palabra lo que él dice, en su orden, sin resumir, sin corregir su manera de hablar y sin juntar repeticiones.\n"
+                + "- Donde una transcripción no tiene sentido o las dos no coinciden, no escojas la que suena mejor: oye qué dice de verdad.\n"
+                + "- Lo que dice en hebreo va como suena, en letras latinas, nunca en letras hebreas.\n"
+                + "- Los pasajes de abajo son los que probablemente está citando o explicando. Úsalos para reconocer lo que dice, pero escribe solo las palabras que él pronuncia: si dice medio Pasuk, va medio Pasuk; si no lo dice, no lo pongas.\n"
+                + "- Lo que de verdad no se entiende se escribe [inaudible]. Es mejor [inaudible] que una palabra sin sentido o un nombre adivinado.\n"
+                + "- No inventes nada en los silencios, y no agregues títulos, notas ni comentarios.\n"
+                + "FORMATO: una frase por línea, cada una con su tiempo desde el inicio de ESTE audio: [mm:ss] texto.\n"
+                + "\nSi se oyen, estos nombres y términos se escriben así: " + String.join(", ", names) + ".\n"
+                + (passages == null || passages.isEmpty() ? "" : "\nPASAJES (en hebreo):\n" + passages + "\n")
+                + "\nTRANSCRIPCIÓN 1:\n" + one + (two == null || two.isEmpty() ? "" : "\n\nTRANSCRIPCIÓN 2 (sin tiempos):\n" + two);
     }
 
     /**

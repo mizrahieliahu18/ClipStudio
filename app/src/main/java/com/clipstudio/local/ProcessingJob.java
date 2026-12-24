@@ -47,6 +47,20 @@ final class ProcessingJob {
     static synchronized int enqueue(Context c,JSONObject options)throws Exception{
         JSONArray q=queue(c);options.put("queuedAt",System.currentTimeMillis());q.put(options);saveQueue(c,q);return q.length();
     }
+    /** A Word that was given with sections to polish is finished alone when there is room; one job per Word. */
+    static synchronized void finishLater(Context c,EditorialProject p)throws Exception{
+        long at=p.later();if(at<=0)return;
+        String folder=p.folder.getName();JSONArray q=queue(c),rest=new JSONArray();
+        for(int i=0;i<q.length();i++){JSONObject o=q.getJSONObject(i);if(!("finish".equals(o.optString("kind"))&&folder.equals(o.optString("editorialFolder"))))rest.put(o);}
+        rest.put(new JSONObject().put("kind","finish").put("editorialFolder",folder).put("title",p.state.optString("title","Conferencia")).put("notBefore",at).put("queuedAt",System.currentTimeMillis()));
+        saveQueue(c,rest);WakeUp.scheduleQueue(c);
+    }
+    /** When the first of those that wait for their hour is due (0: none waits). */
+    static long nextAt(Context c){
+        long at=0;JSONArray q=queue(c);
+        for(int i=0;i<q.length();i++){JSONObject o=q.optJSONObject(i);long t=o==null?0:o.optLong("notBefore");if(t>0&&(at==0||t<at))at=t;}
+        return at;
+    }
     /** A job waiting in line moves one place up (-1) or down (+1). */
     static synchronized void move(Context c,int index,int by)throws Exception{
         JSONArray q=queue(c);int to=index+by;
@@ -62,10 +76,12 @@ final class ProcessingJob {
     static synchronized ProcessingJob promote(Context c)throws Exception{
         ProcessingJob current=read(c);
         if(current!=null&&current.pending())return null;
-        JSONArray q=queue(c);
-        if(q.length()==0)return null;
-        JSONObject next=q.getJSONObject(0);
-        JSONArray rest=new JSONArray();for(int i=1;i<q.length();i++)rest.put(q.get(i));
+        JSONArray q=queue(c);int first=-1;
+        // One that waits for its hour (a Word to finish when Gemini is back) lets the others go by.
+        for(int i=0;i<q.length()&&first<0;i++)if(q.getJSONObject(i).optLong("notBefore")<=System.currentTimeMillis()+30_000)first=i;
+        if(first<0)return null;
+        JSONObject next=q.getJSONObject(first);
+        JSONArray rest=new JSONArray();for(int i=0;i<q.length();i++)if(i!=first)rest.put(q.get(i));
         saveQueue(c,rest);
         next.put("id",Long.toString(System.currentTimeMillis()));
         next.put("state","queued");next.put("message","Preparando tarea…");

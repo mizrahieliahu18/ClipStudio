@@ -12,6 +12,7 @@ final class JobLabels {
             case "export":return "Exportar clips";
             case "batch":return "Proyecto nuevo";
             case "translate":return "Traducción";
+            case "finish":return "Terminar de pulir";
             default:return "Clips";
         }
     }

@@ -103,6 +103,15 @@ final class Judge implements AuthorVoice.Reader {
         return all.size() >= 5 && out.size() > all.size() * .5 ? null : out;
     }
 
+    /** Which of these Pesukim the class does quote, translate or explain; null when nobody answered or the answer cannot be trusted. */
+    boolean[] cites(String said, List<String> verses) throws Exception {
+        if (verses.isEmpty()) return new boolean[0]; List<String> q = new ArrayList<>();
+        for (String v : verses) q.add("¿En la CLASE se cita, se traduce o se explica este pasaje, completo o una parte? El hebreo de la clase está escrito como suena y puede estar mal oído. Pasaje: " + quoted(v));
+        double[] y = ask.yes("CLASE (transcripción del audio):\n" + said, q);
+        if (y == null || y.length != q.size()) return null;
+        boolean[] out = new boolean[y.length]; int no = 0; for (int i = 0; i < y.length; i++) if (!(out[i] = y[i] >= LOOSE)) no++;
+        return y.length >= 4 && no > y.length * .6 ? null : out;
+    }
     /** Does the Spanish quote say what the Pasuk says? True also when it can't be told: only a sure "no" counts. */
     boolean quotes(String pasuk, String quote) throws Exception {
         double[] y = ask.yes("PASUK, EN HEBREO:\n" + pasuk, Arrays.asList(

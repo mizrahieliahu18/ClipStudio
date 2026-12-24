@@ -233,6 +233,13 @@ public final class ProcessingService extends Service {
                 message=n==1?"Clip rehecho: subtítulos nuevos y a tiempo.":n+" clips rehechos.";
                 kind="__done";
             }
+            // A Word given with sections that Gemini had no room to polish: only those are done now.
+            if(kind.equals("finish")){
+                java.util.List<EditorialProject> found=EditorialProject.byFolder(this,d.optString("editorialFolder"));
+                if(found.isEmpty()||found.get(0).later()==0)state="discarded"; // deleted or written again meanwhile
+                else{overall=new JobProgress(false,true,false,false,false);overall.wordPart();message=found.get(0).finish(this::status);for(EditorialProject now:EditorialProject.byFolder(this,d.optString("editorialFolder")))ProcessingJob.finishLater(this,now);}
+                kind="__done";
+            }
             // A Hebrew book translated page by page (Traducir un libro); each page is saved as soon as it is ready.
             if(kind.equals("translate")){
                 BookTranslation book=BookTranslation.open(new java.io.File(d.getString("book")));
@@ -303,6 +310,10 @@ public final class ProcessingService extends Service {
                     else{if(wantWord)project.draft(false,this::status);if(wantBrief){timingStage("Folleto");project.draft(true,this::status);}}
                 }
                 d.put("editorialFolder",project.folder.getName());
+                if(project.later()>0){
+                    ProcessingJob.finishLater(this,project);int left=project.laterSections();
+                    d.put("left",(left==1?"Falta pulir 1 sección: se termina sola a las ":"Faltan por pulir "+left+" secciones: se terminan solas a las ")+new java.text.SimpleDateFormat("H:mm",java.util.Locale.US).format(new java.util.Date(project.later()))+".");
+                }else d.remove("left");
                 d.put("wordDone",true);job.save();
             }
             if(batch||kind.equals("export")){
@@ -348,7 +359,7 @@ public final class ProcessingService extends Service {
                 }
                 else message=names.size()+" MP4 guardados en Galería/Derashtudio.";
             }
-            else if(kind.equals("word"))message=d.optBoolean("redact",true)?"Borrador editorial listo para revisión.":"Transcripción guardada.";
+            else if(kind.equals("word"))message=d.optBoolean("redact",true)?"Borrador editorial listo para revisión."+(d.optString("left").isEmpty()?"":" "+d.optString("left")):"Transcripción guardada.";
         }catch(CancellationException e){state="paused";message="Tarea pausada. Reanuda desde Inicio.";}
         // Today's free quota is used up: the job stops (no battery, no 6-hour Android limit) and an alarm starts it
         // again on its own when the quota is back. Reanudar before that works too.

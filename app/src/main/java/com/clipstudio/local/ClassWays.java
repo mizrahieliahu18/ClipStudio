@@ -11,6 +11,41 @@ import java.util.*;
 final class ClassWays {
     private ClassWays() { }
 
+    /** What went wrong in his first class (ELUL, 23-12-2026): a "no es cierto" left out, a story hung on somebody else, a name guessed. */
+    static final String CARE = "Si el Rab aclara que algo no es así, que él no opina eso o que solo es una opinión, esa aclaración va siempre. "
+            + "Cada relato y cada frase es de quien él dijo: si no queda claro de quién habla, déjalo sin nombre (\"un gran Rab\", \"una persona\"), nunca lo adivines ni se lo pongas a otro. "
+            + "Los dichos y juegos de palabras van con su remate, y quién los dijo si él lo mencionó. "
+            + "Una palabra de la transcripción que no significa nada está mal oída: no la copies ni le inventes un sentido; escribe la idea sin ella, y si sin ella se pierde la idea, o donde dice [inaudible] en algo importante, empieza el párrafo con !!. "
+            + "Las palabras hebreas en fonética empiezan con mayúscula (Teshubá, Tefilá, Tzadikim), también dentro de una frase citada. \"Él\" va con mayúscula cuando habla de Hashem. "
+            + "Lo que anuncia la institución (su página, sus libros, sus grabaciones, dónde se consiguen) no es parte de la clase y no va. ";
+
+    /** What the class quotes, to look for it before the last hearing: {@code one} and {@code two} are what each ear wrote, part by part. */
+    static String quoted(List<String> one, List<String> two, String title) {
+        StringBuilder said = new StringBuilder(); for (int i = 0; i < one.size(); i++) said.append("=== PARTE ").append(i + 1).append(" ===\n1) ").append(one.get(i).trim()).append(i < two.size() && !two.get(i).trim().isEmpty() ? "\n2) " + two.get(i).trim() : "").append("\n\n");
+        return "Esta es la transcripción de una clase de Torá en español, hecha dos veces por oídos que no saben hebreo: los Pesukim que el Rab cita salieron escritos como suenan, cortados o convertidos en palabras españolas parecidas. "
+                + "Reconoce qué pasajes del Tanaj, de Pirké Abot o de la Tefilá tomada de ellos cita, traduce o va explicando, por cómo suena el hebreo, por la traducción que da y por el tema.\n"
+                + "Si explica un pasaje Pasuk por Pasuk, da el pasaje completo (por ejemplo Bereshit 22, 1-8). No pongas pasajes que solo tienen que ver con el tema: solo los que cita o explica. Si no estás seguro de cuál es, no lo pongas.\n"
+                + "RESPUESTA: una línea por pasaje, sin nada más, con esta forma exacta:\nnúmero de la parte | libro en fonética capítulo, pesukim | las palabras de la transcripción donde lo cita\n"
+                + "Libros: Bereshit, Shemot, Vayikra, Bamidbar, Debarim, Yehoshua, Shoftim, Shemuel 1, Shemuel 2, Melajim 1, Melajim 2, Yeshayahu, Yirmeyahu, Yejezkel, Hoshea, Yoel, Amos, Yona, Mija, Zejaria, Malaji, Tehilim, Mishle, Iyob, Shir Hashirim, Rut, Eja, Kohelet, Ester, Daniel, Ezra, Nejemia, Dibre Hayamim 1, Dibre Hayamim 2, Pirke Abot.\n"
+                + (title == null || title.trim().isEmpty() ? "" : "\nTÍTULO DE LA CLASE: " + title.trim() + "\n") + "\nCLASE:\n" + said;
+    }
+    /** {part (from 0), place, the words} of each line of that answer. */
+    static List<String[]> found(String answer, int parts) {
+        List<String[]> out = new ArrayList<>(); Set<String> seen = new HashSet<>();
+        for (String l : answer.split("\n")) {
+            String[] x = l.replaceAll("^[\\s*•-]+", "").split("\\s*\\|\\s*"); if (x.length < 2) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,3})").matcher(x[0]); if (!m.find()) continue;
+            int p = Integer.parseInt(m.group(1)) - 1; String place = x[1].replaceAll("[\\[\\]*]", "").trim(); if (p < 0 || p >= parts || !seen.add(p + place)) continue;
+            out.add(new String[]{String.valueOf(p), place, x.length > 2 ? x[2].replaceAll("^[\"“«]+|[\"”»]+$", "").trim() : ""}); if (out.size() >= 40) break;
+        }
+        return out;
+    }
+    /** The places a section may put between brackets, with the Hebrew they were checked against. */
+    static String sources(String list) {
+        return list == null || list.trim().isEmpty() ? "" : "PESUKIM DE ESTE FRAGMENTO (ya comprobados). Cuando escribas uno, pon su lugar exacto entre corchetes, y que la traducción diga lo que dice el hebreo sin quitar la explicación del Rab. "
+                + "No pongas entre corchetes ningún otro lugar, salvo el que el Rab diga con todas sus palabras. Los que el Rab no cita en el fragmento no van:\n" + list.trim();
+    }
+
     /** First step, over the whole class: {@code parts} is what was said, in stretches. */
     static String outline(List<String> parts, String title, String names) {
         StringBuilder said = new StringBuilder(); for (int i = 0; i < parts.size(); i++) said.append("=== PARTE ").append(i + 1).append(" ===\n").append(parts.get(i).trim()).append("\n\n");
@@ -21,7 +56,9 @@ final class ClassWays {
                 + "- Lo que dijo en pedazos o repitió va junto, una sola vez, con todos sus detalles. Si se corrigió a sí mismo (\"no, perdón, fue Itzjak\"), va solo lo corregido.\n"
                 + "- Relatos y ejemplos: todos sus momentos, quién dice qué y las frases que dijo cada uno.\n"
                 + "- Los Pesukim y las citas, como los dijo, y su fuente SOLO si él la dijo: [Bereshit 5, 7], [Shabat 88B]. No la completes ni la busques.\n"
-                + "- No van saludos, avisos, bromas sueltas ni muletillas. Sí va todo lo demás, aunque parezca un detalle.\n"
+                + "- Si aclara que algo no es así, que no está de acuerdo o que es solo una opinión, la línea lo dice. De quién es cada relato y cada frase: como él lo dijo; si no queda claro, \"alguien\", nunca un nombre adivinado.\n"
+                + "- Los dichos y juegos de palabras, con su remate.\n"
+                + "- No van saludos, avisos, anuncios de la institución (su página, sus libros, sus grabaciones), bromas sueltas ni muletillas. Sí va todo lo demás, aunque parezca un detalle.\n"
                 + "- No agregues nada: ni una explicación, ni un nombre, ni una conclusión que él no haya dicho. Si algo no se entiende, escribe la línea con lo que sí se entiende y termina con (DUDA).\n"
                 + "RESPUESTA: por cada parte, su marca exacta (=== PARTE 1 ===, === PARTE 2 ===...) y debajo sus líneas. Cada idea va en la parte donde se dijo (si la repitió en varias, solo en la que mejor la explica), y ninguna parte queda vacía. Nada más.\n"
                 + (title == null || title.trim().isEmpty() ? "" : "\nTÍTULO DE LA CLASE: " + title.trim() + "\n") + (names == null || names.isEmpty() ? "" : "\nGRAFÍA DE NOMBRES Y TÉRMINOS (no es fuente de nada): " + names + "\n")
