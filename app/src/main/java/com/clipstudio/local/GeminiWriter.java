@@ -1098,7 +1098,7 @@ final class GeminiWriter {
         catch (java.net.SocketTimeoutException e) { throw new java.io.IOException("Google no respondió. Revisa tu internet."); }
         catch (java.net.UnknownHostException e) { throw new java.io.IOException("Sin internet. Conéctate y vuelve a intentar."); }
         if (code == 200) return;
-        if (code == 400 || code == 401 || code == 403) throw new java.io.IOException("La clave no es válida. Cópiala completa desde AI Studio (empieza con AIza).");
+        if (code == 400 || code == 401 || code == 403) throw new java.io.IOException("La clave no es válida. Cópiala completa desde AI Studio.");
         if (code == 429) throw new java.io.IOException("Se acabó el uso gratuito de Gemini por ahora.");
         throw new java.io.IOException("Google respondió " + code + ". Intenta en un momento.");
     }

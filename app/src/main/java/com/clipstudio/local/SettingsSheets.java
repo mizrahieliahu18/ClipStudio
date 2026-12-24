@@ -157,7 +157,7 @@ final class SettingsSheets {
         TextView state=new TextView(a);state.setTextSize(14);state.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);form.addView(state);
         if(had){state.setTextColor(StudioUi.TEXT);state.setText(Credit.line(a));}else state.setVisibility(android.view.View.GONE);
         TextView how=new TextView(a);how.setTextSize(13);how.setTextColor(StudioUi.MUTED);how.setPadding(StudioUi.dp(a,4),StudioUi.dp(a,14),0,0);how.setLineSpacing(0,1.2f);
-        how.setText("Tiene que ser otra clave, de un proyecto aparte. Si activas pagos en el proyecto de tu clave gratis, esa clave pierde lo gratis.\n\nLa app cuenta lo gastado y se detiene en tu tope. Pon también un tope en aistudio.google.com, en Spend: ese lo cuida Google.");
+        how.setText("Tiene que ser otra clave, de un proyecto aparte. Si activas pagos en el proyecto de tu clave gratis, esa clave pierde lo gratis.\n\nLa app cuenta lo gastado y se detiene en tu tope. Pon también un tope en aistudio.google.com, en Gasto: ese lo cuida Google.");
         form.addView(how);
         Sheet sheet=new Sheet(a);sheet.setTitle("Crédito de tu plan de Google");
         sheet.setMessage("Solo se usa para clases, cuando los Gemini gratis están llenos o ya no tienen cupo. Tus libros nunca lo gastan.").setView(form)
