@@ -567,7 +567,7 @@ final class EditorialProject {
         Diag.note("Última escucha: " + last.length() + " de " + count + " partes" + ((int) went[0] > 0 ? " (" + went[1] + ")" : ""));
         // This hearing is what the Word depends on: it waits for it. After many times with the servers full, it goes on with what there is.
         String full = String.valueOf(went[2]);
-        if (last.length() < count && !full.isEmpty() && (full.startsWith(GeminiWriter.DAILY) || last.length() > state.optInt("earHad") || state.optInt("earRests") < 5)) {
+        if (last.length() < count && !full.isEmpty() && (full.startsWith(GeminiWriter.DAILY) || last.length() > state.optInt("earHad") || state.optInt("earRests") < 12)) {
             state.put("earRests", last.length() > state.optInt("earHad") || full.startsWith(GeminiWriter.DAILY) ? 0 : state.optInt("earRests") + 1).put("earHad", last.length()); save(); waitIfFull(new IOException(full), "última escucha de la clase (" + last.length() + " de " + count + " partes)");
         }
         state.remove("earRests"); state.remove("earHad"); if (last.length() > 0) BookTranslation.answered(context);
@@ -1302,7 +1302,8 @@ final class EditorialProject {
                 catch (Exception e) {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
                     String m = String.valueOf(e.getMessage()); Diag.note("Word sin pulir " + where + ": " + m);
-                    if (go >= 2 || m.startsWith(GeminiWriter.DAILY)) { if (!finishing) for (int k = from; k < to; k++) left.put(k); work.put("noRoom", m.startsWith(GeminiWriter.DAILY) ? "day" : "busy"); break; }
+                    if (GeminiWriter.patient(e, GeminiWriter.BOOK_MODELS, go)) continue;
+                    if (go >= 2 || GeminiWriter.passing(m) || m.startsWith(GeminiWriter.DAILY)) { if (!finishing) for (int k = from; k < to; k++) left.put(k); work.put("noRoom", m.startsWith(GeminiWriter.DAILY) ? "day" : "busy"); break; }
                     status.set("Gemini está lleno, espero un momento " + where);
                     try { Thread.sleep(30000L * (go + 1)); } catch (InterruptedException x) { Thread.currentThread().interrupt(); throw new InterruptedIOException("Redacción pausada."); }
                 }

@@ -65,7 +65,7 @@ public final class WakeUp extends BroadcastReceiver {
             long due = ProcessingJob.nextAt(c);
             // With another job going (or paused) it stays in line: it follows when that one ends.
             if (due > System.currentTimeMillis() + 30_000) scheduleQueue(c);
-            else if (due > 0 && !ProcessingJob.occupied(c)) try { ProcessingService.start(c); } catch (Exception e) { Diag.log("No se pudo terminar solo un Word", e); }
+            else if (due > 0 && !ProcessingJob.occupied(c)) try { ProcessingService.wake(c); } catch (Exception e) { Diag.log("No se pudo terminar solo un Word", e); }
             if (!boot) return;
         }
         ProcessingJob job = ProcessingJob.read(c);
@@ -75,7 +75,7 @@ public final class WakeUp extends BroadcastReceiver {
         if (boot || System.currentTimeMillis() < at - 60_000) {
             schedule(c, Math.max(at, System.currentTimeMillis() + 60_000)); return;
         }
-        try { ProcessingService.start(c); }
+        try { ProcessingService.wake(c); }
         catch (Exception e) { Diag.log("No se pudo seguir solo a la hora", e); }
     }
 }

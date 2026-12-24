@@ -567,22 +567,24 @@ final class BookTranslation {
         return AuthorVoice.linking(es);
     }
     private static boolean limited(String m) { return m.contains("Límite") || m.contains("429") || m.contains("cuota"); }
-    /** Half an hour, then an hour, then two: how long to leave a full Gemini alone the nth time in a row. */
+    /** Another engine that is full (OpenRouter): half an hour, then an hour, then two. For the Geminis it is {@link Turns} who knows. */
     static int restMinutes(int round) { return round <= 0 ? 30 : round == 1 ? 60 : 120; }
     /**
      * Gemini's servers are full (not his quota): asking every minute gets nowhere, seems to eat the day's free requests, and after
-     * 15 tries the job used to end in an error. After the third try it stops, and the alarm goes on by itself later.
+     * 15 tries the job used to end in an error. When it will not be asked again in a while it stops, and the alarm goes on by itself later.
      */
     private static void restIfFull(Context c, String m, int wait, String where) throws IOException {
-        if (wait < 2 || limited(m)) return;
+        if (limited(m) || wait < 2) return;
+        if (gemini() && wait < 10 && Turns.next(GeminiWriter.BOOK_MODELS) - System.currentTimeMillis() < Turns.HERE) return;
         rest(c, m, where);
     }
-    /** Stops here and comes back alone in half an hour (then an hour, then two). */
+    private static boolean gemini() { return GeminiWriter.ROUTER.get() == null && GeminiWriter.MIX.get() == null; }
+    /** Stops here and comes back alone when one of them can be asked again. */
     static void rest(Context c, String m, String where) throws IOException {
         android.content.SharedPreferences p = c.getSharedPreferences("gemini_full", Context.MODE_PRIVATE); long now = System.currentTimeMillis();
         int round = now - p.getLong("last", 0) < 6 * 60 * 60_000L ? p.getInt("round", 0) : 0;
-        long until = now + restMinutes(round) * 60_000L; p.edit().putLong("last", now).putInt("round", round + 1).apply();
-        Diag.note("Gemini saturado en " + where + " (" + m + "); descanso " + restMinutes(round) + " min.\n" + Usage.report(c));
+        long next = gemini() ? Turns.next(GeminiWriter.BOOK_MODELS) : 0, until = next > 0 ? Math.max(next + 1000, now + 5 * 60_000L) : now + restMinutes(round) * 60_000L; p.edit().putLong("last", now).putInt("round", round + 1).apply();
+        Diag.note("Gemini saturado en " + where + " (" + m + "); descanso hasta las " + WakeUp.hour(until) + ".\n" + Usage.report(c));
         throw new WakeUp.Tomorrow(until, "Los servidores de Gemini están saturados · sigo solo a las " + new java.text.SimpleDateFormat("H:mm", java.util.Locale.US).format(new java.util.Date(until)) + " · " + where);
     }
     /** It answered: the next time it is full starts again from half an hour. */

@@ -17,9 +17,22 @@ public final class TurnsChecks {
         for (int p = 0; p < 11; p++) all.add(pool.submit(() -> { String m = ""; for (int go = 0; go < 4; go++) m = no(FOUR, x -> { asked.incrementAndGet(); Thread.sleep(5); throw new Turns.Refused("Gemini ocupado (503)"); }); return m; }));
         for (Future<String> f : all) ok(f.get().equals("Gemini ocupado (503)"), "dice que está lleno: " + f.get());
         ok(asked.get() == 4, "todo lleno cuesta una petición por Gemini: " + asked.get());
-        // Two minutes and a half later each one is asked once more, not before.
-        now[0] += Turns.REST - 1000; no(FOUR, x -> { asked.incrementAndGet(); return ""; }); ok(asked.get() == 4, "todavía no"); now[0] += 2000;
+        ok(Turns.next(FOUR) - now[0] == 2 * 60_000L, "la primera vez, dos minutos");
+        // Then each one is asked once more, not before.
+        now[0] += 119_000; no(FOUR, x -> { asked.incrementAndGet(); return ""; }); ok(asked.get() == 4, "todavía no"); now[0] += 2000;
         ok(Turns.ask(FOUR, x -> { asked.incrementAndGet(); return x; }).equals("a") && asked.get() == 5, "ya se puede");
+        // Full again and again: two minutes, four, eight, a quarter of an hour, half; then what is left of the day, shared among what is left to ask.
+        Turns.fresh(); long begin = now[0]; int[] n2 = {0}; StringBuilder gaps = new StringBuilder(); Turns.today = m -> n2[0];
+        while (now[0] < Turns.midnight(begin)) { no(new String[]{"a"}, x -> { n2[0]++; throw new Turns.Refused("Gemini ocupado (503)"); }); long g = Turns.next(new String[]{"a"}) - now[0]; if (n2[0] <= 6) gaps.append(g / 60_000L).append(' '); now[0] += g; if (Turns.why("a") != null && Turns.why("a").startsWith(Turns.DAILY)) break; }
+        ok(gaps.toString().startsWith("2 4 8 15 30 "), "cada vez más: " + gaps); ok(n2[0] <= Turns.DAY, "nunca más de las del día: " + n2[0]); Turns.today = m -> 0;
+        ok(Turns.rest(6, 15, 0, 15 * 3600_000L) == 60 * 60_000L && Turns.rest(6, 1, 0, 20 * 3600_000L) == 90 * 60_000L && Turns.rest(9, 19, 0, 3600_000L) == 30 * 60_000L, "repartido");
+        // An answer forgets the times it was full; so does a new day.
+        Turns.fresh(); no(new String[]{"a"}, x -> { throw new Turns.Refused("Gemini ocupado (503)"); }); now[0] += 121_000; Turns.ask(new String[]{"a"}, x -> x); no(new String[]{"a"}, x -> { throw new Turns.Refused("Gemini ocupado (503)"); }); ok(Turns.next(new String[]{"a"}) - now[0] == 120_000L, "vuelve a empezar");
+        // The app is closed while it waits: what was full or used up is still known when it comes back.
+        String[] kept = {""}; Turns.memory = new Turns.Memory() { public String load() { return kept[0]; } public void save(String all) { kept[0] = all; } };
+        Turns.fresh(); no(FOUR, x -> { throw new Turns.Refused(x.equals("a") ? "Gemini ocupado (503)" : Turns.SPENT); }); Turns.forget(); ok("Gemini ocupado (503)".equals(Turns.why("a")) && Turns.SPENT.equals(Turns.why("b")) && Turns.next(FOUR) - now[0] == 120_000L, "se acuerda: " + kept[0]);
+        now[0] += 120_001; ok(Turns.ask(FOUR, x -> x).equals("a"), "solo se le pide al que estaba lleno"); Turns.forget(); ok(Turns.why("a") == null && Turns.why("c") != null, "guardado");
+        Turns.memory = null;
         // One answers and the rest are full: the parts go on with that one, three at a time.
         Turns.fresh(); Map<String, AtomicInteger> n = new ConcurrentHashMap<>(); for (String m : FOUR) n.put(m, new AtomicInteger()); AtomicInteger open = new AtomicInteger(), most = new AtomicInteger(); all.clear();
         for (int p = 0; p < 11; p++) all.add(pool.submit(() -> Turns.ask(FOUR, x -> { n.get(x).incrementAndGet(); most.accumulateAndGet(open.incrementAndGet(), Math::max); Thread.sleep(20); open.decrementAndGet(); if (x.equals("a")) throw new Turns.Refused("Gemini ocupado (503)"); return x; })));

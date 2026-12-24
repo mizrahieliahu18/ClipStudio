@@ -34,6 +34,12 @@ public final class ProcessingService extends Service {
     private final Pattern percent=Pattern.compile("(?<!\\d)(\\d{1,3})\\s*%");
     static void start(Context c){
         if(running)return;
+        GeminiWriter.key(c);Turns.fresh(); // he asked for it: every Gemini is asked again
+        wake(c);
+    }
+    /** The alarm: it goes on by itself, and the Geminis that were full are left alone until their hour. */
+    static void wake(Context c){
+        if(running)return;
         Intent i=new Intent(c,ProcessingService.class).setAction(START);
         c.startForegroundService(i);
     }
@@ -138,8 +144,9 @@ public final class ProcessingService extends Service {
     private void check(){
         if(pause||timeout||Thread.currentThread().isInterrupted())throw new CancellationException("Procesamiento pausado");
     }
-    private void status(String text){
+    private void status(String line){
         check();
+        final String text=GeminiWriter.whileFull(line);
         long now=SystemClock.elapsedRealtime();
         recordTiming(JobTiming.stage(text),now,false);
         if(now-lastWrite<450&&!text.contains("100%"))return;
@@ -188,7 +195,7 @@ public final class ProcessingService extends Service {
     private void execute(){
         runStartedAt=System.currentTimeMillis();
         // A pause from the last job may have left the thread flagged; this one starts clean.
-        Thread.interrupted();workThread=Thread.currentThread();beginTiming();Turns.fresh();
+        Thread.interrupted();workThread=Thread.currentThread();beginTiming();
         String state="done",message="Procesamiento terminado.";
         try{
             JSONObject d=job.data;
