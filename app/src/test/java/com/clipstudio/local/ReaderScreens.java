@@ -257,6 +257,27 @@ public class ReaderScreens {
         tap(root, "Más"); tap(top(), "Revisar · 2"); tap(top(), "Cosas de aquel día · 1"); shot(top(), "eco-4-dia"); tap(top(), "Está bien así"); idle();
         assertEquals("no se quitó nada", word, a.docText()); assertEquals("lo que ya vio no vuelve", 1, EditorialProject.byFolder(c, p.folder.getName()).get(0).toReview("full"));
     }
+    private static android.net.Uri file(android.content.Context c, String name, String title, String body) throws Exception {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); EditorialDocx.write(o, title, "Rab Shaul Maleh", "", body, false, null, true); android.net.Uri u = android.net.Uri.parse("content://his/" + name);
+        Shadows.shadowOf(c.getContentResolver()).registerInputStream(u, new java.io.ByteArrayInputStream(o.toByteArray())); return u;
+    }
+    private static void waitFor(String title) throws Exception { for (int i = 0; i < 60; i++) { idle(); android.app.Dialog d = ShadowDialog.getLatestDialog(); if (d != null && d.isShowing() && text(top(), title) != null) return; Thread.sleep(100); } fail("no salió «" + title + "»"); }
+    /** The Word he corrected outside comes back: compared, put in place only when he says so, and learned from. */
+    @Test public void hisCorrectedWordComesBack() throws Exception {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication(); EditorialProject p = new EditorialProject(c, "https://youtu.be/mio", true, "whisper", WhisperEngine.Model.TURBO, "");
+        String two = "El Pasuk enseña que *Hakadosh Baruj Hu* espera de cada persona un primer paso, por pequeño que sea, y que después de ese paso Él abre todas las puertas.", three = "Los Jajamim explican que quien se prepara durante todo el mes de Elul llega a Rosh Hashaná con el corazón dispuesto a escuchar el Shofar.";
+        String word = "## El primer paso\n\n" + PROSE + "\n\n" + two + "\n\n!! " + three;
+        p.state.put("title", "Elul").put("transcribed", true).put("blocks", new org.json.JSONArray().put(new org.json.JSONObject().put("raw", "[00:00:01] hola"))).put("full", word); p.save();
+        EditorialActivity a = Robolectric.buildActivity(EditorialActivity.class, new android.content.Intent(c, EditorialActivity.class).putExtra("completedFolder", p.folder.getName())).setup().get(); View root = a.getWindow().getDecorView(); idle();
+        tap(root, "Más"); shot(top(), "mio-1-mas"); assertNotNull(text(top(), "Subir mi Word corregido")); ShadowDialog.getLatestDialog().dismiss();
+        a.hisWord(file(c, "otro", "Otra", "Receta de pan casero con harina, agua, sal y levadura fresca del mercado.\n\nSe deja reposar la masa cuatro horas dentro de un recipiente tapado.")); waitFor("Ese Word no parece"); shot(top(), "mio-2-otro"); assertEquals(word, a.docText()); ShadowDialog.getLatestDialog().dismiss();
+        String mine = "## El primer paso\n\n" + PROSE + "\n\n" + two.replace("abre todas las puertas", "le abre todas las puertas del cielo") + "\n\n" + three + "\n\nEste párrafo lo agregué yo.";
+        a.hisWord(file(c, "mio", "Elul, el primer paso", mine)); waitFor("¿Usar tu Word?"); shot(top(), "mio-3-comparar"); assertTrue(says(top(), "1 párrafo corregido")); assertTrue(says(top(), "1 párrafo nuevo")); assertEquals("nada cambia sin su sí", word, a.docText());
+        tap(top(), "Usar el mío"); shot(root, "mio-4-listo"); assertEquals(mine, a.docText());
+        EditorialProject q = EditorialProject.byFolder(c, p.folder.getName()).get(0); assertEquals(mine, q.state.optString("fullEdited")); assertEquals("Elul, el primer paso", q.state.optString("title")); assertEquals("el de antes se guarda", word, q.state.getJSONArray("versions_full").getJSONObject(0).optString("text"));
+        assertTrue("lo aprendido llega a la próxima clase", BookTranslation.voiceFor(c, 0, "la clase habla del primer paso").contains("puertas del cielo"));
+        a.hisWord(file(c, "igual", "Elul, el primer paso", mine)); waitFor("Es igual al que ya está aquí");
+    }
     /** What a stopped job says, in the panel he opens by tapping the bar. */
     @Test public void whatAStoppedJobSays() throws Exception {
         org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("home", 0).edit().putBoolean("onboarded", true).commit();
