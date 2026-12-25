@@ -30,15 +30,22 @@ final class Credit {
     /** Dollars this month, counted by the app from what Google says each answer took. */
     static double spent(Context c) { return Double.longBitsToDouble(prefs(c).getLong(month(), 0)); }
     /** Can the next request be paid with it? */
-    static boolean ready(Context c) { return !key(c).isEmpty() && off <= System.currentTimeMillis() && spent(c) + ONE <= limit(c); }
+    static boolean ready(Context c) { return !key(c).isEmpty() && off <= System.currentTimeMillis() && spent(c) + ONE <= limit(c) && today(c) + .10 <= share(c); }
+    /**
+     * He makes 15 to 20 classes a month: a day may take a twentieth of his limit (40 cents of 8 dollars), and what is missing waits for the free
+     * ones. Without this, one class written only with credit took 2.79 dollars, and three of them the whole month.
+     */
+    static double share(Context c) { return Math.max(.40, limit(c) / 20.0); }
+    private static String day() { return "day." + Usage.today(); }
+    static double today(Context c) { return Double.longBitsToDouble(prefs(c).getLong(day(), 0)); }
     /** What an answer took. Without the count it is taken as a whole request: never less than it was. */
     static double cost(JSONObject usage) {
         if (usage == null) return ONE;
         return (usage.optLong("promptTokenCount") * READ + (usage.optLong("candidatesTokenCount") + usage.optLong("thoughtsTokenCount")) * WRITTEN) / 1e6;
     }
     static synchronized void paid(Context c, JSONObject usage) {
-        double now = spent(c) + cost(usage); String m = month(); SharedPreferences p = prefs(c);
-        p.edit().putLong(m, Double.doubleToRawLongBits(now)).putInt(m.replace("usd.", "n."), p.getInt(m.replace("usd.", "n."), 0) + 1).remove("trouble").apply();
+        double now = spent(c) + cost(usage), day = today(c) + cost(usage); String m = month(); SharedPreferences p = prefs(c);
+        p.edit().putLong(day(), Double.doubleToRawLongBits(day)).putLong(m, Double.doubleToRawLongBits(now)).putInt(m.replace("usd.", "n."), p.getInt(m.replace("usd.", "n."), 0) + 1).remove("trouble").apply();
     }
     /** It is not asked for a while; {@code trouble} is for him to read, null when it is only full. */
     static void rest(Context c, long time, String trouble) { off = System.currentTimeMillis() + time; if (trouble != null) { prefs(c).edit().putString("trouble", trouble).apply(); Diag.note("Crédito: " + trouble); } }
@@ -46,7 +53,7 @@ final class Credit {
     static String line(Context c) {
         if (key(c).isEmpty()) return "No lo usas. Sirve para que una clase no espere cuando Google está lleno.";
         String t = prefs(c).getString("trouble", ""); if (!t.isEmpty()) return t;
-        return "Este mes: " + dollars(spent(c)) + " de " + limit(c) + " dólares." + (spent(c) + ONE > limit(c) ? " Llegó a tu tope: vuelve a esperar a lo gratis." : "");
+        return "Este mes: " + dollars(spent(c)) + " de " + limit(c) + " dólares." + (spent(c) + ONE > limit(c) ? " Llegó a tu tope: vuelve a esperar a lo gratis." : today(c) + .10 > share(c) ? " Lo de hoy ya se usó: hasta mañana, solo lo gratis." : "");
     }
     static String report(Context c) { return key(c).isEmpty() ? "Crédito: no lo usa" : "Crédito: " + prefs(c).getInt(month().replace("usd.", "n."), 0) + " peticiones, " + dollars(spent(c)) + " de " + limit(c) + " dólares este mes" + (prefs(c).getString("trouble", "").isEmpty() ? "" : " · " + prefs(c).getString("trouble", "")); }
     static String dollars(double d) { return String.format(java.util.Locale.US, "%.2f", d); }
