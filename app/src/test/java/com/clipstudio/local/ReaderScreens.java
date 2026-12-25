@@ -35,12 +35,12 @@ public class ReaderScreens {
         return null;
     }
     /** The words anywhere in a text that is on screen. */
-    private static boolean says(View v, String words) {
+    static boolean says(View v, String words) {
         if (v instanceof TextView && v.isShown() && ((TextView) v).getText().toString().contains(words)) return true;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (says(((ViewGroup) v).getChildAt(i), words)) return true;
         return false;
     }
-    private static void tapExact(View root, String what) {
+    static void tapExact(View root, String what) {
         java.util.ArrayList<View> all = new java.util.ArrayList<>(); root.findViewsWithText(all, what, View.FIND_VIEWS_WITH_TEXT);
         for (View v : all) if (((TextView) v).getText().toString().equals(what)) { v.performClick(); idle(); return; }
         fail("no está el botón «" + what + "»");
@@ -115,6 +115,97 @@ public class ReaderScreens {
         tap(root, "Folleto"); shot(root, "word-7-folleto"); assertTrue("el folleto muestra su propio texto", a.docText().startsWith("## Folleto"));
         tapExact(root, "Word"); assertTrue("y el Word el suyo", a.docText().startsWith("Tema 1") && !a.docText().contains("Folleto"));
         EditorialProject saved = EditorialProject.byFolder(c, p.folder.getName()).get(0); assertFalse("nada se guardó encima del folleto", saved.text("briefEdited").contains("Tema")); assertEquals("full", a.selectedOutput);
+    }
+    /** A paragraph that is not clear, or red, goes to the moment of the class it was written from (a stretch of the real one, ELUL). */
+    @Test public void aParagraphAndItsMinute() throws Exception {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication(); Object[] said = {
+                0.0, "y cuando el segundo Bet Hamikdash,",
+                4.0, "que se encuentran",
+                6.0, "el pueblo de Israel con Hakadosh Baruj Hu.",
+                10.0, "Hay discusiones ya, no hay como saber por qué es esto.",
+                15.0, "Hay un versículo que dice,",
+                18.0, "el profeta, el naví,",
+                20.0, "dice: \"Shubu elay",
+                22.0, "veashuba alejem\".",
+                25.0, "Retornen a Mí,",
+                28.0, "y Yo retornaré a ustedes.",
+                32.0, "Ustedes hagan el primer paso,",
+                34.0, "Yo haré el segundo.",
+                38.0, "El pueblo de Israel le contesta a Hashem:",
+                41.0, "\"Hashibenu Hashem eleja",
+                43.0, "venashuba\".",
+                45.0, "Tú primero retorna a nosotros,",
+                49.0, "y acércanos a nosotros y luego nosotros vamos a regresar.",
+                54.0, "La discusión aquí es quién tiene que empezar.",
+                58.0, "Dios dice: \"Ustedes empiecen,",
+                60.0, "Yo les sigo\".",
+                61.0, "Y el pueblo de Israel le dice: \"Tú empieza y nosotros",
+                64.0, "seguimos\".",
+                65.0, "Y esta es la discusión,",
+                68.0, "una discusión muy grande y ¿por qué digo que es histórica?",
+                71.0, "Porque también es muy actual,",
+                73.0, "muy actual, nada más que",
+                75.0, "en cada generación le buscan otra fraseología, otras frases,",
+                79.0, "cómo expresar la discusión.",
+                81.0, "Cuando se destruyó el Bet Hamikdash,",
+                83.0, "esto se expresaba, el pueblo de Israel decía: \"Primero Tú danos el Bet Hamikdash",
+                88.0, "y después vamos a ser bien Tzadikim\".",
+                91.0, "Dios les dijo: \"Primero sean Tzadikim",
+                93.0, "y Yo después les voy a dar el Bet Hamikdash\". Esa es la discusión",
+                97.0, "que sucedió",
+                99.0, "a lo largo del Galut.",
+                102.0, "Durante todas las persecuciones,",
+                104.0, "las inquisiciones,",
+                106.0, "las situaciones difíciles que sufrió, sufrió el pueblo de Israel a través, por el Galut,",
+                111.0, "'Am Israel seguía con este pretexto:",
+                114.0, "\"Cuando Tú nos lleves a la tierra de Israel, cuando tengamos nuestra propia patria,",
+                118.0, "en su lugar, entonces ahí vamos a ser Tzadikim\".",
+                122.0, "En esta generación,",
+                124.0, "que",
+                126.0, "aparentemente, según muchos ya hay patria,",
+                129.0, "según algunos ya es el principio de la Gueulá, aunque no es cierto, pero así algunos opinan,",
+                135.0, "se transformó",
+                136.0, "la discusión de Dios con el pueblo de otra manera. ¿Cómo se maneja la discusión?",
+                143.0, "Hakadosh Baruj Hu,",
+                145.0, "vamos a empezar por el pueblo, el pueblo le dice a Hakadosh Baruj Hu:",
+                150.0, "\"Hashibenu Hashem eleja venashuba\",",
+                152.0, "que quiere decir: \"Cuando me nazca, lo voy a hacer\".",
+                156.0, "¿Qué quiere decir: \"Cuando me nazca, lo voy a hacer\"?",
+                158.0, "¿Cómo te va a nacer?",
+                160.0, "¿Cómo, cómo cree una persona, esta gente que dice cuando me nazca, cómo creen que le va a nacer?",
+                164.0, "De repente Dios le meta en el corazón, estamos sentados en la playa",
+                168.0, "tomando solecito y de repente le entra un amor y unas ganas de respetar, unas ganas de ser Tzadik, algo y ¿cómo le puede entrar esas ganas? Nada más que Dios haga un milagro,",
+                177.0, "que le meta en su corazón.",
+                179.0, "Eso se llama",
+                180.0, "que Dios empieza",
+                182.0, "y luego la persona ya, a través de eso la persona sigue y empieza a respetar todo, ¿verdad o no?",
+                187.0, "Entonces el judío, el Yehudí dice:",
+                189.0, "\"Si a mí me nacen las cosas,",
+                192.0, "si Dios hace, si Él quiere que yo las haga, primero que Él se meta en mi corazón",
+                195.0, "y luego yo con mucho gusto voy a hacer todo, ¿verdad o no?\".",
+                199.0, "Viene Hashem y dice: \"No.",
+                200.0, "Shubu elay",
+                202.0, "veashuba alejem.",
+                203.0, "Ustedes primero empiezan a hacer las cosas aunque no las sientan,",
+                206.0, "aunque no les nazca.",
+                208.0, "Y después que ustedes hagan el primer paso,",
+                210.0, "van a ver cómo Yo me voy a meter en los corazones de ustedes y las cosas les van a nacer\".",
+                214.0, "Esa es la discusión eterna",
+                216.0, "que hay entre el pueblo de Israel y Hakadosh Baruj Hu.",
+                222.0, "Cuando llega el mes de Elul,",
+                224.0, "¿qué es el mes de Elul?",
+                226.0, "El mes de Elul todos sabemos que es un mes de piedad, un mes de Teshubá,",
+                230.0, "todos saben que hay muchos,"};
+        org.json.JSONArray timed = new org.json.JSONArray(); for (int i = 0; i < said.length; i += 2) timed.put(new org.json.JSONObject().put("a", said[i]).put("b", said[i]).put("text", said[i + 1]));
+        EditorialProject p = new EditorialProject(c, "https://youtu.be/oir", true, "whisper", WhisperEngine.Model.TURBO, "");
+        String red = "Los planetas giran alrededor de estrellas lejanas.";
+        p.state.put("title", "Elul").put("transcribed", true).put("lastEar", "ok").put("blocks", new org.json.JSONArray().put(new org.json.JSONObject().put("raw", "[00:00:01] hola").put("timed", timed)))
+                .put("full", "## Tema\n\n" + "Lo mismo ocurrió a lo largo del *Galut*. En medio de todas las persecuciones, inquisiciones y dificultades que atravesaron, los hijos de Israel sostenían un pretexto semejante: afirmaban que serían Tzadikim en cuanto Hashem los llevara a la tierra de Israel y pudieran contar con su propia patria en su lugar. Las adversidades servían así para postergar el momento de dar ese primer paso." + "\n\n!! " + red + "\n\n" + "Esta misma actitud llega hasta nuestra generación, en la que muchos consideran que ya existe una patria y algunos opinan que vivimos el principio de la *Gueulá*, aunque aclaro que esto último no es cierto. Hoy el pueblo traduce \"Hashibenu Hashem Eleja Venashuba\" como \"cuando me nazca, lo voy a hacer\", esperando que Hashem realice un milagro e introduzca de repente en el corazón el deseo de respetar y de ser Tzadik, como si eso pudiera ocurrir estando sentado en la playa tomando sol. Hashem, en cambio, responde con \"Shubu Elay Veashuba Alejem\": primero hay que comenzar a hacer las cosas aunque no se sientan ni nazcan, y tras ese primer paso Él se meterá en los corazones y hará que nazcan."); p.save();
+        EditorialActivity a = Robolectric.buildActivity(EditorialActivity.class, new android.content.Intent(c, EditorialActivity.class).putExtra("completedFolder", p.folder.getName())).setup().get(); View root = a.getWindow().getDecorView(); String before = a.docText();
+        tap(root, "Esta misma actitud"); shot(root, "oir-1-parrafo"); tap(root, "Oír en la clase"); Thread.sleep(700); idle(); shot(top(), "oir-2-minuto");
+        assertTrue(says(top(), "aparentemente, según muchos ya hay patria")); assertTrue(says(top(), "Minuto 0")); assertNotNull(text(top(), "Atrás 10 s")); tapExact(top(), "Cerrar");
+        tap(root, "Los planetas"); shot(top(), "oir-3-rojo"); tap(top(), "Oír en la clase"); Thread.sleep(700); idle(); shot(top(), "oir-4-sin-encontrar");
+        assertTrue(says(top(), "No encontré dónde se dijo esto")); tapExact(top(), "Cerrar"); idle(); assertNotNull("al cerrar vuelve a preguntar", text(top(), "Está bien, dejarlo")); assertEquals("oír no cambia nada", before, a.docText());
     }
     /** Everything only he can decide is in one list, and what he settles goes off it. */
     @Test public void whatIsLeftToDecide() throws Exception {

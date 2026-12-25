@@ -135,7 +135,9 @@ final class WordReader {
     private void pick(int i, TextView v, String raw) {
         boolean was = picked != null; unpick(); picked = v; v.setBackground(StudioUi.shape(a, look.picked(), 0, 8)); dock.setVisibility(View.GONE); boolean head = WordText.level(raw) > 0; String whole = a.docText();
         ReaderKit.panel(a, chosen, head ? "Este subtítulo" : "Este párrafo", !head && raw.length() > 60 && a.spanish() ? () -> ReaderKit.another(a, ParaFormat.of(raw).text.replace("*", ""), () -> BookTranslation.another(a, raw, whole, ""), now -> put(i, raw, now, false)) : null,
-                () -> { a.bar().start(); type(i, -1, -1); }, head ? "Es texto normal" : "Es un subtítulo", () -> put(i, raw, (head ? "" : "## ") + DocStructure.bare(raw), false), this::unpick, 0); if (!was) ReaderKit.rise(chosen);
+                () -> { a.bar().start(); type(i, -1, -1); }, head ? "Es texto normal" : "Es un subtítulo", () -> put(i, raw, (head ? "" : "## ") + DocStructure.bare(raw), false), this::unpick, 0);
+        if (!head && a.canHear()) chosen.addView(ReaderKit.pill(a, "Oír en la clase", false, () -> { unpick(); a.hear(i, null); }), chosen.getChildCount() - 1, ReaderKit.wide(a, 48, 10));
+        if (!was) ReaderKit.rise(chosen);
     }
     private void put(int i, String raw, String now, boolean learn) {
         String[] ls = a.docText().split("\\r?\\n", -1); if (i >= ls.length || !ls[i].trim().equals(raw)) return; ls[i] = now; String before = a.docText();

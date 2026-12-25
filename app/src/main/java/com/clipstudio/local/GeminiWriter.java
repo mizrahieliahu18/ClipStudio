@@ -26,11 +26,13 @@ final class GeminiWriter {
     static String key(Context c) {
         String k = cachedKey;
         if (Usage.app == null) Usage.start(c);
-        if (k == null) { k = SecretStore.get(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key").trim(); cachedKey = k; }
+        if (k == null) { k = SecretStore.get(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key").trim(); if (!k.isEmpty()) cachedKey = k; } // not remembered when empty: the phone may be able to read it later
         return k;
     }
+    /** Saved, but the phone can't read it. */
+    static boolean keyLocked(Context c) { return key(c).isEmpty() && SecretStore.locked(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key"); }
     static void setKey(Context c, String key) {
-        String k = key == null ? "" : key.trim();
+        String k = key == null ? "" : key.trim(); Diag.note(k.isEmpty() ? "Se quitó la clave de Gemini en Ajustes." : "Se guardó una clave de Gemini en Ajustes.");
         SecretStore.put(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE), "key", k);
         cachedKey = k;
     }
@@ -329,7 +331,10 @@ final class GeminiWriter {
             String m = ROUTER_MODEL.get() != null ? ROUTER_MODEL.get() : MINIMAX;
             BEST_USED.set(m); return r;
         }
-        return asked(key, ONLY.get() != null ? ONLY.get() : BEST, Boolean.TRUE.equals(CLASS.get()), (k, model) -> { String r = call(k, model, prompt); BEST_USED.set(model); return r; });
+        String[] who = ONLY.get() != null ? ONLY.get() : BEST; boolean mine = Boolean.TRUE.equals(CLASS.get()); Go go = (k, model) -> { String r = call(k, model, prompt); BEST_USED.set(model); return r; };
+        // A class is written by the best ones: with his credit there, the last of the four (it gave 10 of the 23 answers behind "ELUL 3.0") is only asked when that fails too.
+        if (mine && who == BOOK_MODELS && Usage.app != null && Credit.ready(Usage.app)) try { return asked(key, Credit.MODELS, true, true, go); } catch (Turns.Refused e) { Diag.note("Sin los mejores para escribir: " + e.getMessage()); }
+        return asked(key, who, mine, false, go);
     }
     /** Set on the thread that writes a class: only that may use his {@link Credit}. A whole book would finish it in a few pages. */
     static final ThreadLocal<Boolean> CLASS = new ThreadLocal<>();
@@ -337,11 +342,13 @@ final class GeminiWriter {
     private static final ThreadLocal<Boolean> PAYING = new ThreadLocal<>();
     private interface Go { String to(String key, String model) throws Exception; }
     /** The free Geminis; and for a class, when they were full twice in a row or have nothing left today, his credit. */
-    private static String asked(String key, String[] models, boolean credit, Go go) throws Exception {
+    private static String asked(String key, String[] models, boolean credit, Go go) throws Exception { return asked(key, models, credit, false, go); }
+    /** {@code now}: the credit goes in the first time none of the free ones could. */
+    private static String asked(String key, String[] models, boolean credit, boolean now, Go go) throws Exception {
         try { return Turns.ask(models, model -> go.to(key, model)); }
         catch (Turns.Refused e) {
             String m = String.valueOf(e.getMessage()); android.content.Context c = Usage.app;
-            if (!credit || c == null || !(m.startsWith(DAILY) || m.startsWith(Turns.BUSY) && Turns.times(models) >= 2) || !Credit.ready(c)) throw e;
+            if (!credit || c == null || !(now || m.startsWith(DAILY) || m.startsWith(Turns.BUSY) && Turns.times(models) >= 2) || !Credit.ready(c)) throw e;
             PAYING.set(true);
             try {
                 for (String model : Credit.MODELS) try { return go.to(Credit.key(c), model); } catch (Turns.Refused x) { Diag.note("Crédito, " + model + ": " + x.getMessage()); }
@@ -379,11 +386,12 @@ final class GeminiWriter {
     static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before, String ideas, String sources) throws Exception {
         String prompt = EditorialProtocol.RULES
                 + "\nPrimero entiende el fragmento: qué se pregunta, qué se responde, con qué se prueba y a dónde lleva. Luego escríbelo como se dice en un libro, nunca con el orden ni las vueltas de quien habla: que cada idea lleve a la siguiente, que la pregunta se prepare y la respuesta se explique.\n"
-                + AuthorVoice.EXAMPLE
+                + AuthorVoice.EXAMPLE + "\n" + ClassWays.PAGE
                 + "\nESTA ES LA SECCIÓN " + (index + 1) + " DE " + total + " DE LA CLASE. Redacta SOLO lo que dice este fragmento, completo" + (ideas.isEmpty() ? " y en su orden. " : ". ")
                 + "No agregues nada que no esté en él: ni historias, ni personas, ni fuentes, ni conclusiones de otras partes. "
                 + ClassWays.CARE
-                + (index == 0 ? "" : "No pongas introducción: continúa el capítulo. ")
+                + (index == 0 ? "Empieza con un subtítulo. " : "No pongas introducción: continúa el capítulo. ") + "Pon un subtítulo donde empieza otro tema, no más de dos en este fragmento. "
+                + "Lo hablado fueron " + ClassWays.words(stretch) + " palabras; escrito en un libro queda en unas " + ClassWays.size(stretch) + ". Si te pasas, no son ideas: es la forma de hablar. "
                 + (index + 1 == total ? "" : "No cierres el capítulo ni pongas conclusión: sigue otra sección. ")
                 + "\nDiccionario de grafía (no fuente de hechos):\n" + (dictionary == null ? "" : dictionary)
                 + "\nPreferencias de estilo, subordinadas al protocolo (no son fuente de hechos): " + (style == null ? "" : style)
@@ -391,9 +399,12 @@ final class GeminiWriter {
                 + (before == null || before.isEmpty() ? "" : "\nÚltimo párrafo ya redactado (solo para continuar con naturalidad; no lo repitas):\n" + before)
                 + (ideas.isEmpty() ? "" : "\n" + ideas)
                 + (sources.isEmpty() ? "" : "\n" + sources)
-                + "\n\nFRAGMENTO DE LA TRANSCRIPCIÓN:\n" + stretch;
+                // With the ideas there, what was said is not shown: next to it Gemini writes it as it was spoken ({@link ClassWays}).
+                + (ideas.isEmpty() ? "\n\nFRAGMENTO DE LA TRANSCRIPCIÓN:\n" + stretch : "");
         return EditorialProtocol.checked(good(key, prompt), FINISH.get());
     }
+    /** The section again, without the way of speaking. */
+    static String tighter(String key, String written, int most) throws Exception { return EditorialProtocol.checked(good(key, ClassWays.tighter(written, most)), FINISH.get()); }
 
     /** How the text may be marked: the Word turns *x* into italics; nothing else should appear as symbols. */
     static final String FORMAT = "- Formato: solo '## ' para subtítulos y *asteriscos* para cursiva de palabras en hebreo transliterado (*Tov*). "
@@ -1272,7 +1283,8 @@ final class GeminiWriter {
         JSONObject out = new JSONObject(); for (java.util.Iterator<String> i = body.keys(); i.hasNext(); ) { String k = i.next(); out.put(k, body.get(k)); } return out.put(name, value);
     }
     /** What a paid answer took is added to the month as soon as Google says it, also when the text can't be used. */
-    private static void pay(JSONObject usage) { if (Boolean.TRUE.equals(PAYING.get()) && Usage.app != null) Credit.paid(Usage.app, usage); }
+    static volatile java.util.function.Consumer<JSONObject> METER; // only the test with a real class sets it, to stop at a cost
+    private static void pay(JSONObject usage) { java.util.function.Consumer<JSONObject> m = METER; if (m != null) m.accept(usage); if (Boolean.TRUE.equals(PAYING.get()) && Usage.app != null) Credit.paid(Usage.app, usage); }
     private static void served(HttpURLConnection h, String model) { if ("priority".equalsIgnoreCase(h.getHeaderField("x-gemini-service-tier"))) Usage.first(model); }
     private static String callBodyOnce(String key, String model, JSONObject body) throws Exception {
         FINISH.remove();

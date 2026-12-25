@@ -6,7 +6,7 @@ import org.json.JSONObject;
 
 /**
  * The credit his Google plan gives every month for Gemini in one's own apps (or money he puts), with a key of its own: only for
- * classes, only when the free Geminis are full twice in a row or used up for the day, and never over the limit he set. The key
+ * classes, only when the free Geminis are full twice in a row or used up for the day (to write, as soon as the best ones can't), and never over the limit he set. The key
  * is another one on purpose: a Google project with payments has no free requests, so his free key must stay in a project without them.
  */
 final class Credit {
@@ -19,7 +19,7 @@ final class Credit {
     private static volatile String cached; private static volatile long off;
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("gemini_credit", Context.MODE_PRIVATE); }
-    static String key(Context c) { String k = cached; if (k == null) cached = k = SecretStore.get(prefs(c), "credit").trim(); return k; }
+    static String key(Context c) { String k = cached; if (k == null) { k = SecretStore.get(prefs(c), "credit").trim(); if (!k.isEmpty()) cached = k; } return k; }
     /** @param limit dollars a month. An empty key takes it away. */
     static void set(Context c, String key, int limit) {
         String k = key == null ? "" : key.trim(); SecretStore.put(prefs(c), "credit", k); cached = k; off = 0;

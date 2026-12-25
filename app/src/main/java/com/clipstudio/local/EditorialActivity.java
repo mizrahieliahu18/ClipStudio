@@ -438,16 +438,21 @@ public final class EditorialActivity extends Activity {
         String[] lines = body.getText().toString().split("\\r?\\n", -1);
         if (line < 0 || line >= lines.length || !lines[line].trim().startsWith("!! ")) { if (oneByOne) reviewReds(); return; }
         String text = lines[line].trim().substring(3);
-        int left = redLines().size(); boolean word = !briefShown();
+        int left = redLines().size(); boolean word = !briefShown(), hear = word && canHear();
+        CharSequence[] ways = !word ? new CharSequence[]{"Dejarlo", "Quitarlo", "Acortarlo"} : hear ? new CharSequence[]{"Está bien, dejarlo", "Quitarlo", "Oír en la clase"} : new CharSequence[]{"Está bien, dejarlo", "Quitarlo"};
         new Sheet(this).setTitle(left > 1 && oneByOne ? "Párrafo en rojo · faltan " + left : "Párrafo en rojo")
                 .setMessage((word ? whyRed(text) + "\n\n" : "") + "\"" + (text.length() > 400 ? text.substring(0, 400) + "…" : text) + "\"")
-                .setItems(word ? new CharSequence[]{"Está bien, dejarlo", "Quitarlo"} : new CharSequence[]{"Dejarlo", "Quitarlo", "Acortarlo"}, (d, w) -> {
+                .setItems(ways, (d, w) -> {
+                    if (w == 2 && word) { hear(line, () -> redMenu(line, oneByOne)); return; } // heard, he decides
                     if (w == 2) { shortenRed(line, text, oneByOne); return; }
                     String[] now = body.getText().toString().split("\\r?\\n", -1);
                     if (line < now.length) now[line] = w == 0 ? now[line].trim().substring(3) : "";
                     setBodyLines(now); if (oneByOne) editorialScroll.postDelayed(this::reviewReds, 250);
                 }).setNegativeButton("Cerrar", null).show();
     }
+    /** The moment of the class a paragraph was written from. */
+    boolean canHear() { return HearSheet.can(project); }
+    void hear(int line, Runnable closed) { HearSheet.open(this, project, body.getText().toString(), line, closed); }
     /** Why that paragraph of the Word is red. */
     private String whyRed(String text) {
         org.json.JSONObject rv = project == null ? null : project.state.optJSONObject("reviewWord"); org.json.JSONArray places = rv == null ? null : rv.optJSONArray("wrongSources");

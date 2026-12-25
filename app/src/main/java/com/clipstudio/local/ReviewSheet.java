@@ -170,8 +170,7 @@ final class ReviewSheet {
 
     static void play(Activity a, EditorialProject p, double t, MediaPlayer[] player) {
         stop(player);
-        File audio = new File(p.folder, "conference.audio"), local = new File(p.folder, "local.media");
-        Uri uri = audio.isFile() ? Uri.fromFile(audio) : local.isFile() ? Uri.fromFile(local) : p.state.optBoolean("youtube") ? null : Uri.parse(p.key);
+        Uri uri = recording(p);
         if (uri == null) { Snack.show(a, "El audio de esta clase ya no está en el teléfono.", null, null); return; }
         try {
             MediaPlayer m = new MediaPlayer();
@@ -182,6 +181,12 @@ final class ReviewSheet {
             // About eight seconds: the spot and a little around it.
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (player[0] == m) stop(player); }, 9000);
         } catch (Exception e) { Snack.show(a, "No se pudo reproducir: " + e.getMessage(), null, null); }
+    }
+
+    /** The recording of the class kept in the phone; null when it is no longer there. */
+    static Uri recording(EditorialProject p) {
+        File audio = new File(p.folder, "conference.audio"), local = new File(p.folder, "local.media");
+        return audio.isFile() ? Uri.fromFile(audio) : local.isFile() ? Uri.fromFile(local) : p.state.optBoolean("youtube") ? null : Uri.parse(p.key);
     }
 
     static void stop(MediaPlayer[] player) {

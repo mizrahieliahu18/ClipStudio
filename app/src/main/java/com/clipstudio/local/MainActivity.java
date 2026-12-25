@@ -746,7 +746,8 @@ public class MainActivity extends Activity {
         if(geminiRow==null)return;
         if(creditRow!=null&&((LinearLayout)creditRow.getChildAt(0)).getChildCount()>1)((TextView)((LinearLayout)creditRow.getChildAt(0)).getChildAt(1)).setText(Credit.line(this));
         LinearLayout texts=(LinearLayout)geminiRow.getChildAt(0);
-        if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(GeminiWriter.key(this).isEmpty()
+        if(texts.getChildCount()>1)((TextView)texts.getChildAt(1)).setText(GeminiWriter.keyLocked(this)
+            ?"Está guardada, pero el teléfono no la pudo leer. Cierra la app y ábrela otra vez; si sigue así, pégala de nuevo.":GeminiWriter.key(this).isEmpty()
             ?"Falta. Sin ella no se escribe ni se traduce: toca para ponerla.":WakeUp.spentUntil(this)>0?"Puesta. Hoy ya se acabó el uso gratis: vuelve a las "+WakeUp.hour(WakeUp.spentUntil(this))+".":"Puesta y lista para usarse.");
     }
     void editCredit(){SettingsSheets.credit(this,this::paintGemini,this::note);}

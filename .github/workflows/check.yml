@@ -59,6 +59,8 @@ jobs:
           java -cp /tmp/t com.clipstudio.local.TurnsChecks
           javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/BookEliStyle.java tests/BookEliStyleChecks.java
           java -cp /tmp/t com.clipstudio.local.BookEliStyleChecks
+          javac -d /tmp/t -encoding UTF-8 app/src/main/java/com/clipstudio/local/HeardAt.java tests/HeardAtChecks.java
+          java -cp /tmp/t com.clipstudio.local.HeardAtChecks
       - name: Compile the app (all errors at once)
         run: gradle --no-daemon :app:compileDebugJavaWithJavac -Pandroid.javaCompile.suppressSourceTargetDeprecationWarning=true
       - name: Android unit tests
