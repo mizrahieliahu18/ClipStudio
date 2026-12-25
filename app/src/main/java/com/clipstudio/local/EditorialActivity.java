@@ -274,6 +274,7 @@ public final class EditorialActivity extends Activity {
         more(n > 0 ? "Revisar · " + n : "Revisar", n > 0 ? "Lo que solo tú puedes decidir." : project.unchecked(brief ? "brief" : "full").isEmpty() ? "No hay nada pendiente. Aquí comparas con la clase." : "Compara cada parte con la clase.", this::review);
         if (brief) more("Diseño del folleto", design().name, this::chooseDesign);
         more("Ver lo que se dijo", "La clase palabra por palabra.", this::showTranscript);
+        if (!brief) more("Subir mi Word corregido", "El que corregiste fuera de la app. Queda como el bueno y la app aprende de tus cambios.", this::pickHisWord);
         more("Versiones anteriores", "Lo que había antes de cada cambio.", this::showVersions);
         more("Hacer clips de esta clase", "Los mejores momentos, en video vertical.", this::sendToClips);
         more("Eliminar el " + what(), "La clase se queda: puedes volver a hacerlo.", this::deleteMenu);
@@ -476,6 +477,8 @@ public final class EditorialActivity extends Activity {
                     setBodyLines(now); if (oneByOne) editorialScroll.postDelayed(this::reviewReds, 250);
                 }).setNegativeButton("Cerrar", null).show();
     }
+    /** Leaves him on that paragraph, with its options open. */
+    void showLine(int line) { renderPaper(); reader.line(line); }
     /** The moment of the class a paragraph was written from. */
     boolean canHear() { return HearSheet.can(project); }
     void hear(int line, Runnable closed) { HearSheet.open(this, project, body.getText().toString(), line, closed); }
@@ -902,6 +905,46 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
                         } catch (Exception e) { note("No se pudo: " + e.getMessage()); }
                     }).show();
         }).show();
+    }
+
+    // ---------- Subir mi Word corregido ----------
+    private void pickHisWord() {
+        if (project == null) return; saveEdit();
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        try { startActivityForResult(i, 52); } catch (Exception e) { note("No se pudo abrir el selector de archivos."); }
+    }
+    /** Read and compared on the phone; nothing changes until he says so. */
+    void hisWord(Uri uri) {
+        EditorialProject p = project; if (p == null) { note("Abre la clase otra vez y vuelve a subir tu Word."); return; }
+        java.util.List<String> texts = new java.util.ArrayList<>(); texts.add(editedText(p, "full")); texts.add(p.text("full"));
+        org.json.JSONArray old = p.state.optJSONArray("versions_full"); if (old != null) for (int i = old.length() - 1; i >= 0; i--) texts.add(old.optJSONObject(i).optString("text"));
+        Snack.show(this, "Comparando tu Word…", null, null);
+        new Thread(() -> {
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                HisWord.Doc his = HisWord.read(in); if (his.lines.isEmpty()) throw new java.io.IOException("ese Word no tiene texto.");
+                HisWord.Diff d = HisWord.closest(texts, his.lines);
+                runOnUiThread(() -> { if (!isDestroyed() && project == p) askHisWord(his, d); });
+            } catch (Exception e) { runOnUiThread(() -> { if (!isDestroyed()) note("No se pudo leer el Word: " + e.getMessage()); }); }
+        }).start();
+    }
+    private static String many(int n, String one, String more) { return n == 1 ? "1 " + one : n + " " + more; }
+    private void askHisWord(HisWord.Doc his, HisWord.Diff d) {
+        if (d == null || d.stranger()) { new Sheet(this).setTitle("Ese Word no parece de esta clase").setMessage("Casi nada coincide con lo que hay aquí. No cambié nada. Revisa que sea el archivo correcto.").setNegativeButton("Cerrar", null).setPositiveButton("Elegir otro", (x, y) -> pickHisWord()).show(); return; }
+        if (d.untouched() && d.text.equals(editedText(project, "full").trim())) { new Sheet(this).setTitle("Es igual al que ya está aquí").setMessage("No encontré ningún cambio. Si lo corregiste, elige el archivo donde guardaste tus cambios.").setNegativeButton("Cerrar", null).setPositiveButton("Elegir otro", (x, y) -> pickHisWord()).show(); return; }
+        String found = many(d.changed.size(), "párrafo corregido", "párrafos corregidos") + "\n" + many(d.added, "párrafo nuevo", "párrafos nuevos") + "\n" + many(d.gone.size(), "párrafo quitado", "párrafos quitados") + "\n" + many(d.same, "sin cambios", "sin cambios");
+        new Sheet(this).setTitle("¿Usar tu Word?").setMessage(found + "\n\nEl tuyo queda como el bueno. El de ahora se guarda en «Versiones anteriores».").setNegativeButton("Cancelar", null).setPositiveButton("Usar el mío", (x, y) -> useHisWord(his, d)).show();
+    }
+    private void useHisWord(HisWord.Doc his, HisWord.Diff d) {
+        if (project == null || working) { note("Espera a que termine lo que se está haciendo y vuelve a subirlo."); return; }
+        try {
+            String now = editedText(project, "full"); org.json.JSONArray versions = project.state.optJSONArray("versions_full"); if (versions == null) versions = new org.json.JSONArray();
+            if (!now.trim().isEmpty() && !now.equals(d.text)) versions.put(new org.json.JSONObject().put("when", System.currentTimeMillis()).put("text", now));
+            while (versions.length() > 6) versions.remove(0);
+            project.state.put("versions_full", versions).put("fullEdited", d.text); if (!his.title.isEmpty()) { project.state.put("title", his.title); title.setText(his.title); }
+            project.save(); int learned = BookTranslation.learnHisWord(this, d.changed);
+            selectedOutput = "full"; body.setText(d.text); showDocument(true);
+            Snack.show(this, learned > 0 ? "Listo, ya está el tuyo. La app aprendió de " + many(learned, "párrafo.", "párrafos.") : "Listo, ya está el tuyo.", null, null);
+        } catch (Exception e) { note("No se pudo guardar: " + e.getMessage()); }
     }
 
     private String editedText(EditorialProject p, String kind) {
@@ -1445,6 +1488,7 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
             catch (SecurityException ignored) {}
             link.setText("");
             sourceLabel.setText("Archivo local seleccionado");
+        } else if (request == 52) { hisWord(data.getData());
         } else if (request == 51) {
             if (exportBody.trim().isEmpty() || exportTitle == null) { note("La exportación se interrumpió. Vuelve a exportar."); return; }
             try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {

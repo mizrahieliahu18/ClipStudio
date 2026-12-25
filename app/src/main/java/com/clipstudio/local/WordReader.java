@@ -127,8 +127,10 @@ final class WordReader {
     private int page() { return 1 + Math.round(fraction() * (pages() - 1)); }
     private void to(float f) { a.editorialScroll.scrollTo(0, y(doc()) + Math.round(f * range())); place(); }
     private void place() { if (!moving) rail.page(1 + Math.round(fraction() * 999)); int p = page(); android.text.SpannableString s = new android.text.SpannableString(p + " / " + pages()); int cut = String.valueOf(p).length(); s.setSpan(new android.text.style.ForegroundColorSpan(StudioUi.MUTED), cut, s.length(), 0); if (!s.toString().contentEquals(count.getText())) count.setText(s); }
-    private void toHead(int k) {
-        int ln = headLines.get(k); if (!look.word) { TextView v = views.get(ln); if (v != null) a.editorialScroll.smoothScrollTo(0, Math.max(0, y(v) - dp(8))); return; }
+    private void toHead(int k) { toLine(headLines.get(k)); }
+    void line(int ln) { a.editorialScroll.post(() -> { toLine(ln); unpick(); tapped(ln); }); }
+    private void toLine(int ln) {
+        if (!look.word) { TextView v = views.get(ln); if (v != null) a.editorialScroll.smoothScrollTo(0, Math.max(0, y(v) - dp(8))); return; }
         for (int i = 0; i < a.pagesBox.getChildCount(); i++) { View h = a.pagesBox.getChildAt(i); if (h.getTag() instanceof View && DocPages.pageShows((View) h.getTag(), ln)) { a.editorialScroll.smoothScrollTo(0, y(h)); return; } }
     }
 

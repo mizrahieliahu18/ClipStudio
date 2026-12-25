@@ -337,7 +337,36 @@ final class BookTranslation {
                     s.append("ASÍ NO: ").append(fx.getJSONObject(k).optString("from")).append("\nASÍ SÍ: ").append(fx.getJSONObject(k).optString("to")).append("\n\n");
             }
         } catch (Exception ignored) { }
+        s.append(fromHisWords(c, text));
         return s.toString();
+    }
+    /** What the Words he corrected outside the app teach for this text: three paragraphs like it, and the words he always changes. */
+    static String fromHisWords(Context c, String text) {
+        StringBuilder s = new StringBuilder();
+        try {
+            android.content.SharedPreferences p = c.getSharedPreferences("hisWords", Context.MODE_PRIVATE); org.json.JSONArray a = new org.json.JSONArray(p.getString("pairs", "[]"));
+            java.util.List<String[]> kept = new java.util.ArrayList<>(); for (int i = 0; i < a.length(); i++) kept.add(new String[]{a.getJSONObject(i).optString("from"), a.getJSONObject(i).optString("to")});
+            if (!kept.isEmpty()) { s.append("\nASÍ CORRIGIÓ EL AUTOR OTRAS CLASES (aprende el modo; de aquí no tomes ninguna idea, relato ni fuente):\n"); for (String[] x : HisWord.near(kept, text, 3)) s.append("ASÍ NO: ").append(x[0]).append("\nASÍ SÍ: ").append(x[1]).append("\n\n"); }
+            org.json.JSONObject w = new org.json.JSONObject(p.getString("swaps", "{}")); java.util.List<String> often = new java.util.ArrayList<>();
+            for (java.util.Iterator<String> i = w.keys(); i.hasNext(); ) { String k = i.next(); if (w.optInt(k) >= 2) often.add(k); }
+            often.sort((x, y) -> w.optInt(y) - w.optInt(x));
+            if (!often.isEmpty()) { s.append("\nPALABRAS QUE EL AUTOR CAMBIA (escribe la segunda, si dice lo mismo ahí):\n"); for (String k : often.subList(0, Math.min(12, often.size()))) s.append("- ").append(k.replace("\t", " → ")).append('\n'); }
+        } catch (Exception ignored) { }
+        return s.toString();
+    }
+    /** Keeps what he changed in a Word of his (the last 300 paragraphs). The same Word twice teaches once. Returns how many are new. */
+    static synchronized int learnHisWord(Context c, java.util.List<String[]> changed) {
+        try {
+            android.content.SharedPreferences p = c.getSharedPreferences("hisWords", Context.MODE_PRIVATE);
+            org.json.JSONArray a = new org.json.JSONArray(p.getString("pairs", "[]")), seen = new org.json.JSONArray(p.getString("seen", "[]")); org.json.JSONObject w = new org.json.JSONObject(p.getString("swaps", "{}"));
+            java.util.Set<String> have = new java.util.HashSet<>(); for (int i = 0; i < seen.length(); i++) have.add(seen.optString(i));
+            java.util.List<String[]> fresh = new java.util.ArrayList<>(); for (String[] x : changed) { String k = Integer.toHexString((x[0] + "\t" + x[1]).hashCode()); if (have.add(k)) { fresh.add(x); seen.put(k); } }
+            java.util.List<String[]> good = HisWord.lessons(fresh);
+            for (String[] x : good) a.put(new org.json.JSONObject().put("from", x[0]).put("to", x[1]));
+            for (java.util.Map.Entry<String, Integer> e : HisWord.swaps(fresh).entrySet()) w.put(e.getKey(), w.optInt(e.getKey()) + e.getValue());
+            while (a.length() > 300) a.remove(0); while (seen.length() > 1500) seen.remove(0);
+            p.edit().putString("pairs", a.toString()).putString("seen", seen.toString()).putString("swaps", w.toString()).apply(); return good.size();
+        } catch (Exception e) { return 0; }
     }
 
     static String asset(Context c, String name) {

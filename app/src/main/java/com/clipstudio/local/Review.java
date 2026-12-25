@@ -27,6 +27,7 @@ final class Review {
         if (word && size(rv, "missing") > 0) row(todo, "Ideas que pueden faltar", size(rv, "missing"), "Se dijeron en la clase y no las encontré en el Word.", () -> { sheet[0].dismiss(); missing(a, p, again); });
         if (word && size(rv, "quotes") > 0) row(todo, "Citas por comparar", size(rv, "quotes"), "No parecen decir lo que dice el Pasuk.", () -> { sheet[0].dismiss(); quotes(a, p, again); });
         if (word && size(rv, "unheard") > 0) row(todo, "Minutos que no se entendieron", size(rv, "unheard"), "Se oye una voz y no se pudo escribir. Escúchalos.", () -> { sheet[0].dismiss(); unheard(a, p, again); });
+        if (word) for (boolean day : new boolean[]{false, true}) { int n = p.echoes(day).size(); if (n > 0) row(todo, day ? "Cosas de aquel día" : "Dicho dos veces", n, day ? "Fechas y avisos que solo valían ese día. Déjalos o cámbialos." : "No quité nada. Decide si se quedan los dos.", () -> { sheet[0].dismiss(); echoes(a, p, day, again); }); }
         if (!word && size(rv, "invented") > 0) row(todo, "Frases por comprobar", size(rv, "invented"), "No las encontré en el Word de esta clase.", () -> { sheet[0].dismiss(); invented(a, p, again); });
         if (todo.getChildCount() == 0 || !dark.isEmpty()) { TextView none = ReaderKit.words(a, dark.isEmpty() ? "No hay nada pendiente." : dark, 16, StudioUi.TEXT, 600); int m = StudioUi.dp(a, 16); none.setPadding(m, m, m, m); todo.addView(none); }
         LinearLayout look = ReaderKit.list(box, "Para consultar");
@@ -57,6 +58,22 @@ final class Review {
     private static void invented(EditorialActivity a, EditorialProject p, Runnable again) {
         List<String[]> all = new ArrayList<>(); JSONArray m = list(p, "invented"); for (int i = 0; i < m.length(); i++) all.add(new String[]{"", m.optString(i), "", "-1"});
         cards(a, p, "Frases por comprobar", "Si alguna no es cierta, quítala con Editar en el folleto.", all, "invented", again);
+    }
+    /** The two places together, or the words of that day. "Ir ahí" leaves him on the paragraph, with its options open. */
+    private static void echoes(EditorialActivity a, EditorialProject p, boolean day, Runnable again) {
+        LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); Sheet[] sheet = {null}; int[] went = {-1}; int[] left = {0};
+        TextView h = ReaderKit.words(a, day ? "Quien lo lea en otro año puede confundirse." : "A veces el Rab repite a propósito.", 14, StudioUi.MUTED, 500); h.setPadding(0, 0, 0, StudioUi.dp(a, 12)); box.addView(h);
+        for (Echoes.Found f : p.echoes(day)) {
+            left[0]++; LinearLayout r = new LinearLayout(a); r.setOrientation(LinearLayout.VERTICAL); int m = StudioUi.dp(a, 14); r.setPadding(m, m, m, m); r.setBackground(StudioUi.shape(a, StudioUi.SURFACE_HI, 0, 16));
+            r.addView(ReaderKit.words(a, f.title, 16, StudioUi.TEXT, 700));
+            for (String s : new String[]{f.first, f.second}) if (!s.isEmpty()) { TextView t = ReaderKit.words(a, s, 15, s.equals(f.first) ? StudioUi.TEXT : StudioUi.MUTED, 500); t.setLineSpacing(0, 1.15f); t.setPadding(0, StudioUi.dp(a, 8), 0, 0); r.addView(t); }
+            LinearLayout b = new LinearLayout(a); LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, StudioUi.dp(a, 48)); bp.topMargin = StudioUi.dp(a, 12);
+            TextView go = ReaderKit.pill(a, day ? "Ir ahí" : "Ir al segundo", false, () -> { went[0] = day ? f.line : f.other; sheet[0].dismiss(); }); go.setBackground(StudioUi.shape(a, StudioUi.TRACK, 0, 27)); b.addView(go, new LinearLayout.LayoutParams(0, -1, 1));
+            LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(0, -1, 1); dp.leftMargin = StudioUi.dp(a, 10);
+            b.addView(ReaderKit.pill(a, "Está bien así", true, () -> { if (r.getVisibility() == View.GONE) return; try { p.echoSeen(f); } catch (Exception e) { Diag.log("Revisar", e); } r.setVisibility(View.GONE); if (--left[0] == 0) sheet[0].dismiss(); }), dp);
+            r.addView(b, bp); LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.bottomMargin = StudioUi.dp(a, 10); box.addView(r, rp);
+        }
+        ScrollView s = new ScrollView(a); s.addView(box); sheet[0] = new Sheet(a).setTitle(day ? "Cosas de aquel día" : "Dicho dos veces").setView(s).setNegativeButton("Cerrar", null); sheet[0].setOnDismissListener(x -> { if (went[0] < 0) again.run(); else a.showLine(went[0]); }); sheet[0].show();
     }
     private static JSONArray list(EditorialProject p, String key) { JSONObject rv = p.review(key.equals("invented") ? "brief" : "full"); JSONArray a = rv == null ? null : rv.optJSONArray(key); return a == null ? new JSONArray() : a; }
 
