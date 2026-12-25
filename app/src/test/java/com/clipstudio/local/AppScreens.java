@@ -3,6 +3,7 @@ package com.clipstudio.local;
 import static org.junit.Assert.*;
 
 import android.view.View;
+import android.widget.TextView;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -28,7 +29,11 @@ public class AppScreens {
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get(); View root = a.getWindow().getDecorView();
         a.showPage(a.homePage); ReaderScreens.shot(root, name + "-1-inicio");
         a.showPage(a.createPage); ReaderScreens.shot(root, name + "-2-nuevo");
+        // A class that is only text stands with the books; the one with clips keeps its picture below.
+        for (int i = 1; i < 12; i++) { String only = "https://youtu.be/ccccccccc" + (char) ('a' + i) + "x"; ProjectFolders.ensure(c, only, "Elul, clase " + i); EditorialProject w = new EditorialProject(c, only, true, "whisper", WhisperEngine.Model.TURBO, ""); w.state.put("title", "Elul, clase " + i).put("full", "## Tema\n\nTexto."); w.save(); }
         a.clearCreateForm(); a.showFolders(); ReaderScreens.shot(root, name + "-3-proyectos");
+        assertNotNull(ReaderScreens.text(root, "Libros y Word")); assertNotNull(ReaderScreens.text(root, "Elul, clase")); assertNotNull(ReaderScreens.text(root, "Parashat Bamidbar"));
+        TextView more = ReaderScreens.text(root, "Ver "); assertNotNull("lo que no cabe se puede ver", more); ReaderScreens.tapExact(root, more.getText().toString()); assertNull(ReaderScreens.text(root, "Ver "));
         a.showFolder(f); ReaderScreens.shot(root, name + "-3b-proyecto"); assertEquals("los clips a la vista", View.VISIBLE, a.folderClipList.getVisibility());
         a.showPage(a.editPage);
         for (int k = 0; k < 3; k++) { a.editTab(k); ReaderScreens.shot(root, name + "-4-editor-" + (k + 1)); assertTrue(a.editTabs[k].isSelected()); }

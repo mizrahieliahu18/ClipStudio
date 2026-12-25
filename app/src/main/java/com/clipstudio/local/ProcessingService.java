@@ -19,7 +19,7 @@ public final class ProcessingService extends Service {
     // Working: silent, minimized, no status-bar icon (Android requires it while we work in the background).
     private static final String CHANNEL="derashtudio_working";
     // Done: one normal notification when the result is ready.
-    private static final String DONE_CHANNEL="derashtudio_done_v2";
+    private static final String DONE_CHANNEL="derashtudio_done_v3";
     static final int DONE_NOTIFICATION=2;
     private String lastStage="";
     private JobProgress overall;
@@ -69,11 +69,12 @@ public final class ProcessingService extends Service {
         working.setDescription("Aviso discreto mientras Derashtudio procesa. Puedes ocultarlo.");
         working.setShowBadge(false);
         manager.createNotificationChannel(working);
-        // "Listo" now shows on top of the screen with its own vibration (long, short, long): known without looking.
-        manager.deleteNotificationChannel("derashtudio_done");
+        // A single short touch. It was long, short, long (over a second) every time something stopped or finished: too much. Android keeps the
+        // vibration a channel was born with, so it needs a new one.
+        manager.deleteNotificationChannel("derashtudio_done");manager.deleteNotificationChannel("derashtudio_done_v2");
         NotificationChannel done=new NotificationChannel(DONE_CHANNEL,"Listo",NotificationManager.IMPORTANCE_HIGH);
         done.setDescription("Te avisa cuando tus clips o tu Word están listos.");
-        done.enableVibration(true);done.setVibrationPattern(new long[]{0,420,160,120,160,420});
+        done.enableVibration(true);done.setVibrationPattern(new long[]{0,60});
         manager.createNotificationChannel(done);
     }
     private Notification notification(String message,boolean active){return notification("¡Listo!",message,active);}
@@ -310,7 +311,7 @@ public final class ProcessingService extends Service {
                 project.state.put("title",d.optString("title","Conferencia"));
                 project.state.put("author",d.optString("author",""));
                 project.state.put("date",d.optString("date"));
-                if(!d.optString("design").isEmpty())project.state.put("design",d.optString("design"));project.save();
+                if(!d.optString("design").isEmpty())project.state.put("design",d.optString("design"));project.save();d.put("writingFolder",project.folder.getName());
                 timingStage("Transcripción");
                 project.hear(this::status,d.optBoolean("redact",true));
                 check();

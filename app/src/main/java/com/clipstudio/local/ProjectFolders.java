@@ -225,6 +225,12 @@ final class ProjectFolders {
         return one.isEmpty() ? null : one.get(0);
     }
 
+    /** The class of this folder while its Word is being written, when some of it can already be read. */
+    static File advance(Context c, Folder f) {
+        for (EditorialProject.Summary p : EditorialProject.summaries(c)) if (key(p.key).equals(f.key()) && !p.full && !Advance.sections(p.folder).isEmpty()) return p.folder;
+        return null;
+    }
+
     /** Whether the folder already has its Word (or folleto), without opening the project. */
     static boolean hasDocument(Context c, Folder f, String output) {
         for (EditorialProject.Summary p : EditorialProject.summaries(c))

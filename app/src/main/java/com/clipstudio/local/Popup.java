@@ -72,7 +72,6 @@ final class Popup {
             w.setGravity(Gravity.CENTER);
             w.setDimAmount(0.45f);
         }
-        StudioUi.haptic(card, true);
         d.show();
         if (StudioUi.motion()) { card.setScaleX(.96f); card.setScaleY(.96f); card.setAlpha(0f); card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).setInterpolator(StudioUi.EASE_OUT).start(); }
     }

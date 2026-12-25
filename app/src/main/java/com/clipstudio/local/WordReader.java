@@ -68,6 +68,8 @@ final class WordReader {
         a.editorialScroll.setVerticalScrollBarEnabled(!doc);
         if (!doc) unpick(); dock.setVisibility(doc && !typing && picked == null ? View.VISIBLE : View.GONE); if (!doc) return;
         String t = a.docTitle(), by = a.docAuthor(); if (!t.contentEquals(name.getText())) name.setText(t); if (!by.contentEquals(who.getText())) who.setText(by); who.setVisibility(by.isEmpty() ? View.GONE : View.VISIBLE); tabs();
+        // Still being written: to read, hear and correct. What needs the whole Word comes when it is whole.
+        int whole = a.going() ? View.GONE : View.VISIBLE; tabs.setVisibility(whole); dock.getChildAt(1).setVisibility(whole); dock.getChildAt(2).setVisibility(whole);
     }
     private void tabs() {
         String is = a.selectedOutput + a.hasOutput("full") + a.hasOutput("brief"); if (is.equals(tabsFor)) return; tabsFor = is; tabs.removeAllViews();
@@ -132,10 +134,15 @@ final class WordReader {
 
     // ---- one paragraph ----------------------------------------------------------------------------------------------
     private void unpick() { if (picked == null) return; picked.setBackground(null); picked = null; chosen.setVisibility(View.GONE); chrome(); }
+    /** A paragraph touched on the sheets. */
+    void tapped(int i) {
+        TextView v = views.get(i); String[] ls = a.docText().split("\\r?\\n", -1); if (v == null || i >= ls.length) return;
+        if (picked == v) unpick(); else pick(i, v, ls[i].trim());
+    }
     private void pick(int i, TextView v, String raw) {
         boolean was = picked != null; unpick(); picked = v; v.setBackground(StudioUi.shape(a, look.picked(), 0, 8)); dock.setVisibility(View.GONE); boolean head = WordText.level(raw) > 0; String whole = a.docText();
-        ReaderKit.panel(a, chosen, head ? "Este subtítulo" : "Este párrafo", !head && raw.length() > 60 && a.spanish() ? () -> ReaderKit.another(a, ParaFormat.of(raw).text.replace("*", ""), () -> BookTranslation.another(a, raw, whole, ""), now -> put(i, raw, now, false)) : null,
-                () -> { a.bar().start(); type(i, -1, -1); }, head ? "Es texto normal" : "Es un subtítulo", () -> put(i, raw, (head ? "" : "## ") + DocStructure.bare(raw), false), this::unpick, 0);
+        ReaderKit.panel(a, chosen, head ? "Este subtítulo" : "Este párrafo", !head && raw.length() > 60 && a.spanish() && !a.going() ? () -> ReaderKit.another(a, ParaFormat.of(raw).text.replace("*", ""), () -> BookTranslation.another(a, raw, whole, ""), now -> put(i, raw, now, false)) : null,
+                () -> { a.bar().start(); if (!look.word) type(i, -1, -1); }, head ? "Es texto normal" : "Es un subtítulo", () -> put(i, raw, (head ? "" : "## ") + DocStructure.bare(raw), false), this::unpick, 0);
         if (!head && a.canHear()) chosen.addView(ReaderKit.pill(a, "Oír en la clase", false, () -> { unpick(); a.hear(i, null); }), chosen.getChildCount() - 1, ReaderKit.wide(a, 48, 10));
         if (!was) ReaderKit.rise(chosen);
     }

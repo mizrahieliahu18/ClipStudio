@@ -216,7 +216,8 @@ public final class EditorialActivity extends Activity {
         StudioUi.button(pauseButton, false);
         progressPanel.addView(pauseButton);
         pauseButton.setOnClickListener(v -> requestPause());
-        if (state != null) {
+        openGoing();
+        if (state != null && going == null) {
             loading = true;
             link.setText(state.getString("link", ""));
             local = state.getParcelable("local");
@@ -240,6 +241,30 @@ public final class EditorialActivity extends Activity {
             loading = false;
             if(project!=null&&project.state.optBoolean("transcribed"))showDocument(true);
         }
+    }
+
+    /** A Word still being written: its sections ready, as they are on the screen (null: a whole Word). */
+    private java.util.List<String> going; private java.util.List<java.util.List<String>> goingWas; private boolean goingFresh;
+    boolean going() { return going != null; }
+    private void openGoing() {
+        if (project == null || !project.text("full").trim().isEmpty() || "brief".equals(selectedOutput)) return;
+        java.util.List<String> s = Advance.sections(project.folder); if (s.isEmpty()) return;
+        project.reading = true; going = s; goingWas = new java.util.ArrayList<>(); for (String x : s) goingWas.add(new java.util.ArrayList<>(java.util.Collections.singletonList(x)));
+        body.setText(Advance.join(going)); showDocument(true);
+    }
+    /** Each second: the sections that became ready are added at the end; when the whole Word is there, it takes this one's place. */
+    private void refreshGoing() {
+        if (inlineBar != null && inlineBar.editing()) return;
+        java.util.List<String> now = Advance.sections(project.folder);
+        if (now.size() > going.size()) {
+            saveEdit(); for (int i = going.size(); i < now.size(); i++) { going.add(now.get(i)); goingWas.add(new java.util.ArrayList<>(java.util.Collections.singletonList(now.get(i)))); }
+            goingFresh = true; body.setText(Advance.join(going)); goingFresh = false; Snack.show(this, "Ya está lista otra sección, al final.", null, null); return;
+        }
+        if (!now.isEmpty()) return;
+        java.util.List<EditorialProject> f = EditorialProject.byFolder(this, project.folder.getName()); if (f.isEmpty() || f.get(0).text("full").trim().isEmpty()) return;
+        saveEdit(); EditorialProject p = f.get(0); String full = editedText(p, "full"), with = Advance.late(p.folder, full, goingWas); boolean lost = with == null;
+        going = null; goingWas = null; project = p; currentKey = p.key; body.setText(lost ? full : with); if (!lost && !with.equals(full)) saveEdit(); showDocument(true);
+        Popup.show(this, true, "El Word ya está completo", lost ? "Tu último cambio, hecho justo al terminar, no encontró su lugar. Revísalo y ponlo otra vez con Editar." : "Lo que corregiste está como lo dejaste.", "Seguir leyendo", null, null, null);
     }
 
     private TextView paper, editToggle, editHint; private LinearLayout moreList;
@@ -280,7 +305,7 @@ public final class EditorialActivity extends Activity {
                              android.graphics.Typeface face, int gravity, boolean justify, boolean rtl, float lineH, float tapX, float tapY) {
         if (editing) return;
         if (working) { Snack.show(this, "Espera a que termine lo que se está haciendo para editar.", null, null); return; }
-        if (!bar().on()) return; // preview: "Editar" starts editing, like Google Docs
+        if (!bar().on()) { reader.tapped(line); return; } // only reading: the same options as in the reading view (a tap on the sheets did nothing)
         // Another paragraph open: it is saved (the pages are laid out again) and the tapped one opens right after.
         if (inlineBar.editing()) {
             inlineBar.finish();
@@ -404,7 +429,8 @@ public final class EditorialActivity extends Activity {
             int limit = d != null ? d.maxPages : 0;
             say = (reds == 1 ? "1 párrafo no cupo" : reds + " párrafos no cupieron") + (limit > 0 ? " en " + limit + (limit == 1 ? " hoja" : " hojas") : "") + " y quedó en rojo. Con todo ocupa " + pageCount + (pageCount == 1 ? " hoja." : " hojas.");
             if (reds > 1) say = say.replace("y quedó en rojo", "y quedaron en rojo");
-        } else if (project != null) say = pending(project.toReview(brief ? "brief" : "full"), project.unchecked(brief ? "brief" : "full"), brief ? null : project.review("full"));
+        } else if (going != null) say = "Van " + going.size() + " de " + Advance.of(project.folder) + " secciones. Las demás se siguen escribiendo solas.\nLo que ves ya está listo: corrígelo si quieres, la app no te lo cambia.";
+        else if (project != null) say = pending(project.toReview(brief ? "brief" : "full"), project.unchecked(brief ? "brief" : "full"), brief ? null : project.review("full"));
         LinearLayout row = (LinearLayout) redCard.getChildAt(1); boolean decide = project != null && project.toReview(brief ? "brief" : "full") > 0;
         row.setVisibility(decide ? View.VISIBLE : View.GONE); for (int i = 1; i < row.getChildCount(); i++) row.getChildAt(i).setVisibility(brief && reds > 0 ? View.VISIBLE : View.GONE);
         // Red only for what did not fit in the folleto; the rest is a notice, not an alarm.
@@ -723,7 +749,7 @@ public final class EditorialActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,StudioUi.dp(this,52),1);if(cardButtons.getChildCount()>0)lp.leftMargin=StudioUi.dp(this,10);
         cardButtons.addView(b,lp);return b;
     }
-    private String cardMode="";private String inlineJob;
+    private TextView cardRead;private String cardMode="";private String inlineJob;
     private void showCard(ProcessingJob j,boolean running){
         setupPage.setVisibility(View.GONE);documentPage.setVisibility(View.GONE);progressCard.setVisibility(View.VISIBLE);
         progressPanel.setVisibility(View.GONE);
@@ -742,9 +768,12 @@ public final class EditorialActivity extends Activity {
         cardBar.setIndeterminate(pct<0&&running);
         if(pct>=0)cardBar.setProgress(pct);
         cardBar.setProgressTintList(android.content.res.ColorStateList.valueOf(running?StudioUi.ACCENT:StudioUi.MUTED));
-        String mode=running?"run":"stop"+at.what;
+        java.io.File ready=Advance.of(this,j.data);
+        String mode=(running?"run":"stop"+at.what)+(ready==null?"":Advance.count(ready));
         if(!mode.equals(cardMode)){
-            cardMode=mode;cardButtons.removeAllViews();
+            cardMode=mode;cardButtons.removeAllViews();if(cardRead!=null){progressCard.removeView(cardRead);cardRead=null;}
+            if(ready!=null){cardRead=ReaderKit.pill(this,"Leer lo que va · "+Advance.count(ready),true,()->{Advance.open(this,ready);finish();});
+                LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,StudioUi.dp(this,52));rp.topMargin=StudioUi.dp(this,18);progressCard.addView(cardRead,progressCard.indexOfChild(cardButtons),rp);}
             if(running){
                 cardButton("Pausar",false,()->{ProcessingService.pause(this);cardTitle.setText("Pausando…");cardEta.setText("");
                     cardBar.setProgressTintList(android.content.res.ColorStateList.valueOf(StudioUi.MUTED));});
@@ -772,6 +801,7 @@ public final class EditorialActivity extends Activity {
     private String finishedSeen="";
     private void refreshBackground(){
         if(isDestroyed())return;
+        if(going!=null){refreshGoing();return;}
         ProcessingJob j=ProcessingJob.read(this);
         // This Word was finished in the background: the one on the screen is the one before, so it is read again.
         if(j!=null&&"finish".equals(j.data.optString("kind"))&&"done".equals(j.data.optString("state"))&&!j.id.equals(finishedSeen)){
@@ -836,8 +866,13 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
                 body.setText(editedText(p,selectedOutput));showDocument(true);break;
             }
             // Finished: the document opens and a card in the middle says so (the form never stays on screen).
-            Popup.show(this,true,JobLabels.done(j.data),j.data.optString("ready"),"Ver",null,"Ir al inicio",this::finish);
+            Popup.show(this,true,JobLabels.done(j.data),j.data.optString("ready"),"Ver",()->openDone(folder,j.data.optBoolean("brief")&&!j.data.optBoolean("wantWord",true)),"Ir al inicio",this::finish);
         }
+    }
+    /** "Ver" had nothing behind it: it trusted that the document was already open under the notice. Now it opens it, whatever is there. */
+    private void openDone(String folder,boolean brief){
+        if(folder.isEmpty()||EditorialProject.byFolder(this,folder).isEmpty()){Snack.show(this,"No encontré ese documento. Búscalo en Proyectos.",null,null);return;}
+        startActivity(new android.content.Intent(this,EditorialActivity.class).putExtra("completedFolder",folder).putExtra("completedOutput",brief?"brief":"full"));finish();
     }
     /** The Word (or folleto) as it was before each redo; one can be put back. */
     private void showVersions() {
@@ -1114,7 +1149,15 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
         }
     }
     void saveEdit() {
-        if (project == null || body == null || loading || working) return;
+        if (project == null || body == null || loading || working || goingFresh) return;
+        if (going != null) {
+            try {
+                java.util.List<String> now = Advance.keep(project.folder, going, body.getText().toString());
+                for (int i = 0; i < now.size(); i++) if (!now.get(i).equals(going.get(i))) goingWas.get(i).add(now.get(i));
+                going = new java.util.ArrayList<>(now);
+            } catch (Exception e) { note("No se pudo guardar: " + e.getMessage()); }
+            return;
+        }
         try {
             String value = body.getText().toString();
             learnEdits(editedText(project, selectedOutput), value);
@@ -1264,7 +1307,7 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
             if (brief && !both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); project.state.remove("reviewfolleto"); project.state.remove("cutfolleto"); }
             else {
                 project.state.put("full", ""); project.state.put("drafts", new org.json.JSONArray()); project.state.remove("fullEdited"); project.state.remove("later");
-                project.state.remove("editorialProtocol"); project.state.remove("reviewWord"); project.state.remove("cutWord"); project.state.remove("editorialWork");
+                project.state.remove("editorialProtocol"); project.state.remove("reviewWord"); project.state.remove("cutWord"); project.state.remove("editorialWork"); Advance.clear(project.folder);
                 // Only "Ambos" redoes the folleto too; redoing the Word alone keeps the folleto you have.
                 if (both) { project.state.put("brief", ""); project.state.put("briefs", new org.json.JSONArray()); project.state.remove("briefEdited"); project.state.remove("reviewfolleto"); project.state.remove("cutfolleto"); }
             }

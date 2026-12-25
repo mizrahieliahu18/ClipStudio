@@ -1189,6 +1189,7 @@ final class GeminiWriter {
     static double[] decide(String key, String text, java.util.List<String> questions, boolean hebrew) throws Exception { return decide(key, text, questions, hebrew ? "he" : ""); }
     /** {@code kind}: "" Spanish against Spanish, "he" against the Hebrew, "voz" against what was said in a class. Each has its own test. */
     static double[] decide(String key, String text, java.util.List<String> questions, String kind) throws Exception {
+        if (PRETEND != null) { double[] yes = new double[questions.size()]; java.util.Arrays.fill(yes, 1); return yes; }
         for (String model : JUDGES) {
             String id = kind.isEmpty() ? model : model + "·" + kind; Long off = JUDGE_OFF.get(id);
             if (off != null && off > System.currentTimeMillis()) continue;
@@ -1286,8 +1287,11 @@ final class GeminiWriter {
     static volatile java.util.function.Consumer<JSONObject> METER; // only the test with a real class sets it, to stop at a cost
     private static void pay(JSONObject usage) { java.util.function.Consumer<JSONObject> m = METER; if (m != null) m.accept(usage); if (Boolean.TRUE.equals(PAYING.get()) && Usage.app != null) Credit.paid(Usage.app, usage); }
     private static void served(HttpURLConnection h, String model) { if ("priority".equalsIgnoreCase(h.getHeaderField("x-gemini-service-tier"))) Usage.first(model); }
+    /** Only the tests set it: a class is written from beginning to end without asking Google. */
+    interface Pretend { String write(String model, String body) throws Exception; }
+    static volatile Pretend PRETEND;
     private static String callBodyOnce(String key, String model, JSONObject body) throws Exception {
-        FINISH.remove();
+        FINISH.remove(); Pretend no = PRETEND; if (no != null) { String t = no.write(model, body.toString()); FINISH.set("STOP"); return t; }
         java.util.function.IntConsumer progress = PROGRESS.get();
         if (progress != null) return stream(key, model, body, progress);
         HttpURLConnection h = (HttpURLConnection) new URL(

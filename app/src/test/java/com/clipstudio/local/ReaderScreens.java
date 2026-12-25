@@ -116,6 +116,19 @@ public class ReaderScreens {
         tapExact(root, "Word"); assertTrue("y el Word el suyo", a.docText().startsWith("Tema 1") && !a.docText().contains("Folleto"));
         EditorialProject saved = EditorialProject.byFolder(c, p.folder.getName()).get(0); assertFalse("nada se guardó encima del folleto", saved.text("briefEdited").contains("Tema")); assertEquals("full", a.selectedOutput);
     }
+    /** "Trabajando ahora" moves with the work: it used to stay as it was when it opened. */
+    @Test public void theProgressPanelMoves() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).get(); a.getTheme();
+        ProcessingJob j = ProcessingJob.create(a, new org.json.JSONObject().put("kind", "word").put("title", "Elul").put("overallPercent", 5)); j.update("running", "Gemini está escuchando la clase · 0 de 12 partes");
+        ProcessingService.running = true;
+        try {
+            TaskPanel.show(a, new TaskPanel.Host() { public void pause() { } public void start() { } public void cancel() { } public void refresh() { } public void again() { } public void note(String m) { } });
+            idle(); assertTrue(says(top(), "5%")); assertTrue(says(top(), "0 de 12 partes"));
+            j.data.put("overallPercent", 31); j.update("running", "Gemini está escuchando la clase · 7 de 12 partes"); idle(); idle(); shot(top(), "avance-se-mueve");
+            assertTrue("el número avanza solo", says(top(), "31%")); assertTrue(says(top(), "7 de 12 partes"));
+        } finally { ProcessingService.running = false; ProcessingJob.discard(a); }
+        idle(); idle(); assertFalse("sin trabajo se cierra solo", ShadowDialog.getLatestDialog().isShowing() && says(top(), "31%"));
+    }
     /** A paragraph that is not clear, or red, goes to the moment of the class it was written from (a stretch of the real one, ELUL). */
     @Test public void aParagraphAndItsMinute() throws Exception {
         android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication(); Object[] said = {
@@ -205,7 +218,12 @@ public class ReaderScreens {
         tap(root, "Esta misma actitud"); shot(root, "oir-1-parrafo"); tap(root, "Oír en la clase"); Thread.sleep(700); idle(); shot(top(), "oir-2-minuto");
         assertTrue(says(top(), "aparentemente, según muchos ya hay patria")); assertTrue(says(top(), "Minuto 0")); assertNotNull(text(top(), "Atrás 10 s")); tapExact(top(), "Cerrar");
         tap(root, "Los planetas"); shot(top(), "oir-3-rojo"); tap(top(), "Oír en la clase"); Thread.sleep(700); idle(); shot(top(), "oir-4-sin-encontrar");
-        assertTrue(says(top(), "No encontré dónde se dijo esto")); tapExact(top(), "Cerrar"); idle(); assertNotNull("al cerrar vuelve a preguntar", text(top(), "Está bien, dejarlo")); assertEquals("oír no cambia nada", before, a.docText());
+        assertTrue(says(top(), "No encontré dónde se dijo esto")); tapExact(top(), "Cerrar"); idle(); assertNotNull("al cerrar vuelve a preguntar", text(top(), "Está bien, dejarlo")); assertEquals("oír no cambia nada", before, a.docText()); ShadowDialog.getLatestDialog().dismiss(); idle();
+        // The same on the sheets: a finger on the paragraph.
+        tap(root, "Aa"); tap(top(), "Ver como hoja"); idle(); View page = ((ViewGroup) a.pagesBox.getChildAt(0)).getChildAt(0);
+        for (int y = page.getHeight() / 10; y < page.getHeight() && text(root, "Oír en la clase") == null; y += 20) for (int k = 0; k < 2; k++) { android.view.MotionEvent e = android.view.MotionEvent.obtain(0, 0, k == 0 ? android.view.MotionEvent.ACTION_DOWN : android.view.MotionEvent.ACTION_UP, page.getWidth() / 2f, y, 0); page.dispatchTouchEvent(e); idle(); if (ShadowDialog.getLatestDialog().isShowing()) ShadowDialog.getLatestDialog().dismiss(); }
+        shot(root, "oir-5-hoja"); assertNotNull("en la hoja también", text(root, "Oír en la clase")); tap(root, "Oír en la clase"); Thread.sleep(700); idle(); assertNotNull(text(top(), "Atrás 10 s")); ShadowDialog.getLatestDialog().dismiss();
+        new ReaderKit.Look(a).p.edit().clear().commit();
     }
     /** Everything only he can decide is in one list, and what he settles goes off it. */
     @Test public void whatIsLeftToDecide() throws Exception {

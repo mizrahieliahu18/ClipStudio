@@ -34,44 +34,20 @@ final class ProjectsScreen {
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=act.dp(8);hp.bottomMargin=act.dp(14);act.foldersPage.addView(head,hp);
         List<org.json.JSONObject> drafts2=CreateDrafts.all(act);
         List<ProjectFolders.Folder> list=ProjectFolders.all(act,act.drafts);
-        // Translations are projects too, listed like the classes.
+        // Translations are projects too, and so is a class that is only text: they stand together, like books on a shelf. With clips, the
+        // class goes below with its picture.
         List<BookTranslation> books=BookTranslation.all(act);
-        if(!books.isEmpty()){
-            TextView tl=act.homeLabel("Traducciones");tl.setPadding(act.dp(4),0,0,act.dp(10));act.foldersPage.addView(tl);
-            // Each book is a card like the projects, but standing (a book cover) with its name on it.
-            // Smaller than the class cards (one column more): a book on a shelf, not a poster.
-            int cols=Math.max(3,Math.min(6,(int)(act.contentWidthDp()/150)));
-            LinearLayout row=null;
-            for(int k=0;k<books.size();k++){
-                BookTranslation b=books.get(k);
-                if(k%cols==0){row=new LinearLayout(act);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=act.dp(16);act.foldersPage.addView(row,rp);}
-                LinearLayout card=new LinearLayout(act);card.setOrientation(LinearLayout.VERTICAL);
-                FrameLayout cover=new FrameLayout(act){@Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);super.onMeasure(w,MeasureSpec.makeMeasureSpec(width*3/2,MeasureSpec.EXACTLY));}};
-                // The same cover the book has in "Mis libros" and inside: deep green, a thin frame, the title in the middle.
-                cover.setBackground(StudioUi.shape(act,ReaderKit.COVER,0,8));cover.setClipToOutline(true);cover.setElevation(act.dp(3));
-                android.view.View frame=new android.view.View(act);frame.setBackground(StudioUi.shape(act,0,ReaderKit.COVER_LINE,4));
-                FrameLayout.LayoutParams frp=new FrameLayout.LayoutParams(-1,-1);frp.setMargins(act.dp(7),act.dp(7),act.dp(7),act.dp(7));cover.addView(frame,frp);
-                TextView title=new TextView(act);title.setText(b.title().replaceAll("[\\s\\u200e\\u200f\\u202a-\\u202e]+"," ").trim());title.setTextColor(0xFFEDEDED);title.setTextSize(14);title.setTypeface(Typeface.create("serif",Typeface.BOLD));
-                title.setGravity(Gravity.CENTER);title.setMaxLines(5);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setLineSpacing(0,1.1f);
-                title.setPadding(act.dp(14),act.dp(14),act.dp(14),act.dp(14));
-                cover.addView(title,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-                card.addView(cover,new LinearLayout.LayoutParams(-1,-2));
-                TextView name=new TextView(act);name.setText(b.title().replaceAll("[\\s\\u200e\\u200f\\u202a-\\u202e]+"," ").trim());name.setTextSize(13);name.setTextColor(StudioUi.TEXT);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                name.setTypeface(StudioUi.medium());name.setPadding(0,act.dp(6),0,0);card.addView(name);
-                TextView meta=new TextView(act);meta.setText(b.finished()?"Lista":(100*b.done()/Math.max(1,b.pages()))+"% traducido");meta.setTextSize(12);
-                // While it translates, the percentage follows the book on disk.
-                Runnable[] tick={null};tick[0]=()->{if(!meta.isAttachedToWindow())return;
-                    // Read the (big) book off the screen's thread: doing it here every 4 s made Proyectos stutter.
-                    new Thread(()->{try{BookTranslation f=BookTranslation.open(b.folder);String t=f.finished()?"Lista":(100*f.done()/Math.max(1,f.pages()))+"% traducido";meta.post(()->meta.setText(t));}catch(Exception ignored){}}).start();
-                    meta.postDelayed(tick[0],8000);};
-                meta.postDelayed(tick[0],4000);meta.setTextColor(StudioUi.MUTED);card.addView(meta);
-                card.setOnClickListener(v->{if(b.done()>0)BookReader.open(act,b);else TranslateSheet.options(act,b,null);});card.setOnLongClickListener(v->{TranslateSheet.options(act,b,null);return true;});StudioUi.pressable(card);
-                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(k%cols>0)cp.leftMargin=act.dp(12);row.addView(card,cp);
-            }
-            while(row!=null&&row.getChildCount()<cols){android.view.View sp=new android.view.View(act);LinearLayout.LayoutParams spp=new LinearLayout.LayoutParams(0,1,1);spp.leftMargin=act.dp(12);row.addView(sp,spp);}
-            android.view.View gap=new android.view.View(act);act.foldersPage.addView(gap,new LinearLayout.LayoutParams(1,act.dp(10)));
+        List<ProjectFolders.Folder> words=new ArrayList<>();
+        for(ProjectFolders.Folder f:list)if((ProjectFolders.hasDocument(act,f,"full")||ProjectFolders.hasDocument(act,f,"brief")||ProjectFolders.advance(act,f)!=null)&&ProjectFolders.clips(act.drafts,f).isEmpty())words.add(f);
+        list.removeAll(words);
+        LinearLayout shelf=new LinearLayout(act);shelf.setOrientation(LinearLayout.VERTICAL);
+        if(list.size()+words.size()>2){
+            EditText search=StudioUi.search(act,"Buscar proyecto",q->{act.folderQuery=q;fillShelf(shelf,books,words,false);fillFolders(list);});
+            search.setText(act.folderQuery);
+            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.bottomMargin=act.dp(16);act.foldersPage.addView(search,sp);
         }
-        if(list.isEmpty()&&drafts2.isEmpty()&&books.isEmpty()){TextView none=ReaderKit.words(act,"Aquí van a estar tus clases, con sus clips, su Word y su folleto.",16,StudioUi.MUTED,500);none.setLineSpacing(0,1.2f);none.setPadding(0,act.dp(12),0,act.dp(18));act.foldersPage.addView(none);
+        act.foldersPage.addView(shelf);fillShelf(shelf,books,words,false);
+        if(list.isEmpty()&&drafts2.isEmpty()&&books.isEmpty()&&words.isEmpty()){TextView none=ReaderKit.words(act,"Aquí van a estar tus clases, con sus clips, su Word y su folleto.",16,StudioUi.MUTED,500);none.setLineSpacing(0,1.2f);none.setPadding(0,act.dp(12),0,act.dp(18));act.foldersPage.addView(none);
             act.foldersPage.addView(ReaderKit.pill(act,"Crear mi primer proyecto",true,()->{if(!act.working)act.showPage(act.createPage);}),new LinearLayout.LayoutParams(-1,act.dp(56)));act.showPage(act.foldersPage);return;}
         if(!drafts2.isEmpty()){
             TextView dl=act.homeLabel("Borradores");dl.setPadding(act.dp(4),0,0,act.dp(10));act.foldersPage.addView(dl);
@@ -79,17 +55,69 @@ final class ProjectsScreen {
             LinearLayout strip=new LinearLayout(act);hs.addView(strip);
             for(int i=0;i<drafts2.size();i++){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);if(i>0)p.leftMargin=act.dp(12);strip.addView(draftCard(drafts2.get(i)),p);}
             LinearLayout.LayoutParams hsp=new LinearLayout.LayoutParams(-1,-2);hsp.bottomMargin=act.dp(22);act.foldersPage.addView(hs,hsp);
-            if(!list.isEmpty()){TextView pl=act.homeLabel("Proyectos");pl.setPadding(act.dp(4),0,0,act.dp(10));act.foldersPage.addView(pl);}
         }
         if(list.isEmpty()){act.showPage(act.foldersPage);return;}
-        if(list.size()>2){
-            EditText search=StudioUi.search(act,"Buscar proyecto",q->{act.folderQuery=q;fillFolders(list);});
-            search.setText(act.folderQuery);
-            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.bottomMargin=act.dp(16);act.foldersPage.addView(search,sp);
-        }
+        if(!drafts2.isEmpty()||!books.isEmpty()||!words.isEmpty()){TextView pl=act.homeLabel("Clases con clips");pl.setPadding(act.dp(4),0,0,act.dp(10));act.foldersPage.addView(pl);}
         act.folderGrid=new LinearLayout(act);act.folderGrid.setOrientation(LinearLayout.VERTICAL);act.foldersPage.addView(act.folderGrid);
         fillFolders(list);
         act.showPage(act.foldersPage);StudioUi.stagger(act.folderGrid);
+    }
+    /** Books and written classes, each a cover with its name on it (a class without clips has no picture of its own). */
+    void fillShelf(LinearLayout shelf,List<BookTranslation> books,List<ProjectFolders.Folder> words,boolean whole){
+        shelf.removeAllViews();if(books.isEmpty()&&words.isEmpty())return;
+        String q=StudioUi.fold(act.folderQuery).trim();List<android.view.View> cards=new ArrayList<>();int nBooks=0,left=0;
+        // Smaller than the class cards (one column more): a book on a shelf, not a poster.
+        int cols=Math.max(3,Math.min(6,(int)(act.contentWidthDp()/150)));
+        for(BookTranslation b:books){
+            if(!q.isEmpty()&&!StudioUi.fold(b.title()).contains(q))continue;nBooks++;
+            TextView meta=new TextView(act);meta.setText(b.finished()?"Lista":(100*b.done()/Math.max(1,b.pages()))+"% traducido");
+            // While it translates, the percentage follows the book on disk.
+            Runnable[] tick={null};tick[0]=()->{if(!meta.isAttachedToWindow())return;
+                // Read the (big) book off the screen's thread: doing it here every 4 s made Proyectos stutter.
+                new Thread(()->{try{BookTranslation f=BookTranslation.open(b.folder);String t=f.finished()?"Lista":(100*f.done()/Math.max(1,f.pages()))+"% traducido";meta.post(()->meta.setText(t));}catch(Exception ignored){}}).start();
+                meta.postDelayed(tick[0],8000);};
+            meta.postDelayed(tick[0],4000);
+            cards.add(standing(b.title(),meta,()->{if(b.done()>0)BookReader.open(act,b);else TranslateSheet.options(act,b,null);},()->TranslateSheet.options(act,b,null)));
+        }
+        // With many written classes only the newest two rows show: the rest are one tap (or a search) away.
+        int most=whole||!q.isEmpty()?Integer.MAX_VALUE:((nBooks+cols-1)/cols+2)*cols;
+        for(ProjectFolders.Folder f:words){
+            if(!q.isEmpty()&&!StudioUi.fold(f.name).contains(q))continue;if(cards.size()>=most){left++;continue;}
+            boolean full=ProjectFolders.hasDocument(act,f,"full"),brief=ProjectFolders.hasDocument(act,f,"brief");java.io.File half=full?null:ProjectFolders.advance(act,f);
+            TextView meta=new TextView(act);meta.setText(half!=null?"Van "+Advance.count(half):full&&brief?"Word · Folleto":full?"Word":"Folleto");
+            cards.add(standing(f.name,meta,()->{if(act.working)return;if(half!=null)Advance.open(act,half);else openWritten(f,full?"full":"brief");},()->folderMenu(f,true)));
+        }
+        if(cards.isEmpty())return;
+        TextView tl=act.homeLabel(words.isEmpty()?"Traducciones":books.isEmpty()?"Word":"Libros y Word");tl.setPadding(act.dp(4),0,0,act.dp(10));shelf.addView(tl);
+        LinearLayout row=null;
+        for(int k=0;k<cards.size();k++){
+            if(k%cols==0){row=new LinearLayout(act);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=act.dp(16);shelf.addView(row,rp);}
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(k%cols>0)cp.leftMargin=act.dp(12);row.addView(cards.get(k),cp);
+        }
+        while(row!=null&&row.getChildCount()<cols){android.view.View sp=new android.view.View(act);LinearLayout.LayoutParams spp=new LinearLayout.LayoutParams(0,1,1);spp.leftMargin=act.dp(12);row.addView(sp,spp);}
+        if(left>0){LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,act.dp(48));mp.bottomMargin=act.dp(10);shelf.addView(ReaderKit.pill(act,"Ver "+left+" más",false,()->fillShelf(shelf,books,words,true)),mp);}
+        android.view.View gap=new android.view.View(act);shelf.addView(gap,new LinearLayout.LayoutParams(1,act.dp(10)));
+    }
+    /** One of them: deep green, a thin frame and the title in the middle (the cover it has in "Mis libros" and inside), with its menu. */
+    private android.view.View standing(String called,TextView meta,Runnable open,Runnable menu){
+        String t=called.replaceAll("[\\s\\u200e\\u200f\\u202a-\\u202e]+"," ").trim();
+        LinearLayout card=new LinearLayout(act);card.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout cover=new FrameLayout(act){@Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);super.onMeasure(w,MeasureSpec.makeMeasureSpec(width*3/2,MeasureSpec.EXACTLY));}};
+        cover.setBackground(StudioUi.shape(act,ReaderKit.COVER,0,8));cover.setClipToOutline(true);cover.setElevation(act.dp(3));
+        android.view.View frame=new android.view.View(act);frame.setBackground(StudioUi.shape(act,0,ReaderKit.COVER_LINE,4));
+        FrameLayout.LayoutParams frp=new FrameLayout.LayoutParams(-1,-1);frp.setMargins(act.dp(7),act.dp(7),act.dp(7),act.dp(7));cover.addView(frame,frp);
+        TextView title=new TextView(act);title.setText(t);title.setTextColor(0xFFEDEDED);title.setTextSize(14);title.setTypeface(Typeface.create("serif",Typeface.BOLD));
+        title.setGravity(Gravity.CENTER);title.setMaxLines(5);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setLineSpacing(0,1.1f);
+        title.setPadding(act.dp(14),act.dp(14),act.dp(14),act.dp(14));cover.addView(title,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        card.addView(cover,new LinearLayout.LayoutParams(-1,-2));
+        TextView name=new TextView(act);name.setText(t);name.setTextSize(13);name.setTextColor(StudioUi.TEXT);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setTypeface(StudioUi.medium());name.setPadding(0,act.dp(6),0,0);card.addView(name);
+        meta.setTextSize(12);meta.setTextColor(StudioUi.MUTED);card.addView(meta);
+        card.setOnClickListener(v->open.run());card.setOnLongClickListener(v->{menu.run();return true;});StudioUi.pressable(card);return card;
+    }
+    private void openWritten(ProjectFolders.Folder f,String output){
+        EditorialProject doc=ProjectFolders.document(act,f,output);if(doc==null){showFolder(f);return;}
+        act.startActivity(new Intent(act,EditorialActivity.class).putExtra("dictionary",act.getPreferences(act.MODE_PRIVATE).getString("dictionary","")).putExtra("completedFolder",doc.folder.getName()).putExtra("completedOutput",output));
     }
     void fillFolders(List<ProjectFolders.Folder> all){
         LinearLayout grid=act.folderGrid;if(grid==null)return;grid.removeAllViews();

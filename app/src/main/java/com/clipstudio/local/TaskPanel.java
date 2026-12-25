@@ -20,7 +20,7 @@ final class TaskPanel {
         org.json.JSONArray q=ProcessingJob.queue(a);
         boolean running=ProcessingService.running,pending=j!=null&&j.pending();
         LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
-        final Sheet[] sheet=new Sheet[1];
+        final Sheet[] sheet=new Sheet[1];final Runnable[] live={null};
         Runnable again=()->{if(sheet[0]!=null)sheet[0].dismiss();host.again();};
         if(j!=null&&(running||pending)){
             LinearLayout card=new LinearLayout(a);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(StudioUi.dp(a,14),StudioUi.dp(a,12),StudioUi.dp(a,14),StudioUi.dp(a,10));
@@ -37,9 +37,10 @@ final class TaskPanel {
             bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(StudioUi.TRACK));
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,StudioUi.dp(a,4));bp.topMargin=StudioUi.dp(a,8);bp.bottomMargin=StudioUi.dp(a,8);card.addView(bar,bp);
             TextView detail=new TextView(a);
-            String msg=j.data.optString("message").replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)","");
             Situation at=JobLabels.now(j.data,running);
-            detail.setText(running?(j.data.optString("eta","").isEmpty()?msg:j.data.optString("eta")+" · "+msg)+"\n"+at.text:at.text);
+            detail.setText(says(j,running));
+            live[0]=()->{ProcessingJob now=ProcessingJob.read(a);if(now==null)return;int p=Math.max(0,now.data.optInt("overallPercent",0));
+                pv.setText(p+"%");bar.setProgress(p,StudioUi.motion());CharSequence t=says(now,ProcessingService.running);if(!t.toString().contentEquals(detail.getText()))detail.setText(t);};
             detail.setTextSize(14);detail.setTextColor(StudioUi.MUTED);detail.setLineSpacing(0,1.15f);card.addView(detail);
             LinearLayout buttons=new LinearLayout(a);buttons.setGravity(Gravity.END);buttons.setPadding(0,StudioUi.dp(a,6),0,0);
             TextView pause=new TextView(a);pause.setText(running?"Pausar":at.what==Situation.Do.KEY?"Poner la clave":at.what==Situation.Do.NOTHING?"Intentar ya":"Reanudar");pause.setTextSize(14);pause.setTextColor(StudioUi.TEXT);pause.setPadding(StudioUi.dp(a,12),StudioUi.dp(a,10),StudioUi.dp(a,12),StudioUi.dp(a,10));
@@ -48,6 +49,8 @@ final class TaskPanel {
                 if(sheet[0]!=null)sheet[0].dismiss();});
             TextView cancel=new TextView(a);cancel.setText("Cancelar");cancel.setTextSize(14);cancel.setTextColor(StudioUi.ALERT);cancel.setPadding(StudioUi.dp(a,12),StudioUi.dp(a,10),StudioUi.dp(a,4),StudioUi.dp(a,10));
             StudioUi.pressable(cancel);cancel.setMinHeight(StudioUi.dp(a,44));cancel.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();host.cancel();});
+            java.io.File ready=Advance.of(a,j.data);
+            if(ready!=null){LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,StudioUi.dp(a,48));rp.topMargin=StudioUi.dp(a,12);card.addView(ReaderKit.pill(a,"Leer lo que va · "+Advance.count(ready),true,()->{if(sheet[0]!=null)sheet[0].dismiss();Advance.open(a,ready);}),rp);}
             if(!ProcessingService.stopping)buttons.addView(pause);buttons.addView(cancel);
             card.addView(buttons);
             box.addView(card);
@@ -96,5 +99,25 @@ final class TaskPanel {
         }
         sheet[0]=new Sheet(a).setTitle(running?"Trabajando ahora":pending?JobLabels.now(j.data,false).title:"En la fila").setView(box).setNegativeButton("Cerrar",null);
         sheet[0].show();
+        // It was a picture of the moment it opened: now it moves with the work, and when that changes (paused, finished, the next
+        // one) it is drawn again. Not while something is open over it.
+        String was=stage(a);android.os.Handler clock=new android.os.Handler(android.os.Looper.getMainLooper());
+        clock.postDelayed(new Runnable(){public void run(){
+            if(!sheet[0].isShowing()||a.isFinishing())return;
+            if(stage(a).equals(was)){if(live[0]!=null)live[0].run();}
+            else{ProcessingJob now=ProcessingJob.read(a);boolean any=ProcessingService.running||now!=null&&now.pending()||ProcessingJob.queue(a).length()>0;
+                if(!any){sheet[0].dismiss();return;}
+                if(sheet[0].getWindow()==null||sheet[0].getWindow().getDecorView().hasWindowFocus()){again.run();return;}}
+            clock.postDelayed(this,1000);}},1000);
+    }
+    private static String says(ProcessingJob j,boolean running){
+        String msg=j.data.optString("message").replaceAll("\\s*\\(\\d{1,3}%[^)]*\\)",""),eta=j.data.optString("eta","");Situation at=JobLabels.now(j.data,running);
+        return running?(eta.isEmpty()?msg:eta+" · "+msg)+"\n"+at.text:at.text;
+    }
+    /** What decides how the panel looks: which job, whether it goes on, and the line behind it. */
+    static String stage(Activity a){
+        ProcessingJob j=ProcessingJob.read(a);boolean on=ProcessingService.running;StringBuilder s=new StringBuilder().append(on).append(ProcessingService.stopping);
+        if(j!=null&&(on||j.pending()))s.append(j.id).append(JobLabels.now(j.data,on).what);java.io.File ready=j==null?null:Advance.of(a,j.data);if(ready!=null)s.append(Advance.count(ready));org.json.JSONArray q=ProcessingJob.queue(a);
+        for(int i=0;i<q.length();i++)if(q.optJSONObject(i)!=null)s.append('|').append(q.optJSONObject(i).optString("id")).append(JobLabels.label(q.optJSONObject(i)));return s.toString();
     }
 }
