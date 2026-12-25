@@ -476,6 +476,8 @@ public final class EditorialActivity extends Activity {
                     setBodyLines(now); if (oneByOne) editorialScroll.postDelayed(this::reviewReds, 250);
                 }).setNegativeButton("Cerrar", null).show();
     }
+    /** Leaves him on that paragraph, with its options open. */
+    void showLine(int line) { renderPaper(); reader.line(line); }
     /** The moment of the class a paragraph was written from. */
     boolean canHear() { return HearSheet.can(project); }
     void hear(int line, Runnable closed) { HearSheet.open(this, project, body.getText().toString(), line, closed); }

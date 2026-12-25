@@ -108,7 +108,7 @@ public class ReaderScreens {
         EditorialActivity a = Robolectric.buildActivity(EditorialActivity.class, in).setup().get(); View root = a.getWindow().getDecorView();
         shot(root, "word-1-lectura"); assertNotNull(text(root, "Bueno X3")); assertNotNull(text(root, "Guardar"));
         tap(root, "Índice"); tap(top(), "Tema 5"); shot(root, "word-2-tema-5");
-        tap(root, "Más"); shot(top(), "word-3-mas"); assertNotNull("nada pendiente", text(top(), "No hay nada pendiente")); assertNull("Guardar ya está arriba", text(top(), "Guardar o abrir")); ShadowDialog.getLatestDialog().dismiss(); idle();
+        tap(root, "Más"); shot(top(), "word-3-mas"); assertNotNull("repite el mismo texto y lo dice", text(top(), "Revisar · ")); assertNull("Guardar ya está arriba", text(top(), "Guardar o abrir")); ShadowDialog.getLatestDialog().dismiss(); idle();
         tap(root, "Rehacer"); shot(top(), "word-4-rehacer"); assertNotNull(text(top(), "Rehacer el Word")); assertNotNull(text(top(), "Pulir la redacción")); assertNotNull(text(top(), "Escribirlo de nuevo")); assertNotNull("la clave falta y lo dice", text(top(), "Falta tu clave de Gemini")); ShadowDialog.getLatestDialog().dismiss(); idle();
         tap(root, "Tema 1"); shot(root, "word-5-parrafo"); tap(root, "Es texto normal"); assertTrue(a.docText().startsWith("Tema 1"));
         tap(root, "Editar"); tap(root, "Tema 2"); shot(root, "word-6-editar"); a.onBackPressed(); idle();
@@ -235,7 +235,7 @@ public class ReaderScreens {
                 .put("unsaid", new org.json.JSONArray().put("[Eyob 11, 17]"));
         p.state.put("title", "Elul").put("author", "Rab Shaul Maleh").put("transcribed", true).put("lastEar", "ok").put("reviewWord", rv).put("blocks", new org.json.JSONArray().put(new org.json.JSONObject().put("raw", "[00:00:01] hola")))
                 .put("doubts", new org.json.JSONArray().put(new org.json.JSONObject().put("t", 30).put("ours", "Dodi").put("theirs", "Dodí").put("block", 0)).put(new org.json.JSONObject().put("t", 50).put("ours", "x").put("done", true)))
-                .put("full", "## Uno\n\n" + PROSE + "\n\n!! Un relato que nadie contó en la clase.\n\n" + PROSE); p.save();
+                .put("full", "## Uno\n\n" + PROSE + "\n\n!! Un relato que nadie contó en la clase.\n\nCuando el campesino termina la cosecha, da gracias por cada espiga."); p.save();
         assertEquals("oír, rojo, idea y cita", 4, p.toReview("full"));
         EditorialActivity a = Robolectric.buildActivity(EditorialActivity.class, new android.content.Intent(c, EditorialActivity.class).putExtra("completedFolder", p.folder.getName())).setup().get(); View root = a.getWindow().getDecorView();
         shot(root, "revisar-1-aviso"); assertNotNull(text(root, "Hay 4 cosas que solo tú puedes decidir")); assertTrue(says(root, "se terminan solas"));
@@ -243,6 +243,19 @@ public class ReaderScreens {
         tap(top(), "Ideas que pueden faltar · 1"); shot(top(), "revisar-4-ideas"); tap(top(), "Ya lo vi"); idle(); assertNull("ya no está en la lista", text(top(), "Ideas que pueden faltar")); assertNotNull(text(top(), "Citas por comparar · 1"));
         tap(top(), "Párrafos en rojo · 1"); shot(top(), "revisar-5-rojo"); assertTrue(says(top(), "no lo encontré en lo que se dijo")); tap(top(), "Quitarlo"); idle();
         assertFalse(a.docText().contains("nadie contó")); assertEquals(2, EditorialProject.byFolder(c, p.folder.getName()).get(0).toReview("full"));
+    }
+    /** Said twice, or only for that day: pointed out, never taken away. (Two paragraphs of a real class, 0456.) */
+    @Test public void saidTwiceIsOnlyPointedOut() throws Exception {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication(); EditorialProject p = new EditorialProject(c, "https://youtu.be/dos", true, "whisper", WhisperEngine.Model.TURBO, "");
+        String word = "## El viaje\n\nSi al llegar a Grecia dedicara esos días únicamente a la emoción, se vería obligado a abordar sin haber obtenido beneficio alguno, de modo que al regresar a su hogar el único recuerdo que conservaría sería el de los hoteles.\n\n"
+                + "Por más que protestara, no quedaría más remedio que volver a subir al autobús, de modo que, al regresar a su hogar, el único recuerdo que conservaría sería el de los hoteles, limitándose a comentar cómo eran.\n\n" + PROSE
+                + "\n\nCon la ayuda de Hashem, la próxima semana explicaremos a fondo el verdadero sentido de la Teshubá.";
+        p.state.put("title", "Elul").put("transcribed", true).put("lastEar", "ok").put("blocks", new org.json.JSONArray().put(new org.json.JSONObject().put("raw", "[00:00:01] hola"))).put("full", word); p.save();
+        assertEquals(1, p.echoes(false).size()); assertEquals(1, p.echoes(true).size());
+        EditorialActivity a = Robolectric.buildActivity(EditorialActivity.class, new android.content.Intent(c, EditorialActivity.class).putExtra("completedFolder", p.folder.getName())).setup().get(); View root = a.getWindow().getDecorView();
+        tap(root, "Más"); tap(top(), "Revisar · 2"); shot(top(), "eco-1-lista"); tap(top(), "Dicho dos veces · 1"); shot(top(), "eco-2-dos"); tap(top(), "Ir al segundo"); idle(); shot(root, "eco-3-ahi"); assertNotNull("con sus opciones", text(root, "Corregir a mano"));
+        tap(root, "Más"); tap(top(), "Revisar · 2"); tap(top(), "Cosas de aquel día · 1"); shot(top(), "eco-4-dia"); tap(top(), "Está bien así"); idle();
+        assertEquals("no se quitó nada", word, a.docText()); assertEquals("lo que ya vio no vuelve", 1, EditorialProject.byFolder(c, p.folder.getName()).get(0).toReview("full"));
     }
     /** What a stopped job says, in the panel he opens by tapping the bar. */
     @Test public void whatAStoppedJobSays() throws Exception {

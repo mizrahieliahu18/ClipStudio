@@ -247,10 +247,18 @@ final class EditorialProject {
         int n = 0; for (String l : (state.has(kind + "Edited") ? text(kind + "Edited") : text(kind)).split("\\r?\\n")) if (l.trim().startsWith("!! ")) n++;
         JSONObject rv = review(kind);
         if (kind.equals("brief")) { JSONArray a = rv == null ? null : rv.optJSONArray("invented"); return n + (a == null ? 0 : a.length()); }
-        n += openDoubts();
+        n += openDoubts() + echoes(false).size() + echoes(true).size();
         if (rv != null) for (String k : REVIEW) { JSONArray a = rv.optJSONArray(k); n += a == null ? 0 : a.length(); }
         return n;
     }
+    private String echoed; private java.util.List<Echoes.Found> twice, thatDay;
+    /** What the Word says twice, or ({@code day}) what was only for the day of the class, except what he already saw. */
+    java.util.List<Echoes.Found> echoes(boolean day) {
+        String now = state.has("fullEdited") ? text("fullEdited") : text("full"); java.util.List<Echoes.Found> out = new java.util.ArrayList<>(); if (!"es".equals(language()) || now.isEmpty()) return out;
+        if (!now.equals(echoed)) { twice = Echoes.twice(now); thatDay = Echoes.ofThatDay(now); echoed = now; }
+        JSONObject seen = state.optJSONObject("echoSeen"); for (Echoes.Found f : day ? thatDay : twice) if (seen == null || !seen.has(f.key)) out.add(f); return out;
+    }
+    void echoSeen(Echoes.Found f) throws Exception { JSONObject seen = state.optJSONObject("echoSeen"); if (seen == null) state.put("echoSeen", seen = new JSONObject()); seen.put(f.key, 1); save(); }
     /** (A place that does not exist and a sentence the class never said already have their paragraph in red.) */
     static final String[] REVIEW = {"missing", "quotes", "unheard"};
     JSONObject review(String kind) { return state.optJSONObject(kind.equals("brief") ? "reviewfolleto" : "reviewWord"); }
