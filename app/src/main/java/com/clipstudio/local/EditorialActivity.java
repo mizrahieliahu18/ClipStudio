@@ -918,7 +918,7 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
         EditorialProject p = project; if (p == null) { note("Abre la clase otra vez y vuelve a subir tu Word."); return; }
         java.util.List<String> texts = new java.util.ArrayList<>(); texts.add(editedText(p, "full")); texts.add(p.text("full"));
         org.json.JSONArray old = p.state.optJSONArray("versions_full"); if (old != null) for (int i = old.length() - 1; i >= 0; i--) texts.add(old.optJSONObject(i).optString("text"));
-        note("Comparando tu Word…");
+        Snack.show(this, "Comparando tu Word…", null, null);
         new Thread(() -> {
             try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
                 HisWord.Doc his = HisWord.read(in); if (his.lines.isEmpty()) throw new java.io.IOException("ese Word no tiene texto.");

@@ -254,7 +254,7 @@ public class ReaderScreens {
         assertEquals(1, p.echoes(false).size()); assertEquals(1, p.echoes(true).size());
         EditorialActivity a = Robolectric.buildActivity(EditorialActivity.class, new android.content.Intent(c, EditorialActivity.class).putExtra("completedFolder", p.folder.getName())).setup().get(); View root = a.getWindow().getDecorView();
         tap(root, "Más"); tap(top(), "Revisar · 2"); shot(top(), "eco-1-lista"); tap(top(), "Dicho dos veces · 1"); shot(top(), "eco-2-dos"); tap(top(), "Ir al segundo"); idle(); shot(root, "eco-3-ahi"); assertNotNull("con sus opciones", text(root, "Corregir a mano"));
-        tap(root, "Más"); tap(top(), "Revisar · 2"); tap(top(), "Cosas de aquel día · 1"); shot(top(), "eco-4-dia"); tap(top(), "Está bien así"); idle();
+        tap(root, "Cerrar"); tap(root, "Más"); tap(top(), "Revisar · 2"); tap(top(), "Cosas de aquel día · 1"); shot(top(), "eco-4-dia"); tap(top(), "Está bien así"); idle();
         assertEquals("no se quitó nada", word, a.docText()); assertEquals("lo que ya vio no vuelve", 1, EditorialProject.byFolder(c, p.folder.getName()).get(0).toReview("full"));
     }
     private static android.net.Uri file(android.content.Context c, String name, String title, String body) throws Exception {
