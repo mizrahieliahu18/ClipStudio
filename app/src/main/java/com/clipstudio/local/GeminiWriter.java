@@ -333,7 +333,7 @@ final class GeminiWriter {
         }
         String[] who = ONLY.get() != null ? ONLY.get() : BEST; boolean mine = Boolean.TRUE.equals(CLASS.get()); Go go = (k, model) -> { String r = call(k, model, prompt); BEST_USED.set(model); return r; };
         // A class is written by the best ones: with his credit there, the last of the four (it gave 10 of the 23 answers behind "ELUL 3.0") is only asked when that fails too.
-        if (mine && who == BOOK_MODELS && Usage.app != null && Credit.ready(Usage.app)) try { return asked(key, Credit.MODELS, true, true, go); } catch (Turns.Refused e) { Diag.note("Sin los mejores para escribir: " + e.getMessage()); }
+        if (mine && (who == BOOK_MODELS || who == NARRATORS) && Usage.app != null && Credit.ready(Usage.app)) try { return asked(key, who == NARRATORS ? new String[]{NARRATORS[0], NARRATORS[1], NARRATORS[2]} : Credit.MODELS, true, true, go); } catch (Turns.Refused e) { Diag.note("Sin los mejores para escribir: " + e.getMessage()); }
         return asked(key, who, mine, false, go);
     }
     /** Set on the thread that writes a class: only that may use his {@link Credit}. A whole book would finish it in a few pages. */
@@ -368,29 +368,36 @@ final class GeminiWriter {
      * and the class waits ({@link EditorialProject}). Up to 1.9.73 the ones in reserve wrote it instead: on 23-12-2026 a whole
      * class came out with quotes nobody said and the same paragraph three times, worse than the Word it replaced.
      */
-    private static String good(String key, String prompt) throws Exception {
-        Boolean think = THINK_HIGH.get(); String[] only = ONLY.get(); String mix = MIX.get(); THINK_HIGH.set(true); ONLY.set(BOOK_MODELS); MIX.remove();
+    private static String good(String key, String prompt) throws Exception { return good(key, prompt, BOOK_MODELS); }
+    private static String good(String key, String prompt, String[] models) throws Exception {
+        Boolean think = THINK_HIGH.get(); String[] only = ONLY.get(); String mix = MIX.get(); THINK_HIGH.set(true); ONLY.set(models); MIX.remove();
         try {
             for (int go = 0; ; go++) try { return generateBest(key, prompt); }
             catch (Turns.Refused e) {
-                if (!patient(e, BOOK_MODELS, go)) throw e; // the class rests and comes back alone
+                if (!patient(e, models, go)) throw e; // the class rests and comes back alone
             }
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new java.io.InterruptedIOException("Redacción pausada."); }
         finally { if (think != null) THINK_HIGH.set(think); else THINK_HIGH.remove(); if (only != null) ONLY.set(only); else ONLY.remove(); if (mix != null) MIX.set(mix); }
     }
 
+    /** Who tells a class best, in order. Tried with a real one (27-12-2026): this one, thinking less, gave the voice he chose; with all the time to think it did not even finish. */
+    static final String[] NARRATORS = {"gemini-4-hydrogen", "gemini-3.8-flash", "gemini-helium", "gemini-3.6-flash"};
+    private static final ThreadLocal<Boolean> NARRATING = new ThreadLocal<>();
+    /** A part of the chapter, told ({@link ClassPlan}). */
+    static String told(String key, String prompt) throws Exception { NARRATING.set(true); try { return EditorialProtocol.checked(good(key, prompt, NARRATORS), FINISH.get()); } finally { NARRATING.remove(); } }
+
     /** What the whole class teaches, idea by idea ({@link ClassWays}). */
     static String ideas(String key, String prompt) throws Exception { return EditorialProtocol.checked(good(key, prompt), FINISH.get()); }
 
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
-    static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before, String ideas, String sources, String plan) throws Exception {
+    static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before, String ideas, String sources) throws Exception {
         String prompt = EditorialProtocol.RULES
                 + "\nPrimero entiende el fragmento: qué se pregunta, qué se responde, con qué se prueba y a dónde lleva. Luego escríbelo como se dice en un libro, nunca con el orden ni las vueltas de quien habla: que cada idea lleve a la siguiente, que la pregunta se prepare y la respuesta se explique.\n"
                 + AuthorVoice.EXAMPLE + "\n" + ClassWays.PAGE
                 + "\nESTA ES LA SECCIÓN " + (index + 1) + " DE " + total + " DE LA CLASE. Redacta SOLO lo que dice este fragmento, completo" + (ideas.isEmpty() ? " y en su orden. " : ". ")
                 + "No agregues nada que no esté en él: ni historias, ni personas, ni fuentes, ni conclusiones de otras partes. "
                 + ClassWays.CARE
-                + (plan != null ? plan : (index == 0 ? "Empieza con un subtítulo. " : "No pongas introducción: continúa el capítulo. ") + "Pon un subtítulo donde empieza otro tema, no más de dos en este fragmento. "
+                + ((index == 0 ? "Empieza con un subtítulo. " : "No pongas introducción: continúa el capítulo. ") + "Pon un subtítulo donde empieza otro tema, no más de dos en este fragmento. "
                 + "Lo hablado fueron " + ClassWays.words(stretch) + " palabras; escrito en un libro queda en unas " + ClassWays.size(stretch) + ". Si te pasas, no son ideas: es la forma de hablar. "
                 + (index + 1 == total ? "" : "No cierres el capítulo ni pongas conclusión: sigue otra sección. "))
                 + "\nDiccionario de grafía (no fuente de hechos):\n" + (dictionary == null ? "" : dictionary)
@@ -1165,7 +1172,7 @@ final class GeminiWriter {
         if (Boolean.TRUE.equals(THINK_HIGH.get()) && model.matches("gemini-(helium|[3-9]).*")) {
             JSONObject how = body.getJSONObject("generationConfig");
             // What it thinks counts as written too: with room for 32,768 a long page could come back cut.
-            how.put("thinkingConfig", new JSONObject().put("thinkingLevel", "high")).put("maxOutputTokens", 65536);
+            how.put("thinkingConfig", new JSONObject().put("thinkingLevel", Boolean.TRUE.equals(NARRATING.get()) ? "medium" : "high")).put("maxOutputTokens", 65536);
             try { return callBody(key, model, body); }
             catch (Turns.Refused e) { throw e; }
             catch (Exception e) {

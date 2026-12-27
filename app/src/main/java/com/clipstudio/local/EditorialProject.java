@@ -1096,11 +1096,13 @@ final class EditorialProject {
             String style = WritingStyle.get(context), title = state.optString("title"), dictionary = glossary();
             JSONArray blocks = state.getJSONArray("blocks");
             java.util.List<String> parts = new java.util.ArrayList<>();
+            // Bigger parts than up to 1.9.80 (told in one go, a class of 17 minutes kept its thread, and it is half the requests); a Word already begun goes on with its own.
+            JSONObject begun = state.optJSONObject("editorialWork"); boolean same = begun != null && (begun.optJSONArray("ideas") != null || begun.optJSONArray("sections") != null && begun.optJSONArray("sections").length() > 0); final int chars = same ? begun.optInt("chars", SECTION_CHARS) : WHOLE_CHARS;
             StringBuilder cur = new StringBuilder(); java.util.List<double[]> when = new java.util.ArrayList<>(); // when each section begins and ends in the class
             for (int i = 0; i < blocks.length(); i++) {
                 String t = STAMP.matcher(blocks.getJSONObject(i).optString("raw")).replaceAll("").trim();
                 if (t.isEmpty()) continue;
-                if (cur.length() > 0 && cur.length() + t.length() > SECTION_CHARS) { parts.add(cur.toString()); cur.setLength(0); }
+                if (cur.length() > 0 && cur.length() + t.length() > chars) { parts.add(cur.toString()); cur.setLength(0); }
                 double a = blocks.getJSONObject(i).optDouble("start", 0), b = blocks.getJSONObject(i).optDouble("end", a);
                 if (cur.length() == 0) when.add(new double[]{a, b}); else when.get(when.size() - 1)[1] = b;
                 cur.append(t).append("\n\n");
@@ -1117,7 +1119,7 @@ final class EditorialProject {
             String heard = Integer.toHexString(source.hashCode()) + "." + source.length(); JSONArray half = work == null ? null : work.optJSONArray("sections");
             if (half != null && half.length() > 0 && heard.equals(work.optString("heard"))) work.put("fingerprint", fingerprint.toString());
             if (work == null || !fingerprint.toString().equals(work.optString("fingerprint"))) {
-                Advance.clear(folder); work = new JSONObject().put("fingerprint", fingerprint.toString()).put("sections", new JSONArray());
+                Advance.clear(folder); work = new JSONObject().put("fingerprint", fingerprint.toString()).put("sections", new JSONArray()).put("chars", chars);
                 state.put("editorialWork", work); save();
             }
             work.put("heard", heard); JSONArray done = work.optJSONArray("sections"); Judge judge = said(key);
@@ -1132,8 +1134,8 @@ final class EditorialProject {
                 final int n = i;
                 // The ones that already have the next one written are looked over and given to read; what one lacks may be in the next.
                 polishSections(key, work, done, mustSay, source, dictionary, status, i - 1); publish(judge, work, done, heardIn, plan != null, status);
-                final String before = i == 0 ? "" : lastParagraph(done.getString(i - 1));
-                String told = ideas == null ? "" : plan == null ? ClassWays.forSection(ideas, n, ClassWays.examples(speech, ideas[n], n, 3)) : plan.forSection(n, ClassWays.examples(speech, plan.forSection(n, ""), n, 3));
+                final String before = i == 0 ? "" : lastParagraph(done.getString(i - 1)); final String soFar = i == 0 ? "" : done.getString(i - 1);
+                String told = ideas == null || plan != null ? "" : ClassWays.forSection(ideas, n, ClassWays.examples(speech, ideas[n], n, 3));
                 StringBuilder verses = new StringBuilder(); JSONArray known = state.optJSONArray("passages");
                 for (int p : plan == null ? java.util.Collections.singleton(n) : plan.from(n)) { int a = (int) (when.get(p)[0] / 300), z = (int) (Math.max(0, when.get(p)[1] - 1) / 300); if (verses.length() < 9000) for (String v : passagesOf(known, a, z, a, 9000 - verses.length()).split("\n(?=\\[)")) if (!v.isEmpty() && verses.indexOf(v) < 0) verses.append(verses.length() > 0 ? "\n" : "").append(v); }
                 final int spoken = plan == null ? ClassWays.words(parts.get(n)) : plan.words(n); String more = "", piece = null;
@@ -1141,18 +1143,22 @@ final class EditorialProject {
                     final String extra = more; String now;
                     try {
                         now = pasuk(EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, (go == 0 ? "Redactando sección " : "Dándole su lugar a cada idea · sección ") + (i + 1) + " de " + parts.size(), spoken * 5,
-                                () -> GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n, plan == null ? parts.get(n) : plan.said(n)), title, n, parts.size(), before, told + extra, ClassWays.sources(verses.toString()), plan == null ? null : plan.how(n)))))));
+                                () -> plan == null ? GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n, parts.get(n)), title, n, parts.size(), before, told, ClassWays.sources(verses.toString()))
+                                        : GeminiWriter.told(key, BookTranslation.asset(context, "narrador.txt") + (style == null || style.trim().isEmpty() ? "" : "\nPREFERENCIAS DEL AUTOR (no son fuente de hechos): " + style.trim() + "\n") + BookTranslation.voiceFor(context, n, plan.said(n), false)
+                                                + "\n\nGRAFÍA DE NOMBRES Y TÉRMINOS (no es fuente de nada):\n" + dictionary + "\n\nTÍTULO DE LA CLASE: " + title + "\n" + (verses.length() == 0 ? "" : "\n" + ClassWays.sources(verses.toString()) + "\n")
+                                                + plan.forSection(n, heardIn.get(n)) + (n == 0 ? "" : "\nASÍ VA EL CAPÍTULO HASTA AQUÍ (sigue desde el final, no lo repitas):\n" + soFar + "\n") + plan.how(n) + extra))))));
                     } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
                     catch (Exception e) { if (piece == null || Thread.currentThread().isInterrupted()) throw e; Diag.note("Sección " + (i + 1) + ": quedó corta y no hubo lugar para otra vez: " + e.getMessage()); break; }
                     if (piece == null || ClassWays.words(now) > ClassWays.words(piece)) { if (piece != null) Diag.note("Sección " + (i + 1) + ": de " + ClassWays.words(piece) + " a " + ClassWays.words(now) + " palabras."); piece = now; }
                     if (plan == null || !ClassPlan.squeezed(spoken, piece)) break;
-                    more = ClassPlan.fuller(n, piece, spoken);
+                    more = ClassPlan.fuller(piece, spoken);
                 }
                 // Old habit of the model: & + = in front of titles, subtitles and pesukim. A subtitle stays a subtitle
                 // (##), and the signs go.
                 piece = piece.replaceAll("(?m)^[&=]\\s*", "## ").replaceAll("(?m)^\\+\\s*", "").replaceAll("(?m)^## ## ", "## ").replaceAll("(?m)^# ", "## ");
                 if (piece.trim().isEmpty()) throw new IOException("La sección " + (i + 1) + " quedó vacía.");
-                piece = ClassWays.once(notSwollen(key, spoken, plan != null, piece, "sección " + (i + 1) + " de " + parts.size(), status));
+                if (plan != null) piece = onlyWhatHeSaid(key, judge, heardIn.get(n), spoken, piece, "sección " + (i + 1) + " de " + parts.size(), status);
+                else piece = ClassWays.once(notSwollen(key, spoken, piece, "sección " + (i + 1) + " de " + parts.size(), status));
                 done.put(piece); save(); BookTranslation.answered(context);
             }
             polishSections(key, work, done, mustSay, source, dictionary, status, done.length()); if (!work.optBoolean("finishing")) publish(judge, work, done, heardIn, plan != null, status);
@@ -1267,6 +1273,20 @@ final class EditorialProject {
         work.put("ideas", new JSONArray(java.util.Arrays.asList(out))); save();
         return out;
     }
+    /** Told well, it says things that sound good and nobody said. They are looked for, and taken out in one request; what is still there goes in red, as always. */
+    private String onlyWhatHeSaid(String key, Judge judge, String heard, int spoken, String piece, String where, YouTubeEngine.Status status) throws Exception {
+        String by = GeminiWriter.BEST_USED.get(), note = "Redacción, " + where + ": " + spoken + " palabras habladas, " + ClassWays.words(piece) + " escritas, " + ClassWays.spoken(piece) + "% entre comillas" + (by == null ? "" : ", " + by); java.util.List<String> bad = null;
+        try {
+            status.set("Viendo que no diga nada de más · " + where); bad = judge.invented(heard, piece); if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+            java.util.List<String> more = bad == null ? new java.util.ArrayList<>() : bad; note += bad == null ? "; nadie la pudo revisar" : "; " + more.size() + " frases de más";
+            if (!more.isEmpty() || ClassPlan.dressed(spoken, piece)) {
+                final String was = piece; String less = pasuk(EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, "Quitando lo que el Rab no dijo · " + where, piece.length(), () -> GeminiWriter.told(key, ClassPlan.trim(was, spoken, more, heard))))))).replaceAll("(?m)^# ", "## ");
+                int now = ClassWays.words(less); boolean good = now >= Math.min(ClassWays.words(piece), spoken) * .75; note += "; otra vez, " + now + " palabras" + (good ? "" : ": no se usó"); if (good) piece = less;
+            }
+        } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
+        catch (Exception e) { if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada."); note += "; no se pudo repasar: " + e.getMessage(); }
+        Diag.note(note + "."); return piece;
+    }
     /** The order of the chapter ({@link ClassPlan}), asked once. Null: a Word begun without it, or an answer that can't be used; then it goes by stretches, as before. */
     private ClassPlan plan(String key, JSONObject work, java.util.List<String> parts, String title, int written, YouTubeEngine.Status status) throws Exception {
         JSONArray kept = work.optJSONArray("ideas"); if (kept == null || kept.length() != parts.size()) return null;
@@ -1285,10 +1305,10 @@ final class EditorialProject {
      * What none of the checks saw in "ELUL 3.0": everything was there and nothing was made up, and it was longer than what was
      * said. A section as long as the speaking is asked once more without the way of speaking; what may get lost is looked for right after.
      */
-    private String notSwollen(String key, int said, boolean planned, String piece, String where, YouTubeEngine.Status status) throws Exception {
+    private String notSwollen(String key, int said, String piece, String where, YouTubeEngine.Status status) throws Exception {
         String by = GeminiWriter.BEST_USED.get(), note = "Redacción, " + where + ": " + said + " palabras habladas, " + ClassWays.words(piece) + " escritas, " + ClassWays.spoken(piece) + "% entre comillas" + (by == null ? "" : ", " + by);
-        if (said >= 300 && ClassWays.words(piece) > said * (planned ? 1.2 : .95)) try {
-            int most = Math.round(said * (planned ? 1f : .8f)); final String long_ = piece;
+        if (said >= 300 && ClassWays.words(piece) > said * .95) try {
+            int most = Math.round(said * .8f); final String long_ = piece;
             String less = pasuk(EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, "Quitando lo que quedó hablado · " + where, most * 6, () -> GeminiWriter.tighter(key, long_, most)))))).replaceAll("(?m)^# ", "## ");
             int now = ClassWays.words(less);
             if (now < ClassWays.words(piece) && now > most * .6) { piece = less; note += "; otra vez, " + now + " palabras, " + ClassWays.spoken(less) + "% entre comillas"; } else note += "; otra vez, " + now + " palabras: no se usó";
@@ -1450,7 +1470,7 @@ final class EditorialProject {
             // Hashem in place of every "Dios" left "Hashem, su Hashem" in the Pesukim.
             .replaceAll("\\b([Ss]u|[Tt]u|[Nn]uestro) Hashem\\b", "$1 Dios").replaceAll("\\bvuestro Hashem\\b", "su Dios"); }
     /** About ten minutes of speech: short enough that Gemini keeps to it, long enough to keep a story whole. */
-    static final int SECTION_CHARS = 9000;
+    static final int SECTION_CHARS = 9000, WHOLE_CHARS = 15000;
     private static String lastParagraph(String text) {
         String[] p = text.trim().split("\\n+");
         for (int i = p.length - 1; i >= 0; i--) { String s = p[i].trim(); if (!s.isEmpty() && !s.startsWith("## ")) return s.replaceFirst("^!! ", ""); }

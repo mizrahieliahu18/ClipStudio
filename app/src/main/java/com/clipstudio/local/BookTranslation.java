@@ -320,9 +320,11 @@ final class BookTranslation {
      */
     static String voiceFor(Context c, int part) { return voiceFor(c, part, ""); }
     /** {@code text}: what is going to be written; the passages of his that go with it are the ones built most like it. */
-    static String voiceFor(Context c, int part, String text) {
+    static String voiceFor(Context c, int part, String text) { return voiceFor(c, part, text, true); }
+    /** {@code manual}: with the whole list of rules. Whoever tells a class goes without it: so many of them left it stiff. */
+    static String voiceFor(Context c, int part, String text, boolean manual) {
         StringBuilder s = new StringBuilder("\n\nVOZ DEL AUTOR PARA REDACTAR (solo cómo escribe: los hechos salen únicamente de la transcripción, nunca de estos textos):\n");
-        s.append(asset(c, "manual_editorial.txt"));
+        s.append(manual ? asset(c, "manual_editorial.txt") : asset(c, "estilo_ejemplo.txt"));
         java.util.List<String> pool = voicePool(c);
         if (pool.size() > 1) {
             s.append("\n\nPASAJES DEL AUTOR (imita su voz; NO tomes de aquí ninguna historia, fuente ni idea):\n");

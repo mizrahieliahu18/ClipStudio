@@ -17,7 +17,8 @@ final class ClassPlan {
     /** One theme: its subtitle, how it is joined to what comes before, and its ideas in order. */
     static final class Theme { final String name; String link = ""; final List<Integer> ids = new ArrayList<>(); Theme(String name) { this.name = name; } }
 
-    String about = ""; final List<List<Theme>> sections = new ArrayList<>(); private final Map<Integer, Idea> all = new LinkedHashMap<>(); private final int[] said;
+    /** The question that moves the chapter, what it opens with, what is not told ahead and how it ends. */
+    String about = "", opens = "", keeps = "", closes = ""; final List<List<Theme>> sections = new ArrayList<>(); private final Map<Integer, Idea> all = new LinkedHashMap<>(); private final int[] said;
     /** Ideas the plan forgot and were put back. */
     int back;
     private ClassPlan(int[] said) { this.said = said; }
@@ -44,16 +45,16 @@ final class ClassPlan {
     static String ask(String[] parts, String title) {
         List<Idea> all = ideas(parts); if (all == null || all.size() < 4) return null; int n = parts.length;
         StringBuilder b = new StringBuilder("Eres el editor de un libro de Torá. Estas son TODAS las ideas de una clase, numeradas en el orden en que se dijeron. Hablando, el orden es el de quien habla: a veces empieza por un ejemplo sin decir de qué va a tratar, deja una pregunta abierta o vuelve atrás. "
-                + "Todavía no redactes. Haz el PLAN DEL CAPÍTULO: en qué orden las necesita alguien que no oyó la clase.\n"
-                + "- Primero entiende a dónde va la clase completa y dilo en una sola oración: de qué trata y qué enseña.\n"
-                + "- El capítulo empieza por lo que presenta ese tema. Nunca por un ejemplo, una anécdota o una comparación que el lector todavía no puede entender.\n"
+                + "Todavía no redactes. Haz el PLAN DEL CAPÍTULO: encuentra su HILO, para que un escritor lo cuente y quien no oyó la clase no pueda soltarlo. ¿Qué le daría curiosidad? ¿Qué necesita saber antes de cada cosa? ¿Qué conviene que descubra solo más adelante?\n"
+                + "- El capítulo abre con una dificultad, una aparente contradicción o algo cotidiano de la clase que esconde más de lo que parece, y con la pregunta que lo mueve. Sin la respuesta. Nunca con un ejemplo que todavía no se puede entender, ni contando la conclusión.\n"
+                + "- Cada tema deja una duda, y el siguiente nace de ella.\n"
                 + "- Cada ejemplo, relato o comparación va junto a la idea que explica, cuando el lector ya la conoce. La respuesta va con su pregunta, y la prueba con lo que prueba.\n"
                 + "- Las líneas de un mismo relato van juntas y en su orden. No partas una comparación en dos lugares.\n"
                 + "- Si el orden del Rab ya se entiende, respétalo: cambia de lugar solo lo que haga falta.\n"
                 + "- Lo que concluye, lo que resume el trabajo de la persona y la bendición final van al final.\n"
                 + "- Cada número va UNA sola vez y no puede faltar ninguno. No agregues ideas.\n"
                 + "RESPUESTA, sin nada más y con esta forma exacta. Son " + n + (n == 1 ? " parte" : " partes de tamaño parecido") + ", y cada parte lleva de uno a tres temas:\n"
-                + "TEMA: de qué trata toda la clase, en una oración\n=== PARTE 1 ===\n## subtítulo breve y concreto\nENLACE: cómo se une con lo anterior, en una oración (en el primero, cómo se presenta el tema)\nIDEAS: 3, 1, 4-6\n"
+                + "ABRE: con qué abre el capítulo, en una o dos oraciones\nPREGUNTA: la pregunta que mueve todo el capítulo, sin la respuesta\nSE GUARDA: lo que el lector descubre más adelante y no se le adelanta\nCIERRA: cómo el final vuelve a la pregunta, con lo que dijo el Rab\n=== PARTE 1 ===\n## subtítulo breve que dé curiosidad, sin contar la respuesta\nDUDA: qué trae el lector en la cabeza al llegar aquí, en una oración\nIDEAS: 3, 1, 4-6\n"
                 + (n > 1 ? "=== PARTE 2 ===\n...\n" : "") + (title == null || title.trim().isEmpty() ? "" : "\nTÍTULO DE LA CLASE: " + title.trim() + "\n") + "\nIDEAS DE LA CLASE:\n");
         for (Idea i : all) b.append(i.id).append(". ").append(i.text).append('\n');
         return b.toString();
@@ -67,11 +68,11 @@ final class ClassPlan {
         for (String l : answer.split("\n")) {
             String s = l.replace("*", "").trim(); if (s.isEmpty()) continue; Matcher m = Pattern.compile("^\\W*PARTE\\s+(\\d+)\\W*$").matcher(s);
             if (m.matches()) { at = Integer.parseInt(m.group(1)) - 1; now = null; if (at < 0 || at >= n) return null; continue; }
-            if (s.startsWith("TEMA:") && at < 0) { p.about = s.substring(5).trim(); continue; }
+            if (at < 0) { if (s.startsWith("PREGUNTA:")) p.about = s.substring(9).trim(); else if (s.startsWith("ABRE:")) p.opens = s.substring(5).trim(); else if (s.startsWith("SE GUARDA:")) p.keeps = s.substring(10).trim(); else if (s.startsWith("CIERRA:")) p.closes = s.substring(7).trim(); }
             if (at < 0) continue;
             if (s.startsWith("#")) { now = new Theme(s.replaceFirst("^#+\\s*", "").trim()); p.sections.get(at).add(now); continue; }
             if (now == null) continue;
-            if (s.startsWith("ENLACE:")) now.link = s.substring(7).trim();
+            if (s.startsWith("DUDA:")) now.link = s.substring(5).trim();
             else if (s.startsWith("IDEAS:")) { Matcher k = Pattern.compile("(\\d{1,3})(?:\\s*[-–]\\s*(\\d{1,3}))?").matcher(s); while (k.find()) { int a = Integer.parseInt(k.group(1)), z = k.group(2) == null ? a : Integer.parseInt(k.group(2)); for (int i = a; i <= z; i++) if (p.all.containsKey(i) && placed.add(i)) now.ids.add(i); } }
         }
         if (p.about.length() < 15 || all.size() - placed.size() > Math.max(1, all.size() / 5)) return null;
@@ -103,31 +104,45 @@ final class ClassPlan {
         for (Idea i : of(section)) { String t = i.text.replaceFirst("^SE DIJO \\([^)]*\\): ", "").replaceFirst("^\\p{Lu}{4,}[^:]{0,60}:\\s*", "").replace("(DUDA)", "").replaceAll("[«»]", "").trim(); b.append(t).append(t.matches(".*[.!?…][\"”)]?$") ? "\n" : ".\n"); }
         return b.toString().trim();
     }
-    /** What whoever writes the section gets. */
-    String forSection(int section, String examples) {
-        StringBuilder b = new StringBuilder("\nTEMA DE TODA LA CLASE: " + about + "\n\nESCRIBE A PARTIR DE ESTAS IDEAS, en este orden y con estos subtítulos. Son lo único que tienes: donde se te pida ser fiel a la transcripción, es a estas líneas. Escríbelas todas, donde cada una nace de la anterior. "
-                + "No es una lista: no pongas los números ni las palabras PREGUNTA, RESPUESTA, ENLACE, etc. Si una línea no alcanza para saber algo, no lo completes tú. Una línea que termina con (DUDA) va en un párrafo que empieza con !!.\n");
-        for (Theme t : sections.get(section)) { b.append("\n## ").append(t.name).append('\n'); if (!t.link.isEmpty()) b.append("ENLACE: ").append(t.link).append('\n'); for (int id : t.ids) b.append(id).append(". ").append(all.get(id).text).append('\n'); }
-        if (section > 0) b.append("\nYA QUEDÓ ESCRITO ANTES (el lector ya lo sabe: no lo repitas ni lo vuelvas a presentar):\n").append(names(0, section));
-        if (section + 1 < sections.size()) b.append("\nVIENE DESPUÉS (no lo adelantes):\n").append(names(section + 1, sections.size()));
-        if (examples != null && !examples.isEmpty()) b.append("\nASÍ PASA EL AUTOR DE LO HABLADO A LO ESCRITO (aprende el modo; de aquí no tomes ninguna idea, relato ni fuente):\n").append(examples).append('\n');
-        return b.toString();
+    /**
+     * What whoever writes the section gets: the thread, its ideas, and what was said, as it was said. Written only from the ideas it
+     * was a report ("demasiado directo, sin darle vida ni narrativa"): what makes a story alive is in the way the Rab told it.
+     */
+    String forSection(int section, String heard) {
+        boolean first = section == 0, last = section + 1 == sections.size(); StringBuilder b = new StringBuilder("\nEL HILO DEL CAPÍTULO (síguelo, no lo copies ni lo menciones)\nLa pregunta que lo mueve: ").append(about).append('\n');
+        if (first && !opens.isEmpty()) b.append("Abre con: ").append(opens).append('\n');
+        if (!last && !keeps.isEmpty()) b.append("No lo adelantes todavía: ").append(keeps).append('\n');
+        if (last && !closes.isEmpty()) b.append("Cierra así: ").append(closes).append('\n');
+        b.append("\nLO QUE SE CUENTA AQUÍ: estos subtítulos y estas ideas, en este orden. Que no falte ninguna. No pongas los números ni las palabras PREGUNTA, RELATO, DUDA, etc.\n");
+        for (Theme t : sections.get(section)) { b.append("\n## ").append(t.name).append('\n'); if (!t.link.isEmpty()) b.append("DUDA que trae el lector: ").append(t.link).append('\n'); for (int id : t.ids) b.append(id).append(". ").append(all.get(id).text).append('\n'); }
+        if (!first) b.append("\nYA SE CONTÓ ANTES (el lector ya lo sabe: no lo repitas ni lo vuelvas a presentar):\n").append(names(0, section));
+        if (!last) b.append("\nSE CUENTA DESPUÉS (no lo adelantes):\n").append(names(section + 1, sections.size()));
+        return b.append("\nASÍ LO DIJO EL RAB (transcripción de esa parte de la clase). De aquí toma los detalles, las comparaciones, el humor y las frases vivas de esas ideas. Lo que aquí se diga y no esté en las ideas de arriba va en otra sección: no lo cuentes.\n").append(heard).append('\n').toString();
     }
     private String names(int a, int z) { StringBuilder b = new StringBuilder(); for (int i = a; i < z; i++) for (Theme t : sections.get(i)) { String first = all.get(t.ids.get(0)).text; b.append("- ").append(t.name).append(": ").append(first.length() > 160 ? first.substring(0, 160) + "…" : first).append('\n'); } return b.toString(); }
 
-    /** How it is asked to be written when there is a plan. */
+    /** What is asked of this section, last of all. */
     String how(int section) {
         int w = words(section); boolean last = section + 1 == sections.size();
-        return (section == 0 ? "Empieza con el primer subtítulo. El primer párrafo le dice a quien no oyó la clase de qué trata y a dónde va (el TEMA), y de ahí nace la primera idea: no empieces por un ejemplo, y no anuncies una pregunta o una discusión sin decir cuál es. " : "No pongas introducción: continúa el capítulo con el primer subtítulo. ")
-                + "Usa los subtítulos del plan y ninguno más. Cada idea grande tiene su propio párrafo: no aprietes dos o tres en uno. Antes de un ejemplo o un relato, que se entienda qué va a mostrar, y al terminar, que quede unido a la idea. "
-                + "Lo hablado de estas ideas fueron unas " + w + " palabras; escrito queda entre " + least(w) + " y " + w + ". Si quedan muchas menos, apretaste las ideas; si te pasas, estás repitiendo o rellenando. No rellenes: ni frases que solo anuncian, ni moralejas que no estén. "
-                + (last ? "Aquí termina el capítulo: cierra con lo que concluye el Rab, sin agregarle nada. " : "No cierres el capítulo ni pongas conclusión: sigue otra sección. ");
+        return "\nEscribe ahora la parte " + (section + 1) + " de " + sections.size() + " del capítulo. "
+                + (section == 0 ? "Empieza directamente con el primer párrafo, sin subtítulo: ahí queda dicha la pregunta. El primer subtítulo va donde empieza el primer tema después de esa entrada. " : "Empieza con su primer subtítulo y sigue la misma voz: el capítulo ya va empezado. ")
+                + (last ? "Aquí termina: el final vuelve a la pregunta del principio, que ahora se entiende de otra manera, con lo que dijo el Rab. " : "No cierres el capítulo ni saques la conclusión: termina donde nace la duda que lleva a lo que sigue. ")
+                + "LARGO: el Rab usó unas " + w + " palabras para esto. Tu texto tiene entre " + least(w) + " y " + w + ". Si te queda más corto es que resumiste. Si te pasas, estás adornando o repitiendo. Solo el texto.";
     }
-    static int least(int words) { return Math.round(words * .8f); }
+    static int least(int words) { return Math.round(words * .82f); }
     /** Ideas squeezed: a section of "0456" came out in less than half of what was said. */
     static boolean squeezed(int said, String written) { return said >= 250 && ClassWays.words(written) < said * .62; }
-    static String fuller(int section, String written, int said) {
-        return "\n\nYA LO ESCRIBISTE UNA VEZ Y QUEDÓ EN " + ClassWays.words(written) + " PALABRAS: apretaste las ideas. Escríbelo otra vez completo, entre " + least(said) + " y " + said + " palabras, dándole a cada idea su lugar, su porqué y todos los detalles que trae su línea. No agregues nada que no esté en las ideas ni repitas.\n";
+    static String fuller(String written, int said) {
+        return "\n\nYA LO ESCRIBISTE UNA VEZ Y QUEDÓ EN " + ClassWays.words(written) + " PALABRAS: resumiste. Escríbelo otra vez completo, entre " + least(said) + " y " + said + " palabras, con todos los momentos de cada relato y cada idea con su preparación y su porqué, con lo que dijo el Rab y sin repetir.";
+    }
+    /** Longer than what was said: what sounds good and he did not say. */
+    static boolean dressed(int said, String written) { return said >= 250 && ClassWays.words(written) > said * 1.12; }
+    /** Once more over what is written, only to take away: what was made up, and what is dressed up or repeated. The voice stays. */
+    static String trim(String written, int said, List<String> madeUp, String heard) {
+        StringBuilder b = new StringBuilder("Este es un fragmento de un libro de Torá, escrito a partir de lo que dijo un Rab en una clase. Su voz está bien y no se toca. Lo que hay que quitar es lo que el Rab no dijo.\n");
+        if (!madeUp.isEmpty()) { b.append("\nESTAS FRASES DICEN ALGO QUE ÉL NO DIJO. Quítalas, o déjalas en lo que sí dijo, y que el párrafo siga bien unido:\n"); for (String m : madeUp) b.append("- ").append(m).append('\n'); }
+        if (dressed(said, written)) b.append("\nTiene ").append(ClassWays.words(written)).append(" palabras y debe quedar entre ").append(least(said)).append(" y ").append(said).append(": quita gestos, sonidos y sensaciones agregadas a los relatos, adjetivos para adornar, y lo que se dice dos veces con otras palabras.\n");
+        return b.append("\nNo quites NINGUNA idea, pregunta, ejemplo, relato, detalle ni fuente que él sí haya dicho. No resumas los relatos, no agregues nada, no cambies los Pesukim ni los subtítulos. Los párrafos que empiezan con !! se quedan. Los párrafos que ya están bien, déjalos iguales. Responde solo con el texto completo.\n\nLO QUE DIJO EL RAB:\n").append(heard).append("\n\nTEXTO:\n").append(written).toString();
     }
     /** One line for the diagnosis: whether the order changed. */
     String note() { int moved = 0, last = 0; for (int i = 0; i < sections.size(); i++) for (Idea x : of(i)) { if (x.id < last) moved++; last = Math.max(last, x.id); } int t = 0; for (List<Theme> s : sections) t += s.size(); return all.size() + " ideas en " + t + " temas, " + moved + " cambiadas de lugar" + (back > 0 ? ", " + back + " que faltaban en el plan" : ""); }
