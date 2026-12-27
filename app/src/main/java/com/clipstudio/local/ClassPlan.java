@@ -27,7 +27,7 @@ final class ClassPlan {
             + "Este es el inicio que el autor eligió para otra clase. Aprende los pasos y el tono. No copies sus frases ni empieces igual (nada de \"Hay momentos en la vida\"):\n"
             + "\"Hay momentos en la vida en que sabemos perfectamente lo que deberíamos hacer, pero nos quedamos inmóviles esperando a que algo dentro de nosotros cambie primero. Nos decimos que cuando llegue la inspiración, cuando sintamos ese impulso genuino en el pecho, entonces daremos el paso con alegría y entrega. "
             + "Sin embargo, esa espera cómoda esconde una discusión antigua y profunda entre nosotros y el Creador, una disputa que atraviesa toda nuestra historia y que hoy sigue tan viva como el primer día: ¿quién tiene que empezar primero, Hashem o el pueblo de Israel?\"\n";
-    String about = "", opens = "", keeps = "", closes = ""; final List<List<Theme>> sections = new ArrayList<>(); private final Map<Integer, Idea> all = new LinkedHashMap<>(); private final int[] said;
+    String phrase = "", about = "", opens = "", keeps = "", closes = ""; final List<List<Theme>> sections = new ArrayList<>(); private final Map<Integer, Idea> all = new LinkedHashMap<>(); private final int[] said;
     /** Ideas the plan forgot and were put back. */
     int back;
     private ClassPlan(int[] said) { this.said = said; }
@@ -63,7 +63,7 @@ final class ClassPlan {
                 + "- Lo que concluye, lo que resume el trabajo de la persona y la bendición final van al final.\n"
                 + "- Cada número va UNA sola vez y no puede faltar ninguno. No agregues ideas.\n"
                 + "RESPUESTA, sin nada más y con esta forma exacta. Son " + n + (n == 1 ? " parte" : " partes de tamaño parecido") + ", y cada parte lleva de uno a tres temas:\n"
-                + "ABRE: qué cosa que todos hemos vivido o sentido lleva a esa pregunta, y qué nos decimos entonces. Sin Pesukim, libros, épocas, meses ni nombres\nPREGUNTA: la pregunta que mueve todo el capítulo, sin la respuesta\nSE GUARDA: lo que el lector descubre más adelante y no se le adelanta\nCIERRA: cómo el final vuelve a la pregunta, con lo que dijo el Rab\n=== PARTE 1 ===\n## subtítulo breve que dé curiosidad, sin contar la respuesta\nDUDA: qué trae el lector en la cabeza al llegar aquí, en una oración\nIDEAS: 3, 1, 4-6\n"
+                + "ABRE: qué cosa que todos hemos vivido o sentido lleva a esa pregunta, y qué nos decimos entonces. Sin Pesukim, libros, épocas, meses ni nombres\nPREGUNTA: la pregunta que mueve todo el capítulo, sin la respuesta. Que solo sirva para esta clase, con la situación o la comparación propia que usó el Rab. Si le quedaría a cualquier otra clase, busca otra\nFRASE: la frase más fuerte o más sorprendente del Rab, casi con sus palabras, y dónde va\nSE GUARDA: lo que el lector descubre más adelante y no se le adelanta\nCIERRA: cómo el final vuelve a la pregunta, con lo que dijo el Rab\n=== PARTE 1 ===\n## subtítulo breve que dé curiosidad, sin contar la respuesta\nDUDA: qué trae el lector en la cabeza al llegar aquí, en una oración\nIDEAS: 3, 1, 4-6\n"
                 + (n > 1 ? "=== PARTE 2 ===\n...\n" : "") + (title == null || title.trim().isEmpty() ? "" : "\nTÍTULO DE LA CLASE: " + title.trim() + "\n") + "\nIDEAS DE LA CLASE:\n");
         for (Idea i : all) b.append(i.id).append(". ").append(i.text).append('\n');
         return b.toString();
@@ -77,7 +77,7 @@ final class ClassPlan {
         for (String l : answer.split("\n")) {
             String s = l.replace("*", "").trim(); if (s.isEmpty()) continue; Matcher m = Pattern.compile("^\\W*PARTE\\s+(\\d+)\\W*$").matcher(s);
             if (m.matches()) { at = Integer.parseInt(m.group(1)) - 1; now = null; if (at < 0 || at >= n) return null; continue; }
-            if (at < 0) { if (s.startsWith("PREGUNTA:")) p.about = s.substring(9).trim(); else if (s.startsWith("ABRE:")) p.opens = s.substring(5).trim(); else if (s.startsWith("SE GUARDA:")) p.keeps = s.substring(10).trim(); else if (s.startsWith("CIERRA:")) p.closes = s.substring(7).trim(); }
+            if (at < 0) { if (s.startsWith("PREGUNTA:")) p.about = s.substring(9).trim(); else if (s.startsWith("ABRE:")) p.opens = s.substring(5).trim(); else if (s.startsWith("SE GUARDA:")) p.keeps = s.substring(10).trim(); else if (s.startsWith("FRASE:")) p.phrase = s.substring(6).trim(); else if (s.startsWith("CIERRA:")) p.closes = s.substring(7).trim(); }
             if (at < 0) continue;
             if (s.startsWith("#")) { now = new Theme(s.replaceFirst("^#+\\s*", "").trim()); p.sections.get(at).add(now); continue; }
             if (now == null) continue;
@@ -119,7 +119,7 @@ final class ClassPlan {
      */
     String forSection(int section, String heard) {
         boolean first = section == 0, last = section + 1 == sections.size(); StringBuilder b = new StringBuilder("\nEL HILO DEL CAPÍTULO (síguelo, no lo copies ni lo menciones)\nLa pregunta que lo mueve: ").append(about).append('\n');
-        if (first && !opens.isEmpty()) b.append("Abre con: ").append(opens).append('\n'); if (first) b.append('\n').append(OPENING);
+        if (first && !opens.isEmpty()) b.append("Abre con: ").append(opens).append('\n'); if (first) b.append('\n').append(OPENING); if (!phrase.isEmpty()) b.append("\nLa frase más fuerte del Rab, que no se pierde ni se suaviza (solo donde toca, una vez en el capítulo): ").append(phrase).append('\n');
         if (!last && !keeps.isEmpty()) b.append("No lo adelantes todavía: ").append(keeps).append('\n');
         if (last && !closes.isEmpty()) b.append("Cierra así: ").append(closes).append('\n');
         b.append("\nLO QUE SE CUENTA AQUÍ: estos subtítulos y estas ideas, en este orden. Que no falte ninguna. No pongas los números ni las palabras PREGUNTA, RELATO, DUDA, etc.\n");

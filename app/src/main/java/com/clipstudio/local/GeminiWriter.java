@@ -333,7 +333,7 @@ final class GeminiWriter {
         }
         String[] who = ONLY.get() != null ? ONLY.get() : BEST; boolean mine = Boolean.TRUE.equals(CLASS.get()); Go go = (k, model) -> { String r = call(k, model, prompt); BEST_USED.set(model); return r; };
         // A class is written by the best ones: with his credit there, the last of the four (it gave 10 of the 23 answers behind "ELUL 3.0") is only asked when that fails too.
-        if (mine && (who == BOOK_MODELS || who == NARRATORS) && Usage.app != null && Credit.ready(Usage.app)) try { return asked(key, who == NARRATORS ? new String[]{NARRATORS[0], NARRATORS[1], NARRATORS[2]} : Credit.MODELS, true, true, go); } catch (Turns.Refused e) { Diag.note("Sin los mejores para escribir: " + e.getMessage()); }
+        if (mine && (who == BOOK_MODELS || who == NARRATORS) && Usage.app != null && Credit.ready(Usage.app, who == NARRATORS)) try { return asked(key, who == NARRATORS ? NARRATORS : Credit.MODELS, true, true, go); } catch (Turns.Refused e) { Diag.note("Sin los mejores para escribir: " + e.getMessage()); }
         return asked(key, who, mine, false, go);
     }
     /** Set on the thread that writes a class: only that may use his {@link Credit}. A whole book would finish it in a few pages. */
@@ -348,10 +348,10 @@ final class GeminiWriter {
         try { return Turns.ask(models, model -> go.to(key, model)); }
         catch (Turns.Refused e) {
             String m = String.valueOf(e.getMessage()); android.content.Context c = Usage.app;
-            if (!credit || c == null || !(now || m.startsWith(DAILY) || m.startsWith(Turns.BUSY) && Turns.times(models) >= 2) || !Credit.ready(c)) throw e;
+            if (!credit || c == null || !(now || m.startsWith(DAILY) || m.startsWith(Turns.BUSY) && Turns.times(models) >= 2) || !Credit.ready(c, models == NARRATORS)) throw e;
             PAYING.set(true);
             try {
-                for (String model : Credit.MODELS) try { return go.to(Credit.key(c), model); } catch (Turns.Refused x) { Diag.note("Crédito, " + model + ": " + x.getMessage()); }
+                for (String model : models == NARRATORS ? NARRATORS : Credit.MODELS) try { return go.to(Credit.key(c), model); } catch (Turns.Refused x) { Diag.note("Crédito, " + model + ": " + x.getMessage()); }
                 Credit.rest(c, 2 * 60_000L, null);
             } catch (Denied x) { if (!x.getMessage().contains("clave")) throw e; Credit.rest(c, 24 * 60 * 60_000L, "Google no aceptó la clave de tu crédito. Revísala en Ajustes.");
             } catch (java.io.InterruptedIOException x) { throw x;
@@ -380,8 +380,9 @@ final class GeminiWriter {
         finally { if (think != null) THINK_HIGH.set(think); else THINK_HIGH.remove(); if (only != null) ONLY.set(only); else ONLY.remove(); if (mix != null) MIX.set(mix); }
     }
 
-    /** Who tells a class best, in order. Tried with a real one (27-12-2026): this one, thinking less, gave the voice he chose; with all the time to think it did not even finish. */
-    static final String[] NARRATORS = {"gemini-4-hydrogen", "gemini-3.8-flash", "gemini-helium", "gemini-3.6-flash"};
+    /** Who tells a class best, in order. Tried with a real one (27-12-2026): this one, thinking less, gave the voice he chose; with all the time to think it did not even finish.
+     * Only this one: that same night it was full, the credit of the day was gone, and the last of four wrote "La energía 3.0" without following what it was told. Without it the class waits. */
+    static final String[] NARRATORS = {"gemini-4-hydrogen"};
     private static final ThreadLocal<Boolean> NARRATING = new ThreadLocal<>();
     /** A part of the chapter, told ({@link ClassPlan}). */
     static String told(String key, String prompt) throws Exception { NARRATING.set(true); try { return EditorialProtocol.checked(good(key, prompt, NARRATORS), FINISH.get()); } finally { NARRATING.remove(); } }

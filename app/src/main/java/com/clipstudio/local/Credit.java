@@ -31,6 +31,8 @@ final class Credit {
     static double spent(Context c) { return Double.longBitsToDouble(prefs(c).getLong(month(), 0)); }
     /** Can the next request be paid with it? */
     static boolean ready(Context c) { return !key(c).isEmpty() && off <= System.currentTimeMillis() && spent(c) + ONE <= limit(c) && today(c) + .10 <= share(c); }
+    /** Half of the day's share is kept for telling the chapter: ideas, plan and polish used it up first, and there was none left to write with (27-12-2026). */
+    static boolean ready(Context c, boolean telling) { return ready(c) && (telling || today(c) + .10 <= share(c) / 2); }
     /**
      * He makes 15 to 20 classes a month: a day may take a twentieth of his limit (40 cents of 8 dollars), and what is missing waits for the free
      * ones. Without this, one class written only with credit took 2.79 dollars, and three of them the whole month.
