@@ -37,6 +37,7 @@ final class HearSheet {
     /** Whether this Word has the times of its class (a Word opened from a file has none). */
     static boolean can(EditorialProject p) { return !said(p).isEmpty(); }
 
+    private static boolean moved(EditorialProject p) { return p.state.optBoolean("planned"); }
     /** {@code line}: the paragraph's place among the document's lines. */
     static void open(EditorialActivity a, EditorialProject p, String doc, int line, Runnable closed) {
         List<Said> all = said(p); String[] lines = doc.split("\\r?\\n", -1); List<String> paras = new ArrayList<>(); int mine = -1;
@@ -46,7 +47,7 @@ final class HearSheet {
         int me = mine;
         // A long class takes a moment to go through.
         new Thread(() -> {
-            double[][] found = null; try { found = HeardAt.find(at, text, paras.toArray(new String[0])); } catch (Exception e) { Diag.log("Oír en la clase", e); }
+            double[][] found = null; try { found = HeardAt.find(at, text, paras.toArray(new String[0]), moved(p)); } catch (Exception e) { Diag.log("Oír en la clase", e); }
             double[][] f = found; a.runOnUiThread(() -> { if (!a.isFinishing()) show(a, p, paras.get(me), at, text, f, me, closed); });
         }, "hear-at").start();
     }

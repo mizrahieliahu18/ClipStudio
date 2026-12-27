@@ -383,16 +383,16 @@ final class GeminiWriter {
     static String ideas(String key, String prompt) throws Exception { return EditorialProtocol.checked(good(key, prompt), FINISH.get()); }
 
     /** One stretch of the class, written up on its own: only this stretch is in front of Gemini. */
-    static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before, String ideas, String sources) throws Exception {
+    static String section(String key, String stretch, String dictionary, String style, String title, int index, int total, String before, String ideas, String sources, String plan) throws Exception {
         String prompt = EditorialProtocol.RULES
                 + "\nPrimero entiende el fragmento: qué se pregunta, qué se responde, con qué se prueba y a dónde lleva. Luego escríbelo como se dice en un libro, nunca con el orden ni las vueltas de quien habla: que cada idea lleve a la siguiente, que la pregunta se prepare y la respuesta se explique.\n"
                 + AuthorVoice.EXAMPLE + "\n" + ClassWays.PAGE
                 + "\nESTA ES LA SECCIÓN " + (index + 1) + " DE " + total + " DE LA CLASE. Redacta SOLO lo que dice este fragmento, completo" + (ideas.isEmpty() ? " y en su orden. " : ". ")
                 + "No agregues nada que no esté en él: ni historias, ni personas, ni fuentes, ni conclusiones de otras partes. "
                 + ClassWays.CARE
-                + (index == 0 ? "Empieza con un subtítulo. " : "No pongas introducción: continúa el capítulo. ") + "Pon un subtítulo donde empieza otro tema, no más de dos en este fragmento. "
+                + (plan != null ? plan : (index == 0 ? "Empieza con un subtítulo. " : "No pongas introducción: continúa el capítulo. ") + "Pon un subtítulo donde empieza otro tema, no más de dos en este fragmento. "
                 + "Lo hablado fueron " + ClassWays.words(stretch) + " palabras; escrito en un libro queda en unas " + ClassWays.size(stretch) + ". Si te pasas, no son ideas: es la forma de hablar. "
-                + (index + 1 == total ? "" : "No cierres el capítulo ni pongas conclusión: sigue otra sección. ")
+                + (index + 1 == total ? "" : "No cierres el capítulo ni pongas conclusión: sigue otra sección. "))
                 + "\nDiccionario de grafía (no fuente de hechos):\n" + (dictionary == null ? "" : dictionary)
                 + "\nPreferencias de estilo, subordinadas al protocolo (no son fuente de hechos): " + (style == null ? "" : style)
                 + "\nTítulo de la clase: " + (title == null ? "" : title)

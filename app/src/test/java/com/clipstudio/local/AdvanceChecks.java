@@ -69,6 +69,24 @@ public class AdvanceChecks {
         assertFalse(a.going()); assertEquals(word, a.docText()); ReaderScreens.shot(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView(), "avance-2-completo");
     }
 
+    /** The chapter in its own order: the plan is asked once, each section gets its ideas, and one that came out squeezed is asked again. */
+    @Test public void theChapterFollowsAPlan() throws Exception {
+        Context c = RuntimeEnvironment.getApplication(); ConnectivityManager cm = c.getSystemService(ConnectivityManager.class); NetworkCapabilities on = ShadowNetworkCapabilities.newInstance();
+        Shadows.shadowOf(on).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED); Shadows.shadowOf(cm).setNetworkCapabilities(cm.getActiveNetwork(), on); GeminiWriter.setKey(c, "AIzaClaveDeMentiraParaLaPrueba"); Turns.fresh();
+        EditorialProject p = new EditorialProject(c, "https://youtu.be/plan", true, "whisper", WhisperEngine.Model.TURBO, ""); JSONArray blocks = new JSONArray();
+        for (int i = 0; i < 4; i++) { StringBuilder raw = new StringBuilder(); while (raw.length() < 8000) raw.append(ABOUT[i]).append(" y así lo contaba siempre el maestro a sus alumnos. "); blocks.put(new JSONObject().put("raw", raw.toString()).put("start", i * 600).put("end", i * 600 + 599)); }
+        p.state.put("title", "Elul").put("transcribed", true).put("blocks", blocks); p.save(); int[] plans = {0}, asked = new int[4]; int[] order = {3, 0, 1, 2};
+        GeminiWriter.PRETEND = (model, body) -> {
+            if (body.contains("PLAN DEL CAPÍTULO")) { plans[0]++; StringBuilder b = new StringBuilder("TEMA: lo que enseñan cuatro cosas del pueblo a quien las mira con calma\n"); for (int i = 0; i < 4; i++) b.append("=== PARTE ").append(i + 1).append(" ===\n## Tema ").append(i + 1).append("\nENLACE: se une con lo anterior\nIDEAS: ").append(order[i] + 1).append("\n"); return b.toString(); }
+            if (body.contains("=== PARTE 1 ===")) { StringBuilder b = new StringBuilder(); for (int i = 0; i < 4; i++) b.append("=== PARTE ").append(i + 1).append(" ===\n").append(i + 1).append(". RELATO: ").append(ABOUT[i]).append(", con todos sus detalles.\n"); return b.toString(); }
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("ESTA ES LA SECCIÓN (\\d) DE 4").matcher(body); assertTrue("una petición que no esperaba: " + body.substring(0, Math.min(300, body.length())), m.find());
+            int i = Integer.parseInt(m.group(1)) - 1; asked[i]++; assertTrue(body.contains("TEMA DE TODA LA CLASE: lo que enseñan")); assertTrue("sus ideas", body.contains("RELATO: " + ABOUT[order[i]])); assertEquals("solo la primera presenta el tema", i == 0, body.contains("El primer párrafo le dice"));
+            StringBuilder b = new StringBuilder(page(i)); if (i != 1 || body.contains("YA LO ESCRIBISTE UNA VEZ")) for (int k = 0; k < 70; k++) b.append("\n\nEl maestro volvía a contarlo a sus alumnos con otro ejemplo distinto, el número ").append(k).append('.'); return b.toString();
+        };
+        p.draft(false, new YouTubeEngine.Status() { public void set(String s) { } });
+        assertEquals(1, plans[0]); assertArrayEquals("la que quedó apretada, otra vez", new int[]{1, 2, 1, 1}, asked); assertTrue(p.state.optBoolean("planned")); assertEquals(5, p.text("full").split("## Tema ").length);
+    }
+
     @Test public void theLastChangeIsNotLost() throws Exception {
         Context c = RuntimeEnvironment.getApplication(); java.io.File f = new java.io.File(c.getFilesDir(), "avance-prueba"); f.mkdirs(); Advance.publish(f, Arrays.asList("uno viejo", "dos"), 2);
         List<String> now = Advance.keep(f, Advance.sections(f), "uno nuevo\n\ndos"); assertEquals("uno nuevo", now.get(0)); assertEquals("uno nuevo\n\ndos", Advance.whole(f, Advance.mark(0) + "\nuno viejo\n" + Advance.mark(1) + "\ndos"));
