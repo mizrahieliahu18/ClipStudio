@@ -24,6 +24,8 @@ public class CreditChecks {
         Credit.set(c, "AIzaClaveDeMentiraParaLaPrueba", 1); assertTrue(Credit.ready(c)); assertEquals("Este mes: 0.00 de 1 dólares.", Credit.line(c));
         // Ten minutes of class and its two texts, a page written, and what it thought: what is thought is paid as written.
         assertEquals(.030 + .015 + .060, Credit.cost(took(20_000, 2_000, 8_000)), 1e-9); assertEquals("sin cuenta de Google, de más y no de menos", Credit.ONE, Credit.cost(null), 0);
+        Credit.set(c, "AIzaClaveDeMentiraParaLaPrueba", 8); Credit.paid(c, took(20_000, 2_000, 8_000)); assertTrue(Credit.ready(c, true)); assertFalse("la mitad del día se guarda para redactar", Credit.ready(c, false));
+        c.getSharedPreferences("gemini_credit", Context.MODE_PRIVATE).edit().clear().commit(); Credit.set(c, "AIzaClaveDeMentiraParaLaPrueba", 1);
         int n = 0; while (Credit.ready(c)) { Credit.paid(c, took(20_000, 2_000, 8_000)); n++; }
         // One day takes only its part, so twenty classes fit in the month; the next day there is more.
         assertEquals("lo de un día", 3, n); assertTrue(Credit.today(c) <= Credit.share(c)); assertTrue(Credit.line(c), Credit.line(c).contains("hasta mañana"));
