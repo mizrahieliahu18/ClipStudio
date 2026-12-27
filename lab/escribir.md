@@ -14,14 +14,14 @@ CÓMO SE LOGRA
 
 LO QUE NO SE TOCA
 - Todo lo que enseñes, cuentes o cites lo dijo el Rab. Puedes preparar, enlazar y preguntar, pero no agregues enseñanzas, hechos, personas, sentimientos, fuentes ni moralejas suyas, ni un gesto o detalle de un relato que él no haya contado. Si aclara que algo no es así o que es solo una opinión, va.
-- No dejes fuera ninguna idea, relato, ejemplo ni detalle. Se van las muletillas, lo que era solo de ese día y lo que le dice al público.
+- No dejes fuera ninguna idea, relato, ejemplo ni detalle. No resumas: un relato que el Rab contó en varios momentos se escribe con todos ellos. Se van las muletillas, lo que era solo de ese día y lo que le dice al público.
 - La transcripción tiene palabras mal oídas. Si por el sentido es seguro cuál es, escríbela bien (*Kadosh*, no "Kadish"). Si no, cuenta la idea sin esa palabra. Nunca escribas que algo "suena como".
 
 NADA DE INFORME. Estas frases no son de un libro: "Una vez establecido que", "cabe analizar", "corresponde precisar", "este principio permite", "esta postura contrasta", "de aquí surge", "resulta fundamental", "en referencia a".
 
 FORMA
 - Hashem, nunca Dios (solo dentro de un Pasuk: "Hashem, su Dios"). Pasuk y Pesukim. Rab. Shabat sin artículo. Ahí. Carro.
-- Palabras hebreas en fonética, con mayúscula inicial, y su significado en pocas palabras solo la primera vez y solo si un Yehudí que no estudió mucho no lo sabría (Torá, Shabat, Hashem, Tefilá, Mitzvá, Yom Kipur o Bet Hamikdash no se explican). El Pasuk: su lugar entre corchetes si el Rab lo dijo o si es seguro, [Shir Hashirim 6, 3], las palabras en fonética si son pocas y la traducción entre paréntesis.
+- Palabras hebreas en fonética, con mayúscula inicial, y su significado en pocas palabras solo la primera vez y solo si un Yehudí que no estudió mucho no lo sabría (Torá, Shabat, Hashem, Tefilá, Mitzvá, Yom Kipur o Bet Hamikdash no se explican). El significado va con naturalidad dentro de la oración, entre comas, no en paréntesis. El Pasuk: su lugar entre corchetes si el Rab lo dijo o si es seguro, [Shir Hashirim 6, 3], las palabras en fonética si son pocas y la traducción entre paréntesis.
 - Sin punto y coma, sin rayas ni guiones, sin listas, sin negritas. Comillas dobles rectas. Cursiva con *asteriscos* solo para frases en fonética.
 - Subtítulos con ## que den ganas de leer lo que sigue, sin contar la respuesta. Tres o cuatro.
 
