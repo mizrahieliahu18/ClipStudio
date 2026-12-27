@@ -27,7 +27,7 @@ final class ClassWays {
     static final String PAGE = "CÓMO QUEDA EN EL LIBRO (es lo que más importa):\n"
             + "- Se cuenta, no se actúa. Lo que alguien dijo va contado dentro de la oración. Entre comillas solo van el Pasuk, el dicho y la frase que remata un relato o un ejemplo.\n"
             + "- Cada idea se dice una sola vez, completa y con sus detalles. No la anuncies antes ni la repitas después con otras palabras, tampoco para cerrar el párrafo.\n"
-            + "- El Pasuk se dice una vez y su lugar entre corchetes también; luego sigue lo que enseña. La fonética va solo si es corto o si se explican esas mismas palabras, y enseguida la traducción entre paréntesis: \"Aní Ledodí Vedodí Li\" (\"Yo soy para mi amado y mi amado es para mí\"). Un Pasuk largo va directo en español.\n"
+            + "- El Pasuk se dice una vez y su lugar entre corchetes también; luego sigue lo que enseña. Va solo en español. Las palabras en hebreo solo aparecen cuando la enseñanza está en ellas mismas (unas iniciales, un juego de palabras): \"y en hebreo, las iniciales de esas palabras forman...\".\n"
             + "- Nada de lo que se le dice a un público: \"imaginen ustedes\", \"como ya saben\", \"fijémonos\", \"pongan atención\", \"lo que mencionamos la semana pasada\", el nombre de quien estaba sentado enfrente, qué día es hoy.\n"
             + "- Una pregunta abre un tema o una dificultad de verdad, y no hay dos seguidas. No conviertas en pregunta lo que se puede decir.\n"
             + "- Un párrafo por idea, de 60 a 130 palabras. Palabras sencillas y exactas: nada de adjetivos para adornar.\n"

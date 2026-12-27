@@ -91,11 +91,14 @@ final class Judge implements AuthorVoice.Reader {
         return all.size() >= 5 && out.size() > all.size() * .5 ? null : out;
     }
     /** The sentences of what was written that the class did not say; null when nobody answered or the answer cannot be trusted. */
-    List<String> invented(String said, String written) throws Exception {
+    List<String> invented(String said, String written) throws Exception { return invented(said, written, false); }
+    /** {@code told}: written with body, as he asked (27-12-2026): the scene, the mood and explaining a little more are not made up; a teaching or a fact is. */
+    List<String> invented(String said, String written, boolean told) throws Exception {
         List<String> all = new ArrayList<>(), q = new ArrayList<>(), out = new ArrayList<>();
         for (String line : written.split("\n")) { String l = line.trim(); if (!l.isEmpty() && !l.startsWith("#")) all.addAll(ideas(l.replaceFirst("^!! ", ""))); }
         if (all.isEmpty()) return out;
-        for (String s : all) q.add("¿Lo que afirma esta frase de la REDACCIÓN se dijo en la CLASE, aunque ahí se diga con otras palabras? "
+        for (String s : all) q.add(told ? "¿Esta frase de la REDACCIÓN respeta la CLASE? La respuesta es sí si lo que dice se dijo ahí con otras palabras, y también si solo enlaza, prepara, pregunta, explica un poco más, describe la escena o le pone ambiente a algo que sí se dijo. "
+                + "La respuesta es no solo si agrega una enseñanza, un hecho importante, una persona, una fuente, una cita o una conclusión que en la CLASE no están, o si cambia lo que pasó. Frase: " + quoted(s) : "¿Lo que afirma esta frase de la REDACCIÓN se dijo en la CLASE, aunque ahí se diga con otras palabras? "
                 + "Si la frase solo enlaza, presenta, pregunta o resume lo que se dijo, la respuesta es sí. Frase: " + quoted(s));
         double[] y = ask.yes("CLASE (transcripción del audio; puede traer palabras mal oídas):\n" + said + "\n\nREDACCIÓN:\n" + written, q);
         if (y == null || y.length != q.size()) return null;
