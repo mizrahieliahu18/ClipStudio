@@ -16,5 +16,5 @@ def ask1(model,prompt,name,level,top):
         x=o['candidates'][0]; t=''.join(p.get('text','') for p in x.get('content',{}).get('parts',[]) if not p.get('thought'))
         print(f"CLASE {name} {model} {c:.3f} usd, lleva {spent:.3f}, {len(t.split())} palabras, {x.get('finishReason')}",flush=True); show(name,t); return t
 J=lambda w: subprocess.run(['java','-cp','/tmp/o','com.clipstudio.local.Lab',w],check=True)
-J('plan'); p=ask1('gemini-4-hydrogen',rd('ask.txt'),'plan','low',5500)
-open('lab/plan.txt','w',encoding='utf8').write(p or ''); J('told'); ask1('gemini-4-hydrogen',rd('ask.txt'),'told','medium',19500)
+J('plan'); p=ask1('gemini-4-hydrogen',rd('ask.txt'),'plan','low',3000)
+open('lab/plan.txt','w',encoding='utf8').write(p or ''); J('told'); ask1('gemini-4-hydrogen',rd('ask.txt')+"\n\nPOR AHORA escribe solo el inicio: el primer párrafo y los tres que le siguen. El largo de arriba es para el capítulo completo.",'inicio','low',5500)
