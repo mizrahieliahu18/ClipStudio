@@ -1468,7 +1468,7 @@ final class EditorialProject {
     /** His word is Pasuk: in his nine books "versículo" is not written once. */
     static String pasuk(String t) { return t.replaceAll("\\bversículos\\b", "Pesukim").replaceAll("\\bversículo\\b", "Pasuk").replaceAll("\\bVersículos\\b", "Pesukim").replaceAll("\\bVersículo\\b", "Pasuk")
             // Hashem in place of every "Dios" left "Hashem, su Hashem" in the Pesukim.
-            .replaceAll("\\b([Ss]u|[Tt]u|[Nn]uestro) Hashem\\b", "$1 Dios").replaceAll("\\bvuestro Hashem\\b", "su Dios"); }
+            .replaceAll("\\ballí\\b", "ahí").replaceAll("\\bAllí\\b", "Ahí").replaceAll("\\b([Ss]u|[Tt]u|[Nn]uestro) Hashem\\b", "$1 Dios").replaceAll("\\bvuestro Hashem\\b", "su Dios"); }
     /** About ten minutes of speech: short enough that Gemini keeps to it, long enough to keep a story whole. */
     static final int SECTION_CHARS = 9000, WHOLE_CHARS = 15000;
     private static String lastParagraph(String text) {

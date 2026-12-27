@@ -46,7 +46,7 @@ final class ClassPlan {
         List<Idea> all = ideas(parts); if (all == null || all.size() < 4) return null; int n = parts.length;
         StringBuilder b = new StringBuilder("Eres el editor de un libro de Torá. Estas son TODAS las ideas de una clase, numeradas en el orden en que se dijeron. Hablando, el orden es el de quien habla: a veces empieza por un ejemplo sin decir de qué va a tratar, deja una pregunta abierta o vuelve atrás. "
                 + "Todavía no redactes. Haz el PLAN DEL CAPÍTULO: encuentra su HILO, para que un escritor lo cuente y quien no oyó la clase no pueda soltarlo. ¿Qué le daría curiosidad? ¿Qué necesita saber antes de cada cosa? ¿Qué conviene que descubra solo más adelante?\n"
-                + "- El capítulo abre con una dificultad, una aparente contradicción o algo cotidiano de la clase que esconde más de lo que parece, y con la pregunta que lo mueve. Sin la respuesta. Nunca con un ejemplo que todavía no se puede entender, ni contando la conclusión.\n"
+                + "- El capítulo abre con algo que el lector ya vivió y reconoce (una frase que todos decimos, una situación de todos los días, una dificultad), sacado de lo que enseña la clase, y de ahí nace la pregunta que lo mueve. No abre con datos, fechas ni nombres. Sin la respuesta. Nunca con un ejemplo que todavía no se puede entender, ni contando la conclusión.\n"
                 + "- Cada tema deja una duda, y el siguiente nace de ella.\n"
                 + "- Cada ejemplo, relato o comparación va junto a la idea que explica, cuando el lector ya la conoce. La respuesta va con su pregunta, y la prueba con lo que prueba.\n"
                 + "- Las líneas de un mismo relato van juntas y en su orden. No partas una comparación en dos lugares.\n"
