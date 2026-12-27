@@ -17,10 +17,11 @@ public final class ClassPlanChecks {
         ok(p.from(0).toString().equals("[0, 1]") && p.words(0) + p.words(1) == 800, "de dónde sale y cuánto: " + p.words(0) + "+" + p.words(1));
         ok(p.said(0).startsWith("en Elul se separa") && p.said(0).endsWith("tiene que ser como yo.") && !p.said(1).contains("DUDA") && !p.said(1).contains("RELATO"), p.said(0) + " / " + p.said(1));
         ok(p.how(0).contains("parte 1 de 2") && p.how(0).contains("sin subtítulo") && p.how(1).contains("Aquí termina") && !p.how(1).contains("sin subtítulo"), "cómo se pide");
-        String t = ClassPlan.trim("palabra ".repeat(600), 500, Arrays.asList("el silencio la golpeó"), "DICHO"); ok(t.contains("- el silencio la golpeó") && t.contains("debe quedar entre 410 y 500") && !ClassPlan.trim("corto", 500, Arrays.asList("x"), "").contains("debe quedar"), "lo que se quita: " + t);
+        String t = ClassPlan.trim("palabra ".repeat(800), 500, Arrays.asList("el silencio la golpeó"), "DICHO"); ok(t.contains("- el silencio la golpeó") && t.contains("debe quedar en unas 650") && !ClassPlan.trim("corto", 500, Arrays.asList("x"), "").contains("debe quedar"), "lo que se quita: " + t);
         ok(ClassPlan.read(good.replace("5-7", "5"), parts, said) == null && ClassPlan.read(good.replace("PREGUNTA:", "Tema"), parts, said) == null && ClassPlan.read("", parts, said) == null && ClassPlan.read(good.replace("PARTE 2", "PARTE 3"), parts, said) == null, "lo que no sirve no se usa");
         ok(ClassPlan.ideas(new String[]{"1. UNO: a\n1. DOS: b"}) == null && ClassPlan.ask(new String[]{"1. UNO: a"}, "") == null, "números repetidos o muy pocas");
-        ok(ClassPlan.squeezed(1599, "palabra ".repeat(675)) && !ClassPlan.squeezed(1000, "palabra ".repeat(700)) && !ClassPlan.squeezed(100, "corto"), "apretada");
+        ok(ClassPlan.squeezed(1599, "palabra ".repeat(675)) && !ClassPlan.squeezed(1000, "palabra ".repeat(800)) && !ClassPlan.squeezed(100, "corto"), "apretada");
+        ok(ClassPlan.phonetic("El amado toca: *Kol dodí dofek* (La voz de mi amado).").equals(Arrays.asList("Kol dodí dofek")) && ClassPlan.phonetic("En hebreo, las iniciales de *Aní Ledodí Vedodí Li* forman Elul. El *Bet Hamidrash* es otra cosa.").isEmpty(), "fonética");
         System.out.println("ClassPlan: bien · " + p.note());
     }
 }

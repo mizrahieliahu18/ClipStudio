@@ -127,21 +127,33 @@ final class ClassPlan {
         return "\nEscribe ahora la parte " + (section + 1) + " de " + sections.size() + " del capítulo. "
                 + (section == 0 ? "Empieza directamente con el primer párrafo, sin subtítulo: ahí queda dicha la pregunta. El primer subtítulo va donde empieza el primer tema después de esa entrada. " : "Empieza con su primer subtítulo y sigue la misma voz: el capítulo ya va empezado. ")
                 + (last ? "Aquí termina: el final vuelve a la pregunta del principio, que ahora se entiende de otra manera, con lo que dijo el Rab. " : "No cierres el capítulo ni saques la conclusión: termina donde nace la duda que lleva a lo que sigue. ")
-                + "LARGO: el Rab usó unas " + w + " palabras para esto. Tu texto tiene entre " + least(w) + " y " + w + ". Si te queda más corto es que resumiste. Si te pasas, estás adornando o repitiendo. Solo el texto.";
+                + "LARGO: el Rab usó unas " + w + " palabras para esto. Tu texto tiene entre " + least(w) + " y " + most(w) + ": con cuerpo, no apretado. Si te queda más corto es que resumiste. Si te pasas, estás repitiendo. Solo el texto.";
     }
-    static int least(int words) { return Math.round(words * .82f); }
+    static int least(int words) { return Math.round(words * .9f); }
+    /** He wants body: the sample he chose had a third more words than what was said. */
+    static int most(int words) { return Math.round(words * 1.3f); }
     /** Ideas squeezed: a section of "0456" came out in less than half of what was said. */
-    static boolean squeezed(int said, String written) { return said >= 250 && ClassWays.words(written) < said * .62; }
+    static boolean squeezed(int said, String written) { return said >= 250 && ClassWays.words(written) < said * .75; }
     static String fuller(String written, int said) {
-        return "\n\nYA LO ESCRIBISTE UNA VEZ Y QUEDÓ EN " + ClassWays.words(written) + " PALABRAS: resumiste. Escríbelo otra vez completo, entre " + least(said) + " y " + said + " palabras, con todos los momentos de cada relato y cada idea con su preparación y su porqué, con lo que dijo el Rab y sin repetir.";
+        return "\n\nYA LO ESCRIBISTE UNA VEZ Y QUEDÓ EN " + ClassWays.words(written) + " PALABRAS: resumiste. Escríbelo otra vez completo, entre " + least(said) + " y " + most(said) + " palabras, con todos los momentos de cada relato y cada idea con su preparación y su porqué, con lo que dijo el Rab y sin repetir.";
     }
-    /** Longer than what was said: what sounds good and he did not say. */
-    static boolean dressed(int said, String written) { return said >= 250 && ClassWays.words(written) > said * 1.12; }
-    /** Once more over what is written, only to take away: what was made up, and what is dressed up or repeated. The voice stays. */
+    /** So much longer than what was said that it is not body any more: it repeats. */
+    static boolean dressed(int said, String written) { return said >= 250 && ClassWays.words(written) > said * 1.5; }
+    /** Pesukim left in phonetics: they go in Spanish. Where the Hebrew words themselves are explained (initials, a play on words) they stay. */
+    static List<String> phonetic(String written) {
+        List<String> out = new ArrayList<>(); Matcher m = Pattern.compile("\\*([^*\\n]{12,})\\*").matcher(written);
+        while (m.find()) if (ClassWays.words(m.group(1)) >= 3) {
+            String near = written.substring(Math.max(0, m.start() - 160), Math.min(written.length(), m.end() + 160)).toLowerCase(Locale.ROOT);
+            if (!near.matches("(?s).*(hebreo|inicial|letras|juego de palabras|literalmente|no significa|se lee|leerse).*")) out.add(m.group(1).trim());
+        }
+        return out;
+    }
+    /** Once more over what is written: what was made up goes, the Pesukim in phonetics go to Spanish. The voice and the body stay. */
     static String trim(String written, int said, List<String> madeUp, String heard) {
-        StringBuilder b = new StringBuilder("Este es un fragmento de un libro de Torá, escrito a partir de lo que dijo un Rab en una clase. Su voz está bien y no se toca. Lo que hay que quitar es lo que el Rab no dijo.\n");
-        if (!madeUp.isEmpty()) { b.append("\nESTAS FRASES DICEN ALGO QUE ÉL NO DIJO. Quítalas, o déjalas en lo que sí dijo, y que el párrafo siga bien unido:\n"); for (String m : madeUp) b.append("- ").append(m).append('\n'); }
-        if (dressed(said, written)) b.append("\nTiene ").append(ClassWays.words(written)).append(" palabras y debe quedar entre ").append(least(said)).append(" y ").append(said).append(": quita gestos, sonidos y sensaciones agregadas a los relatos, adjetivos para adornar, y lo que se dice dos veces con otras palabras.\n");
+        StringBuilder b = new StringBuilder("Este es un fragmento de un libro de Torá, escrito a partir de lo que dijo un Rab en una clase. Su voz y su ambiente están bien y no se tocan. Corrige solo lo que se indica aquí.\n");
+        if (!madeUp.isEmpty()) { b.append("\nESTAS FRASES AGREGAN UNA ENSEÑANZA O UN HECHO QUE ÉL NO DIJO. Quítalas, o déjalas en lo que sí dijo, y que el párrafo siga bien unido:\n"); for (String m : madeUp) b.append("- ").append(m).append('\n'); }
+        if (dressed(said, written)) b.append("\nTiene ").append(ClassWays.words(written)).append(" palabras y debe quedar en unas ").append(most(said)).append(": quita lo que se dice dos veces con otras palabras.\n");
+        List<String> he = phonetic(written); if (!he.isEmpty()) { b.append("\nESTOS PESUKIM VAN SOLO EN ESPAÑOL. Quita la fonética y deja la traducción entre comillas, bien unida a la oración:\n"); for (String h : he) b.append("- ").append(h).append('\n'); }
         return b.append("\nNo quites NINGUNA idea, pregunta, ejemplo, relato, detalle ni fuente que él sí haya dicho. No resumas los relatos, no agregues nada, no cambies los Pesukim ni los subtítulos. Los párrafos que empiezan con !! se quedan. Los párrafos que ya están bien, déjalos iguales. Responde solo con el texto completo.\n\nLO QUE DIJO EL RAB:\n").append(heard).append("\n\nTEXTO:\n").append(written).toString();
     }
     /** One line for the diagnosis: whether the order changed. */

@@ -1277,9 +1277,9 @@ final class EditorialProject {
     private String onlyWhatHeSaid(String key, Judge judge, String heard, int spoken, String piece, String where, YouTubeEngine.Status status) throws Exception {
         String by = GeminiWriter.BEST_USED.get(), note = "Redacción, " + where + ": " + spoken + " palabras habladas, " + ClassWays.words(piece) + " escritas, " + ClassWays.spoken(piece) + "% entre comillas" + (by == null ? "" : ", " + by); java.util.List<String> bad = null;
         try {
-            status.set("Viendo que no diga nada de más · " + where); bad = judge.invented(heard, piece); if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
+            status.set("Viendo que no diga nada de más · " + where); bad = judge.invented(heard, piece, true); if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Redacción pausada.");
             java.util.List<String> more = bad == null ? new java.util.ArrayList<>() : bad; note += bad == null ? "; nadie la pudo revisar" : "; " + more.size() + " frases de más";
-            if (!more.isEmpty() || ClassPlan.dressed(spoken, piece)) {
+            if (!more.isEmpty() || ClassPlan.dressed(spoken, piece) || !ClassPlan.phonetic(piece).isEmpty()) {
                 final String was = piece; String less = pasuk(EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, "Quitando lo que el Rab no dijo · " + where, piece.length(), () -> GeminiWriter.told(key, ClassPlan.trim(was, spoken, more, heard))))))).replaceAll("(?m)^# ", "## ");
                 int now = ClassWays.words(less); boolean good = now >= Math.min(ClassWays.words(piece), spoken) * .75; note += "; otra vez, " + now + " palabras" + (good ? "" : ": no se usó"); if (good) piece = less;
             }
@@ -1412,7 +1412,7 @@ final class EditorialProject {
         JSONObject s = seen.optJSONObject(k); java.util.List<String> bad = null;
         if (s != null && s.optString("text").equals(text)) { bad = new java.util.ArrayList<>(); JSONArray b = s.getJSONArray("bad"); for (int x = 0; x < b.length(); x++) bad.add(b.getString(x)); return bad; }
         // With what was said just before and after: an idea may be written where it is better explained.
-        try { bad = judge.invented(planned ? parts.get(i) : (i > 0 ? parts.get(i - 1) + "\n" : "") + parts.get(i) + (i + 1 < parts.size() ? "\n" + parts.get(i + 1) : ""), text); }
+        try { bad = judge.invented(planned ? parts.get(i) : (i > 0 ? parts.get(i - 1) + "\n" : "") + parts.get(i) + (i + 1 < parts.size() ? "\n" + parts.get(i + 1) : ""), text, planned); }
         catch (InterruptedIOException e) { throw e; } catch (Exception e) { Diag.note("Revisión de la sección " + (i + 1) + ": " + e.getMessage()); }
         if (bad != null) seen.put(k, new JSONObject().put("text", text).put("bad", new JSONArray(bad)));
         return bad;
