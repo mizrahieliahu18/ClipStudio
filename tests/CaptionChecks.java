@@ -28,6 +28,16 @@ public final class CaptionChecks {
         check(Captions.editedWordStarts(original, 0.2, 3, "hola mundo") == null, "changed interval falls back");
         check(Captions.activeWordStart(list.get(0), 1.8) == 1.7, "active word start from timings");
         check(Math.abs(Captions.activeWordStart(list.get(1), 5) - 4.5) < 1e-9, "active word start approximated");
+        // A clip shortened after subtitling: phrases past the end are cut or dropped, never all lost.
+        List<Captions.Cue> cut = Captions.parse("0 | 4 | primera\n4 | 9 | segunda\n9 | 12 | tercera", 6);
+        check(cut.size() == 2 && cut.get(1).end == 6, "phrase past duration is cut, later phrases dropped");
+        // A hair of overlap is nudged; a real overlap is rejected (covered above).
+        List<Captions.Cue> nudged = Captions.parse("0 | 3 | una\n2.97 | 5 | otra", 6);
+        check(nudged.size() == 2 && nudged.get(1).start == 3, "small overlap nudged to previous end");
+        // Broken word timings are dropped, the phrase itself survives.
+        List<Captions.Cue> broken = Captions.parse("0 | 3 | hola mundo | @9,9", 6);
+        check(broken.size() == 1 && broken.get(0).wordStarts == null, "invalid timings dropped, cue kept");
+        check(Captions.activeWord(list.get(0), -1) == -1, "no active word before the phrase");
         System.out.println("Caption and dictionary checks passed.");
     }
 }
