@@ -1,7 +1,20 @@
-a,b=rd('said.txt').split('\n@@\n');E=rd('escribir.md');T='\n\nTÍTULO DE LA CLASE: Yo para mi querido\n\nTRANSCRIPCIÓN DE LA CLASE:\n'
-L='\n\nLARGO: el Rab habló %d palabras y tu texto debe tener entre %d y %d. Si te queda más corto es que resumiste: dale a cada relato sus momentos y a cada idea su preparación y su porqué, con lo que dijo el Rab y sin repetir. Solo el texto.'
-n=len((a+b).split())
-ask('gemini-4-hydrogen',E+T+a+' '+b+'\n\nEscribe el capítulo completo.'+L%(n,int(n*.8),n),'r3-entero','medium')
-na,nb=len(a.split()),len(b.split())
-x=ask('gemini-4-hydrogen',E+T+a+'\n[AQUÍ EMPIEZA LA SEGUNDA PARTE]\n'+b+'\n\nEscribe ahora SOLO lo que corresponde a la primera parte. No cierres el capítulo: termina dejando la duda que lleva a lo que sigue.'+L%(na,int(na*.8),na),'r3-mitad1','medium')
-if x: ask('gemini-4-hydrogen',E+T+a+'\n[AQUÍ EMPIEZA LA SEGUNDA PARTE]\n'+b+'\n\nLA PRIMERA PARTE YA ESTÁ ESCRITA:\n'+x+'\n\nEscribe ahora SOLO lo que corresponde a la segunda parte, hasta el final. Empieza con un subtítulo, continúa la voz y no repitas lo ya contado.'+L%(nb,int(nb*.8),nb),'r3-mitad2','medium')
+import subprocess
+def ask1(model,prompt,name,level,top):
+    worst=len(prompt)/3.2*1.5e-6+top*7.5e-6
+    global spent
+    for go in range(6):
+        if spent+worst>CAP: print('CLASE tope: no se pide',name,flush=True); return None
+        body={'contents':[{'role':'user','parts':[{'text':prompt}]}],'generationConfig':{'maxOutputTokens':top,'thinkingConfig':{'thinkingLevel':level}}}
+        r=urllib.request.Request(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',json.dumps(body).encode(),{'Content-Type':'application/json','x-goog-api-key':K})
+        try: o=json.load(urllib.request.urlopen(r,timeout=600))
+        except urllib.error.HTTPError as e:
+            print('CLASE',name,model,e.code,flush=True)
+            if e.code in(429,500,503): time.sleep(40*(go+1)); continue
+            return None
+        except Exception as e: spent+=worst; print('CLASE',name,type(e).__name__,flush=True); return None
+        u=o.get('usageMetadata',{}); c=(u.get('promptTokenCount',0)*1.5+(u.get('candidatesTokenCount',0)+u.get('thoughtsTokenCount',0))*7.5)/1e6; spent+=c
+        x=o['candidates'][0]; t=''.join(p.get('text','') for p in x.get('content',{}).get('parts',[]) if not p.get('thought'))
+        print(f"CLASE {name} {model} {c:.3f} usd, lleva {spent:.3f}, {len(t.split())} palabras, {x.get('finishReason')}",flush=True); show(name,t); return t
+J=lambda w: subprocess.run(['java','-cp','/tmp/o','com.clipstudio.local.Lab',w],check=True)
+J('plan'); p=ask1('gemini-4-hydrogen',rd('ask.txt'),'plan','low',5500)
+open('lab/plan.txt','w',encoding='utf8').write(p or ''); J('told'); ask1('gemini-4-hydrogen',rd('ask.txt'),'told','medium',19500)
