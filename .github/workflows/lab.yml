@@ -15,5 +15,5 @@ jobs:
       - name: Escribir
         env:
           LAB_KEY: ${{ secrets.GEMINI_CREDITO }}
-          LAB_DOLLARS: '0.60'
+          LAB_DOLLARS: '0.50'
         run: python3 -u lab/run.py
