@@ -18,6 +18,15 @@ final class ClassPlan {
     static final class Theme { final String name; String link = ""; final List<Integer> ids = new ArrayList<>(); Theme(String name) { this.name = name; } }
 
     /** The question that moves the chapter, what it opens with, what is not told ahead and how it ends. */
+    /** How a chapter opens, step by step, with the opening he chose himself (27-12-2026). When the second trial began with the Bet Hamikdash: "me perdió". */
+    static final String OPENING = "CÓMO ABRE EL CAPÍTULO (es lo que decide si alguien sigue leyendo). El primer párrafo da estos pasos, en este orden:\n"
+            + "1. Algo que todos hemos vivido o sentido, dicho en \"nosotros\", sin nombrar todavía ningún Pasuk, libro, época, mes, fecha ni personaje.\n"
+            + "2. Lo que nos decimos en ese momento para quedarnos tranquilos.\n"
+            + "3. El giro: detrás de eso, tan común, hay algo mucho más grande y más antiguo.\n"
+            + "4. La pregunta que mueve el capítulo, con todas sus letras.\n"
+            + "Este es el inicio que el autor eligió para otra clase. Aprende los pasos y el tono. No copies sus frases ni empieces igual (nada de \"Hay momentos en la vida\"):\n"
+            + "\"Hay momentos en la vida en que sabemos perfectamente lo que deberíamos hacer, pero nos quedamos inmóviles esperando a que algo dentro de nosotros cambie primero. Nos decimos que cuando llegue la inspiración, cuando sintamos ese impulso genuino en el pecho, entonces daremos el paso con alegría y entrega. "
+            + "Sin embargo, esa espera cómoda esconde una discusión antigua y profunda entre nosotros y el Creador, una disputa que atraviesa toda nuestra historia y que hoy sigue tan viva como el primer día: ¿quién tiene que empezar primero, Hashem o el pueblo de Israel?\"\n";
     String about = "", opens = "", keeps = "", closes = ""; final List<List<Theme>> sections = new ArrayList<>(); private final Map<Integer, Idea> all = new LinkedHashMap<>(); private final int[] said;
     /** Ideas the plan forgot and were put back. */
     int back;
@@ -54,7 +63,7 @@ final class ClassPlan {
                 + "- Lo que concluye, lo que resume el trabajo de la persona y la bendición final van al final.\n"
                 + "- Cada número va UNA sola vez y no puede faltar ninguno. No agregues ideas.\n"
                 + "RESPUESTA, sin nada más y con esta forma exacta. Son " + n + (n == 1 ? " parte" : " partes de tamaño parecido") + ", y cada parte lleva de uno a tres temas:\n"
-                + "ABRE: con qué abre el capítulo, en una o dos oraciones\nPREGUNTA: la pregunta que mueve todo el capítulo, sin la respuesta\nSE GUARDA: lo que el lector descubre más adelante y no se le adelanta\nCIERRA: cómo el final vuelve a la pregunta, con lo que dijo el Rab\n=== PARTE 1 ===\n## subtítulo breve que dé curiosidad, sin contar la respuesta\nDUDA: qué trae el lector en la cabeza al llegar aquí, en una oración\nIDEAS: 3, 1, 4-6\n"
+                + "ABRE: qué cosa que todos hemos vivido o sentido lleva a esa pregunta, y qué nos decimos entonces. Sin Pesukim, libros, épocas, meses ni nombres\nPREGUNTA: la pregunta que mueve todo el capítulo, sin la respuesta\nSE GUARDA: lo que el lector descubre más adelante y no se le adelanta\nCIERRA: cómo el final vuelve a la pregunta, con lo que dijo el Rab\n=== PARTE 1 ===\n## subtítulo breve que dé curiosidad, sin contar la respuesta\nDUDA: qué trae el lector en la cabeza al llegar aquí, en una oración\nIDEAS: 3, 1, 4-6\n"
                 + (n > 1 ? "=== PARTE 2 ===\n...\n" : "") + (title == null || title.trim().isEmpty() ? "" : "\nTÍTULO DE LA CLASE: " + title.trim() + "\n") + "\nIDEAS DE LA CLASE:\n");
         for (Idea i : all) b.append(i.id).append(". ").append(i.text).append('\n');
         return b.toString();
@@ -110,7 +119,7 @@ final class ClassPlan {
      */
     String forSection(int section, String heard) {
         boolean first = section == 0, last = section + 1 == sections.size(); StringBuilder b = new StringBuilder("\nEL HILO DEL CAPÍTULO (síguelo, no lo copies ni lo menciones)\nLa pregunta que lo mueve: ").append(about).append('\n');
-        if (first && !opens.isEmpty()) b.append("Abre con: ").append(opens).append('\n');
+        if (first && !opens.isEmpty()) b.append("Abre con: ").append(opens).append('\n'); if (first) b.append('\n').append(OPENING);
         if (!last && !keeps.isEmpty()) b.append("No lo adelantes todavía: ").append(keeps).append('\n');
         if (last && !closes.isEmpty()) b.append("Cierra así: ").append(closes).append('\n');
         b.append("\nLO QUE SE CUENTA AQUÍ: estos subtítulos y estas ideas, en este orden. Que no falte ninguna. No pongas los números ni las palabras PREGUNTA, RELATO, DUDA, etc.\n");
@@ -125,7 +134,7 @@ final class ClassPlan {
     String how(int section) {
         int w = words(section); boolean last = section + 1 == sections.size();
         return "\nEscribe ahora la parte " + (section + 1) + " de " + sections.size() + " del capítulo. "
-                + (section == 0 ? "Empieza directamente con el primer párrafo, sin subtítulo: ahí queda dicha la pregunta. El primer subtítulo va donde empieza el primer tema después de esa entrada. " : "Empieza con su primer subtítulo y sigue la misma voz: el capítulo ya va empezado. ")
+                + (section == 0 ? "Empieza directamente con el primer párrafo, sin subtítulo, con los cuatro pasos de CÓMO ABRE EL CAPÍTULO. Los Pesukim, las épocas y los nombres empiezan en el segundo párrafo. El primer subtítulo va donde empieza el primer tema después de esa entrada. " : "Empieza con su primer subtítulo y sigue la misma voz: el capítulo ya va empezado. ")
                 + (last ? "Aquí termina: el final vuelve a la pregunta del principio, que ahora se entiende de otra manera, con lo que dijo el Rab. " : "No cierres el capítulo ni saques la conclusión: termina donde nace la duda que lleva a lo que sigue. ")
                 + "LARGO: el Rab usó unas " + w + " palabras para esto. Tu texto tiene entre " + least(w) + " y " + most(w) + ": con cuerpo, no apretado. Si te queda más corto es que resumiste. Si te pasas, estás repitiendo. Solo el texto.";
     }
