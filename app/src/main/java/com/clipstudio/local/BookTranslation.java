@@ -322,7 +322,11 @@ final class BookTranslation {
     /** {@code text}: what is going to be written; the passages of his that go with it are the ones built most like it. */
     static String voiceFor(Context c, int part, String text) { return voiceFor(c, part, text, true); }
     /** {@code manual}: with the whole list of rules. Whoever tells a class goes without it: so many of them left it stiff. */
-    static String voiceFor(Context c, int part, String text, boolean manual) {
+    static String voiceFor(Context c, int part, String text, boolean manual) { return voiceFor(c, part, text, manual, null); }
+    /** {@code folder}: the class being told. With another one that he finished himself, that is the example, and not his books: those are translated, and there the voice is half of somebody else. */
+    static String voiceFor(Context c, int part, String text, boolean manual, String folder) {
+        String whole = folder == null ? "" : HisWord.model(hisClasses(c), folder);
+        if (!whole.isEmpty()) return whole + fromHisWords(c, text);
         StringBuilder s = new StringBuilder("\n\nVOZ DEL AUTOR PARA REDACTAR (solo cómo escribe: los hechos salen únicamente de la transcripción, nunca de estos textos):\n");
         s.append(manual ? asset(c, "manual_editorial.txt") : asset(c, "estilo_ejemplo.txt"));
         java.util.List<String> pool = voicePool(c);
@@ -355,6 +359,20 @@ final class BookTranslation {
             if (!often.isEmpty()) { s.append("\nPALABRAS QUE EL AUTOR CAMBIA (escribe la segunda, si dice lo mismo ahí):\n"); for (String k : often.subList(0, Math.min(12, often.size()))) s.append("- ").append(k.replace("\t", " → ")).append('\n'); }
         } catch (Exception ignored) { }
         return s.toString();
+    }
+    /** The classes he finished himself (only on this phone), the newest first. */
+    static synchronized java.util.List<String[]> hisClasses(Context c) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        try { org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("hisWords", Context.MODE_PRIVATE).getString("classes", "[]")); for (int i = a.length() - 1; i >= 0; i--) { org.json.JSONObject o = a.getJSONObject(i); out.add(new String[]{o.optString("folder"), o.optString("said"), o.optString("his")}); } } catch (Exception ignored) { }
+        return out;
+    }
+    static synchronized void keepHisClass(Context c, String folder, String said, String his) {
+        try {
+            android.content.SharedPreferences p = c.getSharedPreferences("hisWords", Context.MODE_PRIVATE); org.json.JSONArray a = new org.json.JSONArray(p.getString("classes", "[]")), b = new org.json.JSONArray();
+            for (int i = 0; i < a.length(); i++) if (!folder.equals(a.getJSONObject(i).optString("folder"))) b.put(a.get(i));
+            b.put(new org.json.JSONObject().put("folder", folder).put("said", said).put("his", his)); while (b.length() > 4) b.remove(0);
+            p.edit().putString("classes", b.toString()).apply();
+        } catch (Exception e) { Diag.note("No se pudo guardar tu clase como ejemplo: " + e.getMessage()); }
     }
     /** Keeps what he changed in a Word of his (the last 300 paragraphs). The same Word twice teaches once. Returns how many are new. */
     static synchronized int learnHisWord(Context c, java.util.List<String[]> changed) {

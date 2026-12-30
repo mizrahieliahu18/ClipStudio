@@ -922,17 +922,17 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
         new Thread(() -> {
             try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
                 HisWord.Doc his = HisWord.read(in); if (his.lines.isEmpty()) throw new java.io.IOException("ese Word no tiene texto.");
-                HisWord.Diff d = HisWord.closest(texts, his.lines);
-                runOnUiThread(() -> { if (!isDestroyed() && project == p) askHisWord(his, d); });
+                HisWord.Diff d = HisWord.closest(texts, his.lines); boolean again = false; for (String t : texts) if (t != null && HisWord.sameClass(t, his.lines)) { again = true; break; } final boolean anew = again;
+                runOnUiThread(() -> { if (!isDestroyed() && project == p) askHisWord(his, d, anew); });
             } catch (Exception e) { runOnUiThread(() -> { if (!isDestroyed()) note("No se pudo leer el Word: " + e.getMessage()); }); }
         }).start();
     }
     private static String many(int n, String one, String more) { return n == 1 ? "1 " + one : n + " " + more; }
-    private void askHisWord(HisWord.Doc his, HisWord.Diff d) {
-        if (d == null || d.stranger()) { new Sheet(this).setTitle("Ese Word no parece de esta clase").setMessage("Casi nada coincide con lo que hay aquí. No cambié nada. Revisa que sea el archivo correcto.").setNegativeButton("Cerrar", null).setPositiveButton("Elegir otro", (x, y) -> pickHisWord()).show(); return; }
+    private void askHisWord(HisWord.Doc his, HisWord.Diff d, boolean anew) {
+        if (d == null || d.stranger() && !anew) { new Sheet(this).setTitle("Ese Word no parece de esta clase").setMessage("Casi nada coincide con lo que hay aquí. No cambié nada. Revisa que sea el archivo correcto.").setNegativeButton("Cerrar", null).setPositiveButton("Elegir otro", (x, y) -> pickHisWord()).show(); return; }
         if (d.untouched() && d.text.equals(editedText(project, "full").trim())) { new Sheet(this).setTitle("Es igual al que ya está aquí").setMessage("No encontré ningún cambio. Si lo corregiste, elige el archivo donde guardaste tus cambios.").setNegativeButton("Cerrar", null).setPositiveButton("Elegir otro", (x, y) -> pickHisWord()).show(); return; }
-        String found = many(d.changed.size(), "párrafo corregido", "párrafos corregidos") + "\n" + many(d.added, "párrafo nuevo", "párrafos nuevos") + "\n" + many(d.gone.size(), "párrafo quitado", "párrafos quitados") + "\n" + many(d.same, "sin cambios", "sin cambios");
-        new Sheet(this).setTitle("¿Usar tu Word?").setMessage(found + "\n\nEl tuyo queda como el bueno. El de ahora se guarda en «Versiones anteriores».").setNegativeButton("Cancelar", null).setPositiveButton("Usar el mío", (x, y) -> useHisWord(his, d)).show();
+        String found = d.stranger() ? "Es la misma clase, escrita casi toda de nuevo por ti." : many(d.changed.size(), "párrafo corregido", "párrafos corregidos") + "\n" + many(d.added, "párrafo nuevo", "párrafos nuevos") + "\n" + many(d.gone.size(), "párrafo quitado", "párrafos quitados") + "\n" + many(d.same, "sin cambios", "sin cambios");
+        new Sheet(this).setTitle("¿Usar tu Word?").setMessage(found + "\n\nEl tuyo queda como el bueno. El de ahora se guarda en «Versiones anteriores».\n\nLas próximas clases se escriben con esta como ejemplo. Súbela cuando ya esté terminada.").setNegativeButton("Cancelar", null).setPositiveButton("Usar el mío", (x, y) -> useHisWord(his, d)).show();
     }
     private void useHisWord(HisWord.Doc his, HisWord.Diff d) {
         if (project == null || working) { note("Espera a que termine lo que se está haciendo y vuelve a subirlo."); return; }
@@ -941,9 +941,9 @@ Situation at=JobLabels.now(j.data,false);Popup.show(this,false,at.title,at.text,
             if (!now.trim().isEmpty() && !now.equals(d.text)) versions.put(new org.json.JSONObject().put("when", System.currentTimeMillis()).put("text", now));
             while (versions.length() > 6) versions.remove(0);
             project.state.put("versions_full", versions).put("fullEdited", d.text); if (!his.title.isEmpty()) { project.state.put("title", his.title); title.setText(his.title); }
-            project.save(); int learned = BookTranslation.learnHisWord(this, d.changed);
+            project.save(); int learned = BookTranslation.learnHisWord(this, d.changed); StringBuilder said = new StringBuilder(); org.json.JSONArray heard = project.state.optJSONArray("blocks"); for (int i = 0; heard != null && i < heard.length(); i++) said.append(heard.optJSONObject(i).optString("raw").replaceAll("\\[\\d\\d:\\d\\d:\\d\\d[^\\]]*\\] ?", "")).append("\n"); BookTranslation.keepHisClass(this, project.folder.getName(), said.toString(), d.text);
             selectedOutput = "full"; body.setText(d.text); showDocument(true);
-            Snack.show(this, learned > 0 ? "Listo, ya está el tuyo. La app aprendió de " + many(learned, "párrafo.", "párrafos.") : "Listo, ya está el tuyo.", null, null);
+            Snack.show(this, "Listo, ya está el tuyo. Es el ejemplo para las próximas clases.", null, null);
         } catch (Exception e) { note("No se pudo guardar: " + e.getMessage()); }
     }
 

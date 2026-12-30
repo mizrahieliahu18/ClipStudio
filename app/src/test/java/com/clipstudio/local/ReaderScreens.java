@@ -276,6 +276,8 @@ public class ReaderScreens {
         tap(top(), "Usar el mío"); shot(root, "mio-4-listo"); assertEquals(mine, a.docText());
         EditorialProject q = EditorialProject.byFolder(c, p.folder.getName()).get(0); assertEquals(mine, q.state.optString("fullEdited")); assertEquals("Elul, el primer paso", q.state.optString("title")); assertEquals("el de antes se guarda", word, q.state.getJSONArray("versions_full").getJSONObject(0).optString("text"));
         assertTrue("lo aprendido llega a la próxima clase", BookTranslation.voiceFor(c, 0, "la clase habla del primer paso").contains("puertas del cielo"));
+        String next = BookTranslation.voiceFor(c, 0, "otra clase", false, "otra"); assertTrue("la clase entera es el ejemplo de la próxima", next.contains("CÓMO LO ESCRIBIÓ ÉL") && next.contains("Este párrafo lo agregué yo") && next.contains("hola") && !next.contains("[00:00:01]"));
+        assertFalse("nunca de sí misma", BookTranslation.voiceFor(c, 0, "la misma", false, p.folder.getName()).contains("CÓMO LO ESCRIBIÓ ÉL"));
         a.hisWord(file(c, "igual", "Elul, el primer paso", mine)); waitFor("Es igual al que ya está aquí");
     }
     /** What a stopped job says, in the panel he opens by tapping the bar. */

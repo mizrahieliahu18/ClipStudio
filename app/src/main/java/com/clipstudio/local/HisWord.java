@@ -148,6 +148,24 @@ final class HisWord {
         return best;
     }
 
+    /** The same class written again from the start: hardly a paragraph matches, but the words do. Measured with "La energía del 1 de Elul": .36 to .43 against its own versions, .20 and .22 against two other classes of Elul. */
+    static boolean sameClass(String app, List<String> his) {
+        Set<String> a = longWords(app), b = longWords(String.join(" ", his)); if (a.size() < 60 || b.size() < 60) return false;
+        int n = shared(a, b); return n / Math.sqrt((double) a.size() * b.size()) >= .3;
+    }
+    private static Set<String> longWords(String t) { Set<String> w = new HashSet<>(); for (String x : bag(t)) if (x.length() > 5) w.add(x); return w; }
+
+    /** A whole class of his next to what was said in it: how he orders it, his terms, his way of saying it. {folder, said, his}, the newest first. */
+    static String model(List<String[]> classes, String folder) {
+        for (String[] c : classes) {
+            if (c[0].equals(folder) || c[2].trim().isEmpty()) continue;
+            return "\n\nASÍ ESCRIBE EL AUTOR UNA CLASE. Es OTRA clase, terminada por él. Aprende de ella tres cosas: qué palabras usa, en qué orden pone las ideas aunque se hayan dicho en otro, y cómo las redacta. De aquí NO tomes ninguna idea, relato, ejemplo, fuente ni frase.\n"
+                    + (c[1].trim().isEmpty() ? "" : "\nLO QUE SE DIJO:\n" + cut(c[1], 24000) + "\n") + "\nCÓMO LO ESCRIBIÓ ÉL:\n" + cut(c[2], 24000) + "\n\nHASTA AQUÍ LA OTRA CLASE.\n";
+        }
+        return "";
+    }
+    private static String cut(String t, int most) { t = t.trim(); if (t.length() <= most) return t; int at = t.lastIndexOf('\n', most); return t.substring(0, at > most / 2 ? at : most) + "\n[…]"; }
+
     /** The corrections that teach how he writes. One that mostly cuts or adds is left out: it would teach to skip ideas or to invent. */
     static List<String[]> lessons(List<String[]> changed) {
         List<String[]> out = new ArrayList<>();

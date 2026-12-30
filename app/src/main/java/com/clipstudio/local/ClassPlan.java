@@ -60,6 +60,7 @@ final class ClassPlan {
                 + "- Cada ejemplo, relato o comparación va junto a la idea que explica, cuando el lector ya la conoce. La respuesta va con su pregunta, y la prueba con lo que prueba.\n"
                 + "- Las líneas de un mismo relato van juntas y en su orden. No partas una comparación en dos lugares.\n"
                 + "- Si el orden del Rab ya se entiende, respétalo: cambia de lugar solo lo que haga falta.\n"
+                + "- Si una comparación del Rab responde la duda más grande, puede guardarse para el final: primero la duda, después la comparación que la resuelve.\n"
                 + "- Lo que concluye, lo que resume el trabajo de la persona y la bendición final van al final.\n"
                 + "- Cada número va UNA sola vez y no puede faltar ninguno. No agregues ideas.\n"
                 + "RESPUESTA, sin nada más y con esta forma exacta. Son " + n + (n == 1 ? " parte" : " partes de tamaño parecido") + ", y cada parte lleva de uno a tres temas:\n"
