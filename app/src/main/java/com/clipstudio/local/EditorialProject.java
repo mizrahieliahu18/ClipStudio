@@ -1144,7 +1144,7 @@ final class EditorialProject {
                     try {
                         now = pasuk(EditorialProtocol.typography(BookTranslation.commas(clean(ticking(status, (go == 0 ? "Redactando sección " : "Dándole su lugar a cada idea · sección ") + (i + 1) + " de " + parts.size(), spoken * 5,
                                 () -> plan == null ? GeminiWriter.section(key, parts.get(n), dictionary, (style == null ? "" : style) + BookTranslation.voiceFor(context, n, parts.get(n)), title, n, parts.size(), before, told, ClassWays.sources(verses.toString()))
-                                        : GeminiWriter.told(key, BookTranslation.asset(context, "narrador.txt") + (style == null || style.trim().isEmpty() ? "" : "\nPREFERENCIAS DEL AUTOR (no son fuente de hechos): " + style.trim() + "\n") + BookTranslation.voiceFor(context, n, plan.said(n), false)
+                                        : GeminiWriter.told(key, BookTranslation.asset(context, "narrador.txt") + (style == null || style.trim().isEmpty() ? "" : "\nPREFERENCIAS DEL AUTOR (no son fuente de hechos): " + style.trim() + "\n") + BookTranslation.voiceFor(context, n, plan.said(n), false, folder.getName())
                                                 + "\n\nGRAFÍA DE NOMBRES Y TÉRMINOS (no es fuente de nada):\n" + dictionary + "\n\nTÍTULO DE LA CLASE: " + title + "\n" + (verses.length() == 0 ? "" : "\n" + ClassWays.sources(verses.toString()) + "\n")
                                                 + plan.forSection(n, heardIn.get(n)) + (n == 0 ? "" : "\nASÍ VA EL CAPÍTULO HASTA AQUÍ (sigue desde el final, no lo repitas):\n" + soFar + "\n") + plan.how(n) + extra))))));
                     } catch (InterruptedIOException | java.util.concurrent.CancellationException e) { throw e; }
@@ -1294,7 +1294,7 @@ final class EditorialProject {
         String answer = work.optString("plan", null);
         if (answer == null) {
             if (written > 0 || work.optBoolean("finishing")) return null;
-            final String ask = ClassPlan.ask(ideas, title); answer = "";
+            final String ideasAsk = ClassPlan.ask(ideas, title), ask = ideasAsk == null ? null : HisWord.model(BookTranslation.hisClasses(context), folder.getName()) + "\n" + ideasAsk; answer = "";
             if (ask != null) try { answer = ticking(status, "Redactando · poniendo en orden el capítulo", 1200, () -> GeminiWriter.ideas(key, ask)); } catch (EditorialProtocol.IncompleteException e) { Diag.note("Plan del capítulo: " + e.getMessage()); }
             ClassPlan p = ClassPlan.read(answer, ideas, said); Diag.note("Plan del capítulo: " + (p == null ? "no sirvió; se escribe en el orden de la clase." : p.note() + ".")); if (p == null) answer = "";
             work.put("plan", answer); save(); return p;
