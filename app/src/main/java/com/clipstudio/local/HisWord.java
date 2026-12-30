@@ -78,13 +78,13 @@ final class HisWord {
         }
         return d;
     }
-    private static void run(List<Object[]> runs, String text, boolean b, boolean i, boolean red) {
+    static void run(List<Object[]> runs, String text, boolean b, boolean i, boolean red) {
         Object[] last = runs.isEmpty() ? null : runs.get(runs.size() - 1);
         // A space between two italics is part of them; Word cuts one phrase into many pieces.
         if (last != null && ((boolean) last[1] == b && (boolean) last[2] == i || text.trim().isEmpty() && !text.contains("\n"))) { last[0] = (String) last[0] + text; if (!red && !text.trim().isEmpty()) last[3] = false; }
         else runs.add(new Object[]{text, b, i, red});
     }
-    private static void paragraph(Doc d, List<Object[]> runs, String style, String jc) {
+    static void paragraph(Doc d, List<Object[]> runs, String style, String jc) {
         boolean title = style.equals("title") || style.equals("subtitle"), heading = style.matches("(heading|título|titulo) ?\\d");
         StringBuilder out = new StringBuilder(); int letters = 0, reds = 0;
         for (Object[] r : runs) {
